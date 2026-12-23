@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -29,7 +28,6 @@ class GitHubInstallationRecheck {
     private final GitHubAppTokenService appTokens;
     private final InstallationConnector connector;
     private final GitHubInstallationBinding binding;
-    private final InstallationListener work;
     private final TransactionTemplate transactions;
 
     /** If GitHub does not answer, the event publication registry delivers the event again. */
@@ -46,12 +44,12 @@ class GitHubInstallationRecheck {
             if (!appTokens.isInstallationSuspended(installationId)) return;
             log.info("Suspended installation after its connection: installationId={}", installationId);
             appTokens.markInstallationSuspended(installationId);
-            work.onInstallationSuspended(installationId);
+            binding.reportSuspension(installationId, true);
             // The event that ended the suspension can have run between the read and the pause.
             if (appTokens.isInstallationSuspended(installationId)) return;
             appTokens.markInstallationActive(installationId);
             transactions.executeWithoutResult(status -> {
-                work.onInstallationResumed(installationId);
+                binding.reportSuspension(installationId, false);
                 binding.requestSync(installationId);
             });
         } catch (InstallationNotFoundException removed) {

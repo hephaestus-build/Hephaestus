@@ -76,11 +76,6 @@ public class GitHubProvisioningAdapter implements InstallationListener {
     }
 
     @Override
-    public void onInstallationDeleted(long installationId) {
-        installationLifecycle.closeWorkspaceForInstallation(installationId);
-    }
-
-    @Override
     public void onRepositoriesAdded(long installationId, List<RepositorySnapshot> repositories) {
         List<RepositorySnapshot> allowedRepos = repositories.stream()
                 .filter(r -> workspaceScopeFilter.isGitHubRepositoryAllowed(r.nameWithOwner()))
@@ -112,17 +107,6 @@ public class GitHubProvisioningAdapter implements InstallationListener {
 
     public void onAccountRenamed(long installationId, @Nullable String oldLogin, String newLogin, Instant observedAt) {
         installationLifecycle.handleAccountRename(installationId, oldLogin, newLogin, observedAt);
-    }
-
-    @Override
-    public void onInstallationSuspended(long installationId) {
-        installationLifecycle.suspendForInstallation(installationId);
-        log.info("Suspended installation: installationId={}", installationId);
-    }
-
-    @Override
-    public void onInstallationResumed(long installationId) {
-        installationLifecycle.resumeForInstallation(installationId);
     }
 
     @Override

@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceAdoption;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -53,9 +52,6 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     private GitHubInstallationBinding binding;
 
     @Mock
-    private InstallationListener work;
-
-    @Mock
     private TransactionTemplate transactions;
 
     private GitHubInstallationRecheck recheck;
@@ -70,7 +66,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
                 mock(ConnectionSettings.class),
                 mock(SourceProviderNamespaces.class),
                 mock(ProviderResourceAdoption.class));
-        recheck = new GitHubInstallationRecheck(appTokens, connector, binding, work, transactions);
+        recheck = new GitHubInstallationRecheck(appTokens, connector, binding, transactions);
     }
 
     /** The registry delivers the event again only if the listener fails. */
@@ -82,7 +78,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
         assertThatThrownBy(this::activated).isInstanceOf(UncheckedIOException.class);
 
-        verifyNoInteractions(work, binding, transactions);
+        verifyNoInteractions(binding, transactions);
     }
 
     @Test
@@ -121,7 +117,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
         activated();
 
-        verifyNoInteractions(work, binding);
+        verifyNoInteractions(binding);
     }
 
     @Test

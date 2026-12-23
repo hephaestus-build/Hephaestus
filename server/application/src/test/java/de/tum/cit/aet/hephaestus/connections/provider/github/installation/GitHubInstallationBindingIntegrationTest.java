@@ -13,9 +13,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
@@ -85,6 +88,15 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionQueries connectionQueries;
+
+    @Autowired
+    private ProviderUninstalls uninstalls;
+
+    @Autowired
+    private ConnectionProblemRecorder recorder;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -166,6 +178,9 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
                 workspaceSummaries,
                 connector,
                 scopeFilter,
+                connectionQueries,
+                uninstalls,
+                recorder,
                 failing);
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status ->

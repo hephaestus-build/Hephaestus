@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -164,10 +165,11 @@ public class WorkspaceLifecycleService {
     /** Purges an idle workspace. Repeated calls after a successful purge are no-ops. */
     @Transactional
     public Workspace purgeWorkspace(String workspaceSlug) {
-        return purgeWorkspaceInTransaction(workspaceSlug);
+        return purgeWorkspaceInTransaction(workspaceSlug, null);
     }
 
-    private Workspace purgeWorkspaceInTransaction(String workspaceSlug) {
+    /** @param before the status that the history names, if an earlier transaction of the removal can have changed it */
+    private Workspace purgeWorkspaceInTransaction(String workspaceSlug, @Nullable WorkspaceStatus before) {
         Workspace workspace = workspaceRepository
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
@@ -182,7 +184,7 @@ public class WorkspaceLifecycleService {
 
         Long workspaceId = workspace.getId();
         purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
-        return purge(workspace);
+        return purge(workspace, before == null ? workspace.getStatus() : before);
     }
 
     /**
@@ -196,11 +198,12 @@ public class WorkspaceLifecycleService {
     public boolean purgeAgain(long workspaceId) {
         var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
         if (workspace == null || workspace.getStatus() == WorkspaceStatus.PURGED) return false;
-        purge(workspace);
+        purge(workspace, workspace.getStatus());
         return true;
     }
 
-    private Workspace purge(Workspace workspace) {
+    /** The caller reads {@code previousStatus} first: the end of a connection can lift the pause of its provider. */
+    private Workspace purge(Workspace workspace, WorkspaceStatus previousStatus) {
         Long workspaceId = workspace.getId();
         deleteWorkspaceData(workspaceId);
 
@@ -222,7 +225,6 @@ public class WorkspaceLifecycleService {
         workspace.setIssueTypesSyncedAt(null);
         workspace.setIssueDependenciesSyncedAt(null);
 
-        WorkspaceStatus previousStatus = workspace.getStatus();
         workspace.markPurged();
         Workspace purged = workspaceRepository.save(workspace);
         recordStatusChange(purged, previousStatus, WorkspaceStatus.PURGED);
@@ -294,12 +296,12 @@ public class WorkspaceLifecycleService {
     /** The owner's workspace removal: {@link #removeAtProvidersBeforePurge(long, BooleanSupplier)}, then the purge. */
     public Workspace purgeWorkspace(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
-        long workspaceId = Objects.requireNonNull(transactions.execute(status -> workspaceRepository
+        Workspace found = Objects.requireNonNull(transactions.execute(status -> workspaceRepository
                 .findByWorkspaceSlug(slug)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))
-                .getId()));
-        removeAtProvidersBeforePurge(workspaceId, () -> true);
-        return Objects.requireNonNull(transactions.execute(status -> purgeWorkspaceInTransaction(slug)));
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))));
+        WorkspaceStatus before = found.getStatus();
+        removeAtProvidersBeforePurge(found.getId(), () -> true);
+        return Objects.requireNonNull(transactions.execute(status -> purgeWorkspaceInTransaction(slug, before)));
     }
 
     /**
@@ -320,7 +322,7 @@ public class WorkspaceLifecycleService {
             var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
             if (workspace == null || !workspace.dueForErasure(now)) return false;
             purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
-            purge(workspace);
+            purge(workspace, workspace.getStatus());
             return true;
         }));
     }

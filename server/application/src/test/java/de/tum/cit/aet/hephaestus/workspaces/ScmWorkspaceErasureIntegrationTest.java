@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -127,6 +128,9 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubProvisioningAdapter provisioningAdapter;
+
+    @Autowired
+    private GitHubInstallationBinding installations;
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycleService;
@@ -495,7 +499,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         slackThreadRepository.save(slackThread);
         long slackThreadsBefore = countRows("slack_thread");
 
-        provisioningAdapter.onInstallationDeleted(5001L);
+        installations.end(5001L);
 
         Workspace closed = workspaceRepository.findById(tenantA.getId()).orElseThrow();
         assertThat(closed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
@@ -512,7 +516,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("the purge after a GitHub uninstall erases a monitored repository that no item names")
     void shouldEraseWhatAnUninstalledConnectionMonitoredWhenTheWorkspaceIsPurged() {
-        provisioningAdapter.onInstallationDeleted(5001L);
+        installations.end(5001L);
         assertThat(connectionRepository.findByWorkspaceId(tenantA.getId()))
                 .singleElement()
                 .satisfies(ended -> {
@@ -533,12 +537,12 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("a redelivered installation.deleted keeps the first closing")
     void shouldKeepTheFirstClosingWhenTheUninstallIsRedelivered() {
-        provisioningAdapter.onInstallationDeleted(5001L);
+        installations.end(5001L);
         var firstClosing =
                 workspaceRepository.findById(tenantA.getId()).orElseThrow().getClosingAt();
         long repositoriesAfterFirst = repositoryRepository.count();
 
-        provisioningAdapter.onInstallationDeleted(5001L);
+        installations.end(5001L);
 
         Workspace closed = workspaceRepository.findById(tenantA.getId()).orElseThrow();
         assertThat(repositoryRepository.count()).isEqualTo(repositoriesAfterFirst);

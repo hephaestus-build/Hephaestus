@@ -186,7 +186,7 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
             // The mark keeps the installation from a workspace. The workspace that it already has pauses.
             binding.report(installationData, RepositorySelection.SELECTED);
             installationListener.onInstallationReported(installationData, repositorySelection);
-            installationListener.onInstallationSuspended(installationId);
+            binding.reportSuspension(installationId, true);
             return;
         }
 
@@ -195,7 +195,7 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
 
         // A failed status read must not release a pause.
         if (action == GitHubInstallationAction.Installation.CREATED && status == ProviderStatus.ACTIVE) {
-            installationListener.onInstallationResumed(installationId);
+            binding.reportSuspension(installationId, false);
         }
     }
 
@@ -209,7 +209,7 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
         gitHubAppTokenService.markInstallationActive(installationId);
         // The report holds the installation before the workspace, and only a resumed workspace takes the selection.
         var reported = binding.report(installation, null);
-        installationListener.onInstallationResumed(installationId);
+        binding.reportSuspension(installationId, false);
         installationListener.onInstallationReported(installation, repositorySelection);
         if (!reported.activated()) binding.requestSync(installationId);
     }
@@ -221,12 +221,12 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
                 log.info("Verified installation status via API: installationId={}, status=SUSPENDED", installationId);
                 // Mark in-memory FIRST to immediately block all running threads from minting tokens
                 gitHubAppTokenService.markInstallationSuspended(installationId);
-                installationListener.onInstallationSuspended(installationId);
+                binding.reportSuspension(installationId, true);
             }
             case ACTIVE -> {
                 log.info("Verified installation status via API: installationId={}, status=ACTIVE", installationId);
                 gitHubAppTokenService.markInstallationActive(installationId);
-                installationListener.onInstallationResumed(installationId);
+                binding.reportSuspension(installationId, false);
                 binding.requestSync(installationId);
             }
             case GONE ->

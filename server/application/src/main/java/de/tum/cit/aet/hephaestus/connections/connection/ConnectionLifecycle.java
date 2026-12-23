@@ -407,6 +407,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         if (ending.footprint == Footprint.KEPT_UNTIL_REMOVED) {
             eventPublisher.publishEvent(new ConnectionProviderResourceCleanupRequested(connectionId, workspaceId));
         }
+        if (ending == Ending.REMOVED_AT_PROVIDER) {
+            eventPublisher.publishEvent(
+                    new ConnectionLifecycleEvent.RemovedAtProvider(connectionId, workspaceId, saved.getKind()));
+        }
         eventPublisher.publishEvent(
                 new ConnectionLifecycleEvent.Deactivated(connectionId, workspaceId, saved.getKind()));
         return true;

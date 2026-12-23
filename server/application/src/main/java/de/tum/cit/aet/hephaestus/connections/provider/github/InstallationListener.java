@@ -9,8 +9,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * What the module of the work items does for an App installation. Connections decides which workspace an installation
- * is bound to, and binds it. This interface answers which workspace has an organization, creates and shapes the
- * workspace, and follows what the provider reports later.
+ * is bound to, binds it, and ends it. This interface answers which workspace has an organization, and creates and
+ * shapes the workspace. How the workspace follows a suspension or an uninstall is not here: Connections publishes both.
  */
 public interface InstallationListener {
     /**
@@ -40,16 +40,8 @@ public interface InstallationListener {
      */
     void onInstallationReported(InstallationData installation, String repositorySelection);
 
-    /** Closes the workspace that uses the installation. The caller holds the installation. */
-    void onInstallationDeleted(long installationId);
-
     /** Adds the repositories to the installation's workspace. It adds none before the installation is bound. */
     void onRepositoriesAdded(long installationId, List<RepositorySnapshot> repositories);
-
-    void onInstallationSuspended(long installationId);
-
-    /** Releases the provider's pause. It starts no synchronization. */
-    void onInstallationResumed(long installationId);
 
     /** Starts the sync of a resumed workspace after the caller's transaction commits. */
     void onInstallationSyncRequested(long workspaceId);

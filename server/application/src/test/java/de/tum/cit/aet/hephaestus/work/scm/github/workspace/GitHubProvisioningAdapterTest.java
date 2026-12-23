@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,13 +15,12 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.core.task.AsyncTaskExecutor;
 
-class GitHubProvisioningAdapterDeletionTest extends BaseUnitTest {
+class GitHubProvisioningAdapterTest extends BaseUnitTest {
 
     private static final long INSTALLATION_ID = 5001L;
 
@@ -57,41 +53,6 @@ class GitHubProvisioningAdapterDeletionTest extends BaseUnitTest {
                 workspaceScopeFilter,
                 dataSyncTrigger,
                 monitoringExecutor);
-    }
-
-    @Test
-    @DisplayName("installation.deleted closes the workspace")
-    void onInstallationDeleted_closesTheWorkspace() {
-        adapter.onInstallationDeleted(INSTALLATION_ID);
-
-        verify(installationLifecycle).closeWorkspaceForInstallation(INSTALLATION_ID);
-        verify(installationLifecycle, never()).suspendForInstallation(anyLong());
-        verify(installationLifecycle, never()).resumeForInstallation(anyLong());
-    }
-
-    @Test
-    @DisplayName("installation.deleted keeps the monitored repositories of the closed workspace")
-    void onInstallationDeleted_keepsTheMonitors() {
-        adapter.onInstallationDeleted(INSTALLATION_ID);
-
-        verify(repositoryMonitorService, never()).removeAllRepositoriesFromMonitor(anyLong(), anyBoolean());
-    }
-
-    @Test
-    @DisplayName("suspension still uses the plain status transition")
-    void onInstallationSuspended_stillWritesStatusOnly() {
-        adapter.onInstallationSuspended(INSTALLATION_ID);
-
-        verify(installationLifecycle).suspendForInstallation(INSTALLATION_ID);
-        verify(installationLifecycle, never()).closeWorkspaceForInstallation(anyLong());
-    }
-
-    @Test
-    void shouldReleaseTheProviderPauseWithoutASync() {
-        adapter.onInstallationResumed(INSTALLATION_ID);
-
-        verify(installationLifecycle).resumeForInstallation(INSTALLATION_ID);
-        verifyNoInteractions(dataSyncTrigger, monitoringExecutor);
     }
 
     @Test

@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
@@ -28,13 +28,15 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Owns the uninstall, suspension, repository-selection and account-rename mutations of a GitHub App installation's
- * workspace for {@code GitHubProvisioningAdapter}. {@link GitHubInstallationProvisioning} creates and shapes
- * the workspace.
+ * How the workspace of a GitHub App installation follows what happens to it: the end and the suspension, which
+ * Connections publishes, and the repository selection and the account rename. {@link GitHubInstallationProvisioning}
+ * creates and shapes the workspace.
  */
 @Component
 @ConditionalOnServerRole
@@ -53,9 +55,7 @@ public class GitHubInstallationLifecycle {
     private final RepositoryObservationStore observations;
     private final IdentityProviderLookup identityProviders;
 
-    private final ProviderUninstalls uninstalls;
-    private final ConnectionProblemRecorder recorder;
-    private final GitHubInstallationUsage usage;
+    private final ConnectionQueries connections;
 
     public GitHubInstallationLifecycle(
             WorkspaceRoots workspaces,
@@ -66,9 +66,7 @@ public class GitHubInstallationLifecycle {
             RepositoryRepository repositoryRepository,
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
-            ProviderUninstalls uninstalls,
-            ConnectionProblemRecorder recorder,
-            GitHubInstallationUsage usage,
+            ConnectionQueries connections,
             WorkspaceClosing closing) {
         this.workspaces = workspaces;
         this.installations = installations;
@@ -78,124 +76,52 @@ public class GitHubInstallationLifecycle {
         this.repositoryRepository = repositoryRepository;
         this.observations = observations;
         this.identityProviders = identityProviders;
-        this.uninstalls = uninstalls;
-        this.recorder = recorder;
-        this.usage = usage;
+        this.connections = connections;
         this.closing = closing;
     }
 
     /**
-     * Vendor-side uninstall ({@code installation.deleted}) of the installation that the workspace uses: the workspace
-     * closes. It stops like a suspended workspace and keeps all its data, so a new installation on the same organization
-     * reopens it, and an owner can still delete it.
-     *
-     * <p><b>Only the installation that the workspace uses.</b> GitHub reports an uninstall also after an admin
-     * disconnected GitHub here, and for an installation that a newer one replaced. Such an event changes nothing
-     * ({@link GitHubInstallationUsage}).
-     *
-     * <p><b>Idempotent.</b> {@code installation.deleted} can be redelivered. The closing keeps its first time.
-     *
-     * @param installationId the GitHub App installation ID
-     * @return the closed workspace, or empty if no workspace uses the installation
+     * GitHub removed the installation that the workspace used, so the workspace closes. It stops like a suspended
+     * workspace and keeps all its data: a new installation on the same organization reopens it, and an owner can still
+     * delete it. The closing joins the transaction that ended the connection, before a new installation can reopen it.
      */
-    @Transactional
-    public Optional<Workspace> closeWorkspaceForInstallation(long installationId) {
-        var workspaceOpt = lockWorkspaceOf(installationId);
-        if (workspaceOpt.isEmpty()) {
-            log.warn(
-                    "Skipped installation closing: reason=noWorkspaceForInstallation, installationId={}",
-                    installationId);
-            return Optional.empty();
-        }
-
-        Workspace workspace = workspaceOpt.get();
-        long workspaceId = workspace.getId();
-        if (workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
-            return Optional.empty();
-        }
-        if (!recordUninstall(workspaceId, installationId)) {
-            log.info(
-                    "Skipped installation closing: reason=installationNotInUse, installationId={}, workspaceId={}",
-                    installationId,
-                    workspaceId);
-            return Optional.empty();
-        }
-        closing.close(workspaceId);
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onRemovedAtProvider(ConnectionLifecycleEvent.RemovedAtProvider event) {
+        if (event.kind() != IntegrationKind.GITHUB) return;
+        closing.close(event.workspaceId());
         log.info(
-                "Closed workspace after vendor-side uninstall: installationId={}, workspaceId={}",
-                installationId,
-                workspaceId);
-        return Optional.of(workspace);
+                "Closed workspace after vendor-side uninstall: workspaceId={}, connectionId={}",
+                event.workspaceId(),
+                event.connectionId());
     }
 
-    /**
-     * Disconnects the installation's connection; a connection already disconnected stays.
-     *
-     * @return whether this ended the workspace's source control. A workspace has at most one active source control
-     *     connection, so none is left. An admin's disconnect that committed first already ended it
-     */
-    private boolean recordUninstall(long workspaceId, long installationId) {
-        return uninstalls.record(
-                workspaceId,
-                IntegrationKind.GITHUB,
-                Long.toString(installationId),
-                "PROVIDER_UNINSTALLED",
-                "provider-uninstall-github-" + installationId,
-                "GitHub reported the installation was deleted");
+    /** The workspace pauses while GitHub suspends the installation. An admin's own pause stays when GitHub's ends. */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onSuspensionReported(ConnectionLifecycleEvent.SuspensionReported event) {
+        if (event.kind() != IntegrationKind.GITHUB) return;
+        if (event.suspended()) workspaces.suspend(event.workspaceId());
+        else workspaces.resume(event.workspaceId());
     }
 
-    /**
-     * Suspends the workspace of an installation that GitHub suspended. An uninstall closes it:
-     * {@link #closeWorkspaceForInstallation(long)}.
-     *
-     * @return the workspace, unchanged if it is purged, or empty if no connection of the installation is active
-     */
-    @Transactional
-    public Optional<Workspace> suspendForInstallation(long installationId) {
-        return changeStatus(installationId, false);
+    /** GitHub's pause ends with the connection: no later report of GitHub applies to the workspace. */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onDeactivated(ConnectionLifecycleEvent.Deactivated event) {
+        if (event.kind() == IntegrationKind.GITHUB) workspaces.resume(event.workspaceId());
     }
 
-    /**
-     * Releases GitHub's pause of the workspace when GitHub reports the installation as active.
-     *
-     * @return the workspace, unchanged if it is purged, or empty if no connection of the installation is active
-     */
-    @Transactional
-    public Optional<Workspace> resumeForInstallation(long installationId) {
-        return changeStatus(installationId, true);
-    }
-
-    /** The workspace that holds or last held the installation, locked. */
-    private Optional<Workspace> lockWorkspaceOf(long installationId) {
-        return installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lock);
-    }
-
-    /** The active workspace that the installation applies to, locked. */
+    /** The active workspace whose active connection is this installation, locked. */
     private Optional<Workspace> lockActiveUsing(long installationId) {
         return installations
                 .findWorkspaceId(installationId)
                 .flatMap(workspaceLocks::lockActive)
-                .filter(workspace -> usage.appliesTo(workspace.getId(), installationId));
-    }
-
-    private Optional<Workspace> changeStatus(long installationId, boolean active) {
-        var workspaceOpt = lockWorkspaceOf(installationId);
-        if (workspaceOpt.isEmpty()) {
-            return workspaceOpt;
-        }
-
-        Workspace workspace = workspaceOpt.get();
-        if (workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
-            return Optional.of(workspace);
-        }
-        long workspaceId = workspace.getId();
-        if (active && usage.releasesPause(workspaceId, installationId)) workspaces.resume(workspaceId);
-        if (!active && usage.appliesTo(workspaceId, installationId)) workspaces.suspend(workspaceId);
-        // An installation that waits for a person starts no synchronization.
-        return usage.activeConnection(workspaceId, installationId).map(connectionId -> {
-            recorder.report(connectionId, workspaceId, ConnectionProblemType.PROVIDER_SUSPENDED, active);
-            return workspace;
-        });
+                .filter(workspace -> connections
+                        .findByProviderAccountId(
+                                workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
+                        .filter(connection -> connection.state() == ConnectionState.ACTIVE)
+                        .isPresent());
     }
 
     /**

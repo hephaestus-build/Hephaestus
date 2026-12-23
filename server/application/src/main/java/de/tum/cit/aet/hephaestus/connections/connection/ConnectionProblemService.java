@@ -121,6 +121,10 @@ public class ConnectionProblemService implements ConnectionProblemRecorder {
     private void recordChange(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered) {
         connections.acquireLifecycleLock(connectionId, workspaceId);
         connections.findByIdAndWorkspaceId(connectionId, workspaceId).ifPresent(connection -> {
+            if (problem == ConnectionProblemType.PROVIDER_SUSPENDED) {
+                events.publishEvent(new ConnectionLifecycleEvent.SuspensionReported(
+                        connectionId, workspaceId, connection.getKind(), !recovered));
+            }
             if (connection.hasReported(problem) != recovered) return;
             change(connection, workspaceId, problem, recovered);
         });

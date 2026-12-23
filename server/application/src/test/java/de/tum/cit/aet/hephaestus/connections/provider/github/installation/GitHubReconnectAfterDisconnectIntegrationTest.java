@@ -618,8 +618,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                                         ? listed
                                         : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                         .build()));
-        new GitHubInstallationReconciler(appTokens, binding, installationListener, workspaceService, github)
-                .reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, workspaceService, github).reconcile();
     }
 
     private void forgetHistory(Workspace workspace) {

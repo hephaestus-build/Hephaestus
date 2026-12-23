@@ -273,7 +273,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                         .body(request.url().getPath().endsWith("/installations") ? installation : app)
                         .build()));
-        return new GitHubInstallationReconciler(tokens, binding, installationListener, workspaceService, github);
+        return new GitHubInstallationReconciler(tokens, binding, workspaceService, github);
     }
 
     private Map<String, @Nullable Object> row(long id) {

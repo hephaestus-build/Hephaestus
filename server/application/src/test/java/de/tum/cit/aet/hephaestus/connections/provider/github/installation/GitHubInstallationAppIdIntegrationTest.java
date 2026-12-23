@@ -9,7 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -71,6 +74,15 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private WorkspaceScopeFilter scopeFilter;
 
     @Autowired
+    private ConnectionQueries connectionQueries;
+
+    @Autowired
+    private ProviderUninstalls uninstalls;
+
+    @Autowired
+    private ConnectionProblemRecorder recorder;
+
+    @Autowired
     private InstallationListener installationListener;
 
     @Autowired
@@ -109,6 +121,9 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
                 workspaces,
                 connector,
                 scopeFilter,
+                connectionQueries,
+                uninstalls,
+                recorder,
                 installationListener);
         doReturn(false).when(appTokens).isInstallationSuspended(INSTALLATION);
         receiveCreated("acme");
@@ -212,8 +227,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
                 .exchangeFunction(request -> request.url().getPath().endsWith("/installations")
                         ? answer(status, installations)
                         : answer(HttpStatus.OK, "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}"));
-        new GitHubInstallationReconciler(appTokens, binding, installationListener, workspaceService, github)
-                .reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, workspaceService, github).reconcile();
     }
 
     private static Mono<ClientResponse> answer(HttpStatus status, String body) {

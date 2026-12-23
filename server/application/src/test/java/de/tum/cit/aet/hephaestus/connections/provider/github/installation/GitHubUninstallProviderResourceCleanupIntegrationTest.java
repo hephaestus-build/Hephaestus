@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -41,6 +43,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookUrl;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure;
@@ -57,7 +60,9 @@ import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -112,6 +117,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     @Autowired
     private InstallationConnector connect;
+
+    @Autowired
+    private ConnectionLocks locks;
 
     @Autowired
     private ConnectionWebhooks connectionWebhooks;
@@ -204,6 +212,78 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         assertThat(githubState(workspace)).isEqualTo("DISCONNECTED");
         assertThat(stateOf(outlineConnection)).isEqualTo("ACTIVE");
         assertThat(outline).containsKey(subscription);
+    }
+
+    /** The suspension was read before the uninstall, and it is applied after it. */
+    @Test
+    void shouldOnlyCloseTheWorkspaceWhenASuspensionIsAppliedAfterTheUninstall() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        installations.handleEvent(installationEvent("installation.deleted", installationId));
+
+        binding.reportSuspension(installationId, true);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT closing_at IS NOT NULL AND suspended_by_provider_at IS NULL FROM workspace WHERE id = ?",
+                        Boolean.class,
+                        workspace.getId()))
+                .isTrue();
+    }
+
+    @Test
+    void shouldReopenAnActiveWorkspaceWhenASuspendedInstallationIsReplacedAfterItsUninstall() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        long accountId = accountId(workspace);
+        binding.reportSuspension(installationId, true);
+        installations.handleEvent(installationEvent("installation.deleted", installationId));
+
+        installations.handleEvent(installationEvent("installation.created", newInstallationId(), accountId));
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void shouldLetAWriteOfTheConnectionFinishAndRefuseTheNextOneWhenGitHubReportsTheUninstall() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        ConnectionFencingToken fencingToken = connections
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow()
+                .fencingToken();
+        var writer = HeldTransaction.holdIn(
+                transactionTemplate,
+                jdbc,
+                () -> assertThat(locks.share(workspace.getId(), fencingToken)).isTrue());
+
+        var uninstall = CompletableFuture.runAsync(() -> binding.end(installationId));
+        writer.commitAfter(uninstall, () -> assertThat(uninstall).isNotDone());
+        uninstall.get(20, TimeUnit.SECONDS);
+
+        assertThat(githubState(workspace)).isEqualTo("DISCONNECTED");
+        assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
+        boolean next = Boolean.TRUE.equals(
+                transactionTemplate.execute(status -> locks.share(workspace.getId(), fencingToken)));
+        assertThat(next).isFalse();
+    }
+
+    /** The purge ends the connection, which also ends GitHub's pause. The history names the status before the purge. */
+    @Test
+    void shouldRecordThatTheWorkspaceWasSuspendedWhenItIsPurgedDuringGitHubsPause() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        binding.reportSuspension(installationId, true);
+
+        lifecycle.purgeWorkspace(context(workspace));
+
+        assertThat(jdbc.queryForList(
+                        "SELECT old_value::text FROM config_audit_event"
+                                + " WHERE workspace_id = ? AND entity_type = 'WORKSPACE_STATUS' ORDER BY id DESC LIMIT 1",
+                        String.class,
+                        workspace.getId()))
+                .singleElement()
+                .asString()
+                .contains("SUSPENDED");
     }
 
     @Test

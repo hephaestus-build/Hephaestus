@@ -16,8 +16,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
@@ -48,6 +55,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     private static final long ACCOUNT = 99L;
     private static final long WORKSPACE = 11L;
     private static final long APP = 7L;
+    private static final long CONNECTION = 42L;
 
     @Mock
     private GitHubAppTokenService appTokens;
@@ -71,6 +79,15 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     private WorkspaceScopeFilter scopeFilter;
 
     @Mock
+    private ConnectionQueries connections;
+
+    @Mock
+    private ProviderUninstalls uninstalls;
+
+    @Mock
+    private ConnectionProblemRecorder recorder;
+
+    @Mock
     private InstallationListener work;
 
     private GitHubInstallationBinding binding;
@@ -78,7 +95,17 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         binding = new GitHubInstallationBinding(
-                appTokens, copies, gitHubInstallations, installations, workspaces, connector, scopeFilter, work);
+                appTokens,
+                copies,
+                gitHubInstallations,
+                installations,
+                workspaces,
+                connector,
+                scopeFilter,
+                connections,
+                uninstalls,
+                recorder,
+                work);
         lenient().when(scopeFilter.isOrganizationAllowed("acme")).thenReturn(true);
         lenient().when(appTokens.appId()).thenReturn(APP);
         lenient()
@@ -306,13 +333,54 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldHoldTheInstallationBeforeItsWorkspaceClosesWhenItEnds() {
+    void shouldHoldTheInstallationAndTheWorkspaceBeforeTheConnectionEnds() {
+        known("ACTIVE");
+
         binding.end(INSTALLATION);
 
-        var order = inOrder(gitHubInstallations, work);
+        var order = inOrder(gitHubInstallations, workspaces, uninstalls);
         order.verify(gitHubInstallations).hold(INSTALLATION);
-        order.verify(work).onInstallationDeleted(INSTALLATION);
+        order.verify(workspaces).findStateForUpdate(WORKSPACE);
+        order.verify(uninstalls)
+                .record(
+                        eq(WORKSPACE),
+                        eq(IntegrationKind.GITHUB),
+                        eq(Long.toString(INSTALLATION)),
+                        anyString(),
+                        anyString(),
+                        anyString());
         order.verify(gitHubInstallations).forgetUnadopted(INSTALLATION);
+        verifyNoInteractions(work);
+    }
+
+    @Test
+    void shouldEndNothingWhenNoWorkspaceKnowsTheUninstalledInstallation() {
+        binding.end(INSTALLATION);
+
+        verify(gitHubInstallations).forgetUnadopted(INSTALLATION);
+        verifyNoInteractions(uninstalls);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReportWhatGitHubSaysAboutTheActiveConnection(boolean suspended) {
+        known("ACTIVE");
+        connectionIs(ConnectionState.ACTIVE);
+
+        binding.reportSuspension(INSTALLATION, suspended);
+
+        verify(recorder).report(CONNECTION, WORKSPACE, ConnectionProblemType.PROVIDER_SUSPENDED, !suspended);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReportNothingAboutAConnectionThatEnded(boolean suspended) {
+        known("ACTIVE");
+        connectionIs(ConnectionState.DISCONNECTED);
+
+        binding.reportSuspension(INSTALLATION, suspended);
+
+        verifyNoInteractions(recorder);
     }
 
     @Test
@@ -358,6 +426,12 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     private void known(String status) {
         when(installations.findWorkspaceId(INSTALLATION)).thenReturn(Optional.of(WORKSPACE));
         when(workspaces.findStateForUpdate(WORKSPACE)).thenReturn(Optional.of(stateOf(status)));
+    }
+
+    private void connectionIs(ConnectionState state) {
+        when(connections.findByProviderAccountId(WORKSPACE, IntegrationKind.GITHUB, Long.toString(INSTALLATION)))
+                .thenReturn(Optional.of(new ConnectionView(
+                        CONNECTION, IntegrationKind.GITHUB, state, Long.toString(INSTALLATION), null)));
     }
 
     private void state(String status) {

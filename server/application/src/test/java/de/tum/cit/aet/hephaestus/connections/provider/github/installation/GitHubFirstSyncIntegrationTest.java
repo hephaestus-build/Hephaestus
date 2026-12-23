@@ -115,9 +115,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private GitHubInstallations installations;
 
     @Autowired
-    private InstallationListener provisioning;
-
-    @Autowired
     private IdentityRepository identities;
 
     @Autowired
@@ -443,7 +440,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                         ? installation
                                         : "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                         .build()));
-        return new GitHubInstallationReconciler(appTokens, binding, provisioning, workspaceService, github);
+        return new GitHubInstallationReconciler(appTokens, binding, workspaceService, github);
     }
 
     /** Waits until the requested syncs ran, and then reads the workspace's jobs from the oldest. */

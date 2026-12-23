@@ -272,10 +272,9 @@ The audit rows record what happened and do not decide it.
 GitHub's rename and selection events skip a paused workspace.
 The next server start reads both from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
 
-A disconnected installation no longer changes the workspace, with one exception.
-GitHub's unsuspend event releases a pause that GitHub caused before the disconnect.
-A server start that checks the installation and finds it active does the same.
-Neither applies while another GitHub connection of the workspace is active.
+A disconnected installation no longer changes the workspace.
+The pause that GitHub caused ends with the connection, because a disconnect deletes the installation and GitHub then reports nothing more about it.
+A pause that an admin requested stays.
 A report that GitHub removed a repository from a disconnected installation changes nothing.
 
 A new installation gets a new ID on GitHub, so the old connection does not name it.
