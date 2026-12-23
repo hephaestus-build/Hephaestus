@@ -1,0 +1,3 @@
+# debt: shrink-only
+Work IntegrationDispatchScope x2
+Work RepositorySelection x7
