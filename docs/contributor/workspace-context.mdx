@@ -274,6 +274,16 @@ When the check fails, do the same: the client opens a new stream, and the filter
   In `SyncEventHub`, the streams of one account that an event or a heartbeat reaches share a check for one coalescing window. A stream that is later checks again.
 - For a stream of a person's own conversation, use the authority stamp, as `ConversationLiveHub` does.
 
+## Values kept in memory
+
+A cache or a shared map outlives the request that filled it, and no tenancy check reads it.
+Put the workspace in its key: a record with a `workspaceId`.
+A UUID key is also right, because it is the ID of one thing.
+`SharedStoreKeyArchTest` checks Caffeine caches, Spring `@Cacheable` methods, and the map fields of a class that creates a `ConcurrentHashMap`.
+It fails on such a store with another key type, until its list gives the reason. It does not see a set, or a map in a class that creates no `ConcurrentHashMap` and no Caffeine cache.
+
+The test reads the type of the key only. Review the value that the caller passes.
+
 ## Global Routes
 
 Routes that do not belong to a specific workspace stay in a plain `@RestController`.
