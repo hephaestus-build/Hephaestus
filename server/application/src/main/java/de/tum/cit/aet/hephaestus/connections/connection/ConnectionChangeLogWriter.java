@@ -33,17 +33,14 @@ public class ConnectionChangeLogWriter {
     /** Records a provider outcome that no administrator caused, in the transaction that decided it. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordSystemEvent(long workspaceId, long connectionId, String eventType, String detail) {
-        saveInPresentState(
-                workspaceId,
-                connectionId,
-                new Cause(eventType, "SYSTEM", null, UUID.randomUUID().toString(), detail));
-    }
-
-    private void saveInPresentState(long workspaceId, long connectionId, Cause cause) {
         Connection connection = connectionRepository
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .orElseThrow();
-        save(connection, connection.getState(), connection.getState(), cause);
+        save(
+                connection,
+                connection.getState(),
+                connection.getState(),
+                new Cause(eventType, "SYSTEM", null, UUID.randomUUID().toString(), detail));
     }
 
     private void save(Connection connection, @Nullable ConnectionState from, ConnectionState to, Cause cause) {
