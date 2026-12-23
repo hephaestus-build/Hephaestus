@@ -166,16 +166,23 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 .as("the lock comes before the caller's own check of the row")
                 .isLessThan(firstCall(lock, Consumer.class, "accept"));
 
-        JavaMethod end = methodNamed(lifecycle, "end");
-        assertThat(firstCall(end, ConnectionLifecycle.class, "lockCurrent"))
-                .as("the lock comes before the erasure and the write of an ending")
-                .isLessThan(firstCall(end, Consumer.class, "accept"))
-                .isLessThan(firstCall(end, ConnectionRepository.class, "save"));
+        for (String erases : List.of("eraseSooner", "finish")) {
+            requireLockedCaller(lifecycle, erases, "end");
+        }
+        requireLockedCaller(lifecycle, "start", "activate");
+    }
 
-        JavaMethod activate = methodNamed(lifecycle, "activate");
-        assertThat(firstCall(activate, ConnectionLifecycle.class, "lockCurrent"))
-                .as("the lock comes before the write of an activation")
-                .isLessThan(firstCall(activate, ConnectionRepository.class, "save"));
+    /** {@code writer} saves the connection, and its only caller locks the connection first. */
+    private static void requireLockedCaller(JavaClass lifecycle, String writer, String caller) {
+        JavaMethod writing = methodNamed(lifecycle, writer);
+        assertThat(firstCall(writing, ConnectionRepository.class, "save")).isPositive();
+        assertThat(writing.getCallsOfSelf())
+                .extracting(call -> call.getOrigin().getName())
+                .containsOnly(caller);
+        JavaMethod locking = methodNamed(lifecycle, caller);
+        assertThat(firstCall(locking, ConnectionLifecycle.class, "lockCurrent"))
+                .as("%s locks the connection before %s erases or writes", caller, writer)
+                .isLessThan(firstCall(locking, ConnectionLifecycle.class, writer));
     }
 
     private static JavaMethod methodNamed(JavaClass owner, String name) {

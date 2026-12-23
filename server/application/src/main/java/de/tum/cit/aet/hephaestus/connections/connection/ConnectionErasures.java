@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -123,7 +124,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
 
     /** Whether the date of an ended connection has come and its data is still there. */
     boolean isDue(@Nullable Instant eraseAfter) {
-        return eraseAfter != null && !eraseAfter.isAfter(clock.instant());
+        return ConnectionLife.isDue(eraseAfter, clock.instant());
     }
 
     /** Confirms the record of an erasure that an earlier transaction committed. */
@@ -219,10 +220,11 @@ public class ConnectionErasures implements SmartInitializingSingleton {
 
     /** The owners erase by workspace, so an erasure would also take the data of a live connection of the same family. */
     private void requireNoLiveConnection(Connection ended, long workspaceId) {
-        boolean shared = connections.findViewsByWorkspaceId(workspaceId).stream()
-                .anyMatch(other ->
-                        other.kind().family() == ended.getKind().family() && other.state() == ConnectionState.ACTIVE);
-        if (shared)
+        var active = connections.findViewsByWorkspaceId(workspaceId).stream()
+                .filter(other -> other.state() == ConnectionState.ACTIVE)
+                .map(ConnectionQueries.ConnectionView::kind)
+                .toList();
+        if (ConnectionLife.takesDataOfActive(ended.getKind(), active))
             throw new IllegalStateException(
                     "The erasure would also take the data of the live connection. Disconnect it: "
                             + "this erases the data of both");
