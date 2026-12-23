@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionUpkeep;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenInUseException;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenRenewer;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
@@ -109,6 +110,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private StoredConnectionQuery storedConnections;
 
     @Autowired
     private ActiveWorkspaceIds activeWorkspaces;
@@ -898,6 +902,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         tokens,
                         sharedTokens,
                         registrar,
+                        storedConnections,
                         activeWorkspaces,
                         () -> true,
                         instanceWebhooks)

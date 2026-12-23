@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
@@ -48,6 +49,9 @@ class ConnectionUpkeepTest extends BaseUnitTest {
     private WebhookRegistrar registrar;
 
     @Mock
+    private StoredConnectionQuery connections;
+
+    @Mock
     private ActiveWorkspaceIds workspaces;
 
     private final InstanceWebhooksFixture instance =
@@ -61,7 +65,8 @@ class ConnectionUpkeepTest extends BaseUnitTest {
         lenient().when(gitlab.isConfigured()).thenReturn(true);
         lenient().when(outline.isConfigured()).thenReturn(true);
         lenient().when(registrar.check(anyLong(), any(), anyBoolean(), any())).thenReturn(Outcome.COMPLETE);
-        lenient().when(workspaces.activeWorkspaceIds()).thenReturn(List.of(1L, 2L, 3L));
+        lenient().when(connections.findActiveWorkspaceIds(any())).thenReturn(List.of(1L, 2L, 3L));
+        lenient().when(workspaces.isActive(anyLong())).thenReturn(true);
         lenient().when(renewal.kind()).thenReturn(IntegrationKind.GITLAB);
         upkeep = new ConnectionUpkeep(
                 List.of(renewal),
@@ -69,6 +74,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
                 tokens,
                 sharedTokens,
                 registrar,
+                connections,
                 workspaces,
                 instance,
                 instance);
@@ -98,12 +104,28 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
     @Test
     void shouldCheckNoConnectionOfAWorkspaceThatIsNotActive() {
-        when(workspaces.activeWorkspaceIds()).thenReturn(List.of(2L));
+        when(workspaces.isActive(1L)).thenReturn(false);
 
         upkeep.checkAll();
 
+        verify(tokens, never()).check(eq(1L), any());
         verify(registrar, never()).check(eq(1L), any(), anyBoolean(), any());
+        verify(tokens).check(2L, renewal);
         verify(registrar).check(2L, gitlab, true, Duration.ZERO);
+    }
+
+    @Test
+    void shouldAskNothingAboutAWorkspaceWithoutAConnectionOfTheTool() {
+        when(connections.findActiveWorkspaceIds(IntegrationKind.GITLAB)).thenReturn(List.of(1L));
+        when(connections.findActiveWorkspaceIds(IntegrationKind.OUTLINE)).thenReturn(List.of(3L));
+
+        upkeep.checkMissing();
+
+        verify(tokens).isDue(1L, renewal);
+        verify(registrar).isDue(1L, gitlab);
+        verify(registrar).isDue(3L, outline);
+        verifyNoMoreInteractions(tokens, registrar);
+        verify(workspaces, never()).isActive(2L);
     }
 
     /** The first webhook that a provider reports decides which address the database belongs to. */

@@ -45,6 +45,7 @@ public class ConnectionUpkeep {
     private final TokenRenewer tokens;
     private final SharedTokens sharedTokens;
     private final WebhookRegistrar registrar;
+    private final StoredConnectionQuery connections;
     private final ActiveWorkspaceIds workspaces;
     private final ProviderChangesQuery providerChanges;
     private final InstanceWebhooks instanceWebhooks;
@@ -148,9 +149,16 @@ public class ConnectionUpkeep {
         }
     }
 
-    /** Each check finds the connection itself. It asks nothing about a workspace that has none of this kind. */
+    /**
+     * Visits each workspace with an active connection of this kind, so a run costs nothing for the other workspaces. A
+     * suspended or purged workspace keeps its connection, but it must not call the provider.
+     */
     private void forEachWorkspace(IntegrationKind kind, LongConsumer check) {
-        for (long workspaceId : workspaces.activeWorkspaceIds()) guarded(kind, workspaceId, check);
+        for (long workspaceId : connections.findActiveWorkspaceIds(kind)) {
+            guarded(kind, workspaceId, id -> {
+                if (workspaces.isActive(id)) check.accept(id);
+            });
+        }
     }
 
     /** The failure of one connection does not stop the others. */
