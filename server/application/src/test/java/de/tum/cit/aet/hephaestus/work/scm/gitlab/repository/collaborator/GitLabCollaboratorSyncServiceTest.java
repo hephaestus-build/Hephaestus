@@ -561,7 +561,8 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 new GitLabRateLimitTracker(new SimpleMeterRegistry()),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                new SimpleMeterRegistry());
         // The application's builder carries the credential health filter through its customizer.
         var health = new GitLabCredentialHealthFilter(
                 new StaticListableBeanFactory().getBeanProvider(ConnectionProblemRecorder.class));

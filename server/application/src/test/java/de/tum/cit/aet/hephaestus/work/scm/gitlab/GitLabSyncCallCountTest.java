@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Clock;
@@ -89,6 +90,7 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
 
     private final Repository project = TestEntities.repository(5L, "acme/widgets");
     private final MockWebServer server = new MockWebServer();
+    private final MeterRegistry meters = new SimpleMeterRegistry();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -135,6 +137,10 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
         var results = sync(gitlab, Duration.ofSeconds(30));
 
         assertThat(gitlab.counts()).isEqualTo(new Counts(LABEL_PAGES + 1 + ISSUES, 1, 1));
+        assertThat(meters.counter("gitlab.sync.errors.total", "category", "rate_limited")
+                        .count())
+                .as("the page waits and succeeds, and the limit still counts")
+                .isEqualTo(1);
         assertThat(results).containsExactly(SyncResult.completed(LABEL_PAGES), SyncResult.completed(0));
     }
 
@@ -158,8 +164,7 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
         var timeout = Duration.ofSeconds(1);
         var began = Instant.now();
 
-        var result = labelSync(new GitLabRateLimitTracker(new SimpleMeterRegistry()), timeout)
-                .syncLabelsForRepository(WORKSPACE, project);
+        var result = labelSync(new GitLabRateLimitTracker(meters), timeout).syncLabelsForRepository(WORKSPACE, project);
 
         assertThat(gitlab.counts()).as("the page is not asked again").isEqualTo(new Counts(4, 0, 0));
         assertThat(result).isEqualTo(SyncResult.abortedError(3));
@@ -170,7 +175,7 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
 
     private List<SyncResult> sync(CountingGitLab gitlab, Duration timeout) {
         server.setDispatcher(gitlab);
-        var tracker = new GitLabRateLimitTracker(new SimpleMeterRegistry());
+        var tracker = new GitLabRateLimitTracker(meters);
         var links = new GitLabIssueDependencySyncService(
                 issueRepository, repositories, tokens, tracker, WebClient::builder, admission);
         return List.of(
@@ -184,7 +189,8 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
         var config = new GitLabGraphQlConfig(
                 tracker,
                 new ScmServerEndpointPolicy(environment, WebClient.builder(), new ScmEgressProperties(List.of())),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                meters);
         var factory = new ProviderGraphQlClientFactory();
         var health = new GitLabCredentialHealthFilter(
                 new StaticListableBeanFactory().getBeanProvider(ConnectionProblemRecorder.class));
@@ -197,7 +203,7 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
                 health);
         return new GitLabLabelSyncService(
                 clients,
-                new GitLabGraphQlResponseHandler(new GitLabExceptionClassifier(new SimpleMeterRegistry())),
+                new GitLabGraphQlResponseHandler(new GitLabExceptionClassifier(meters)),
                 labels,
                 labelRepository,
                 new GitLabProperties(origin(), timeout, timeout, Duration.ZERO),

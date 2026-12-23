@@ -64,7 +64,8 @@ class GitLabGraphQlConfigRateLimitFilterTest extends BaseUnitTest {
                 tracker,
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                new SimpleMeterRegistry());
         filter = config.rateLimitTrackingFilter();
     }
 

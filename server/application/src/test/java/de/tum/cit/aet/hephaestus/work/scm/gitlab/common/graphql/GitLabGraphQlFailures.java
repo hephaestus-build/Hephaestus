@@ -27,7 +27,8 @@ public final class GitLabGraphQlFailures {
                 new GitLabRateLimitTracker(new SimpleMeterRegistry()),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                new SimpleMeterRegistry());
         var request = ClientRequest.create(HttpMethod.POST, URI.create("https://gitlab.example.com/api/graphql"))
                 .build();
         var failure = new AtomicReference<Throwable>();
