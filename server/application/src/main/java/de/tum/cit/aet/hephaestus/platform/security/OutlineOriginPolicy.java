@@ -29,6 +29,11 @@ public class OutlineOriginPolicy {
 
     private static String canonicalOrigin(String serverUrl) {
         ServerUrlValidator.validate(serverUrl);
+        return originOf(serverUrl);
+    }
+
+    /** One form for each server: lower case, and no port when it is the usual one. It checks nothing. */
+    public static String originOf(String serverUrl) {
         URI uri = URI.create(serverUrl.trim());
         String port = uri.getPort() < 0 || uri.getPort() == 443 ? "" : ":" + uri.getPort();
         return uri.getScheme().toLowerCase(Locale.ROOT) + "://" + uri.getHost().toLowerCase(Locale.ROOT) + port;

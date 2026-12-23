@@ -66,6 +66,18 @@ class ProviderLimitsTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldTakeNoCountFromAnEarlierWindow() {
+        Instant reset = NOW.plusSeconds(600);
+        limits.observed("a", new RateLimitSnapshot(5000, null, reset, NOW, null));
+
+        limits.observed("a", count(0, reset.minusSeconds(300)));
+        assertThat(remaining()).isNull();
+
+        limits.observed("a", count(4000, reset));
+        assertThat(remaining()).isEqualTo(4000);
+    }
+
+    @Test
     void shouldNotHoldCallsForLongerThanADayAfterAWrongHeader() {
         limits.observed("a", wait(Instant.MAX));
 

@@ -58,6 +58,17 @@ class OutlineLimitsTest extends BaseUnitTest {
         assertThat(client.exportDocument(SERVER, "first workspace", "doc-1")).isEqualTo("# body");
     }
 
+    /** The policy approves both forms of the address, so two workspaces can store one server in two ways. */
+    @Test
+    void shouldKnowOneServerWithAndWithoutItsUsualPort() {
+        var client = OutlineClientFixture.client(outline, new MutableClock(NOW, ZoneOffset.UTC), SERVER);
+
+        assertLimited(() -> client.exportDocument(SERVER + ":443", "first workspace", "doc-1"));
+        assertLimited(() -> client.exportDocument(SERVER, "second workspace", "doc-2"));
+
+        assertThat(sent).containsExactly("/api/documents.export");
+    }
+
     @Test
     void shouldSendALimitedWriteOnce() {
         var client = OutlineClientFixture.client(outline, new MutableClock(NOW, ZoneOffset.UTC), SERVER);

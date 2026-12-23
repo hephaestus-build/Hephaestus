@@ -120,20 +120,22 @@ public class ProviderLimits {
     /** Answers arrive out of order, so an older window or a higher count never replaces what is known. */
     private static RateLimitSnapshot join(RateLimitSnapshot known, RateLimitSnapshot answer) {
         Instant reset = later(known.resetAt(), answer.resetAt());
-        Integer remaining;
-        if (known.remaining() == null || !isOfWindow(known, reset)) remaining = answer.remaining();
-        else if (answer.remaining() == null || !isOfWindow(answer, reset)) remaining = known.remaining();
-        else remaining = Integer.valueOf(Math.min(known.remaining(), answer.remaining()));
         return new RateLimitSnapshot(
                 answer.limit() == null ? known.limit() : answer.limit(),
-                remaining,
+                lower(remainingIn(reset, known), remainingIn(reset, answer)),
                 reset,
                 known.observedAt().isAfter(answer.observedAt()) ? known.observedAt() : answer.observedAt(),
                 later(known.throttledUntil(), answer.throttledUntil()));
     }
 
-    private static boolean isOfWindow(RateLimitSnapshot answer, @Nullable Instant reset) {
-        return reset == null || reset.equals(answer.resetAt());
+    /** The count of {@code answer}, or null if it belongs to another window than the one that ends at {@code reset}. */
+    private static @Nullable Integer remainingIn(@Nullable Instant reset, RateLimitSnapshot answer) {
+        return reset == null || reset.equals(answer.resetAt()) ? answer.remaining() : null;
+    }
+
+    private static @Nullable Integer lower(@Nullable Integer one, @Nullable Integer other) {
+        if (one == null) return other;
+        return other == null || one <= other ? one : other;
     }
 
     private static @Nullable Instant later(@Nullable Instant one, @Nullable Instant other) {

@@ -3,12 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -75,8 +74,7 @@ class OutlineLimits {
 
     /** Ends with a space, so that no server name is the beginning of another one. */
     private static String server(String serverUrl) {
-        URI uri = URI.create(serverUrl.trim());
-        return (uri.getScheme() + "://" + uri.getAuthority()).toLowerCase(Locale.ROOT) + " ";
+        return OutlineOriginPolicy.originOf(serverUrl) + " ";
     }
 
     private static @Nullable Integer count(HttpHeaders headers, String name) {
