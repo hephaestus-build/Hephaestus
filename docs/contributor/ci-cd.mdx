@@ -701,7 +701,7 @@ The queue removes an entry when a required check fails or does not report within
 `CI Status Gate` needs every leg, so it cannot fail before the slowest leg ends.
 Two rules end a failed merge group early and free its runners.
 Pull requests keep independent legs running after failure.
-The shared Security scan is a prerequisite on every event, so its failure blocks dependent work.
+A failed `Security` scan blocks the image builds, everything that installs an image, and `Visual review`.
 
 **A failed stage cancels the run.**
 Each stage and each top-level job of `cicd.yml` after `Changes` has a dependent cancel job.
@@ -736,15 +736,18 @@ No ruleset requires that status.
 A fork's token cannot write statuses, so a fork's run publishes no `All CI Passed` status.
 Its `CI Status Gate` job ends in the verdict instead.
 
-**The cheap legs run first.**
-The heavy legs start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
-The heavy legs are `Server package`, `Quality`, `Server tests` and `Images`.
-`Build`, `Kubernetes` and `Release evidence preflight` wait through `Server package` or `Images`.
-Thus, a failed dependency check ends the group before a heavy leg takes a runner ([ADR 0174](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)).
-`Workflow lint`, `Image advisories` and `Pinned upstream images` run beside `Security`.
+**Only what publishes waits for Security.**
+`Images` and `Visual review` start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
+`Kubernetes`, `Chart upgrade`, `Sandbox qualification`, `Server image startup`, the seeded upgrade and `Release evidence preflight` wait through `Images`.
+Thus, no image is built or published from a tree that the scan refused ([ADR 0174](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)).
+
+The other legs run beside `Security`, because a wait adds the time of the scan to every run.
+`Quality`, `Server package`, `Build`, `Test` and `Browser tests` get no secret and no permission to write.
+`CI Status Gate` needs `Security`, so a refused change does not merge.
+In a merge group, a failed scan also cancels the other legs. In a pull request, they run to their end.
 
 One `Security` job calls the scan in every event.
-The image advisory snapshot and pinned upstream image scan remain independent of that prerequisite.
+The image advisory snapshot and the pinned upstream image scan do not wait for it.
 
 **Never force-cancel a merge-group run.**
 A force-cancel skips the `always()` jobs, so `CI Status Gate` never reports.
@@ -786,7 +789,8 @@ The failed job was a top-level job, a stage with one server, or the last integra
 - A stage workflow has no cancel job and no `actions: write`.
 - No workflow, action or script force-cancels a run.
 - Only the cancel jobs, and the listed exceptions, have `actions: write`.
-- The heavy legs wait for the same `Security` scan in every event.
+- The image legs wait for `Security`, and the gate needs it in every event.
+- `Quality`, `Server package`, `Build`, `Test` and `Browser tests` run beside `Security` without a secret and without a permission to write.
 - The reporter reads the gate's `verdict` output.
 
 ## Security and supply-chain controls
@@ -1697,11 +1701,13 @@ So the suites wait for packaging rather than compile the same sources in each of
 The package artifact is kept for one day, so a failed job re-run after that day fails on its download.
 Re-run all jobs instead.
 
-The package job compiles the tests without Error Prone and NullAway (`-PtestAnalysis=false`).
+The package job compiles the production classes and the tests without Error Prone and NullAway (`-PcompileAnalysis=false`).
 The analysis can fail the build, but it does not change the bytecode that javac writes.
 Thus, the suites start sooner and still test the same classes.
+The job builds the web app while the production classes compile, because only the packaging reads it.
 
-The server quality leg compiles the tests with the analysis (`gate:server-test-analysis`), and a finding fails that leg.
+The server quality leg compiles both with the analysis, and a finding fails that leg.
+`pmdMain` in `gate:server` needs the production classes, and `gate:server-test-analysis` compiles the tests.
 That leg runs whenever a Java compile input can change: `server/**`, `.java-version` or the setup actions.
 A push to `main` runs Quality only for a version bump. Its merge group ran the analysis on the same tree.
 Locally, every server test task compiles the tests with the analysis.
@@ -1802,8 +1808,8 @@ A commit from before an image was renamed or added published nothing under that 
 ## Parallelism and concurrency
 
 - `Quality` legs start from source. `Server tests` suites and `Build` gates start when `Server package`
-  uploads its artifact. In every event, `Quality` and `Server package` start after `Security`:
-  [Fail fast in the merge queue](#fail-fast-in-the-merge-queue).
+  uploads its artifact. `Quality` and `Server package` start after `Changes`, beside `Security`:
+  [Network access in a merge group](#network-access-in-a-merge-group).
 - The unit and the architecture tier run in separate jobs, `Unit` and `Architecture`.
   The unit tier runs in two test JVMs, which is the cap that `org.gradle.workers.max` sets.
   In one job, its JVMs would share those two servers with the architecture tier.
