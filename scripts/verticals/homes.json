@@ -1462,7 +1462,6 @@
 		"connections.provider.slack.SlackStoredBindings": "SlackStoredConnections",
 		"connections.provider.slack.connection.AbstractSlackRemovalMessageHandler": "AbstractSlackRemovalEventHandler",
 		"connections.provider.slack.connection.SlackAppUninstalledMessageHandler": "SlackAppUninstalledEventHandler",
-		"connections.provider.slack.connection.SlackBindingGenerations": "SlackConnectionGenerations",
 		"connections.provider.slack.connection.SlackTokensRevokedMessageHandler": "SlackTokensRevokedEventHandler",
 		"connections.provider.slack.connection.SlackUninstallService": "SlackBotTokenRevocationService",
 		"connections.provider.slack.connection.SlackWorkspaceResolver": "SlackConnectionResolver",
