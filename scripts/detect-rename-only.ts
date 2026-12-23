@@ -2,7 +2,7 @@
  * Writes `rename-only=true` to `$GITHUB_OUTPUT` when this pull request head differs from the last head
  * with a successful CI/CD run only in that `db/changelog/next/` files moved to a later name.
  * `vp run db:reorder` makes such a move. The pull request then runs the order guard and the migration-chain
- * replay instead of its whole fast tier, and the merge group still runs everything
+ * replay instead of its whole fast tier, and the merge group still runs its whole tier
  * (docs/contributor/ci-cd.mdx § Rename-only heads).
  *
  * The decision compares each head's own diff, from its merge base with the pull request's base, as

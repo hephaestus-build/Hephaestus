@@ -62,7 +62,7 @@ jobs:
       # execute Unit and Architecture; generated-artifact drift stays on every selected server PR.
       migration-only: ${{ github.event_name == 'pull_request' && steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.full == 'false' && steps.release_candidate.outputs.release-candidate != 'true' && steps.filter.outputs.migrations == 'true' && steps.filter.outputs.non-migration != 'true' }}
       # A layer of a stack runs only format, lint, types, prose, the quality legs' own tests and, for a
-      # server change, the server package and Unit. The merge group, which runs everything, is the
+      # server change, the server package and Unit. The merge group, which runs every suite, is the
       # verdict on the stack: ci-cd.mdx § Light tier for stacked layers.
       light-tier: ${{ steps.opt_in.outputs.light == 'true' }}
       # The pull request's base when the run read it. A re-run replays the event, whose base may be old.
@@ -623,8 +623,8 @@ jobs:
               - '.vscode/settings.json'
             evals:
               - 'evals/**'
-            # Select Windows early for paths outside the excluded trees and instruction files.
-            # The merge queue retains the full tooling leg.
+            # Select Windows for paths outside the excluded trees and instruction files.
+            # quality-nightly.yml runs it each night for every path. A merge group runs it only for a release.
             windows:
               - '**'
               - '!server/**'
@@ -1421,8 +1421,9 @@ jobs:
       application_server_changed: ${{ (needs.detect-changes.outputs.server == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       tooling_changed: ${{ (needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
-      windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
-      client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      # A merge group leaves Windows and the client generators to quality-nightly.yml, but not for a release.
+      windows_changed: ${{ (github.event_name != 'merge_group' || needs.detect-changes.outputs.release-candidate == 'true') && needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
+      client_generators_changed: ${{ (github.event_name != 'merge_group' || needs.detect-changes.outputs.release-candidate == 'true') && (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.release-candidate == 'true') && 'true' || 'false' }}
       android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       # Neither Swift job uses the shared toolchain. Reserve macOS for changes to the iOS app.
       ios_changed: ${{ needs.detect-changes.outputs.ios }}

@@ -37,7 +37,15 @@ function evaluate(expression: unknown, context: unknown): string {
 	return new Evaluator(parsed, dictionary).evaluate().coerceString();
 }
 
-function windows(paths: string[], event = "pull_request", queueTier = "false", selection?: string) {
+function windows(
+	paths: string[],
+	event = "pull_request",
+	{
+		queueTier = event === "pull_request" ? "false" : "true",
+		selection,
+		release = "false",
+	}: { queueTier?: string; selection?: string; release?: string } = {},
+) {
 	// paths-filter uses picomatch; these literal paths and ** globs share minimatch's dotfile semantics.
 	const matches =
 		selection ??
@@ -56,7 +64,12 @@ function windows(paths: string[], event = "pull_request", queueTier = "false", s
 		steps: { filter: { outputs: { windows: matches } } },
 	});
 	const changed = evaluate(cicd.getIn(["jobs", "Quality", "with", "windows_changed"]), {
-		needs: { "detect-changes": { outputs: { windows: output, "queue-tier": queueTier } } },
+		github: { event_name: event },
+		needs: {
+			"detect-changes": {
+				outputs: { windows: output, "queue-tier": queueTier, "release-candidate": release },
+			},
+		},
 	});
 	return evaluate(quality.getIn(["jobs", "windows", "if"]), {
 		github: { event_name: event },
@@ -64,7 +77,7 @@ function windows(paths: string[], event = "pull_request", queueTier = "false", s
 	});
 }
 
-void test("server, documentation, release notes and instructions keep Windows verification in the queue", () => {
+void test("server, documentation, release notes and instructions leave Windows to the nightly run", () => {
 	const paths = [
 		"server/application/src/main/java/Example.java",
 		"server/application/src/test/resources/fixture.json",
@@ -75,12 +88,15 @@ void test("server, documentation, release notes and instructions keep Windows ve
 		"server/CLAUDE.md",
 	];
 	assert.equal(windows(paths), "false");
-	for (const event of ["merge_group", "push", "workflow_dispatch"]) {
+	for (const event of ["push", "workflow_dispatch"]) {
 		assert.equal(windows(paths, event), "true", event);
 	}
-	assert.equal(windows(paths, "pull_request", "true"), "true");
-	assert.equal(windows(paths, "pull_request", ""), "true");
-	assert.equal(windows(paths, "pull_request", "false", ""), "true");
+	const merged = [...paths, "scripts/check-toolchain.ts"];
+	assert.equal(windows(merged, "merge_group"), "false");
+	assert.equal(windows(paths, "merge_group", { release: "true" }), "true");
+	assert.equal(windows(paths, "pull_request", { queueTier: "true" }), "true");
+	assert.equal(windows(paths, "pull_request", { queueTier: "" }), "true");
+	assert.equal(windows(paths, "pull_request", { selection: "" }), "true");
 	assert.equal(
 		quality.getIn(["on", "workflow_call", "inputs", "windows_changed", "default"]),
 		"true",
@@ -106,4 +122,35 @@ void test("Windows inputs and unknown paths also select the PR leg in a mixed ch
 	]) {
 		assert.equal(windows(["docs/contributor/ci-cd.mdx", path]), "true", path);
 	}
+});
+
+void test("a merge group runs the client generators only for a release", () => {
+	for (const [event, matched, release, runs] of [
+		["pull_request", "true", "false", "true"],
+		["pull_request", "false", "false", "false"],
+		["merge_group", "true", "false", "false"],
+		["merge_group", "false", "true", "true"],
+	] as const) {
+		const changed = evaluate(cicd.getIn(["jobs", "Quality", "with", "client_generators_changed"]), {
+			github: { event_name: event },
+			needs: {
+				"detect-changes": {
+					outputs: { "client-generators": matched, "release-candidate": release },
+				},
+			},
+		});
+		assert.equal(changed, runs, `${event}, release: ${release}`);
+	}
+});
+
+void test("the nightly run on main selects the legs that a merge group leaves out", async () => {
+	const nightly = parseDocument(await readFile(".github/workflows/quality-nightly.yml", "utf8"));
+	assert.ok(nightly.hasIn(["on", "schedule"]));
+	const inputs = nightly.getIn(["jobs", "Quality", "with"]);
+	assert.ok(isMap(inputs));
+	for (const name of ["tooling_changed", "windows_changed", "client_generators_changed"]) {
+		assert.equal(evaluate(inputs.get(name), {}), "true", name);
+	}
+	const reporter = await readFile(".github/workflows/scheduled-failures.yml", "utf8");
+	assert.ok(reporter.includes(`- "${asString(nightly.get("name"), "workflow name")}"`));
 });
