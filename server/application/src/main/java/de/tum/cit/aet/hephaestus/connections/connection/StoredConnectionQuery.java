@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.time.Instant;
 import java.util.Collection;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class StoredConnectionQuery {
     private final ConnectionRepository connections;
+    private final ConnectionWebhooks webhooks;
 
     /** The workspace's connections of this kind in any state, the newest first. */
     public List<StoredConnection> findAll(long workspaceId, IntegrationKind kind) {
@@ -45,6 +47,29 @@ public class StoredConnectionQuery {
                 .findFirst();
     }
 
+    /**
+     * The active connection that registered this webhook and receives its deliveries on {@code route}. Empty when the
+     * webhook is not known, another route received it, or the connection forgot it, as each reconnect does.
+     */
+    public Optional<StoredConnection> findActive(
+            IntegrationKind kind, WebhookSet.Target target, String webhookId, String route) {
+        // Each registration has its own random route, so at most one connection has it.
+        return webhooks.holders(target, webhookId).stream()
+                .filter(holder -> route.equals(holder.route()))
+                .findFirst()
+                .flatMap(holder ->
+                        findActive(new WorkspaceConnectionRef(kind, holder.workspaceId(), null, holder.connectionId())))
+                // A reconnect, also at another address, replaces the fencing token as it forgets the webhook. So the
+                // webhook is read again after the connection: the new server must not receive work of the old one.
+                .filter(connection -> isRegistered(connection, webhookId, route));
+    }
+
+    private boolean isRegistered(StoredConnection connection, String webhookId, String route) {
+        WebhookSet now = webhooks.find(connection.workspaceId(), connection.id());
+        return route.equals(now.route())
+                && now.hooks().stream().anyMatch(hook -> hook.nativeId().equals(webhookId));
+    }
+
     /** The connection whose data is stored: the active one, or the latest removed one that waits for its erasure. */
     public Optional<StoredConnection> findStored(long workspaceId, IntegrationKind kind) {
         return findActive(workspaceId, kind)
@@ -64,6 +89,14 @@ public class StoredConnectionQuery {
     public Optional<Long> findActiveWorkspaceId(IntegrationKind kind, String providerAccountId) {
         return only(connections.findWorkspaceIdsByKindAndProviderAccountIdAndState(
                 kind, providerAccountId, ConnectionState.ACTIVE, Limit.of(2)));
+    }
+
+    /**
+     * The workspace whose active connection uses this account, else the latest that used it. A removed connection stays
+     * as history, so a late report of the provider still finds its workspace.
+     */
+    public Optional<Long> findLatestWorkspaceId(IntegrationKind kind, String providerAccountId) {
+        return connections.findLatestWorkspaceId(kind, providerAccountId);
     }
 
     /** The only workspace that still stores the data of a removed connection to this account. */

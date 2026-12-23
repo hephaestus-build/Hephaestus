@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
@@ -39,7 +40,8 @@ class SlackGrantsTest extends BaseUnitTest {
     private final ConnectionRepository connections = mock(ConnectionRepository.class);
     private final CredentialReader credentials = mock(CredentialReader.class);
     private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(17L);
-    private final SlackGrants grants = new SlackGrants(new StoredConnectionQuery(connections), credentials, workspaces);
+    private final SlackGrants grants = new SlackGrants(
+            new StoredConnectionQuery(connections, mock(ConnectionWebhooks.class)), credentials, workspaces);
 
     private void connection(@Nullable String botUserId, boolean active) {
         lenient()

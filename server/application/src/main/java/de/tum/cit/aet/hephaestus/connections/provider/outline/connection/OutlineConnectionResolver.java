@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
@@ -31,7 +30,6 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
     private final StoredConnectionQuery connections;
-    private final ConnectionWebhooks webhooks;
     private final CredentialReader credentials;
     private final OutlineOriginPolicy originPolicy;
     private final WorkspaceSummaryQuery workspaceStates;
@@ -98,43 +96,30 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     @Override
     public Optional<Grant> forDelivery(String subscriptionId, @Nullable String route) {
         if (subscriptionId.isBlank() || route == null) return Optional.empty();
-        // Each subscription has its own random route, so at most one connection has it.
-        var usable = webhooks.holders(WebhookSet.Target.SUBSCRIPTION, subscriptionId).stream()
-                .filter(holder -> route.equals(holder.route()))
-                .flatMap(holder -> find(new WorkspaceConnectionRef(
-                                IntegrationKind.OUTLINE, holder.workspaceId(), null, holder.connectionId()))
-                        .filter(grant -> originPolicy.allows(grant.serverUrl()))
-                        .stream())
-                .findFirst();
-        if (usable.isEmpty()) {
+        var grant = connections
+                .findActive(IntegrationKind.OUTLINE, WebhookSet.Target.SUBSCRIPTION, subscriptionId, route)
+                .filter(this::admits)
+                .map(OutlineConnectionResolver::grantOf)
+                .filter(found -> originPolicy.allows(found.serverUrl()));
+        if (grant.isEmpty()) {
             log.debug(
                     "outline.consumer: no usable connection has the subscription and the route of a delivery, dropping");
-            return Optional.empty();
         }
-        var grant = usable.get();
-        // A reconnect, also at another address, forgets the subscription as it changes the grant. So the
-        // subscription is read after the grant: the new server must not receive work of the old one.
-        WebhookSet stored = webhooks.find(grant.workspaceId(), grant.connectionId());
-        boolean current = stored.single()
-                .filter(subscription -> subscription.nativeId().equals(subscriptionId))
-                .isPresent();
-        if (!current || !route.equals(stored.route())) {
-            log.warn("outline.consumer: delivery route does not match its subscription, dropping");
-            return Optional.empty();
-        }
-        return Optional.of(grant);
+        return grant;
     }
 
     private Optional<StoredConnection> active(long workspaceId) {
-        return connections
-                .findActive(workspaceId, IntegrationKind.OUTLINE)
-                .filter(connection -> connection.config() instanceof OutlineConfig config
-                        && isNamed(config.teamId())
-                        && isNamed(config.serverUrl())
-                        && workspaceStates
-                                .findState(workspaceId)
-                                .filter(WorkspaceState::active)
-                                .isPresent());
+        return connections.findActive(workspaceId, IntegrationKind.OUTLINE).filter(this::admits);
+    }
+
+    private boolean admits(StoredConnection connection) {
+        return connection.config() instanceof OutlineConfig config
+                && isNamed(config.teamId())
+                && isNamed(config.serverUrl())
+                && workspaceStates
+                        .findState(connection.workspaceId())
+                        .filter(WorkspaceState::active)
+                        .isPresent();
     }
 
     private static boolean isNamed(@Nullable String value) {

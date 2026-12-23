@@ -16,12 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
@@ -113,7 +112,6 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         });
         var access = new OutlineConnectionResolver(
                 connections,
-                mock(ConnectionWebhooks.class),
                 credentials,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 WorkspaceSummaryFixtures.active(WS),
@@ -192,8 +190,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                     COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
         });
 
-        assertThatThrownBy(() -> service.register(WS, COLLECTION_ID))
-                .isInstanceOf(ConnectionModeConflictException.class);
+        assertThatThrownBy(() -> service.register(WS, COLLECTION_ID)).isInstanceOf(ChangedException.class);
         verify(collectionRepository, never()).save(any());
         verifyNoInteractions(syncScheduler);
     }

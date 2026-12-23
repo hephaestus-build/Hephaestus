@@ -15,10 +15,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
@@ -90,7 +90,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private StoredConnectionQuery storedConnections;
 
     @Autowired
     private ProviderUninstalls uninstalls;
@@ -174,11 +174,10 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
                 appTokens,
                 copies,
                 installations,
-                installationConnections,
                 workspaceSummaries,
                 connector,
                 scopeFilter,
-                connectionQueries,
+                storedConnections,
                 uninstalls,
                 recorder,
                 failing);

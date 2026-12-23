@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
@@ -91,6 +92,9 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private InstallationConnections installationConnections;
+
+    @Autowired
+    private StoredConnectionQuery storedConnections;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -365,7 +369,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
                 providers,
                 new GitHubInstallationReader(github),
                 gate,
-                installationConnections,
+                storedConnections,
                 workspaceSummaries,
                 memberships,
                 scopeFilter,

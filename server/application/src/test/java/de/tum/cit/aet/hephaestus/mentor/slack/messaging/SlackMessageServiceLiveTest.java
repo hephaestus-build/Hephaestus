@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -71,7 +72,7 @@ class SlackMessageServiceLiveTest {
         when(connections.findByIdAndWorkspaceId(42L, workspaceId)).thenReturn(Optional.of(connection));
 
         var grants = new SlackGrants(
-                new StoredConnectionQuery(connections),
+                new StoredConnectionQuery(connections, mock(ConnectionWebhooks.class)),
                 CredentialReaders.forTests(connections, converter),
                 WorkspaceSummaryFixtures.active(workspaceId));
         var calls = LocalSlack.calls(LocalSlack.configOf(SlackProperties.SLACK), grants, (_, _, _) -> {});

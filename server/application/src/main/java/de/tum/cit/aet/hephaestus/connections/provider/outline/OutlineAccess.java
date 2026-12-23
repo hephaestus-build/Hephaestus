@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.io.Serial;
@@ -10,6 +9,8 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The workspace's only usable Outline binding. Every supplied identifier must match it. */
 public interface OutlineAccess {
@@ -87,12 +88,12 @@ public interface OutlineAccess {
     }
 
     /** The admitted connection or its key changed. A call that ends with this did not send its next request. */
-    final class ChangedException extends ConnectionModeConflictException {
+    final class ChangedException extends ResponseStatusException {
         @Serial
         private static final long serialVersionUID = 1L;
 
         public ChangedException() {
-            super("The Outline connection changed. Reload the page and try again.");
+            super(HttpStatus.CONFLICT, "The Outline connection changed. Reload the page and try again.");
         }
     }
 }

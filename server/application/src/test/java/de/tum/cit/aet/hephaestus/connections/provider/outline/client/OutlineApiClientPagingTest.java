@@ -7,8 +7,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -91,7 +91,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         when(access.current(grant)).thenAnswer(invocation -> calls.get() == 0 ? Optional.of(grant) : Optional.empty());
 
         assertThatThrownBy(() -> grant.call(access, () -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID)))
-                .isInstanceOf(ConnectionModeConflictException.class);
+                .isInstanceOf(ChangedException.class);
         assertThat(calls).hasValue(1);
     }
 

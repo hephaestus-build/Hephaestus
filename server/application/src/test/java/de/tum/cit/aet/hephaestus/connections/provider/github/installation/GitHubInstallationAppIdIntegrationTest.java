@@ -10,9 +10,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
@@ -63,9 +62,6 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallations gitHubInstallations;
 
     @Autowired
-    private InstallationConnections installations;
-
-    @Autowired
     private WorkspaceSummaryQuery workspaces;
 
     @Autowired
@@ -75,7 +71,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private WorkspaceScopeFilter scopeFilter;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private StoredConnectionQuery storedConnections;
 
     @Autowired
     private ProviderUninstalls uninstalls;
@@ -117,11 +113,10 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
                 appTokens,
                 copies,
                 gitHubInstallations,
-                installations,
                 workspaces,
                 connector,
                 scopeFilter,
-                connectionQueries,
+                storedConnections,
                 uninstalls,
                 recorder,
                 installationListener);

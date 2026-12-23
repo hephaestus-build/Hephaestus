@@ -13,13 +13,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
@@ -64,7 +63,6 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         return new OutlineConnectionAdminService(
                 new OutlineConnectionResolver(
                         connections,
-                        mock(ConnectionWebhooks.class),
                         credentials,
                         new OutlineOriginPolicy(Set.of(SERVER_URL)),
                         WorkspaceSummaryFixtures.active(WS),
@@ -131,7 +129,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
             return new OutlineApiClient.OutlineIdentity("team-1", "Acme", "user-1");
         });
 
-        assertThatThrownBy(() -> admin.tokenStatus(WS)).isInstanceOf(ConnectionModeConflictException.class);
+        assertThatThrownBy(() -> admin.tokenStatus(WS)).isInstanceOf(ChangedException.class);
         verify(apiClient, never()).describeToken(any(), any());
     }
 

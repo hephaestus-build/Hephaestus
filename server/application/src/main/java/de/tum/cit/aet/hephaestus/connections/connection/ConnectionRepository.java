@@ -500,6 +500,19 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("state") ConnectionState state,
             Limit limit);
 
+    /** The workspace with an active connection to this account, else the one that was made last. */
+    @Query("""
+            SELECT c.workspaceId FROM Connection c
+            WHERE c.kind = :kind AND c.providerAccountId = :providerAccountId
+            ORDER BY CASE
+                       WHEN c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE THEN 0
+                       ELSE 1
+                     END,
+                     c.id DESC
+            LIMIT 1
+            """)
+    Optional<Long> findLatestWorkspaceId(IntegrationKind kind, String providerAccountId);
+
     interface ActiveGrantRow {
         long getId();
 

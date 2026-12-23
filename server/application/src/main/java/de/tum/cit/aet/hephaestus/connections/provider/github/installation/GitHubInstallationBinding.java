@@ -4,10 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
@@ -46,11 +44,10 @@ public class GitHubInstallationBinding {
     private final GitHubAppTokenService appTokens;
     private final PersonDataCopyFence copies;
     private final GitHubInstallations gitHubInstallations;
-    private final InstallationConnections installations;
     private final WorkspaceSummaryQuery workspaces;
     private final InstallationConnector connector;
     private final WorkspaceScopeFilter scopeFilter;
-    private final ConnectionQueries connections;
+    private final StoredConnectionQuery connections;
     private final ProviderUninstalls uninstalls;
     private final ConnectionProblemRecorder recorder;
     private final InstallationListener work;
@@ -88,8 +85,7 @@ public class GitHubInstallationBinding {
 
     /** GitHub listed the installation for the configured App, so a connection without an App ID gets the one of this App. */
     public void recordApp(long installationId) {
-        installations
-                .findWorkspaceId(installationId)
+        findWorkspaceId(installationId)
                 .ifPresent(workspaceId -> connector.recordApp(workspaceId, installationId, appTokens.appId()));
     }
 
@@ -152,8 +148,9 @@ public class GitHubInstallationBinding {
     public void reportSuspension(long installationId, boolean suspended) {
         lockKnownWorkspace(installationId)
                 .ifPresent(workspace -> connections
-                        .findByProviderAccountId(workspace.id(), IntegrationKind.GITHUB, Long.toString(installationId))
-                        .filter(connection -> connection.state() == ConnectionState.ACTIVE)
+                        .findActive(workspace.id(), IntegrationKind.GITHUB)
+                        .filter(connection -> Long.toString(installationId)
+                                .equals(connection.config().providerAccountId()))
                         .ifPresent(connection -> recorder.report(
                                 connection.id(),
                                 workspace.id(),
@@ -167,8 +164,7 @@ public class GitHubInstallationBinding {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requestSync(long installationId) {
-        installations
-                .findWorkspaceId(installationId)
+        findWorkspaceId(installationId)
                 .flatMap(workspaces::findState)
                 .filter(WorkspaceState::active)
                 .filter(workspace -> !gitHubInstallations.awaitsPerson(workspace.id(), installationId))
@@ -246,7 +242,11 @@ public class GitHubInstallationBinding {
     }
 
     private Optional<WorkspaceState> lockKnownWorkspace(long installationId) {
-        return installations.findWorkspaceId(installationId).flatMap(workspaces::findStateForUpdate);
+        return findWorkspaceId(installationId).flatMap(workspaces::findStateForUpdate);
+    }
+
+    private Optional<Long> findWorkspaceId(long installationId) {
+        return connections.findLatestWorkspaceId(IntegrationKind.GITHUB, Long.toString(installationId));
     }
 
     /** Whether an installation without a workspace gets one now. One that waits is recorded. */

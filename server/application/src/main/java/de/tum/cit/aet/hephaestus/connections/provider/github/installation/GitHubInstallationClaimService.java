@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubUserAuthorizationException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -38,7 +39,7 @@ public class GitHubInstallationClaimService {
     private final GitProviderRegistry providers;
     private final GitHubInstallationReader github;
     private final GitHubInstallations gate;
-    private final InstallationConnections installations;
+    private final StoredConnectionQuery connections;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceMemberships memberships;
     private final WorkspaceScopeFilter scopeFilter;
@@ -50,7 +51,7 @@ public class GitHubInstallationClaimService {
             GitProviderRegistry providers,
             GitHubInstallationReader github,
             GitHubInstallations gate,
-            InstallationConnections installations,
+            StoredConnectionQuery connections,
             WorkspaceSummaryQuery workspaces,
             WorkspaceMemberships memberships,
             WorkspaceScopeFilter scopeFilter,
@@ -60,7 +61,7 @@ public class GitHubInstallationClaimService {
         this.providers = providers;
         this.github = github;
         this.gate = gate;
-        this.installations = installations;
+        this.connections = connections;
         this.workspaces = workspaces;
         this.memberships = memberships;
         this.scopeFilter = scopeFilter;
@@ -106,8 +107,8 @@ public class GitHubInstallationClaimService {
         GitHubInstallationReader.Installation live = github.read(installationId);
         return Objects.requireNonNull(transactions.execute(status -> {
             gate.hold(installationId, live.accountId(), live.kind());
-            Optional<WorkspaceSummaryQuery.WorkspaceState> workspace = installations
-                    .findWorkspaceId(installationId)
+            Optional<WorkspaceSummaryQuery.WorkspaceState> workspace = connections
+                    .findLatestWorkspaceId(IntegrationKind.GITHUB, Long.toString(installationId))
                     .flatMap(workspaces::findState)
                     .filter(w -> !Workspace.WorkspaceStatus.PURGED.name().equals(w.status()));
             if (workspace.isPresent()) {

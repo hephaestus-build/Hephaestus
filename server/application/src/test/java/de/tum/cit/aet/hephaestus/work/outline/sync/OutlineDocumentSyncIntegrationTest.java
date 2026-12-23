@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -38,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
@@ -377,7 +377,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(Optional.empty());
         var admitting = new OutlineConnectionResolver(
                 storedConnections,
-                connectionWebhooks,
                 credentialReader,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 workspaceStates,
@@ -394,7 +393,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, deletion.subject());
 
         assertThatThrownBy(() -> inbox.dispatch(delivery, 1, RECEIVED_AT, () -> handler.onMessage(deletion)))
-                .isInstanceOf(ConnectionModeConflictException.class);
+                .isInstanceOf(ChangedException.class);
         assertThat(bodyOf(connectionId)).isEqualTo("delete this body");
 
         inbox.dispatch(delivery, 1, RECEIVED_AT, () -> handler.onMessage(deletion));

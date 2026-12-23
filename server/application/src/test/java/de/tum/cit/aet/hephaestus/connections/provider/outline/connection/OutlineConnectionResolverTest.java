@@ -5,9 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,15 +13,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks.Holder;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
@@ -33,10 +26,8 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,9 +47,6 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     private StoredConnectionQuery connections;
 
     @Mock
-    private ConnectionWebhooks webhooks;
-
-    @Mock
     private CredentialReader credentials;
 
     @Mock
@@ -69,15 +57,10 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     private OutlineConnectionResolver resolver() {
         return new OutlineConnectionResolver(
                 connections,
-                webhooks,
                 credentials,
                 new OutlineOriginPolicy(Set.of(SERVER_URL, OTHER_SERVER_URL)),
                 workspaceStates,
                 recorder);
-    }
-
-    private void registered(String subscriptionId, Holder... holders) {
-        when(webhooks.holders(Target.SUBSCRIPTION, subscriptionId)).thenReturn(List.of(holders));
     }
 
     private void connected(String serverUrl) {
@@ -86,28 +69,28 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
 
     private void connected(String serverUrl, @Nullable String team) {
         when(connections.findActive(WORKSPACE_ID, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(new StoredConnection(
-                        WORKSPACE_ID,
-                        new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L),
-                        true,
-                        new OutlineConfig(serverUrl, team),
-                        true,
-                        null)));
+                .thenReturn(Optional.of(connection(serverUrl, team)));
     }
 
-    private void stored(WebhookSet held) {
-        when(webhooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(held);
+    /** The connection registered the subscription on {@link #ROUTE}. */
+    private void registered(String serverUrl) {
+        when(connections.findActive(IntegrationKind.OUTLINE, Target.SUBSCRIPTION, "sub-1", ROUTE))
+                .thenReturn(Optional.of(connection(serverUrl, "team-1")));
     }
 
-    private static Holder holder(long connectionId, long workspaceId, @Nullable String route) {
-        return new Holder(workspaceId, connectionId, new Hook(UUID.randomUUID(), null, "sub-1", null), route);
+    private static StoredConnection connection(String serverUrl, @Nullable String team) {
+        return new StoredConnection(
+                WORKSPACE_ID,
+                new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L),
+                true,
+                new OutlineConfig(serverUrl, team),
+                true,
+                null);
     }
 
     @Test
     void shouldGiveTheDeliveryToTheConnectionThatRegisteredItsSubscriptionOnThisRoute() {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
-        connected(SERVER_URL);
-        stored(ConnectionWebhookFixtures.subscription("sub-1", ROUTE));
+        registered(SERVER_URL);
 
         var grant = resolver().forDelivery("sub-1", ROUTE).orElseThrow();
 
@@ -117,89 +100,22 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldGiveTheDeliveryToTheConnectionOfItsRouteWhenTwoHoldTheSameSubscriptionId() {
-        registered("sub-1", holder(72L, 43L, "key/other-route"), holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
-        connected(SERVER_URL);
-        stored(ConnectionWebhookFixtures.subscription("sub-1", ROUTE));
-
-        var grant = resolver().forDelivery("sub-1", ROUTE).orElseThrow();
-
-        assertThat(grant.workspaceId()).isEqualTo(WORKSPACE_ID);
-        assertThat(grant.connectionId()).isEqualTo(CONNECTION_ID);
-        verify(webhooks, never()).find(eq(43L), anyLong());
-        verify(connections, never()).findActive(43L, IntegrationKind.OUTLINE);
-    }
-
-    @Test
-    void shouldDropADeliveryThatCameInOnAnotherRoute() {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
-
-        assertThat(resolver().forDelivery("sub-1", "key/other-route")).isEmpty();
-    }
-
-    @Test
-    void shouldDropADeliveryWhenTheRouteWasReplacedDuringTheRead() {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
-        connected(SERVER_URL);
-        stored(ConnectionWebhookFixtures.subscription("sub-1", "key/other-route"));
-
-        assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
-    }
-
-    @Test
-    void shouldDropADeliveryWhenTheSubscriptionHasNoStoredRoute() {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, null));
-
-        assertThat(resolver().forDelivery("sub-1", " ")).isEmpty();
-    }
-
-    @Test
     void shouldDropADeliveryOfASubscriptionThatNoConnectionHas() {
-        registered("forged");
-
         assertThat(resolver().forDelivery("forged", ROUTE)).isEmpty();
     }
 
     @Test
+    void shouldDropADeliveryForAPausedWorkspace() {
+        registered(SERVER_URL);
+        when(workspaceStates.findState(WORKSPACE_ID))
+                .thenReturn(Optional.of(new WorkspaceState(WORKSPACE_ID, "acme", "SUSPENDED", false)));
+
+        assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
+    }
+
+    @Test
     void shouldDropADeliveryOfAServerThatTheOperatorNoLongerAllows() {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
-        connected("https://removed.example.com");
-
-        assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
-    }
-
-    @Test
-    void shouldDropADeliveryWhenTheWorkspaceHasNoUsableConnection() {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
-        when(connections.findActive(WORKSPACE_ID, IntegrationKind.OUTLINE)).thenReturn(Optional.empty());
-
-        assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
-    }
-
-    @Test
-    void shouldDropADeliveryWhenTheWorkspaceNowUsesAnotherConnection() {
-        registered("sub-1", holder(72L, WORKSPACE_ID, ROUTE));
-        connected(SERVER_URL);
-
-        assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
-    }
-
-    /** A reconnect, also at another server, forgets the subscription as it changes the grant. */
-    @Test
-    void shouldDropADeliveryWhenAReconnectForgotItsSubscriptionDuringTheRead() {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
-        connected(OTHER_SERVER_URL);
-        stored(WebhookSet.NONE);
-
-        assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
-    }
-
-    /** The new subscription can post to the same route, so only its own ID tells it from the earlier one. */
-    @Test
-    void shouldDropADeliveryOfASubscriptionThatWasReplacedDuringTheRead() {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
-        connected(SERVER_URL);
-        stored(ConnectionWebhookFixtures.subscription("sub-2", ROUTE));
+        registered("https://removed.example.com");
 
         assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
     }
@@ -209,7 +125,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     void shouldNotReadTheDatabaseForADeliveryWithoutASubscription(String subscriptionId) {
         assertThat(resolver().forDelivery(subscriptionId, ROUTE)).isEmpty();
 
-        verifyNoInteractions(connections, webhooks);
+        verifyNoInteractions(connections);
     }
 
     @ParameterizedTest
@@ -234,7 +150,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     void shouldNotReadTheDatabaseForADeliveryWithoutARoute() {
         assertThat(resolver().forDelivery("sub-1", null)).isEmpty();
 
-        verifyNoInteractions(connections, webhooks);
+        verifyNoInteractions(connections);
     }
 
     @Test

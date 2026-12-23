@@ -5,9 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OpenConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -45,9 +43,8 @@ public class GitHubInstallations {
     private final GitProviderRegistry providers;
     private final PersonDataWriteFence fence;
     private final PersonDataCopyFence copies;
-    private final InstallationConnections installations;
     private final WorkspaceClosing closing;
-    private final ConnectionQueries connections;
+    private final StoredConnectionQuery connections;
     private final OpenConnectAttempts attempts;
 
     public GitHubInstallations(
@@ -56,16 +53,14 @@ public class GitHubInstallations {
             GitProviderRegistry providers,
             PersonDataWriteFence fence,
             PersonDataCopyFence copies,
-            InstallationConnections installations,
             WorkspaceClosing closing,
-            ConnectionQueries connections,
+            StoredConnectionQuery connections,
             OpenConnectAttempts attempts) {
         this.requests = requests;
         this.workspaceProperties = workspaceProperties;
         this.providers = providers;
         this.fence = fence;
         this.copies = copies;
-        this.installations = installations;
         this.closing = closing;
         this.connections = connections;
         this.attempts = attempts;
@@ -91,10 +86,10 @@ public class GitHubInstallations {
     }
 
     private boolean waits(long workspaceId, long installationId) {
-        return connections
-                .findByProviderAccountId(workspaceId, IntegrationKind.GITHUB, Long.toString(installationId))
-                .filter(connection -> connection.state() == ConnectionState.DISCONNECTED)
-                .isPresent();
+        String account = Long.toString(installationId);
+        return connections.findAll(workspaceId, IntegrationKind.GITHUB).stream()
+                .anyMatch(connection -> !connection.active()
+                        && account.equals(connection.config().providerAccountId()));
     }
 
     /**
@@ -199,7 +194,9 @@ public class GitHubInstallations {
         if (!requiresApproval() || !admitAccount(accountId, kind)) return;
         // A person can be connecting the installation: look for its workspace after they finished.
         requests.lock(installationId);
-        if (installations.findWorkspaceId(installationId).isEmpty()) {
+        if (connections
+                .findLatestWorkspaceId(IntegrationKind.GITHUB, Long.toString(installationId))
+                .isEmpty()) {
             requests.recordPending(installationId, accountId, accountLogin, kind.name());
         }
     }
