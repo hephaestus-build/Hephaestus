@@ -191,6 +191,9 @@ Credential erasure keeps its existing deadlines.
 `connection_webhook_registration` and `connection_webhook` hold the webhooks and the Outline subscription of a connection.
 They have provider IDs, a fingerprint of the URL and the Outline route. They name no person.
 A disconnect and a workspace purge delete these rows after they record the removal of each webhook.
+
+A connection that an earlier version disconnected can still have its rows.
+An hourly job deletes them when the disconnect is 24 hours old. A reconnect or a workspace purge deletes them earlier.
 [Provider resource cleanup](/admin/instance-admin#provider-resource-cleanup) describes the admin action.
 
 ## Operator verification

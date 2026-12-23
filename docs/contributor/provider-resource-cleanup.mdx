@@ -14,6 +14,8 @@ This operation removes upstream resources. It does not replace that admission ch
 `provider_resource_operation` keeps the pseudonymous identity without a workspace or person pointer.
 `provider_resource_operation_owner` holds the ID of each connection that requested the removal, and cascades on workspace deletion.
 The same transaction deletes the webhook rows of a connection that ends, because the removal has their identity.
+A connection that an earlier version disconnected can still have its webhook rows.
+A reconnect, a purge or `ConnectionProviderResourceCleanup#expire` deletes them. `expire` waits 24 hours after the disconnect.
 The [personal-data map](/admin/dsms/personal-data-map#security-retention) owns retention and its legal basis.
 
 Every adoption and removal takes the same identity advisory locks, sorted by identity hash, before the connection row lock.
