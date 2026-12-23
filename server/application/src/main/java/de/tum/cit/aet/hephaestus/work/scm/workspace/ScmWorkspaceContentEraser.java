@@ -169,8 +169,12 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             }
         }
 
+        // The teams are locked before their settings, as in the job that deletes them after their retention.
+        List<Team> unassignedTeams = teamRepository.findAllByIdInAndOrganizationIsNull(unassignedTeamIds);
+        // The settings of the other teams go with the teams. These would keep a team that nobody syncs any more.
+        teamRepository.deleteSettingsOfTeamsWithoutOrganization(workspaceId);
         int teamsErased =
-                organization == null ? 0 : eraseOrgTierIfLastWorkspace(workspaceId, organization, unassignedTeamIds);
+                organization == null ? 0 : eraseOrgTierIfLastWorkspace(workspaceId, organization, unassignedTeams);
 
         log.info(
                 "scm.audit: mirror erase — actorAccountId={}, workspaceId={}, erasedRepositories={},"
@@ -183,7 +187,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
                 teamRepository.countByOrganizationIsNull());
     }
 
-    private int eraseOrgTierIfLastWorkspace(long workspaceId, Organization organization, List<Long> unassignedTeamIds) {
+    private int eraseOrgTierIfLastWorkspace(long workspaceId, Organization organization, List<Team> unassignedTeams) {
         workspaces.unlinkOrganization(workspaceId);
 
         long otherTenants = providerAccounts.otherActiveWorkspacesOfOrganization(organization.getId(), workspaceId);
@@ -197,7 +201,10 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         }
 
         List<Team> teams = new ArrayList<>(teamRepository.findAllByOrganizationId(organization.getId()));
-        teams.addAll(teamRepository.findAllById(unassignedTeamIds));
+        // Another workspace whose team sync can still claim the team keeps its settings for it.
+        unassignedTeams.stream()
+                .filter(team -> !UnclaimedTeamRetentionJob.awaitsATeamSync(team, teamRepository, providerAccounts))
+                .forEach(teams::add);
         teamRepository.deleteAll(teams);
         organizationMembershipRepository.deleteByOrganizationId(organization.getId());
         return teams.size();
