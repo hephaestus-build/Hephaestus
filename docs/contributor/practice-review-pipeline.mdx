@@ -2245,8 +2245,8 @@ If the limit refuses the change of a copy, that copy is planned again, because n
 Each of these waits spends an attempt and lasts one minute or more.
 No copy is written twice.
 
-If the attempts end or the connection ends during the wait, the other copies fail.
-An admin can retry them.
+The attempts or the connection can also end during the wait.
+If the result of each started write is known, the other copies then fail, and an admin can retry them.
 If a check at egress refuses the feedback during the wait, for example because delivery is paused, the other copies are withheld.
 
 If the send uses all its attempts, the copy ends Failed.

@@ -415,8 +415,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     /**
-     * Until an edit is on each comment, the card reads the copy that it edits: the links to all comments, and the
-     * withdrawal, also while the edit waits.
+     * Until an edit of the same review is on each comment, the card reads the copy that it edits: the links to all
+     * comments, and the withdrawal, also while the edit waits. An edit by a later review has a row of its own.
      */
     @ParameterizedTest
     @CsvSource({"UNCONFIRMED, PLANNED", "FAILED, FAILED", "DELIVERED, WITHHELD"})
