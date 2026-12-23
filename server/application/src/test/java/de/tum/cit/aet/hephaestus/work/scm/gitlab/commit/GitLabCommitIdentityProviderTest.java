@@ -22,10 +22,10 @@ import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Batch;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.CredentialGeneration;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.CredentialLost;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Pause;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Question;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.ProviderCredentialPauseRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
@@ -161,7 +161,8 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     void shouldLeaveErrorsAndMissingCommitsUnanswered() {
         assertThat(ask("{\"data\":{\"project\":{\"repository\":{\"commit\":null}}}}"))
                 .isEmpty();
-        assertThat(ask("{\"errors\":[{\"message\":\"unavailable\"}]}")).isEmpty();
+        var batch = ask(HttpStatus.OK, new HttpHeaders(), "{\"errors\":[{\"message\":\"unavailable\"}]}");
+        assertThat(batch).isEqualTo(new Batch(Map.of(), null));
         verifyNoInteractions(users);
     }
 
@@ -186,6 +187,44 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
         assertThat(batch.stop()).isEqualTo(new CredentialLost());
         assertThat(batch.answers()).isEmpty();
         assertThat(calls).hasValue(0);
+    }
+
+    private static final Set<Question> TWO_QUESTIONS =
+            new LinkedHashSet<>(List.of(QUESTION, new Question("b".repeat(40), "second@example.com")));
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 200})
+    void shouldAskNothingMoreWithATokenThatGitLabJustRefused(int status) {
+        var batch = ask(
+                HttpStatus.valueOf(status),
+                new HttpHeaders(),
+                "{\"errors\":[{\"message\":\"Invalid token\",\"extensions\":{\"code\":\"UNAUTHENTICATED\"}}]}",
+                TWO_QUESTIONS);
+
+        assertThat(batch).isEqualTo(new Batch(Map.of(), new CredentialLost()));
+        assertThat(calls).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {403, 404})
+    void shouldAskTheNextQuestionWhenAWorkingTokenCannotReadOneCommit(int status) {
+        var batch = ask(HttpStatus.valueOf(status), new HttpHeaders(), "{}", TWO_QUESTIONS);
+
+        assertThat(batch).isEqualTo(new Batch(Map.of(), null));
+        assertThat(calls).hasValue(2);
+    }
+
+    @Test
+    void shouldReadAServerErrorInAnAnswerAsAnOutage() {
+        var batch = ask(
+                HttpStatus.OK,
+                new HttpHeaders(),
+                "{\"errors\":[{\"message\":\"internal\",\"extensions\":{\"code\":\"INTERNAL_ERROR\"}}]}",
+                TWO_QUESTIONS);
+
+        assertThat(batch.stop())
+                .isInstanceOfSatisfying(
+                        Pause.class, pause -> assertThat(pause.cause()).isEqualTo(Pause.Cause.OUTAGE));
     }
 
     @Test
