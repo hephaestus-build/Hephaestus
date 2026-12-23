@@ -458,6 +458,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(upstream.getRequestCount()).isZero();
         var held = attempt();
         assertThat(held).containsEntry("state", "LEASED").containsEntry("end_reason", null);
+        assertThat(number(held, "claims")).isZero();
         assertThat(calls(id(held))).isEmpty();
         owner.update(
                 "UPDATE llm_usage_event SET call_state = 'ENDED', pricing_state = 'NO_CHARGE', cost_usd = 0"
@@ -639,35 +640,60 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A provider that fails each claim's call is bounded by the claims: after the last lapsed lease, the control pass
-     * ends the request and names the provider, and no later run claims or calls again.
+     * An outage spends no claim: the request stays live through more failed claims than it has, and the first claim that
+     * the provider answers decides the review.
      */
     @ParameterizedTest
     @ValueSource(ints = {503, 429, 408})
-    void shouldNameTheProviderWhenItFailsTheLastClaimToo(int status) {
-        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
+    void shouldWaitOutAnOutageThatIsLongerThanItsClaims(int status) {
+        int outage = MentorAttempt.MAX_CLAIMS + 1;
+        for (int claim = 1; claim <= outage; claim++) {
             upstream.enqueue(failure(status));
             assertThat(runner.run(seeds.account())).isZero();
             var leased = attempt();
+            // The lease stays, so the next try waits until it lapses.
             assertThat(leased).containsEntry("state", "LEASED");
-            assertThat(number(leased, "claims")).isEqualTo(claim);
+            assertThat(number(leased, "claims")).isZero();
+            assertThat(runner.run(seeds.account())).isZero();
+            assertThat(upstream.getRequestCount()).isEqualTo(claim);
             lapse(leased);
+            assertThat(control()).isZero();
         }
         upstream.enqueue(answer());
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "NOTHING_TO_SAY");
+        assertThat(refusals()).containsExactly(Map.entry("passing", (double) outage));
+        assertThat(providerEndings()).isZero();
+    }
+
+    /** An outage that lasts until the request's deadline ends the request, which names the provider and is counted. */
+    @Test
+    void shouldNameTheProviderWhenItsOutageLastsUntilTheDeadline() {
+        upstream.enqueue(failure(503));
+        assertThat(runner.run(seeds.account())).isZero();
+        var leased = attempt();
+        lapse(leased);
+        assertThat(control()).isZero();
+        owner.update(
+                "UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE id = ?",
+                leased.get("request_id"));
+        owner.update("UPDATE mentor_attempt SET deadline = now() - interval '1 second' WHERE id = ?", id(leased));
 
         assertThat(control()).isOne();
         assertThat(runner.run(seeds.account())).isZero();
 
-        assertThat(upstream.getRequestCount()).isEqualTo(MentorAttempt.MAX_CLAIMS);
-        var attempt = attempt();
-        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
-        assertThat(number(attempt, "claims")).isEqualTo(MentorAttempt.MAX_CLAIMS);
+        assertThat(upstream.getRequestCount()).isOne();
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
         assertThat(request())
                 .containsEntry("state", "FAILED")
                 .containsEntry("end_reason", "PROVIDER_UNAVAILABLE")
                 .containsEntry("work_outcome", "NOT_RUN");
-        assertThat(calls(id(attempt))).hasSize(MentorAttempt.MAX_CLAIMS);
-        assertThat(refusals()).containsExactly(Map.entry("passing", (double) MentorAttempt.MAX_CLAIMS));
         assertThat(providerEndings()).isOne();
     }
 
@@ -738,14 +764,13 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(providerEndings()).isZero();
     }
 
-    /** The provider failed the claim before the last one, and the last one made no call: its server was lost. */
+    /** The provider failed one claim, and each claim after it made no call: its server was lost. */
     @Test
     void shouldNotNameTheProviderWhenTheLastClaimMadeNoCall() {
         upstream.enqueue(failure(503));
         assertThat(runner.run(seeds.account())).isZero();
         lapse(attempt());
-        claim();
-        lapse(attempt());
+        spendEveryClaimButTheLast();
         claim();
         lapse(attempt());
 
