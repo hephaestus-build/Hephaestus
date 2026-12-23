@@ -74,6 +74,30 @@ class ProviderLimitsTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCountAgainAfterAnAnswerWithAWrongReset() {
+        limits.observed("a", count(7, Instant.MAX));
+
+        limits.observed("a", new RateLimitSnapshot(5000, 4999, NOW.plus(Duration.ofDays(2)), NOW.plusSeconds(1), null));
+
+        assertThat(limits.latest("a"::equals)).get().satisfies(last -> {
+            assertThat(last.remaining()).isEqualTo(4999);
+            assertThat(last.resetAt()).isEqualTo(NOW.plusSeconds(1).plus(Duration.ofDays(1)));
+        });
+    }
+
+    @Test
+    void shouldShowTheLongestWaitBeforeANewerShortOne() {
+        limits.observed("server export", wait(NOW.plusSeconds(600)));
+        limits.observed(
+                "server list", new RateLimitSnapshot(null, null, null, NOW.plusSeconds(1), NOW.plusSeconds(10)));
+
+        assertThat(limits.latest(name -> name.startsWith("server")))
+                .get()
+                .extracting(RateLimitSnapshot::throttledUntil)
+                .isEqualTo(NOW.plusSeconds(600));
+    }
+
+    @Test
     void shouldForgetANameThatNoAnswerMentionedForMoreThanADay() {
         limits.observed("old", new RateLimitSnapshot(25, null, null, NOW.minus(Duration.ofDays(2)), null));
 

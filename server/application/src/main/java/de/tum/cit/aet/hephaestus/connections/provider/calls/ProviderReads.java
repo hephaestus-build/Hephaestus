@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -53,30 +55,42 @@ public class ProviderReads {
      * @param atMost for all attempts together with the waits between them. When the next wait would pass this time, the
      *     read ends with its last failure
      * @param beforeEach whether the call may still be made, checked before each attempt: is the grant current, must the
-     *     limit wait? What it throws ends the read
+     *     limit wait? What it throws ends the read, also when it is an outage
      * @param wholeCall the request together with its whole body, in the time that is left. It stores nothing
      */
     public <T extends @Nullable Object> T read(Duration atMost, Runnable beforeEach, Function<Duration, T> wholeCall) {
         long end = System.nanoTime() + atMost.toNanos();
+        var allowed = new AtomicBoolean();
         var retry = new RetryTemplate(RetryPolicy.builder()
                 .maxRetries(ATTEMPTS - 1)
                 .delay(firstWait)
                 .multiplier(2)
                 .jitter(firstWait.dividedBy(2))
                 .timeout(atMost)
-                .predicate(ProviderReads::isOutage)
+                .predicate(failure -> allowed.get() && isOutage(failure))
                 .build());
         retry.setRetryListener(LOG_REPEATS);
         return retry.invoke(() -> {
+            allowed.set(false);
             beforeEach.run();
+            allowed.set(true);
             // A timeout of zero is no valid timeout.
             return wholeCall.apply(Duration.ofNanos(Math.max(1_000_000, end - System.nanoTime())));
         });
     }
 
     private static boolean isOutage(Throwable failure) {
-        if (ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) != null) return false;
+        if (isLimit(failure)) return false;
         // A connection that breaks inside the body arrives as a plain IOException.
         return TransientFailures.isTransient(failure) || ProviderReply.causeOf(failure, IOException.class) != null;
+    }
+
+    /** Also the refusal as the provider sent it, for a client that did not turn it into a wait. */
+    private static boolean isLimit(Throwable failure) {
+        if (ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) != null) return true;
+        var refusal = ProviderReply.refusalOf(failure);
+        return refusal != null
+                && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                        instanceof ProviderReply.Throttled;
     }
 }

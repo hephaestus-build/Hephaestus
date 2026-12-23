@@ -48,6 +48,9 @@ class ProviderReadsTest extends BaseUnitTest {
                 answer(401),
                 answer(403),
                 answer(404),
+                answer(429),
+                limited(403, "Retry-After", "30"),
+                limited(403, "X-RateLimit-Remaining", "0"),
                 new ProviderReply.ThrottleException(Instant.parse("2026-12-22T12:00:00Z")),
                 new IllegalArgumentException("a body that cannot be read"));
     }
@@ -72,6 +75,15 @@ class ProviderReadsTest extends BaseUnitTest {
                         },
                         left -> fail(answer(503))))
                 .isSameAs(ended);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @MethodSource("outages")
+    void shouldEndWhenTheCheckBeforeAnAttemptMeetsAnOutage(RuntimeException outage) {
+        assertThatThrownBy(() -> reads.read(LONG, () -> fail(outage), left -> "an answer"))
+                .isSameAs(outage);
 
         assertThat(calls).hasValue(1);
     }
@@ -111,5 +123,11 @@ class ProviderReadsTest extends BaseUnitTest {
 
     private static WebClientResponseException answer(int status) {
         return WebClientResponseException.create(status, "", HttpHeaders.EMPTY, new byte[0], null);
+    }
+
+    private static WebClientResponseException limited(int status, String header, String value) {
+        var headers = new HttpHeaders();
+        headers.set(header, value);
+        return WebClientResponseException.create(status, "", headers, new byte[0], null);
     }
 }

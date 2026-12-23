@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ProviderLimits {
-    /** A wrong header must not hold the calls of a limit for longer. It is also how long an unused name is kept. */
+    /** A wrong header must not hold the calls or the window of a limit for longer. It is also how long an unused name is kept. */
     private static final Duration LONGEST_WAIT = Duration.ofDays(1);
 
     private final Map<String, RateLimitSnapshot> observed = new ConcurrentHashMap<>();
@@ -47,21 +47,37 @@ public class ProviderLimits {
         observed.merge(limit, capped(answer), ProviderLimits::join);
     }
 
-    /** The newest observation under the names that {@code limits} accepts; empty when none was limited or measured. */
+    /**
+     * The observation with the longest wait under the names that {@code limits} accepts, or the newest one when none must
+     * wait. Empty when none was limited or measured.
+     */
     public Optional<RateLimitSnapshot> latest(Predicate<String> limits) {
         return observed.entrySet().stream()
                 .filter(entry -> limits.test(entry.getKey()))
                 .map(Map.Entry::getValue)
-                .max(Comparator.comparing(RateLimitSnapshot::observedAt))
+                .max(Comparator.comparing(this::remainingWait).thenComparing(RateLimitSnapshot::observedAt))
                 .map(last -> RateLimitSnapshot.observed(
                         last.limit(), last.remaining(), last.resetAt(), last.observedAt(), last.throttledUntil()));
     }
 
+    private Duration remainingWait(RateLimitSnapshot last) {
+        Instant now = clock.instant();
+        Instant until = last.throttledUntil();
+        return until == null || until.isBefore(now) ? Duration.ZERO : Duration.between(now, until);
+    }
+
     private static RateLimitSnapshot capped(RateLimitSnapshot answer) {
         Instant latest = answer.observedAt().plus(LONGEST_WAIT);
-        Instant until = answer.throttledUntil();
-        if (until == null || !until.isAfter(latest)) return answer;
-        return new RateLimitSnapshot(answer.limit(), answer.remaining(), answer.resetAt(), answer.observedAt(), latest);
+        return new RateLimitSnapshot(
+                answer.limit(),
+                answer.remaining(),
+                earlier(answer.resetAt(), latest),
+                answer.observedAt(),
+                earlier(answer.throttledUntil(), latest));
+    }
+
+    private static @Nullable Instant earlier(@Nullable Instant named, Instant latest) {
+        return named == null || named.isBefore(latest) ? named : latest;
     }
 
     /** Answers arrive out of order, so an older window or a higher count never replaces what is known. */
