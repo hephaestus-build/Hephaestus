@@ -115,7 +115,9 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var reads = new AtomicInteger();
         var connections =
                 GitLabCallsFixture.connected(workspace.getId(), "https://gitlab.example.test", "synthetic-token");
-        var reader = new GitLabDiffVersionReader(GitLabCallsFixture.answeredBy(connections, request -> {
+        // The writer reads the diff versions through the connection of its package.
+        var calls = GitLabCallsFixture.answeredBy(connections, request -> {
+            if (!request.url().getPath().contains("/versions")) return gitlab.exchange(request);
             assertThat(request.url().getRawPath()).contains("group%2Fproject/merge_requests/42/versions");
             String version = "{\"id\":1,\"state\":\"collected\",\"base_commit_sha\":\"" + base
                     + "\",\"head_commit_sha\":\"" + head
@@ -132,15 +134,15 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                                             + version
                                             + "]")
                     .build());
-        }));
+        });
         var writer = new GitLabLineNoteWriter(
                 gitlab.provider(),
-                GitLabCallsFixture.answeredBy(connections, gitlab::exchange),
+                calls,
                 new GitLabNotesApi(gitlab.provider(), guard),
                 tokens,
                 guard,
                 targets,
-                reader,
+                new GitLabDiffVersionReader(calls),
                 ScmFeedbackFixtures.formatter());
         var corrector =
                 new PostedCopyCorrector(copies, visibility, List.of(gitlab.channel()), List.of(writer), corrections);
