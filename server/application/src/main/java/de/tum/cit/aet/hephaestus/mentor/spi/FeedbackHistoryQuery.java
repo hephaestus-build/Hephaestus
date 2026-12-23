@@ -15,6 +15,9 @@ public interface FeedbackHistoryQuery {
      */
     List<FeedbackHistoryEntry> forDeveloper(long workspaceId, long developerAccountId, Instant since, int limit);
 
+    /** {@link #forDeveloper} of the private destinations: no feedback on the work counts toward the limit. */
+    List<FeedbackHistoryEntry> privateForDeveloper(long workspaceId, long developerAccountId, Instant since, int limit);
+
     /**
      * The developer's delivered feedback on the work of one item, from reviews other than {@code excludedReviewId},
      * newest first: the public history that the review on the work reads. The query selects only those rows, so no

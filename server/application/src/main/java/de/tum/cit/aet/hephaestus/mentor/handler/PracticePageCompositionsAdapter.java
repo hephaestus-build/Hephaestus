@@ -93,11 +93,11 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
     /** The sentence before the result's own words in a note. Hephaestus reads the note and answers in its own words. */
     static final String NOTE = "A practice review of the developer's own work recorded one observation to talk about.";
 
-    /** A note that Hephaestus raised keeps the next one about its practice away for as long as a card does. */
+    /** A card, or a note that Hephaestus raised, keeps the next note about its practice away for as long. */
     static final Duration NOTE_PAUSE = Duration.ofDays(14);
 
-    /** The most pieces of the person's feedback that are read to find the raised notes. */
-    private static final int NOTES_READ = 50;
+    /** The most pieces of the person's private feedback that are read to find the cards and the raised notes. */
+    private static final int PIECES_READ = 50;
 
     private static final String SYSTEM = """
             You are the person's mentor. You write the private feedback on their practice page after a review of their \
@@ -281,7 +281,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
     /**
      * The note of this review for the person's next conversation: at most one, about the first practice that the page
      * cannot speak about because only one piece of work shows it. The conversation's own rules must admit the result, and
-     * Hephaestus must not have raised a note about the practice lately. A note that still waits is replaced at the commit.
+     * the practice must have had no card and no raised note lately. A note that still waits is replaced at the commit.
      *
      * <p>A result with a problem that the person answered gives no note, because its words can repeat that problem. Nor
      * does a result whose words the text policy refuses: the card must not fail for words that the model did not write.
@@ -306,9 +306,9 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 .collect(Collectors.toSet());
         single.retainAll(own.practices().keySet());
         if (single.isEmpty() || admitted.isEmpty()) return Optional.empty();
-        history.forDeveloper(job.workspaceId(), accountId, cutoff.minus(NOTE_PAUSE), NOTES_READ).stream()
-                .filter(entry ->
-                        entry.destination() == FeedbackDestination.CONVERSATION && entry.state() != FeedbackState.READY)
+        // A card counts too: after one, a single new piece of work is all that its practice's support holds.
+        history.privateForDeveloper(job.workspaceId(), accountId, cutoff.minus(NOTE_PAUSE), PIECES_READ).stream()
+                .filter(entry -> entry.state() != FeedbackState.READY)
                 .forEach(entry -> single.removeAll(entry.practiceSlugs()));
         return own.practices().entrySet().stream()
                 .filter(practice -> single.contains(practice.getKey()))

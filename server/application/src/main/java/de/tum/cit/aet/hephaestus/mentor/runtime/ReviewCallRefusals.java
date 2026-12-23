@@ -73,7 +73,8 @@ public final class ReviewCallRefusals {
 
     /**
      * Whether the provider failed the call: no connection, a stall, HTTP 408, 429 or 5xx, or a pause of the connection
-     * after such failures. The gateway names its own refusals by their rule, not by a status.
+     * after such failures. The gateway names its own refusals by their rule, not by a status. Only a connection that it
+     * cannot use, such as one with an invalid address, has the status of a failed provider.
      */
     private static boolean outage(ReviewModelCalls.Answer.Refused answer) {
         return !answer.ended() && answer.reason().startsWith("STATUS_");

@@ -653,7 +653,7 @@ groups:
           summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # Each count is one failed call. A request calls again about every ten minutes, so the window holds three calls of
-      # one request, and a short outage stays below the bound.
+      # one request. The rule sums the requests of an owner, so three reviews that fail in one short outage fire it too.
       - alert: HephaestusMentorProviderUnavailable
         expr: sum by (owner) (increase(mentor_request_provider_unavailable_total{job="hephaestus"}[45m])) >= 3
         labels:

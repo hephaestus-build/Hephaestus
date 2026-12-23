@@ -519,13 +519,13 @@ This amendment replaces the update "the AI choice must be explicit" and the cond
 Without it, a person hears nothing private about a practice that only one piece of their work shows, because an entry on the practice page needs a pattern.
 
 1. **The server leaves the note, and no model writes it.** The note is one fixed sentence and the summary of the result, which the review already wrote and the person can read.
-2. **A review leaves at most one note.** It is about the first practice that the practice page refuses because only one piece of work shows it. A practice with a pattern belongs on the practice page.
+2. **A review leaves at most one note.** It is about the first practice that the practice page refuses because only one piece of work shows it. A practice with a pattern belongs on the practice page, so a practice that had a card in the last 14 days gets no note.
 3. **The rules for who gets a note and when stay as they are.** Only the author of the work gets one, in the app, when the feedback controls permit it and a conversation is possible.
    - A new note replaces a note about the same practice that still waits.
    - A note that nobody raised ends after 14 days.
    - Hephaestus raises a note only where it fits an answer. It sends no message on its own, so a note is no contact in the sense of decision 3.
 4. **A note does not repeat.** When Hephaestus raised a note about a practice, the next one about it comes at the earliest 14 days after the earlier note was prepared.
-5. **The note stays out of each request for a review.** The server reads which practices had a note, and when. No text of a note goes to the model that writes the practice page.
+5. **The note stays out of each request for a review.** The server reads which practices had a card or a note, and when. No text of a note goes to the model that writes the practice page.
 
 This amendment replaces the sentences on conversation notes in decision 3, in item 6 of the amendment of 2026-12-14 and in its consequences.
 

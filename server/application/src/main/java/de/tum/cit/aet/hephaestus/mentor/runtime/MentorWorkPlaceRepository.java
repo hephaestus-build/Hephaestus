@@ -221,8 +221,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
                     leased_until = LEAST(CAST(:now AS timestamptz) + make_interval(secs => :lease), t.deadline)
                 FROM due WHERE t.id = due.id AND t.workspace_id = :ws AND t.work_place_id = :wp
                     AND t.owner_kind = 'WORK_PLACE'
-                RETURNING t.lease_epoch AS epoch, t.leased_until AS leased_until)
-            SELECT epoch, leased_until AS "leasedUntil" FROM leased
+                RETURNING t.lease_epoch AS epoch, t.leased_until AS leased_until, t.claims AS claims)
+            SELECT epoch, leased_until AS "leasedUntil", claims FROM leased
             """, nativeQuery = true)
     Optional<MentorAttemptRepository.Leased> leaseOrSkip(
             @Param("ws") long workspace,

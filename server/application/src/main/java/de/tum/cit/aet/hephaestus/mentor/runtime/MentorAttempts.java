@@ -145,7 +145,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     workClass,
                     leased.get().getEpoch(),
                     token,
-                    leased.get().getLeasedUntil()));
+                    leased.get().getLeasedUntil(),
+                    leased.get().getClaims() >= MentorAttempt.MAX_CLAIMS));
         }
         // After the request locks above, so the claim keeps the request before the attempt.
         var _ = attempts.endStaleOrSkip(account);

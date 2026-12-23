@@ -293,23 +293,26 @@ class MentorReviewRunner {
             UUID attemptId,
             long leaseEpoch,
             Instant leasedUntil,
+            boolean last,
             Supplier<PrepareResult> prepare,
             Supplier<Optional<SealedReviewRef>> sealed,
             Function<Outcome.Reviewed, CommitResult> keepWork,
             Function<Outcome, CommitResult> commit,
             Runnable returnClaim,
             boolean workKept) {
-        /**
-         * Whether this can be the last claim. Each claim of an attempt starts an epoch, also one that was given back, so
-         * after an outage this is true while claims are left.
-         */
-        boolean last() {
-            return leaseEpoch >= MentorAttempt.MAX_CLAIMS;
-        }
-
         Work afterWork() {
             return new Work(
-                    scope, attemptId, leaseEpoch, leasedUntil, prepare, sealed, keepWork, commit, returnClaim, true);
+                    scope,
+                    attemptId,
+                    leaseEpoch,
+                    leasedUntil,
+                    last,
+                    prepare,
+                    sealed,
+                    keepWork,
+                    commit,
+                    returnClaim,
+                    true);
         }
     }
 
@@ -319,6 +322,7 @@ class MentorReviewRunner {
                 lease.attemptId(),
                 lease.leaseEpoch(),
                 lease.leasedUntil(),
+                lease.last(),
                 () -> attempts.prepare(lease),
                 () -> intake.sealed(lease),
                 work -> attempts.keepWork(lease, work),
@@ -333,6 +337,7 @@ class MentorReviewRunner {
                 lease.attemptId(),
                 lease.leaseEpoch(),
                 lease.leasedUntil(),
+                lease.last(),
                 () -> places.prepare(lease),
                 () -> places.sealed(lease),
                 // Nothing follows a work place's decision on the work, so storing it is the commit.
@@ -376,8 +381,8 @@ class MentorReviewRunner {
                         ? page(lease.afterWork(), account, route, review, null)
                         : kept;
             }
-            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var _) ->
-                refused(lease, call, refused);
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var earlier) ->
+                refused(lease, call, refused, earlier);
             case Step decided -> {
                 if (!(lease.scope() instanceof ReviewScope.Personal(long account)))
                     yield submit(lease, review, decided, null);
@@ -392,15 +397,15 @@ class MentorReviewRunner {
     }
 
     /**
-     * The answer before a refused further call stands when no later claim can ask again, or when the calls used the time
-     * of the claim: a later claim would use it for the same calls, and the page would never get its call.
+     * The answer before a refused further call stands when no later claim can ask again. It stands on each claim when the
+     * work's calls used its time: a later claim would use it for the same calls, and the page would never get its call.
      */
     private Asked standing(Work lease, Asked work) {
         if (!(work instanceof Refused refused)) return work;
         var earlier = refused.earlier();
         var answer = refused.answer();
-        boolean outOfTime = answer.reason().equals("WORK_TIME");
-        if (earlier == null || !(outOfTime || (lease.last() && !answer.ended()))) return work;
+        boolean decides = lease.last() || (!lease.workKept() && answer.reason().equals("WORK_TIME"));
+        if (earlier == null || !decides || !ReviewCallRefusals.later(answer)) return work;
         refusals.end(
                 refused.call(),
                 new ReviewModelCalls.Answer.Refused(answer.reason(), false),
@@ -454,12 +459,14 @@ class MentorReviewRunner {
     private @Nullable CommitResult page(
             Work lease, long account, FrozenRoute route, SealedReviewRef review, @Nullable Step work) {
         // MentorAttemptCalls.CALLS_PER_EPOCH bounds a claim's calls. A further call in one epoch must raise it.
-        return switch (sessions.page(review, account, prompt -> call(lease, route, review, prompt))) {
+        var asked = sessions.page(review, account, prompt -> call(lease, route, review, prompt));
+        if (asked != null) asked = standing(lease, asked);
+        return switch (asked) {
             case null -> submit(lease, review, work, null);
             case Step decided -> submit(lease, review, work, decided);
-            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var _) -> {
-                // A call without an answer never decides the page: its claim is given back.
-                if (lease.workKept() && !ReviewCallRefusals.unanswered(refused)) {
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var earlier) -> {
+                // A claim without any answer never decides the page: it is given back.
+                if (lease.workKept() && !unanswered(refused, earlier)) {
                     // Nothing is committed, and a later claim asks for the page alone.
                     if (!lease.last() && ReviewCallRefusals.later(refused))
                         yield refusals.end(
@@ -469,17 +476,25 @@ class MentorReviewRunner {
                     if (ReviewCallRefusals.leavesTheWork(call.scope(), refused))
                         yield refusals.page(call, refused, outcome -> submit(lease, review, work, Step.of(outcome)));
                 }
-                yield refused(lease, call, refused);
+                yield refused(lease, call, refused, earlier);
             }
         };
     }
 
     /** Ends the attempt on a final refusal. After a passing one the lease lapses, and a later claim calls again. */
     private @Nullable CommitResult refused(
-            Work lease, ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused) {
+            Work lease, ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, @Nullable Step earlier) {
         var result = refusals.end(call, refused, outcome -> commit(lease, outcome));
-        if (ReviewCallRefusals.unanswered(refused)) lease.returnClaim().run();
+        if (unanswered(refused, earlier)) lease.returnClaim().run();
         return result;
+    }
+
+    /**
+     * Whether the session got no answer at all, so its claim is given back and an outage spends none. A session that
+     * paid for an earlier answer spends its claim: the next one pays for that answer again.
+     */
+    private static boolean unanswered(ReviewModelCalls.Answer.Refused refused, @Nullable Step earlier) {
+        return earlier == null && ReviewCallRefusals.unanswered(refused);
     }
 
     private static ReviewModelCalls.Call call(

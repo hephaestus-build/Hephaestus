@@ -484,6 +484,11 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .containsExactly(publicPiece.getId());
         assertThat(history.deliveredOnWork(workspace.getId(), itemId, otherId, UUID.randomUUID(), 10))
                 .isEmpty();
+        assertThat(history.privateForDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .containsExactly(privatePiece.getId());
+        assertThat(history.privateForDeveloper(workspace.getId(), otherId, AT.minusSeconds(1), 10))
+                .isEmpty();
         assertThat(history.forDeveloper(workspace.getId(), otherId, AT.minusSeconds(1), 10))
                 .isEmpty();
         assertThat(history.forDeveloper(workspace.getId() + 1, developerId, AT.minusSeconds(1), 10))

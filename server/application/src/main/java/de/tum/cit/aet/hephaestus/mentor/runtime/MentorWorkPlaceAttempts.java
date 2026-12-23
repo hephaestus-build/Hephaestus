@@ -159,7 +159,8 @@ public class MentorWorkPlaceAttempts {
                     due.getVersion(),
                     leased.get().getEpoch(),
                     token,
-                    leased.get().getLeasedUntil()));
+                    leased.get().getLeasedUntil(),
+                    leased.get().getClaims() >= MentorAttempt.MAX_CLAIMS));
         }
         return Optional.empty();
     }

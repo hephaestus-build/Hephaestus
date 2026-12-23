@@ -671,7 +671,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 lease.workClass(),
                 lease.leaseEpoch(),
                 lease.leaseToken(),
-                lease.leasedUntil());
+                lease.leasedUntil(),
+                lease.last());
 
         assertThat(prepare(wrong)).isEqualTo(new PrepareResult.Lost());
         assertThat(commit(wrong, SILENT)).isEqualTo(new CommitResult.Lost());
@@ -1395,7 +1396,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                                 late.requestVersion(),
                                 late.leaseEpoch() - 1,
                                 late.leaseToken(),
-                                late.leasedUntil()),
+                                late.leasedUntil(),
+                                late.last()),
                         11L,
                         12L))
                 .as("an earlier epoch")
@@ -1525,7 +1527,12 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
             assertThat(inTransaction(() -> places.control(place, 20))).isZero();
         }
 
-        assertThat(attemptRow(placeClaim(place).attemptId())).containsEntry("claims", 1);
+        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
+            var lease = placeClaim(place);
+            assertThat(attemptRow(lease.attemptId())).containsEntry("claims", claim);
+            assertThat(lease.last()).as("claim " + claim).isEqualTo(claim == MentorAttempt.MAX_CLAIMS);
+            lapse(lease.attemptId());
+        }
     }
 
     /**

@@ -70,6 +70,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
@@ -427,16 +428,22 @@ class PracticePageCompositionsAdapterTest {
         assertThat(notes(rows)).isEmpty();
     }
 
-    /** Hephaestus raised the note about the first practice, so this review's note is about the second one. */
-    @Test
-    void shouldNotRepeatANoteThatHephaestusRaisedLately() {
+    /**
+     * The first practice had a card or a raised note lately, so this review's note is about the second one. After a card,
+     * one new piece of work is all that the practice's support holds.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackDestination.class,
+            names = {"CONVERSATION", "PRACTICE_PAGE"})
+    void shouldLeaveNoNoteAboutAPracticeThatHadPrivateFeedbackLately(FeedbackDestination destination) {
         var rows = results(2);
         seenOnce(rows, ConversationDecision.ADMIT);
         var raised = mock(FeedbackHistoryEntry.class);
-        when(raised.destination()).thenReturn(FeedbackDestination.CONVERSATION);
+        when(raised.destination()).thenReturn(destination);
         when(raised.state()).thenReturn(FeedbackState.DELIVERED);
         when(raised.practiceSlugs()).thenReturn(List.of("practice-1"));
-        when(history.forDeveloper(
+        when(history.privateForDeveloper(
                         eq(review.workspaceId()),
                         eq(ACCOUNT),
                         eq(AT.minus(PracticePageCompositionsAdapter.NOTE_PAUSE)),

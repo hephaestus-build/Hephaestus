@@ -121,32 +121,33 @@ class MentorReviewRunnerTest {
             teamAttempts,
             teamWork,
             questionWork);
-    private AttemptLease lease = lease(2L);
+    private AttemptLease lease = lease(false);
 
     @BeforeEach
     void setUp() {
-        claimed(2L);
+        claimed(false);
         when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(attempts.commit(any(), any()))
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
         when(attempts.keepWork(any(), any())).thenReturn(new CommitResult.WorkKept());
     }
 
-    private static AttemptLease lease(long epoch) {
+    private static AttemptLease lease(boolean last) {
         return new AttemptLease(
                 ACCOUNT,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 1,
                 WorkClass.BACKGROUND,
-                epoch,
+                2L,
                 UUID.randomUUID(),
-                Instant.parse("2026-12-06T10:10:00Z"));
+                Instant.parse("2026-12-06T10:10:00Z"),
+                last);
     }
 
-    /** The person's one due review is claimed for the {@code epoch}-th time. */
-    private void claimed(long epoch) {
-        lease = lease(epoch);
+    /** The person's one due review is claimed, for the last time when {@code last}. */
+    private void claimed(boolean last) {
+        lease = lease(last);
         when(attempts.claim(ACCOUNT, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
                 .thenReturn(List.of(lease));
         when(attempts.prepare(lease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
@@ -531,7 +532,7 @@ class MentorReviewRunnerTest {
         "STATUS_400, true, PROVIDER_REFUSED"
     })
     void shouldCommitTheWorkWhenOnlyThePageCallIsRefused(String reason, boolean ended, ReviewOutcome page) {
-        claimed(MentorAttempt.MAX_CLAIMS);
+        claimed(true);
         var work = refusedPage(reason, ended);
 
         assertThat(runner.run(ACCOUNT)).isOne();
@@ -575,11 +576,49 @@ class MentorReviewRunnerTest {
         verify(attempts, times(returned)).returnClaim(lease);
     }
 
+    /**
+     * A session that paid for an answer before the refused call spends its claim. Else each claim of a long outage would
+     * pay for that answer again.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSpendTheClaimOfASessionThatGotAnAnswer(boolean cut) {
+        when(calls.ask(any()))
+                .thenReturn(cut ? new ReviewModelCalls.Answer.Cut() : new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused("STATUS_429", false));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+
+        assertThat(runner.run(ACCOUNT)).isZero();
+
+        asked(2);
+        verify(attempts, never()).keepWork(any(), any());
+        verify(attempts, never()).returnClaim(any());
+    }
+
+    /** The same holds for the page. On the last claim, the answer that the page got is its outcome. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepThePagesRefusedAnswerOnTheLastClaimOnly(boolean last) {
+        claimed(last);
+        when(workPlaces.prompt(any())).thenReturn(Optional.empty());
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.NoCall())
+                .thenReturn(new ReviewModelCalls.Answer.Refused("STATUS_429", false));
+
+        runner.run(ACCOUNT);
+
+        verify(attempts, never()).returnClaim(any());
+        if (last) assertThat(committed().decision().advice()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
+        else verify(attempts, never()).commit(any(), any());
+    }
+
     /** The page waits out an outage as the work does: no number of claims without an answer decides it. */
     @ParameterizedTest
     @ValueSource(strings = {"CAPACITY", "BUDGET_HELD", "STATUS_429", "STATUS_504"})
     void shouldNeverDecideThePageForACallWithoutAnAnswer(String reason) {
-        claimed(MentorAttempt.MAX_CLAIMS + 5);
+        claimed(true);
         refusedPage(reason, false);
 
         assertThat(runner.run(ACCOUNT)).isZero();
@@ -671,7 +710,7 @@ class MentorReviewRunnerTest {
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
         var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
         var placeLease = new WorkPlaceAttemptLease(
-                place, UUID.randomUUID(), UUID.randomUUID(), 1, 2L, UUID.randomUUID(), lease.leasedUntil());
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 2L, UUID.randomUUID(), lease.leasedUntil(), false);
         when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
         when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(places.sealed(placeLease))
@@ -986,7 +1025,7 @@ class MentorReviewRunnerTest {
     @CsvSource({"STATUS_502, false, true", "WORK_TIME, true, false"})
     void shouldKeepTheRefusedAnswerAndAskForThePageWhenItsCorrectionCannotBeMade(
             String reason, boolean ended, boolean last) {
-        if (last) claimed(MentorAttempt.MAX_CLAIMS);
+        claimed(last);
         when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
         when(calls.ask(any()))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
@@ -1005,7 +1044,7 @@ class MentorReviewRunnerTest {
     /** The same holds for the session that a changed public history started again. */
     @Test
     void shouldKeepTheChangedHistoryWhenTheLastClaimCannotAskAgain() {
-        claimed(MentorAttempt.MAX_CLAIMS);
+        claimed(true);
         when(calls.ask(any()))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
                 .thenReturn(new ReviewModelCalls.Answer.Refused("STATUS_502", false));
@@ -1127,7 +1166,7 @@ class MentorReviewRunnerTest {
     void shouldAskLeanOnceMoreForAWorkPlaceAfterTheOutputLimitCutTheAnswer() {
         var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
         var placeLease = new WorkPlaceAttemptLease(
-                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil(), false);
         when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
         when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(places.sealed(placeLease))
@@ -1246,7 +1285,7 @@ class MentorReviewRunnerTest {
     void shouldDecideAWorkPlacesReviewWithNoPersonalStep() {
         var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
         var placeLease = new WorkPlaceAttemptLease(
-                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil(), false);
         when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
         when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(places.sealed(placeLease))
@@ -1275,7 +1314,7 @@ class MentorReviewRunnerTest {
     void shouldNameTheStepThatRefusedAWorkPlacesAnswer() {
         var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
         var placeLease = new WorkPlaceAttemptLease(
-                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil(), false);
         when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
         when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(places.sealed(placeLease))
@@ -1310,7 +1349,7 @@ class MentorReviewRunnerTest {
     void shouldEndAWorkPlacesRequestNotAdmittedWhenTheProxyRefusesItsModel() {
         var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
         var placeLease = new WorkPlaceAttemptLease(
-                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil(), false);
         when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
         when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(places.sealed(placeLease))

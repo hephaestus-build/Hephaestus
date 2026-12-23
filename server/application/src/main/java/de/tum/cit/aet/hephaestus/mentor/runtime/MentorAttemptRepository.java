@@ -100,8 +100,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                 SET state = 'LEASED', lease_epoch = t.lease_epoch + 1, lease_token = :token, claims = t.claims + 1,
                     leased_until = LEAST(clock_timestamp() + make_interval(secs => :lease), t.deadline)
                 FROM due WHERE t.id = due.id AND t.account_id = :account AND t.owner_kind = 'PERSONAL'
-                RETURNING t.lease_epoch AS epoch, t.leased_until AS leased_until)
-            SELECT epoch, leased_until AS "leasedUntil" FROM leased
+                RETURNING t.lease_epoch AS epoch, t.leased_until AS leased_until, t.claims AS claims)
+            SELECT epoch, leased_until AS "leasedUntil", claims FROM leased
             """, nativeQuery = true)
     Optional<Leased> leaseOrSkip(
             @Param("account") long account,
@@ -611,6 +611,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
         long getEpoch();
 
         Instant getLeasedUntil();
+
+        int getClaims();
     }
 
     interface DispatchTarget extends ScopeColumns {

@@ -1699,7 +1699,8 @@ A card follows the rules of `PracticePageCards`, and the page's support must adm
 When only one piece of work shows a practice, the page can say nothing about it (`UNCORROBORATED`).
 The server then adds one `CONVERSATION` draft for the first such practice: a fixed sentence and the result's summary.
 No model writes it, and the rules of conversation feedback decide whether it is admitted.
-A note that Hephaestus raised keeps the next one about its practice away for 14 days.
+A card, or a note that Hephaestus raised, keeps the next note about its practice away for 14 days.
+After a card, the support of its practice starts again, so one new piece of work does not mean that no pattern exists.
 
 Each decision is stored, a withholding too.
 One package holds at most 30 pieces of feedback, so the commit submits a larger set in several packages.
@@ -1756,8 +1757,10 @@ The same groups apply to a practice-page call that ran without a work call:
   An answer that is empty or is no JSON object is passing too.
   A budget that only the workspace's open calls hold is passing too (`BUDGET_HELD`): their bounds free up when they end.
   The lease lapses, and a later claim calls again.
+  A person's or a work place's claim that got no answer is given back, so an outage spends none.
+  Their request then waits until its deadline.
   A team's second call is different: if its first call gave an accepted reply, the team mentor posts that reply.
-  After the last claim lapses, the control pass ends the request `FAILED`.
+  After the last claim lapses, or at the deadline, the control pass ends the request.
   It reads the last call of that claim from the ledger (`RunModelUsage.latestMentorAttemptOutage`).
   The request ends with `PROVIDER_UNAVAILABLE` for HTTP 408, 429 or 5xx, a failed connection or a stalled response.
   A local deadline can end a call after a long wait for capacity.
@@ -1794,6 +1797,7 @@ A refused edit of an earlier comment gets no correction either, because a second
 A session that starts once more decides afresh, also about an edit, because its history shows each comment that stands.
 
 When the gateway refuses a correction or the second session for a passing reason, a later claim starts again.
+The refused claim is spent, because it paid for an answer.
 On the last claim, the outcome of the answer before that call stands, and the practice-page call still runs.
 The same applies on each claim when the calls used its time (`WORK_TIME`).
 
@@ -1811,7 +1815,8 @@ When a practice-page call follows a stored work outcome, the runner divides its 
 - After a passing refusal, the runner commits nothing. The lease lapses, and a later claim makes only the practice-page call.
   A spent time (`WORK_TIME`) is passing too, because the work's calls used a part of the lease.
   On the last claim, a spent time or an answer that cannot be read becomes the advice outcome.
-  A call without an answer gives its claim back, so it never decides the page.
+  A claim that got no answer is given back, so it never decides the page.
+  A claim that got an answer before the refused call is spent. On the last claim, that answer decides the page.
 
 | Advice outcome | The gateway refused the practice-page call because |
 |---|---|
