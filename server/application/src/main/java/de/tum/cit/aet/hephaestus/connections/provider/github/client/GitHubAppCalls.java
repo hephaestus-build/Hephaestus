@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
+import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
+import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import java.time.Duration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Component;
  * GitHub refuses it.
  */
 @Component
+@EgressExempt(EgressExemption.TRANSPORT)
 public class GitHubAppCalls {
     private final GitHubAppKey key;
     private final GitHubRest.Calls rest;

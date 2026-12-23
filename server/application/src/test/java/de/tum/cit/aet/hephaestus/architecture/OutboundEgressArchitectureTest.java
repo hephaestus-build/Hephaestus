@@ -18,6 +18,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubUserTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
@@ -196,6 +197,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .orShould()
                 .haveFullyQualifiedName(GitHubUserTokens.class.getName())
                 .orShould()
+                .haveFullyQualifiedName(GitHubAppCalls.class.getName())
+                .orShould()
                 .haveFullyQualifiedName(GitLabWebhookClient.class.getName())
                 .orShould()
                 .haveFullyQualifiedName(GitLabTokenRotationClient.class.getName())
@@ -274,16 +277,22 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                     && method.getRawParameterTypes().stream()
                             .anyMatch(type -> type.isEquivalentTo(ProviderWriteGuard.class)));
 
-    /** The client of a provider asks the guard that the caller hands over, so the caller must be one that owns the answer. */
+    /**
+     * The client of a provider asks the guard that the caller hands over, so the caller must be one that owns the
+     * answer. The access of the client itself only hands the guard on.
+     */
     private static final ArchRule ONLY_WRITERS_WRITE_TO_A_PROVIDER = noClasses()
             .that()
             .areNotAnnotatedWith(OutboundEgressGateway.class)
             .and()
             .areNotAnnotatedWith(EgressExempt.class)
+            .and()
+            .areNotAssignableTo(GitHubCalls.Access.class)
             .should()
-            .callMethodWhere(
-                    target(owner(assignableTo(GitLabCalls.Access.class).or(assignableTo(GitHubCalls.Access.class))))
-                            .and(target(name("send"))))
+            .callMethodWhere(target(owner(assignableTo(GitLabCalls.Access.class)
+                            .or(assignableTo(GitHubCalls.Rest.class))
+                            .or(assignableTo(GitHubAppCalls.class))))
+                    .and(target(name("send"))))
             .because(
                     "a write to GitLab or GitHub is feedback of a declared gateway or a reviewed control-plane exemption");
 
@@ -294,14 +303,16 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldSeeAClassThatWritesToAProviderWithAGuardOfItsOwn() {
-        var imported =
-                new ClassFileImporter().importClasses(WritesToGitLab.class, WritesToGitHub.class, ReadsGitLab.class);
+        var imported = new ClassFileImporter()
+                .importClasses(
+                        WritesToGitLab.class, WritesToGitHub.class, WritesAsTheGitHubApp.class, ReadsGitLab.class);
 
         assertThat(ONLY_WRITERS_WRITE_TO_A_PROVIDER
                         .evaluate(imported)
                         .getFailureReport()
                         .getDetails())
-                .hasSize(2)
+                .hasSize(3)
+                .anyMatch(found -> found.contains(WritesAsTheGitHubApp.class.getSimpleName()))
                 .anyMatch(found -> found.contains(WritesToGitLab.class.getSimpleName()))
                 .anyMatch(found -> found.contains(WritesToGitHub.class.getSimpleName()));
     }
@@ -314,10 +325,17 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
         }
     }
 
-    private record WritesToGitHub(GitHubCalls.Access github) implements Runnable {
+    private record WritesToGitHub(GitHubCalls.Rest github) implements Runnable {
         @Override
         public void run() {
             github.send(Duration.ofSeconds(1), operation -> {}, "issue", HttpMethod.POST, "", String.class, "/repos");
+        }
+    }
+
+    private record WritesAsTheGitHubApp(GitHubAppCalls github) implements Runnable {
+        @Override
+        public void run() {
+            github.send(Duration.ofSeconds(1), HttpMethod.DELETE, String.class, "/app/installations/1");
         }
     }
 
