@@ -38,14 +38,19 @@ public class OutlineTokenCheck implements TokenCheck {
         try {
             identity = outline.validateToken(question.serverUrl(), question.token());
         } catch (OutlineApiException e) {
-            return switch (e.getCause() instanceof WebClientResponseException wire
+            int status = e.getCause() instanceof WebClientResponseException wire
                     ? wire.getStatusCode().value()
-                    : 0) {
+                    : 0;
+            return switch (status) {
                 case 401 -> new Answer.Refused("Outline does not accept this key. Check that you copied all of it.");
                 case 403 ->
                     new Answer.Refused("Outline refused this key for reading. Give the key read access to the API.");
                 default -> {
-                    log.warn("Outline key check failed: error={}", e.getMessage());
+                    Throwable failure = e.getCause() == null ? e : e.getCause();
+                    log.warn(
+                            "Outline key check failed: status={}, error={}",
+                            status,
+                            failure.getClass().getSimpleName());
                     yield new Answer.Unanswered("Outline did not confirm this key");
                 }
             };
