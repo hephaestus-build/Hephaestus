@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.GitAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
@@ -43,7 +45,7 @@ class GitHubGitCredentials implements GitCredentialSource {
         }
     };
 
-    private final SourceCredentials credentials;
+    private final StoredCredentials credentials;
     private final GitHubAppTokenService appTokens;
     private final GitHubCalls github;
 
@@ -60,22 +62,23 @@ class GitHubGitCredentials implements GitCredentialSource {
     @Override
     public GitAccess find(long workspaceId, String cloneUrl) {
         return credentials
-                .withToken(workspaceId)
-                .filter(read -> read.source().kind() == kind() && read.source().isAt(cloneUrl))
-                .map(read -> access(workspaceId, cloneUrl, read))
+                .find(workspaceId, kind(), ConnectionPurpose.WORK)
+                .flatMap(stored -> stored.connection()
+                        .config()
+                        .sourceAccess()
+                        .filter(source -> source.isAt(cloneUrl))
+                        .map(source -> access(workspaceId, cloneUrl, source, stored.token())))
                 .orElseGet(GitAccess.None::new);
     }
 
-    private GitAccess access(long workspaceId, String cloneUrl, SourceAccess read) {
-        var connection = read.source();
-        if (connection.authMode() == AuthMode.ACCESS_TOKEN) {
-            var bearer = read.bearer();
+    private GitAccess access(long workspaceId, String cloneUrl, SourceAccess source, @Nullable BearerToken bearer) {
+        if (source.mode() == AuthMode.ACCESS_TOKEN) {
             return bearer == null || bearer.token().isBlank()
                     ? new GitAccess.None()
                     : new GitAccess.Granted(signIn(workspaceId, cloneUrl, bearer.token()));
         }
         if (!appTokens.isAppConfigured()) return new GitAccess.Granted(NOTHING);
-        Long installationId = connection.installationId();
+        Long installationId = source.installationId();
         if (installationId == null) return new GitAccess.None();
         try {
             return new GitAccess.Granted(signIn(workspaceId, cloneUrl, appTokens.installationToken(installationId)));

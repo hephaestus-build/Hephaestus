@@ -26,9 +26,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
@@ -167,7 +168,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     private TransactionTemplate transactions;
 
     @Autowired
-    private CredentialReader credentialReader;
+    private StoredCredentials credentials;
 
     @Autowired
     private CredentialBundleConverter credentialConverter;
@@ -571,7 +572,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Connection disconnected = connectionRepository.findById(previousId).orElseThrow();
         assertThat(disconnected.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(disconnected.getProviderResourceCleanupRequestedAt()).isNotNull();
-        assertThat(credentialReader.credentialsOf(disconnected)).isEmpty();
+        assertThat(disconnected.hasCredentials()).isFalse();
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
 
@@ -597,8 +598,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                     assertThat(connection.getState()).isEqualTo(ConnectionState.ACTIVE);
                     assertThat(connection.getProviderResourceCleanupRequestedAt())
                             .isNull();
-                    assertThat(credentialReader.credentialsOf(connection))
-                            .contains(new BearerToken("fresh-test-token", null));
+                    assertThat(tokenOf(connection)).isEqualTo(new BearerToken("fresh-test-token", null));
                     assertThat(connection.getConfig()).isInstanceOfSatisfying(GitLabConfig.class, config -> {
                         assertThat(config.serverUrl()).isEqualTo(DEFAULT_INSTANCE);
                         assertThat(config.gitlabGroupId()).isEqualTo(42L);
@@ -756,7 +756,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .isInstanceOfSatisfying(
                         GitLabConfig.class,
                         config -> assertThat(config.gitlabGroupId()).isEqualTo(42L));
-        assertThat(credentialReader.credentialsOf(source)).contains(new BearerToken("glpat-test-token-12345", null));
+        assertThat(tokenOf(source)).isEqualTo(new BearerToken("glpat-test-token-12345", null));
         // A request that names no selection follows every project of the group.
         assertThat(persisted.getRepositorySelection()).isEqualTo(RepositorySelection.ALL);
         User instanceActor = userRepository
@@ -1251,5 +1251,11 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     private static long persistedId(@Nullable Long id) {
         assertNotNull(id);
         return id;
+    }
+
+    private @Nullable BearerToken tokenOf(Connection connection) {
+        return credentials
+                .require(connection.getWorkspaceId(), connection.fencingToken(), ConnectionPurpose.WORK)
+                .token();
     }
 }

@@ -541,7 +541,7 @@ public class OutlineDocumentSyncService {
         Instant now = Instant.now();
         if (upsert(ctx, collection.get(), null, meta, existing, /* budget: single doc */ null, now, attempt)
                 == UpsertOutcome.INCOMPLETE) return;
-        if (access.current(ctx.grant()).isEmpty()) return;
+        if (!access.isCurrent(ctx.grant())) return;
         // Read the row back rather than recording from `mirrored`: a content version is keyed on
         // the document's hash, and this event records a content change.
         documentRepository
@@ -793,7 +793,7 @@ public class OutlineDocumentSyncService {
                 },
                 attempt);
         // The sweep and the line above write nothing for a grant that ended, so the run must not report success.
-        return access.current(ctx.grant()).isPresent();
+        return access.isCurrent(ctx.grant());
     }
 
     /**

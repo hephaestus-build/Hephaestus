@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
@@ -71,9 +72,9 @@ public interface GitHubCalls {
          * As {@link #graphQl(Duration)}, for a caller that decides about each answer itself. An answer with the status 200
          * comes out also when it names a limit. The next call waits for that limit all the same.
          *
-         * @param answer gets the status and the headers of the last answer
+         * @param seen gets the status and the headers of each answer, before the answer itself comes out
          */
-        HttpGraphQlClient graphQl(Duration longest, ProviderReply.Exchange answer);
+        HttpGraphQlClient graphQlAnswers(Duration longest, Consumer<ProviderReply.Exchange> seen);
 
         /**
          * As {@link #graphQl(Duration)}, for a caller that also writes. A mutation leaves once. After an outage it may have

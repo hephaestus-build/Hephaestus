@@ -9,8 +9,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -153,7 +153,7 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
 
     @Test
     void shouldGiveNoClientForAConnectionThatHasEndedSinceTheCallerReadIt() {
-        var read = token(10L, 0L, "first").source().fencingToken();
+        var read = token(10L, 0L, "first").fence();
         connect(1L, token(10L, 1L, "of the new connection"));
         var github = calls.ofWorkspace(1L, read);
 
@@ -164,16 +164,16 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
     void shouldGiveNoClientWithoutAGitHubCredential() {
         connect(
                 2L,
-                new SourceAccess(
+                new Row(
                         SourceConnectionFixtures.gitLab(11L, 41L, "https://gitlab.example.test"),
                         new BearerToken("stored", null)));
-        connect(3L, new SourceAccess(SourceConnectionFixtures.gitHubApp(12L, null), null));
+        connect(3L, new Row(SourceConnectionFixtures.gitHubApp(12L, null), null));
 
-        assertThatThrownBy(() -> calls.ofWorkspace(1L)).isInstanceOf(IllegalStateException.class);
-        for (long workspace : new long[] {2L, 3L}) {
-            var access = calls.ofWorkspace(workspace);
-            assertThatThrownBy(() -> access.graphQl(LONGEST)).isInstanceOf(IllegalStateException.class);
+        for (long workspace : new long[] {1L, 2L}) {
+            assertThatThrownBy(() -> calls.ofWorkspace(workspace)).isInstanceOf(IllegalStateException.class);
         }
+        var access = calls.ofWorkspace(3L);
+        assertThatThrownBy(() -> access.graphQl(LONGEST)).isInstanceOf(IllegalStateException.class);
         assertThat(mints).isZero();
     }
 
@@ -247,7 +247,7 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
     @Test
     void shouldEndAReadThatNamesALimitBesideItsDataUnlessTheCallerDecides() {
         String partly = "{\"data\":{\"thing\":\"a\"}," + LIMITED;
-        var exchange = new ProviderReply.Exchange();
+        var seen = new ArrayList<ProviderReply.Exchange>();
         answers.add(answer(HttpStatus.OK, partly)
                 .header(HttpHeaders.RETRY_AFTER, "60")
                 .build());
@@ -257,10 +257,12 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
         answers.add(answer(HttpStatus.OK, partly)
                 .header(HttpHeaders.RETRY_AFTER, "60")
                 .build());
-        var deciding = calls.ofToken("other").graphQl(LONGEST, exchange);
+        var deciding = calls.ofToken("other").graphQlAnswers(LONGEST, seen::add);
         assertThat(run(deciding, QUERY).<Object>getData()).hasToString("{thing=a}");
-        assertThat(exchange.status()).isEqualTo(200);
-        assertThat(exchange.headers()).containsEntry("retry-after", "60");
+        assertThat(seen).singleElement().satisfies(exchange -> {
+            assertThat(exchange.status()).isEqualTo(200);
+            assertThat(exchange.headers()).containsEntry("retry-after", "60");
+        });
 
         assertThat(limitOf(failureOf(deciding, QUERY))).isNotNull();
         assertThat(asked).containsExactly("one", "other");
@@ -381,7 +383,7 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
     void shouldRefuseAMutationOfAClientThatOnlyReads() {
         assertThat(failureOf(calls.ofToken("token").graphQl(LONGEST), MUTATION))
                 .hasCauseInstanceOf(IllegalStateException.class);
-        assertThat(failureOf(calls.ofToken("token").graphQl(LONGEST, new ProviderReply.Exchange()), MUTATION))
+        assertThat(failureOf(calls.ofToken("token").graphQlAnswers(LONGEST, _ -> {}), MUTATION))
                 .hasCauseInstanceOf(IllegalStateException.class);
 
         assertThat(asked).isEmpty();

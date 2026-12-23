@@ -257,7 +257,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             connectionRepository.save(slackConnection);
             var grant = new Grant(each.getId(), slackConnection.getId(), team, 1L);
             when(grants.find(each.getId())).thenReturn(Optional.of(grant));
-            when(grants.token(grant)).thenReturn(Optional.of(new BearerToken("xoxb-test-" + team, null)));
+            when(grants.token(grant)).thenReturn(new BearerToken("xoxb-test-" + team, null));
             when(identities.resolveActiveAccountId(each.getId(), team, SLACK_USER))
                     .thenReturn(Optional.of(developerId));
             when(readiness.isReady(each.getId())).thenReturn(true);

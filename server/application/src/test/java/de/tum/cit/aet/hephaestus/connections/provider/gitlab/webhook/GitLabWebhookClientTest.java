@@ -3,12 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.token;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.Delivery;
@@ -16,11 +15,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -28,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -60,8 +58,7 @@ class GitLabWebhookClientTest extends BaseUnitTest {
             true // enableSslVerification
             );
 
-    @Mock
-    private SourceCredentials credentials;
+    private final ConnectedWorkspaces credentials = new ConnectedWorkspaces();
 
     private final List<String> asked = new ArrayList<>();
     private final Map<String, String> bodies = new HashMap<>();
@@ -86,31 +83,32 @@ class GitLabWebhookClientTest extends BaseUnitTest {
     }
 
     private void stubCredential() {
-        when(credentials.withToken(SCOPE_ID))
-                .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL + "/", TOKEN)));
+        credentials.connect(SCOPE_ID, access(IntegrationKind.GITLAB, SERVER_URL + "/", TOKEN));
     }
 
-    private static SourceAccess access(IntegrationKind kind, String serverUrl, String token) {
-        return new SourceAccess(token(kind, 1L, serverUrl), new BearerToken(token, null));
+    private static Row access(IntegrationKind kind, String serverUrl, String token) {
+        return new Row(token(kind, 1L, serverUrl), new BearerToken(token, null));
     }
 
     @Test
     void refusesRequestsWithoutAnActiveGitLabCredentialAndServer() {
-        when(credentials.withToken(SCOPE_ID))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(access(IntegrationKind.GITHUB, SERVER_URL, TOKEN)))
-                .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL, " ")));
-        for (int attempt = 0; attempt < 3; attempt++) {
-            assertThatThrownBy(() -> webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageNotContaining(TOKEN);
-        }
+        assertRefused();
+        credentials.connect(SCOPE_ID, access(IntegrationKind.GITHUB, SERVER_URL, TOKEN));
+        assertRefused();
+        credentials.connect(SCOPE_ID, access(IntegrationKind.GITLAB, SERVER_URL, " "));
+        assertRefused();
         assertThat(asked).isEmpty();
+    }
+
+    private void assertRefused() {
+        assertThatThrownBy(() -> webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageNotContaining(TOKEN);
     }
 
     @Test
     void shouldReportARegistrationWithoutACredentialAsNotSent() {
-        when(credentials.withToken(SCOPE_ID)).thenReturn(Optional.empty());
+        credentials.disconnect(SCOPE_ID);
 
         assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, CONFIG))
                 .isInstanceOf(GitLabWebhookClient.NotSentException.class);
@@ -121,9 +119,8 @@ class GitLabWebhookClientTest extends BaseUnitTest {
 
     @Test
     void shouldReportARegistrationWhoseConnectionEndsBeforeTheRequestAsNotSent() {
-        when(credentials.withToken(SCOPE_ID))
-                .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL, TOKEN)))
-                .thenReturn(Optional.empty());
+        var rows = new ArrayDeque<>(List.of(access(IntegrationKind.GITLAB, SERVER_URL, TOKEN)));
+        credentials.connect(SCOPE_ID, rows::poll);
 
         assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, CONFIG))
                 .isInstanceOf(GitLabWebhookClient.NotSentException.class)

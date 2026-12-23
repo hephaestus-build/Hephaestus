@@ -7,10 +7,10 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Bot;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.Absent;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.Complete;
@@ -164,7 +164,7 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
 
     @Test
     void shouldKeepReadbackUnknownWhenTheCredentialCannotBeRead() {
-        when(access.findBot(7L, "T1", Purpose.RESTORE_READBACK))
+        when(access.findBot(7L, "T1", ConnectionPurpose.RESTORE_READBACK))
                 .thenThrow(new CredentialUnreadableException(42L, IntegrationKind.SLACK, new IllegalStateException()))
                 .thenThrow(new MissingCredentialKeyException("no key"));
 
@@ -195,7 +195,7 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
     }
 
     private void bound() {
-        when(access.findBot(7L, "T1", Purpose.RESTORE_READBACK)).thenReturn(Optional.of(BOT));
+        when(access.findBot(7L, "T1", ConnectionPurpose.RESTORE_READBACK)).thenReturn(Optional.of(BOT));
     }
 
     private static Message anchor() {

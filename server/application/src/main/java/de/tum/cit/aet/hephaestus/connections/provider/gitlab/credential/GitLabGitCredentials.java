@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.GitAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Component;
 class GitLabGitCredentials implements GitCredentialSource {
     private static final Duration API_READ = Duration.ofSeconds(15);
 
-    private final SourceCredentials credentials;
+    private final StoredCredentials credentials;
     private final GitLabCalls gitlab;
 
     @Override
@@ -36,9 +37,13 @@ class GitLabGitCredentials implements GitCredentialSource {
     @Override
     public GitAccess find(long workspaceId, String cloneUrl) {
         return credentials
-                .withToken(workspaceId)
-                .filter(read -> read.source().kind() == kind() && read.source().isAt(cloneUrl))
-                .map(SourceAccess::bearer)
+                .find(workspaceId, kind(), ConnectionPurpose.WORK)
+                .filter(stored -> stored.connection()
+                        .config()
+                        .sourceAccess()
+                        .filter(source -> source.isAt(cloneUrl))
+                        .isPresent())
+                .map(StoredCredential::token)
                 .filter(bearer -> !bearer.token().isBlank())
                 .<GitAccess>map(bearer -> new GitAccess.Granted(signIn(workspaceId, cloneUrl, bearer.token())))
                 .orElseGet(GitAccess.None::new);

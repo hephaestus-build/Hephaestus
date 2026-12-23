@@ -10,8 +10,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -127,9 +126,8 @@ class GitLabWorkMarkerReaderTest {
         var note = note("gid://gitlab/Note/7", "gid://gitlab/User/17", "body", onLine ? position : null);
         when(request.execute()).thenReturn(Mono.just(gitLabNotesPage(Map.of("hasPreviousPage", false), List.of(note))));
         var asked = new ArrayList<String>();
-        var credentials = mock(SourceCredentials.class);
-        when(credentials.withReadOnlyToken(9L))
-                .thenReturn(Optional.of(new SourceAccess(connection, new BearerToken("synthetic-token", null))));
+        var credentials = new ConnectedWorkspaces();
+        credentials.connect(9L, new Row(connection, new BearerToken("synthetic-token", null)));
         var reader = new GitLabWorkMarkerReader(gitlab, GitLabCallsFixture.answeredBy(credentials, call -> {
             asked.add(call.url() + " " + call.headers().getFirst(HttpHeaders.AUTHORIZATION));
             return Mono.just(ClientResponse.create(HttpStatus.OK)

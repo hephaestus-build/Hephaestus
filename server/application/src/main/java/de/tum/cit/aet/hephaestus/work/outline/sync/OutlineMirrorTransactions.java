@@ -87,7 +87,7 @@ public class OutlineMirrorTransactions {
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
             EventAttempt attempt) {
-        if (access.current(grant).isEmpty()) return null;
+        if (!access.isCurrent(grant)) return null;
         long workspaceId = grant.workspaceId();
         long connectionId = grant.connectionId();
         boolean claimed = attempt.claim("outline.document.upsert." + connectionId + "." + documentId);

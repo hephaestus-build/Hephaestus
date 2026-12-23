@@ -4,15 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -21,7 +22,6 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -51,11 +51,6 @@ class GrantedOutlineContentTest extends BaseUnitTest {
                     SERVER),
             OutlineClientFixture.limits(Clock.systemUTC()));
 
-    @BeforeEach
-    void currentGrant() {
-        when(access.current(GRANT)).thenReturn(Optional.of(GRANT));
-    }
-
     @Test
     void shouldSendTheKeyOfTheGrantAndReportTheAnswer() {
         when(keys.keyOf(GRANT)).thenReturn(Optional.of(new BearerToken("stored", null)));
@@ -68,9 +63,9 @@ class GrantedOutlineContentTest extends BaseUnitTest {
 
     @Test
     void shouldSendNothingForAGrantThatIsNoLongerCurrent() {
-        when(access.current(GRANT)).thenReturn(Optional.empty());
+        doThrow(new ConnectionEndedException(GRANT.workspaceId())).when(access).requireCurrent(GRANT);
 
-        assertThatThrownBy(() -> content.exportDocument(GRANT, "doc-1")).isInstanceOf(ChangedException.class);
+        assertThatThrownBy(() -> content.exportDocument(GRANT, "doc-1")).isInstanceOf(ConnectionEndedException.class);
 
         assertThat(sent).isEmpty();
     }

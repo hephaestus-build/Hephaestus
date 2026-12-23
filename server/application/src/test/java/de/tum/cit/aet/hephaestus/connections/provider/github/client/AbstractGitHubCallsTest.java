@@ -2,14 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -24,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Queue;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.http.HttpHeaders;
@@ -39,7 +37,7 @@ abstract class AbstractGitHubCallsTest extends BaseUnitTest {
 
     final MutableClock clock = MutableClock.atFixedInstant();
     final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
-    final SourceCredentials connections = mock(SourceCredentials.class);
+    final ConnectedWorkspaces connections = new ConnectedWorkspaces();
     final ConnectionProblemRecorder problems = mock(ConnectionProblemRecorder.class);
 
     /** The tokens of the requests that reached GitHub, in order. */
@@ -79,16 +77,16 @@ abstract class AbstractGitHubCallsTest extends BaseUnitTest {
         return metrics.counter("github.limits.received").count();
     }
 
-    void connect(long workspaceId, SourceAccess access) {
-        when(connections.withToken(workspaceId)).thenReturn(Optional.of(access));
+    void connect(long workspaceId, Row access) {
+        connections.connect(workspaceId, access);
     }
 
-    static SourceAccess app(long connectionId) {
-        return new SourceAccess(SourceConnectionFixtures.gitHubApp(connectionId, INSTALLATION), null);
+    static Row app(long connectionId) {
+        return new Row(SourceConnectionFixtures.gitHubApp(connectionId, INSTALLATION), null);
     }
 
-    static SourceAccess token(long connectionId, long lifecycleGeneration, String token) {
-        return new SourceAccess(
+    static Row token(long connectionId, long lifecycleGeneration, String token) {
+        return new Row(
                 SourceConnectionFixtures.withGrant(
                         SourceConnectionFixtures.gitHubToken(connectionId, "https://github.com"),
                         new ConnectionFencingToken(

@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
@@ -127,7 +127,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                 identityProviders,
                 new GitLabExceptionClassifier(new SimpleMeterRegistry()),
                 projectAdmission,
-                GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), answers),
+                GitLabCallsFixture.answeredBy(mock(StoredCredentials.class), answers),
                 observations);
     }
 

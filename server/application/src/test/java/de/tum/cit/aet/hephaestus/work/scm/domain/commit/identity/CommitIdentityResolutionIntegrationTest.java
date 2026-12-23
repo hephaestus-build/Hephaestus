@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -87,6 +87,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
@@ -181,7 +182,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private SourceCredentials sourceCredentials;
+    private StoredCredentials sourceCredentials;
 
     @Autowired
     private SourceConnections sourceConnections;
@@ -373,7 +374,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         endpoint,
                         // A limit that one case meets must not hold the next one.
                         GitHubCallsFixture.ofToken(gitHub, UUID.randomUUID().toString())
-                                .graphQl(Duration.ofSeconds(30), call.<ProviderReply.Exchange>getArgument(3))));
+                                .graphQlAnswers(
+                                        Duration.ofSeconds(30),
+                                        call.<Consumer<ProviderReply.Exchange>>getArgument(3))));
         var users = mock(GitHubUserProcessor.class);
         var reader = new CommitAuthorEnrichmentService(
                 commits,

@@ -2,12 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls.Report;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
@@ -74,7 +75,7 @@ public class SlackBotTokenRevocationService {
     private final StoredConnectionQuery connections;
     private final ProviderUninstalls uninstalls;
     private final RestoreBarrierHistory restore;
-    private final CredentialReader credentials;
+    private final StoredCredentials credentials;
     private final SlackOAuthClient tokens;
     private final ConnectionProblemRecorder recorder;
     private final ActiveWorkspaceIds workspaces;
@@ -86,7 +87,7 @@ public class SlackBotTokenRevocationService {
             StoredConnectionQuery connections,
             ProviderUninstalls uninstalls,
             RestoreBarrierHistory restore,
-            CredentialReader credentials,
+            StoredCredentials credentials,
             SlackOAuthClient tokens,
             ConnectionProblemRecorder recorder,
             ActiveWorkspaceIds workspaces,
@@ -119,9 +120,8 @@ public class SlackBotTokenRevocationService {
             log.info("Slack {} for team {} — no live connection, nothing to tear down", eventType, teamId);
             return;
         }
-        BearerToken token = credentials
-                .findBearerToken(live)
-                .orElseThrow(() -> new IllegalStateException("No stored bot token to check with Slack"));
+        BearerToken token = storedToken(live);
+        if (token == null) throw new IllegalStateException("No stored bot token to check with Slack");
         var check = tokens.check(teamId, token);
         switch (check.answer()) {
             case ENDED ->
@@ -192,7 +192,7 @@ public class SlackBotTokenRevocationService {
                 connections.findActive(workspaceId, IntegrationKind.SLACK).orElse(null);
         String teamId = connection == null ? null : teamOf(connection);
         if (connection == null || teamId == null) return;
-        var token = credentials.findBearerToken(connection).orElse(null);
+        var token = storedToken(connection);
         if (token == null || (refused != null && !token.token().equals(refused.token()))) return;
         var answer = tokens.check(teamId, token).answer();
         if (answer == SlackTokenAnswer.ACCEPTED)
@@ -207,6 +207,13 @@ public class SlackBotTokenRevocationService {
                                 + connection.fencingToken().credentialGeneration(),
                         "Slack says that the bot token has ended"),
                 EventAttempt.none());
+    }
+
+    /** The token of this credential, so Slack judges no token that replaced it. */
+    private @Nullable BearerToken storedToken(StoredConnection connection) {
+        return credentials
+                .require(connection.workspaceId(), connection.fencingToken(), ConnectionPurpose.CREDENTIAL_CHECK)
+                .token();
     }
 
     private static @Nullable String teamOf(StoredConnection connection) {

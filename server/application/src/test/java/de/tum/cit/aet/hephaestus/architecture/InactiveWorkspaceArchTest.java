@@ -4,22 +4,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Hephaestus sends and reads nothing in Slack for a workspace that is not active. The three exceptions are each a
- * {@link Purpose}, and this lists every place that names one.
+ * Hephaestus asks no provider anything for a workspace that is not active. The exceptions are each a
+ * {@link ConnectionPurpose}, and this lists every place that names one. Only the settings of a tool allow one.
  */
-class InactiveWorkspaceSlackArchTest extends HephaestusArchitectureTest {
+class InactiveWorkspaceArchTest extends HephaestusArchitectureTest {
     @Test
-    void shouldReachSlackForAnInactiveWorkspaceOnlyFromTheListedCallers() {
+    void shouldReachAProviderForAnInactiveWorkspaceOnlyFromTheListedCallers() {
         assertThat(classes.stream()
-                        .filter(type -> !type.isEquivalentTo(Purpose.class))
-                        .flatMap(InactiveWorkspaceSlackArchTest::purposes))
+                        .filter(type -> !type.isEquivalentTo(ConnectionPurpose.class))
+                        .flatMap(InactiveWorkspaceArchTest::purposes))
                 .containsExactlyInAnyOrder(
+                        "PERSON_ERASURE: SlackConfig.purposesWhileInactive",
+                        "CONSENT_WITHDRAWAL: SlackConfig.purposesWhileInactive",
+                        "RESTORE_READBACK: SlackConfig.purposesWhileInactive",
+                        "CREDENTIAL_CHECK: SlackConfig.purposesWhileInactive",
+                        "CREDENTIAL_CHECK: SlackBotTokenRevocationService.storedToken",
+                        "RESTORE_READBACK: GitHubCredentials.afterRestore",
+                        "RESTORE_READBACK: GitLabClient.afterRestore",
                         "PERSON_ERASURE: SlackReplyDeletionAdapter.delete",
                         "PERSON_ERASURE: MentorSlackRetraction.retract",
                         "CONSENT_WITHDRAWAL: SlackInteractivityHandler.confirmSlackOptOut",
@@ -30,14 +37,14 @@ class InactiveWorkspaceSlackArchTest extends HephaestusArchitectureTest {
         assertThat(classes.get(SlackMessageService.class).getAccessesToSelf().stream()
                         .filter(access -> access.getTarget().getName().equals("readRestoreMessages"))
                         .filter(access -> inProduction(access.getOriginOwner()))
-                        .map(InactiveWorkspaceSlackArchTest::caller))
+                        .map(InactiveWorkspaceArchTest::caller))
                 .containsOnly("SlackPostAdapter.checkHistory");
     }
 
     private static Stream<String> purposes(JavaClass type) {
         return type.getFieldAccessesFromSelf().stream()
-                .filter(access -> access.getTargetOwner().isEquivalentTo(Purpose.class))
-                .filter(access -> !access.getTarget().getName().equals(Purpose.WORK.name()))
+                .filter(access -> access.getTargetOwner().isEquivalentTo(ConnectionPurpose.class))
+                .filter(access -> !access.getTarget().getName().equals(ConnectionPurpose.WORK.name()))
                 .map(access -> access.getTarget().getName() + ": " + caller(access))
                 .distinct();
     }

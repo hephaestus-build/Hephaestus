@@ -1,16 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import java.io.Serial;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /** The workspace's only usable Outline binding. Every supplied identifier must match it. */
 public interface OutlineAccess {
@@ -20,8 +18,11 @@ public interface OutlineAccess {
     /** The binding of the connection that the reference names, while it is the usable one. */
     Optional<Grant> find(WorkspaceConnectionRef ref);
 
-    /** The grant itself while it is current. A mismatch must never select a replacement. */
-    Optional<Grant> current(Grant grant);
+    /** Whether the connection of the grant still stores the same key and may be used. A replacement is never selected. */
+    boolean isCurrent(Grant grant);
+
+    /** @throws ConnectionEndedException unless {@link #isCurrent} */
+    void requireCurrent(Grant grant);
 
     /**
      * The usable connection that registered {@code subscriptionId} and receives its deliveries on {@code route}. Empty
@@ -42,8 +43,8 @@ public interface OutlineAccess {
     }
 
     /**
-     * A queued operation carries the binding, never the credential or a supplier that can decrypt it. The server URL is
-     * part of it, because a configuration change can move the URL and keep the connection's generations.
+     * A queued operation carries the binding, never the credential or a supplier that can decrypt it. The address and
+     * the team stay as long as {@code connection} is current: only a reconnect can change them.
      */
     record Grant(long workspaceId, String teamId, String serverUrl, ConnectionFencingToken connection) {
         // Paging and resilience retries are synchronous. Bind only the check and the observer for this call,
@@ -52,7 +53,7 @@ public interface OutlineAccess {
         private static final ScopedValue<BiConsumer<Instant, Boolean>> KEY_OBSERVER = ScopedValue.newInstance();
 
         public <T extends @Nullable Object> T call(OutlineAccess access, Supplier<T> request) {
-            Runnable check = () -> requireCurrent(access);
+            Runnable check = () -> access.requireCurrent(this);
             check.run();
             return ScopedValue.where(ATTEMPT_CHECK, check)
                     .where(KEY_OBSERVER, (askedAt, refused) -> access.observeKey(this, askedAt, refused))
@@ -68,10 +69,6 @@ public interface OutlineAccess {
             if (KEY_OBSERVER.isBound()) KEY_OBSERVER.get().accept(askedAt, refused);
         }
 
-        public void requireCurrent(OutlineAccess access) {
-            if (access.current(this).isEmpty()) throw new ChangedException();
-        }
-
         public WorkspaceConnectionRef ref() {
             return new WorkspaceConnectionRef(connection.kind(), workspaceId, teamId, connection.connectionId());
         }
@@ -84,16 +81,6 @@ public interface OutlineAccess {
 
         public long connectionId() {
             return connection.connectionId();
-        }
-    }
-
-    /** The admitted connection or its key changed. A call that ends with this did not send its next request. */
-    final class ChangedException extends ResponseStatusException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        public ChangedException() {
-            super(HttpStatus.CONFLICT, "The Outline connection changed. Reload the page and try again.");
         }
     }
 }

@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission.Answer;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
@@ -192,12 +192,17 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                         eq(new Reader(CHANNEL, USER)),
                         eq(new EphemeralMessage(
                                 SlackConsentBlocks.optOutConfirmation(), SlackConsentBlocks.confirmationText())),
-                        eq(Purpose.CONSENT_WITHDRAWAL),
+                        eq(ConnectionPurpose.CONSENT_WITHDRAWAL),
                         eligible.capture());
         assertThat(eligible.getValue().getAsBoolean()).isTrue();
         verify(appHomeService)
                 .publishHome(
-                        WORKSPACE_ID, TEAM, USER, "original-view", Purpose.CONSENT_WITHDRAWAL, eligible.getValue());
+                        WORKSPACE_ID,
+                        TEAM,
+                        USER,
+                        "original-view",
+                        ConnectionPurpose.CONSENT_WITHDRAWAL,
+                        eligible.getValue());
     }
 
     @Test
@@ -220,7 +225,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                         eq(TEAM),
                         eq(USER),
                         eq("original-view"),
-                        eq(Purpose.CONSENT_WITHDRAWAL),
+                        eq(ConnectionPurpose.CONSENT_WITHDRAWAL),
                         eligible.capture());
         assertThat(eligible.getValue().getAsBoolean()).isFalse();
         verify(participantConsentService).isCurrentWithdrawal(WORKSPACE_ID, TEAM, USER, RECEIVED_AT);

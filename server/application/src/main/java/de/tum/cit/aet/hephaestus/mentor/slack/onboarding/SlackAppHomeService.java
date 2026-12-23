@@ -12,7 +12,7 @@ import static com.slack.api.model.block.element.BlockElements.button;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.composition.ConfirmationDialogObject;
 import com.slack.api.model.view.View;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
@@ -93,7 +93,7 @@ public class SlackAppHomeService {
             return;
         }
         long ws = workspaceId.get();
-        publishHome(ws, teamId, slackUserId, null, Purpose.WORK, () -> true);
+        publishHome(ws, teamId, slackUserId, null, ConnectionPurpose.WORK, () -> true);
     }
 
     /** Slack rejects a deferred refresh once a newer view replaces the one that initiated the withdrawal. */
@@ -102,7 +102,7 @@ public class SlackAppHomeService {
             String teamId,
             String slackUserId,
             @Nullable String homeViewHash,
-            Purpose purpose,
+            ConnectionPurpose purpose,
             BooleanSupplier eligible) {
         messageService.publishHomeView(
                 workspaceId,

@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
@@ -178,7 +178,8 @@ public class OutlineCollectionAdminService {
         row.setSyncStatus(SyncStatus.PENDING);
         // The provider read must finish outside the transaction. Admission and the insert share a lifecycle lock.
         OutlineCollection saved = Objects.requireNonNull(transactions.execute(status -> {
-            if (!locks.share(grant.workspaceId(), grant.connection())) throw new ChangedException();
+            if (!locks.share(grant.workspaceId(), grant.connection()))
+                throw new ConnectionEndedException(grant.workspaceId());
             return collectionRepository.save(row);
         }));
 

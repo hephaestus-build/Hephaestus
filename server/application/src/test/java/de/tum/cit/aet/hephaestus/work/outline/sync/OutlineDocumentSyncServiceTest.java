@@ -18,18 +18,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
@@ -54,7 +52,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -106,11 +103,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private static final Instant T1 = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant T2 = Instant.parse("2026-02-01T00:00:00Z");
 
-    @Mock
-    private StoredConnectionQuery connections;
-
-    @Mock
-    private CredentialReader credentials;
+    private final ConnectedWorkspaces workspaces = new ConnectedWorkspaces();
 
     @Mock
     private ConnectionLocks locks;
@@ -143,10 +136,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
         var access = new OutlineConnectionResolver(
-                connections,
-                credentials,
+                workspaces.query(),
+                workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                WorkspaceSummaryFixtures.active(WORKSPACE),
                 mock(ConnectionProblemRecorder.class));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access,
@@ -174,10 +166,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .when(locks.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new LockedConnection(REF.connection(), 1L)));
 
-        lenient()
-                .when(connections.findActive(WORKSPACE, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(OutlineClientFixture.connection(REF)));
-        lenient().when(credentials.findBearerToken(any())).thenReturn(Optional.of(new BearerToken("token", null)));
+        connected(REF.connection());
         lenient()
                 .when(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION))
                 .thenReturn(List.of());
@@ -313,9 +302,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .build());
     }
 
-    private void connected(String team, String serverUrl, ConnectionFencingToken token) {
-        when(connections.findActive(WORKSPACE, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(OutlineClientFixture.connection(new Grant(WORKSPACE, team, serverUrl, token))));
+    private void connected(ConnectionFencingToken token) {
+        workspaces.connect(OutlineClientFixture.connection(new Grant(WORKSPACE, "team-1", SERVER_URL, token)), "token");
     }
 
     private static ConnectionFencingToken generations(long lifecycle, long credential) {
@@ -327,10 +315,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var scheduler = new OutlineDocumentSyncScheduler(
                 mock(ConnectionQueries.class),
                 new OutlineConnectionResolver(
-                        connections,
-                        credentials,
+                        workspaces.query(),
+                        workspaces,
                         new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                        WorkspaceSummaryFixtures.active(WORKSPACE),
                         mock(ConnectionProblemRecorder.class)),
                 service(10),
                 collectionRepository,
@@ -340,7 +327,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var selected = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 99L);
         runner.reconcile(selected, handle, SyncJobType.RECONCILIATION);
         verify(handle).reportWarnings(any(SyncProgress.class));
-        verifyNoInteractions(credentials, outlineApiClient, documentRepository, collectionRepository);
+        verifyNoInteractions(outlineApiClient, documentRepository, collectionRepository);
+        assertThat(workspaces.tokenReads()).isZero();
         runner.reconcile(REF.ref(), handle, SyncJobType.RECONCILIATION);
         verify(outlineApiClient).listCollections(SERVER_URL, "token");
     }
@@ -348,11 +336,12 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void shouldStopBeforeTheNextProviderReadWhenTheKeyChangesDuringEnumeration() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenAnswer(call -> {
-            connected("team-1", SERVER_URL, generations(3L, 8L));
+            connected(generations(3L, 8L));
             return List.of(meta("doc-1", T2));
         });
         var sync = service(10);
-        assertThatThrownBy(() -> sync.syncWorkspace(REF, EventAttempt.none())).isInstanceOf(ChangedException.class);
+        assertThatThrownBy(() -> sync.syncWorkspace(REF, EventAttempt.none()))
+                .isInstanceOf(ConnectionEndedException.class);
         verify(outlineApiClient, never()).listCollectionDocuments(anyString(), anyString(), anyString());
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
         verify(documentRepository, never()).saveAndFlush(any());
@@ -361,19 +350,21 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void shouldRejectAnEarlierGrantBeforeReadingTheReplacementCredential() {
         var sync = service(10);
-        connected("team-1", SERVER_URL, generations(3L, 8L));
+        connected(generations(3L, 8L));
         sync.refreshDocument(REF, "documents.delete", "doc-1", EventAttempt.none());
 
-        connected("team-1", SERVER_URL, generations(5L, 7L));
+        connected(generations(5L, 7L));
         sync.refreshCollectionCatalog(REF, "collections.delete", COLLECTION_ID, EventAttempt.none());
 
-        connected("team-1", "https://other.example.test", REF.connection());
+        workspaces.disconnect(WORKSPACE);
         sync.syncCollection(REF, COLLECTION_ID);
 
-        connected("team-2", SERVER_URL, REF.connection());
+        connected(REF.connection());
+        workspaces.suspend(WORKSPACE);
         sync.syncWorkspace(REF, EventAttempt.none());
 
-        verifyNoInteractions(credentials, outlineApiClient, documentRepository, collectionRepository);
+        verifyNoInteractions(outlineApiClient, documentRepository, collectionRepository);
+        assertThat(workspaces.tokenReads()).isZero();
     }
 
     @Test

@@ -21,14 +21,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
@@ -74,7 +74,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -162,9 +161,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private StoredConnectionQuery storedConnections;
 
     @Autowired
-    private WorkspaceSummaryQuery workspaceStates;
-
-    @Autowired
     private ConnectionWebhooks connectionWebhooks;
 
     @Autowired
@@ -216,7 +212,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private OutlineAccess access;
 
     @Autowired
-    private CredentialReader credentialReader;
+    private StoredCredentials storedCredentials;
 
     private Grant grant() {
         return access.require(workspaceId);
@@ -377,9 +373,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(Optional.empty());
         var admitting = new OutlineConnectionResolver(
                 storedConnections,
-                credentialReader,
+                storedCredentials,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                workspaceStates,
                 mock(ConnectionProblemRecorder.class));
         var handler = new OutlineWebhookEventHandler(
                 admitting, scheduler, JsonMapper.builder().build());
@@ -393,7 +388,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, deletion.subject());
 
         assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler))
-                .isInstanceOf(ChangedException.class);
+                .isInstanceOf(ConnectionEndedException.class);
         assertThat(bodyOf(connectionId)).isEqualTo("delete this body");
 
         StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler);

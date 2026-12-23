@@ -6,15 +6,14 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
@@ -25,7 +24,6 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.jspecify.annotations.Nullable;
@@ -55,7 +53,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
             """;
 
     private final MutableClock clock = MutableClock.atFixedInstant();
-    private final SourceCredentials connections = mock(SourceCredentials.class);
+    private final ConnectedWorkspaces connections = new ConnectedWorkspaces();
     private final ConnectionProblemRecorder problems = mock(ConnectionProblemRecorder.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
@@ -264,12 +262,12 @@ class GitLabGraphQlTest extends BaseUnitTest {
         assertThat(ProviderReply.causeOf(failure, cause)).as("%s", failure).isNotNull();
     }
 
-    private void connect(SourceAccess access) {
-        when(connections.withToken(1L)).thenReturn(Optional.of(access));
+    private void connect(Row access) {
+        connections.connect(1L, access);
     }
 
-    private static SourceAccess token(long connectionId, long lifecycleGeneration, String serverUrl, String token) {
-        return new SourceAccess(
+    private static Row token(long connectionId, long lifecycleGeneration, String serverUrl, String token) {
+        return new Row(
                 SourceConnectionFixtures.withGrant(
                         SourceConnectionFixtures.gitLab(connectionId, 41L, serverUrl),
                         grant(connectionId, lifecycleGeneration, token)),

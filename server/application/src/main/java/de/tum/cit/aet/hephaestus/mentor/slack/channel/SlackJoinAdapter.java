@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -143,7 +143,7 @@ class SlackJoinAdapter implements ActionAdapter {
         if (client == null) return new CheckResult.Unprovable(ActionStopReason.NOT_CONFIGURED.name());
         SlackMessageService.ConversationLookup lookup;
         try {
-            lookup = client.lookupConversationDetailed(workspace, join.channelId(), Purpose.RESTORE_READBACK);
+            lookup = client.lookupConversationDetailed(workspace, join.channelId(), ConnectionPurpose.RESTORE_READBACK);
         } catch (MissingCredentialKeyException | CredentialUnreadableException unreadable) {
             return new CheckResult.Unprovable(NO_CONNECTION);
         }

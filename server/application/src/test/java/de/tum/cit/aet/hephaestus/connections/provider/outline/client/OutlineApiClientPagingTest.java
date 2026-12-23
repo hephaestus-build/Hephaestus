@@ -2,18 +2,17 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
@@ -88,10 +87,15 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         var access = mock(OutlineAccess.class);
         var grant =
                 new Grant(42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
-        when(access.current(grant)).thenAnswer(invocation -> calls.get() == 0 ? Optional.of(grant) : Optional.empty());
+        doAnswer(_ -> {
+                    if (calls.get() > 0) throw new ConnectionEndedException(42L);
+                    return null;
+                })
+                .when(access)
+                .requireCurrent(grant);
 
         assertThatThrownBy(() -> grant.call(access, () -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID)))
-                .isInstanceOf(ChangedException.class);
+                .isInstanceOf(ConnectionEndedException.class);
         assertThat(calls).hasValue(1);
     }
 

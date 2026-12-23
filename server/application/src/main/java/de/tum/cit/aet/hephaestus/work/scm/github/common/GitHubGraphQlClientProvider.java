@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -50,8 +51,8 @@ public class GitHubGraphQlClientProvider {
 
     /** As {@link #forConnection(long, ConnectionFencingToken, Duration)}. The caller decides about each limit. */
     public HttpGraphQlClient forConnection(
-            long scopeId, ConnectionFencingToken connection, Duration longest, ProviderReply.Exchange answer) {
-        return gitHub.ofWorkspace(scopeId, connection).graphQl(longest, answer);
+            long scopeId, ConnectionFencingToken connection, Duration longest, Consumer<ProviderReply.Exchange> seen) {
+        return gitHub.ofWorkspace(scopeId, connection).graphQlAnswers(longest, seen);
     }
 
     /** Reads for the check after a restore, which records no refusal of the credential. */

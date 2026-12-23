@@ -11,11 +11,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -62,8 +62,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     @Mock
     private SourceConnections connections;
 
-    @Mock
-    private SourceCredentials credentials;
+    private final ConnectedWorkspaces credentials = new ConnectedWorkspaces();
 
     @Mock
     private ProviderCredentialPauseRepository pauses;
@@ -91,8 +90,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
                 }));
         provider = new GitLabCommitIdentityProvider(
                 gitlab, new GitLabGraphQlClientProvider(gitlab), properties, users, suppression, connections, pauses);
-        when(credentials.withToken(9L))
-                .thenReturn(Optional.of(new SourceAccess(connection, new BearerToken("synthetic-token", null))));
+        credentials.connect(9L, new Row(connection, new BearerToken("synthetic-token", null)));
         lenient().when(connections.findForRequests(9L)).thenReturn(Optional.of(connection));
         lenient().when(connections.hasToken(9L, IntegrationKind.GITLAB)).thenReturn(true);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
@@ -169,7 +167,9 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
 
     @Test
     void shouldReportALostCredentialWhenItIsUnreadableFromTheStart() {
-        when(credentials.withToken(9L)).thenThrow(new MissingCredentialKeyException("no key"));
+        credentials.connect(9L, () -> {
+            throw new MissingCredentialKeyException("no key");
+        });
 
         var batch = ask(HttpStatus.OK, new HttpHeaders(), actor());
 

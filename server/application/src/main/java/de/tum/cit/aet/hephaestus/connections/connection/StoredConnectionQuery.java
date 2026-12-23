@@ -120,8 +120,7 @@ public class StoredConnectionQuery {
     }
 
     /**
-     * All values come from one row. The credential itself is not among them: {@link CredentialReader#findBearerToken}
-     * reads it while the row stays the same.
+     * All values come from one row. The credential itself is not among them: {@link StoredCredentials} gives it.
      *
      * @param activatedAt when the connection last became active; null when no record names the time
      */
@@ -132,6 +131,16 @@ public class StoredConnectionQuery {
             ConnectionConfig config,
             boolean hasCredentials,
             @Nullable Instant activatedAt) {
+        static StoredConnection of(Connection connection) {
+            return new StoredConnection(
+                    connection.getWorkspaceId(),
+                    connection.fencingToken(),
+                    connection.getState() == ConnectionState.ACTIVE,
+                    connection.getConfig(),
+                    connection.hasCredentials(),
+                    connection.getActivatedAt());
+        }
+
         StoredConnection(
                 long workspaceId,
                 long id,

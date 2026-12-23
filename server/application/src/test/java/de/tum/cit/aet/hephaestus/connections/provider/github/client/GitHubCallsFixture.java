@@ -6,11 +6,10 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
@@ -22,7 +21,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.time.Clock;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.support.DocumentSource;
 import org.springframework.web.reactive.function.client.ClientRequest;
@@ -86,7 +84,7 @@ public final class GitHubCallsFixture {
     /** No workspace asks. The configuration of the server names {@code token} for public data. */
     public static GitHubClient ofServerWith(@Nullable String token, ExchangeFilterFunction github) {
         var none = new GitHubCredentials(
-                mock(SourceCredentials.class), mock(InstallationTokens.class), mock(ConnectionProblemRecorder.class));
+                mock(StoredCredentials.class), mock(InstallationTokens.class), mock(ConnectionProblemRecorder.class));
         return over(github, none, NO_MODEL, limits(Clock.systemUTC()), new PublicDataProperties(token));
     }
 
@@ -109,12 +107,9 @@ public final class GitHubCallsFixture {
             InstallationTokens tokens,
             GitHubGraphQlModel model,
             GitHubLimits limits) {
-        var connections = mock(SourceCredentials.class);
-        lenient()
-                .when(connections.withToken(anyLong()))
-                .thenReturn(Optional.of(new SourceAccess(
-                        SourceConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com"),
-                        new BearerToken(token, null))));
+        var connections = new ConnectedWorkspaces()
+                .connectEverywhere(
+                        SourceConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com"), token);
         return over(
                 github,
                 new GitHubCredentials(connections, tokens, mock(ConnectionProblemRecorder.class)),
@@ -125,7 +120,7 @@ public final class GitHubCallsFixture {
     /** The credentials of the test, and who hears of a refusal. */
     public static GitHubClient over(
             ExchangeFilterFunction github,
-            SourceCredentials connections,
+            StoredCredentials connections,
             InstallationTokens tokens,
             ConnectionProblemRecorder problems) {
         return over(github, new GitHubCredentials(connections, tokens, problems), NO_MODEL, limits(Clock.systemUTC()));
