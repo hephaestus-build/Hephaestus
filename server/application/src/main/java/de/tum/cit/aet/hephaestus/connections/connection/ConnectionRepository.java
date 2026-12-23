@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
@@ -109,6 +110,16 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             ORDER BY c.id
             """)
     List<SummaryRow> findSummaryRows(@Param("workspaceId") long workspaceId);
+
+    /** Since when the provider refuses the credential. An earlier release did not record the time. */
+    default Optional<Instant> findCredentialRefusedSince(long workspaceId, IntegrationKind kind) {
+        return findSummaryRows(workspaceId).stream()
+                .filter(row -> row.kind() == kind)
+                .flatMap(row -> row.problems().stream()
+                        .filter(problem -> problem.type() == ConnectionProblemType.CREDENTIAL_REFUSED)
+                        .map(problem -> Objects.requireNonNullElse(problem.since(), row.updatedAt())))
+                .findFirst();
+    }
 
     @WorkspaceAgnostic("Rotates credentials across all workspaces")
     @Query(value = """

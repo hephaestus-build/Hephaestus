@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -38,7 +39,7 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
     void shouldRecognizeOnlyTheConfiguredOriginOfTheActiveSource() {
         var kind = manifest().kind();
         var rows = mock(ConnectionRepository.class);
-        var query = new ConnectionQuery(rows);
+        var query = new ConnectionQuery(rows, mock(WorkspaceSummaryQuery.class));
         var row = new ConnectionRepository.WorkspaceConfigRow(11L, WORKSPACE, kind, config());
         when(rows.findActiveWorkspaceConfigs(List.of(WORKSPACE))).thenReturn(List.of(row));
 

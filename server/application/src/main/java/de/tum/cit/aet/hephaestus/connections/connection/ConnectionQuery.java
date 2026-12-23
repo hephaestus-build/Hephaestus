@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -22,9 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConnectionQuery
         implements ConnectionQueries,
                 ConnectionQueries.Activity,
+                ConnectionQueries.Removed,
                 SyncConnections,
                 IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
+    private final WorkspaceSummaryQuery workspaces;
 
     @Override
     public boolean hasActiveSourceInstance(long workspaceId, IntegrationKind kind, String origin) {
@@ -109,6 +112,36 @@ public class ConnectionQuery
     public Optional<ConnectionView> findActive(long workspaceId, IntegrationKind kind) {
         return connections.findViewsInState(workspaceId, kind, ConnectionState.ACTIVE, Limit.of(1)).stream()
                 .findFirst();
+    }
+
+    @Override
+    public List<WorkspaceConnectionRef> findActiveRefs(long workspaceId, IntegrationKind kind) {
+        boolean usable = workspaces
+                        .findState(workspaceId)
+                        .filter(WorkspaceSummaryQuery.WorkspaceState::active)
+                        .isPresent()
+                && connections.findCredentialRefusedSince(workspaceId, kind).isEmpty();
+        if (!usable) return List.of();
+        return findActive(workspaceId, kind).stream()
+                .map(active -> new WorkspaceConnectionRef(kind, workspaceId, active.providerAccountId(), active.id()))
+                .toList();
+    }
+
+    @Override
+    public Optional<Instant> activeSince(long workspaceId, IntegrationKind kind) {
+        return connections.findActive(workspaceId, kind).map(Connection::getActivatedAt);
+    }
+
+    @Override
+    public Optional<Instant> removedAt(long workspaceId, IntegrationKind kind) {
+        return connections
+                .findCredentialRefusedSince(workspaceId, kind)
+                .or(() -> Optional.ofNullable(connections.findRemovedAt(workspaceId, kind)));
+    }
+
+    @Override
+    public List<Long> findRemovedWorkspaceIds(IntegrationKind kind) {
+        return connections.findWorkspaceIdsAwaitingErasure(kind);
     }
 
     @Override

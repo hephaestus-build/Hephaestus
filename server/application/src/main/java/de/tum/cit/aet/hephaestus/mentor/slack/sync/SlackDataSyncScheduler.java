@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner;
@@ -56,7 +56,7 @@ public class SlackDataSyncScheduler {
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackChannelMetadataRefresher metadataRefresher;
     private final SlackChannelHistorySyncService historySyncService;
-    private final SlackConnections connections;
+    private final ConnectionQueries connections;
     private final SyncJobService syncJobService;
     private final SlackSyncProperties properties;
     private final Executor activationSyncs;
@@ -70,7 +70,7 @@ public class SlackDataSyncScheduler {
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelMetadataRefresher metadataRefresher,
             SlackChannelHistorySyncService historySyncService,
-            SlackConnections connections,
+            ConnectionQueries connections,
             SyncJobService syncJobService,
             SlackSyncProperties properties) {
         this(
@@ -90,7 +90,7 @@ public class SlackDataSyncScheduler {
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelMetadataRefresher metadataRefresher,
             SlackChannelHistorySyncService historySyncService,
-            SlackConnections connections,
+            ConnectionQueries connections,
             SyncJobService syncJobService,
             SlackSyncProperties properties,
             Executor activationSyncs) {
@@ -252,7 +252,7 @@ public class SlackDataSyncScheduler {
     }
 
     private Optional<WorkspaceConnectionRef> activeBinding(long workspaceId) {
-        var refs = connections.findActiveRefs(workspaceId);
+        var refs = connections.findActiveRefs(workspaceId, IntegrationKind.SLACK);
         if (refs.size() != 1) return Optional.empty();
         var ref = refs.getFirst();
         return ref.providerAccountId() != null && !ref.providerAccountId().isBlank()

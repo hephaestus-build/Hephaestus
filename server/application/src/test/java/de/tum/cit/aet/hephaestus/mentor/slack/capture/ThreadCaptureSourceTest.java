@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
@@ -58,11 +59,12 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
     private final SlackThreadRepository threads = mock(SlackThreadRepository.class);
     private final SlackThreadProjector projection = mock(SlackThreadProjector.class);
     private final SlackConnections connections = mock(SlackConnections.class);
+    private final ConnectionQueries activeConnections = mock(ConnectionQueries.class);
     private final SlackThread thread = new SlackThread();
 
     ThreadCaptureSourceTest() {
         var connection = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L);
-        when(connections.findActiveRefs(7L)).thenReturn(List.of(connection));
+        when(activeConnections.findActiveRefs(7L, IntegrationKind.SLACK)).thenReturn(List.of(connection));
         thread.setWorkspaceId(7L);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs(THREAD_TS);
@@ -74,7 +76,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void shouldNotReadThePinnedThreadThroughAnotherConnectionToTheSameTeam() {
-        when(connections.findActiveRefs(7L))
+        when(activeConnections.findActiveRefs(7L, IntegrationKind.SLACK))
                 .thenReturn(List.of(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 22L)));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
@@ -92,7 +94,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldFailTheCaptureAsNotReadyWhenSlackRefusesTheTokenAfterThePin(boolean during) {
         var active = List.of(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L));
-        when(connections.findActiveRefs(7L))
+        when(activeConnections.findActiveRefs(7L, IntegrationKind.SLACK))
                 .thenReturn(during ? active : List.of())
                 .thenReturn(List.of());
         when(connections.refusesToken(7L)).thenReturn(true);
@@ -124,7 +126,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void shouldDiscardThePayloadWhenTheConnectionChangesDuringCapture() {
-        when(connections.findActiveRefs(7L))
+        when(activeConnections.findActiveRefs(7L, IntegrationKind.SLACK))
                 .thenReturn(List.of(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L)))
                 .thenReturn(List.of(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 22L)));
         thread.setLastTs(THREAD_TS);
@@ -300,7 +302,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
     }
 
     private ThreadCaptureSource captureSource() {
-        return new ThreadCaptureSource(mapper, projection, threads, connections);
+        return new ThreadCaptureSource(mapper, projection, threads, connections, activeConnections);
     }
 
     private static ItemSnapshot snapshot(ItemVersion version) {

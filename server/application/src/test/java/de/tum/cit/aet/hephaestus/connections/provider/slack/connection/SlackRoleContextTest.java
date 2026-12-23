@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -21,7 +20,6 @@ class SlackRoleContextTest {
     void shouldKeepRetentionReadsOnTheServerButOmitIngressAndRemovalWhenDisabled(boolean server, boolean slack) {
         new ApplicationContextRunner()
                 .withBean(StoredConnectionQuery.class, () -> mock(StoredConnectionQuery.class))
-                .withBean(WorkspaceSummaryQuery.class, () -> mock(WorkspaceSummaryQuery.class))
                 .withUserConfiguration(
                         SlackConnectionResolver.class,
                         SlackBotTokenRevocationService.class,

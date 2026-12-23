@@ -35,6 +35,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     private final ConnectionProblemQuery problems;
     private final ConnectionQueries connections;
+    private final ConnectionQueries.Removed removed;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
     private final NotificationSubscriptionService subscriptions;
@@ -159,8 +160,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     /** Asked at the moment of sending: an admin can erase the data before its date, and then nothing brings it back. */
     private boolean keepsData(ConnectionProblemChangedEvent change) {
-        return connections
-                .findErasureDate(change.workspaceId(), change.connectionId())
+        return removed.findErasureDate(change.workspaceId(), change.connectionId())
                 .filter(date -> date.isAfter(clock.instant()))
                 .isPresent();
     }

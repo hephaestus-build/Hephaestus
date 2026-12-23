@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -64,29 +63,15 @@ public class StoredConnectionQuery {
         return workspaceIds.size() == 1 ? Optional.of(workspaceIds.getFirst()) : Optional.empty();
     }
 
-    public List<Long> findWorkspaceIdsAwaitingErasure(IntegrationKind kind) {
-        return connections.findWorkspaceIdsAwaitingErasure(kind);
-    }
-
     /** The workspaces that ever had a connection to one of these accounts, in any state. */
     public List<AccountWorkspace> findWorkspacesOfAccounts(
             IntegrationKind kind, Collection<String> providerAccountIds) {
         return connections.findWorkspacesOfAccounts(kind, providerAccountIds);
     }
 
-    /** When the workspace's latest connection whose data is still stored was removed. */
-    public Optional<Instant> findRemovedAt(long workspaceId, IntegrationKind kind) {
-        return Optional.ofNullable(connections.findRemovedAt(workspaceId, kind));
-    }
-
     /** Since when the provider refuses the credential. An earlier release did not record the time. */
     public Optional<Instant> findCredentialRefusedSince(long workspaceId, IntegrationKind kind) {
-        return connections.findSummaryRows(workspaceId).stream()
-                .filter(row -> row.kind() == kind)
-                .flatMap(row -> row.problems().stream()
-                        .filter(problem -> problem.type() == ConnectionProblemType.CREDENTIAL_REFUSED)
-                        .map(problem -> Objects.requireNonNullElse(problem.since(), row.updatedAt())))
-                .findFirst();
+        return connections.findCredentialRefusedSince(workspaceId, kind);
     }
 
     private static StoredConnection read(Connection connection) {

@@ -78,7 +78,7 @@ A rate limit does not prove that a repository is missing.
 
 ### A refused credential pauses the sync
 
-While Slack refuses the bot token, `SlackConnections.findActiveRefs` names no connection, so no sync, review or answer uses the stored Slack data.
+While Slack refuses the bot token, `ConnectionQueries.findActiveRefs` names no connection, so no sync, review or answer uses the stored Slack data.
 `SlackBotTokenRevocationService.checkRefusedTokens` asks Slack again, because no Slack sync does.
 Only the answer that the token has ended starts the removal.
 

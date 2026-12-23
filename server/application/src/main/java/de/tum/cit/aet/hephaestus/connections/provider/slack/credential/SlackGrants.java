@@ -29,7 +29,7 @@ public class SlackGrants implements SlackAccess {
     @Override
     @Transactional(readOnly = true)
     public Optional<Grant> find(long workspaceId) {
-        return connections.findActive(workspaceId, IntegrationKind.SLACK).flatMap(SlackGrants::grantOf);
+        return activeGrant(workspaceId);
     }
 
     /** One snapshot holds both answers, so a reply never goes to a team that the eligible person did not write in. */
@@ -37,7 +37,11 @@ public class SlackGrants implements SlackAccess {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Grant> find(long workspaceId, String teamId, BooleanSupplier eligible) {
         if (!eligible.getAsBoolean()) return Optional.empty();
-        return find(workspaceId).filter(grant -> grant.teamId().equals(teamId));
+        return activeGrant(workspaceId).filter(grant -> grant.teamId().equals(teamId));
+    }
+
+    private Optional<Grant> activeGrant(long workspaceId) {
+        return connections.findActive(workspaceId, IntegrationKind.SLACK).flatMap(SlackGrants::grantOf);
     }
 
     @Override

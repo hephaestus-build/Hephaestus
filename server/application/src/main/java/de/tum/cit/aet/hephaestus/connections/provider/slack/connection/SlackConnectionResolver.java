@@ -4,12 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -26,20 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 class SlackConnectionResolver implements SlackStoredConnections {
 
     private final StoredConnectionQuery stored;
-    private final WorkspaceSummaryQuery workspaces;
-
-    @Override
-    public List<WorkspaceConnectionRef> findActiveRefs(long workspaceId) {
-        return workspaces
-                .findState(workspaceId)
-                .filter(WorkspaceSummaryQuery.WorkspaceState::active)
-                .filter(_ -> stored.findCredentialRefusedSince(workspaceId, IntegrationKind.SLACK)
-                        .isEmpty())
-                .flatMap(_ -> stored.findActive(workspaceId, IntegrationKind.SLACK))
-                .map(connection -> List.of(new WorkspaceConnectionRef(
-                        IntegrationKind.SLACK, workspaceId, connection.config().providerAccountId(), connection.id())))
-                .orElseGet(List::of);
-    }
 
     @Override
     public boolean refusesToken(long workspaceId) {
@@ -55,12 +38,6 @@ class SlackConnectionResolver implements SlackStoredConnections {
     @Override
     public Optional<String> findStoredTeamId(long workspaceId) {
         return storedConfig(workspaceId).map(SlackConfig::teamId);
-    }
-
-    @Override
-    public Optional<Instant> removedAt(long workspaceId) {
-        return stored.findCredentialRefusedSince(workspaceId, IntegrationKind.SLACK)
-                .or(() -> stored.findRemovedAt(workspaceId, IntegrationKind.SLACK));
     }
 
     @Override
@@ -105,16 +82,6 @@ class SlackConnectionResolver implements SlackStoredConnections {
         return stored.findWorkspacesOfAccounts(IntegrationKind.SLACK, teamIds).stream()
                 .map(row -> new TeamWorkspace(row.workspaceId(), row.providerAccountId()))
                 .toList();
-    }
-
-    @Override
-    public List<Long> findRemovedWorkspaceIds() {
-        return stored.findWorkspaceIdsAwaitingErasure(IntegrationKind.SLACK);
-    }
-
-    @Override
-    public Optional<Instant> activeSince(long workspaceId) {
-        return stored.findActive(workspaceId, IntegrationKind.SLACK).map(StoredConnection::activatedAt);
     }
 
     @Override

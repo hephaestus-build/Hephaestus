@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
@@ -54,6 +55,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
     private final GitProviderRegistry providers;
     private final ObjectMapper mapper;
     private final SlackConnections connections;
+    private final ConnectionQueries activeConnections;
 
     public ThreadItemSource(
             SlackThreadRepository threads,
@@ -62,7 +64,8 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
             ThreadCaptureSource capture,
             GitProviderRegistry providers,
             ObjectMapper mapper,
-            SlackConnections connections) {
+            SlackConnections connections,
+            ConnectionQueries activeConnections) {
         this.threads = threads;
         this.messages = messages;
         this.projection = projection;
@@ -70,6 +73,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
         this.providers = providers;
         this.mapper = mapper;
         this.connections = connections;
+        this.activeConnections = activeConnections;
     }
 
     @Override
@@ -242,7 +246,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
             long workspaceId, SlackThreadRepository.SettledCandidateRow thread) {
         var teamId = thread.getSlackTeamId();
         if (teamId.isBlank()) return Optional.empty();
-        var matches = connections.findActiveRefs(workspaceId).stream()
+        var matches = activeConnections.findActiveRefs(workspaceId, IntegrationKind.SLACK).stream()
                 .filter(connection -> teamId.equals(connection.providerAccountId()))
                 .toList();
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();

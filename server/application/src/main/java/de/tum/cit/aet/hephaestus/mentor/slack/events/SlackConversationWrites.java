@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -23,12 +24,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SlackConversationWrites {
 
     private final SlackStoredConnections slackStoredConnections;
+    private final ConnectionQueries connections;
     private final ConnectionLocks locks;
     private final TransactionTemplate transactions;
 
     SlackConversationWrites(
-            SlackStoredConnections slackStoredConnections, ConnectionLocks locks, TransactionTemplate transactions) {
+            SlackStoredConnections slackStoredConnections,
+            ConnectionQueries connections,
+            ConnectionLocks locks,
+            TransactionTemplate transactions) {
         this.slackStoredConnections = slackStoredConnections;
+        this.connections = connections;
         this.locks = locks;
         this.transactions = transactions;
     }
@@ -46,8 +52,8 @@ class SlackConversationWrites {
 
     /** What a developer wrote before the current connection gets no answer, also when it is handled only now. */
     boolean predatesConnection(long workspaceId, String ts) {
-        return slackStoredConnections
-                .activeSince(workspaceId)
+        return connections
+                .activeSince(workspaceId, IntegrationKind.SLACK)
                 .filter(activated -> !SlackTs.isAfter(ts, activated))
                 .isPresent();
     }

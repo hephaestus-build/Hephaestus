@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -39,7 +40,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
@@ -111,7 +111,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private SlackTokenAnswers tokenAnswers;
 
     @Autowired
-    private SlackStoredConnections slackStoredConnections;
+    private ConnectionQueries connectionQueries;
+
+    @Autowired
+    private ConnectionQueries.Removed removedConnections;
 
     @Autowired
     private ProviderEventReceiver receiver;
@@ -426,8 +429,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertKept(conversation);
         assertThat(stored().getEraseAfter()).isNull();
         assertThat(ConnectionFixtures.problemsOf(stored())).containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
-        assertThat(slackStoredConnections.findActiveRefs(workspaceId)).isEmpty();
-        assertThat(slackStoredConnections.removedAt(workspaceId)).isPresent();
+        assertThat(connectionQueries.findActiveRefs(workspaceId, IntegrationKind.SLACK))
+                .isEmpty();
+        assertThat(removedConnections.removedAt(workspaceId, IntegrationKind.SLACK))
+                .isPresent();
 
         // Slack accepts the token again, for example because it now allows the address of the server.
         when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.ACCEPTED));
@@ -436,8 +441,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertKept(conversation);
         assertThat(ConnectionFixtures.problemsOf(stored())).isEmpty();
-        assertThat(slackStoredConnections.findActiveRefs(workspaceId)).hasSize(1);
-        assertThat(slackStoredConnections.removedAt(workspaceId)).isEmpty();
+        assertThat(connectionQueries.findActiveRefs(workspaceId, IntegrationKind.SLACK))
+                .hasSize(1);
+        assertThat(removedConnections.removedAt(workspaceId, IntegrationKind.SLACK))
+                .isEmpty();
     }
 
     @Test

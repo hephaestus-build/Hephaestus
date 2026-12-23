@@ -80,6 +80,7 @@ public class SlackUserPreferencesService {
     private final WorkspaceSummaryQuery workspaceSummaryQuery;
     private final SlackPersonalContextGrantRepository grants;
     private final ConnectionQueries connectionQueries;
+    private final ConnectionQueries.Removed removedConnections;
     private final BindingGenerations bindings;
     private final AccountGenerations accounts;
 
@@ -93,6 +94,7 @@ public class SlackUserPreferencesService {
             WorkspaceSummaryQuery workspaceSummaryQuery,
             SlackPersonalContextGrantRepository grants,
             ConnectionQueries connectionQueries,
+            ConnectionQueries.Removed removedConnections,
             BindingGenerations bindings,
             AccountGenerations accounts) {
         this.accountIdentityQuery = accountIdentityQuery;
@@ -104,6 +106,7 @@ public class SlackUserPreferencesService {
         this.workspaceSummaryQuery = workspaceSummaryQuery;
         this.grants = grants;
         this.connectionQueries = connectionQueries;
+        this.removedConnections = removedConnections;
         this.bindings = bindings;
         this.accounts = accounts;
     }
@@ -303,7 +306,7 @@ public class SlackUserPreferencesService {
 
     /** The connection that Slack removed and whose data is still stored: a person can still withdraw from its use. */
     private Stream<SlackBinding> removedBindings(long workspaceId) {
-        return connectionQueries.findAwaitingErasure(workspaceId, IntegrationKind.SLACK).stream()
+        return removedConnections.findAwaitingErasure(workspaceId, IntegrationKind.SLACK).stream()
                 .filter(view -> hasText(view.providerAccountId()))
                 .map(view -> new SlackBinding(
                         workspaceId,
