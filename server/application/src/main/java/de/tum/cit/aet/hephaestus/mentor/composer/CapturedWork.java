@@ -492,7 +492,7 @@ final class CapturedWork {
                 "\n",
                 "#### `" + label + "` (" + LINKED_SOURCE + ")",
                 "Work items of the same repository that this work links. `how: closesOnMerge` means the provider records a closing candidate, which may close on an eligible merge; only its `state` and `closedAt` say whether it closed. `how: mentions` means only that the work names it. An unresolved reference names nothing this repository stores."
-                        + (LeftOutWords.in(items)
+                        + (LeftOutWords.in(items, "body")
                                 ? " An item whose title and body are `" + LeftOutWords.MARKER
                                         + "` may not be read: what it says is unknown, so never say that it states nothing."
                                 : ""),

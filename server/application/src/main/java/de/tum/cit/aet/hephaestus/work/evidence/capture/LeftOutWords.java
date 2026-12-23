@@ -12,9 +12,9 @@ public interface LeftOutWords {
     String MARKER = "A message that Hephaestus may not read.";
     String LIMITATION = SourceCaptureState.Available.WORDS_LEFT_OUT;
 
-    /** Whether one of these staged messages holds the marker in place of its {@code body}. */
-    static boolean in(JsonNode messages) {
+    /** Whether one of these staged messages holds the marker in place of the words of its {@code field}. */
+    static boolean in(JsonNode messages, String field) {
         return messages.valueStream()
-                .anyMatch(message -> MARKER.equals(message.path("body").asString("")));
+                .anyMatch(message -> MARKER.equals(message.path(field).asString("")));
     }
 }
