@@ -3,12 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken.Issued;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -30,8 +29,7 @@ class GitLabWebhookSignatureVerifierTest extends BaseUnitTest {
     private static final GitLabWebhookRoute ROUTE = route(null);
 
     private final GitLabWebhookSecretToken gitLabWebhookSecretToken =
-            new GitLabWebhookSecretToken(WebhookPropertiesFixture.withRouting(
-                    new WebhookProperties.Routing("routing-key-for-webhook-verifier-tests", null)));
+            new GitLabWebhookSecretToken(new WebhookRoutingProperties("routing-key-for-webhook-verifier-tests", null));
     private final Issued issued = gitLabWebhookSecretToken.issue(ROUTE);
     private final GitLabWebhookSignatureVerifier verifier =
             new GitLabWebhookSignatureVerifier(gitLabWebhookSecretToken, new GitLabSubjectKeyDeriver());

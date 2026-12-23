@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
@@ -39,8 +40,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClie
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.StoredOutlineWebhookSubscriptions.Created;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -158,8 +157,7 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
     }
 
     private static OutlineWebhookSigningSecret credential(String routingSecret) {
-        return new OutlineWebhookSigningSecret(
-                WebhookPropertiesFixture.withRouting(new WebhookProperties.Routing(routingSecret, null)));
+        return new OutlineWebhookSigningSecret(new WebhookRoutingProperties(routingSecret, null));
     }
 
     /** What the connection holds: one subscription, on a route once routes existed. */

@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabSyncSetup.HookWork;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRegistrationResult;
@@ -49,8 +50,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.HookParent;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.logging.ShippedLogEncoder;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -161,7 +160,6 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private static final PublicApiUrls URLS =
             new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(API_ORIGIN + "/api")));
     private static final String OLD_ORIGIN = "https://old.example.com";
-    private static final String SECRET = "a]RkF9P2s#Lm7$xQ4wN!vB3yJ6tH0dCe";
     private static final String KEY = "routing-key-for-webhook-service-tests-0123";
     private static final String NEXT_KEY = "next-routing-key-for-webhook-service-tests";
     private static final long CONNECTION_ID = 5L;
@@ -194,8 +192,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private long nextHookId = 100L;
 
     private static GitLabWebhookSecretToken credential(@Nullable String secret, @Nullable String previous) {
-        return new GitLabWebhookSecretToken(
-                WebhookPropertiesFixture.configured(SECRET, new WebhookProperties.Routing(secret, previous)));
+        return new GitLabWebhookSecretToken(new WebhookRoutingProperties(secret, previous));
     }
 
     private GitLabWebhookService service(GitLabWebhookSecretToken token) {
@@ -506,7 +503,6 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 assertThat(route.projectId()).isNull();
                 assertThat(route.registration()).isEqualTo(held.registration());
                 assertThat(route.hook()).isEqualTo(held.single().orElseThrow().id());
-                assertThat(config.token()).isNotEqualTo(SECRET);
             });
             assertThat(groupHookId()).isEqualTo(result.webhookId());
         }
@@ -990,8 +986,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipWithoutRoutingCredentials() {
-            WebhookProperties unconfigured =
-                    WebhookPropertiesFixture.configured("", new WebhookProperties.Routing(null, null));
+            WebhookRoutingProperties unconfigured = new WebhookRoutingProperties(null, null);
 
             GitLabWebhookRegistrationResult result =
                     service(new GitLabWebhookSecretToken(unconfigured)).registerWebhook(workspace);

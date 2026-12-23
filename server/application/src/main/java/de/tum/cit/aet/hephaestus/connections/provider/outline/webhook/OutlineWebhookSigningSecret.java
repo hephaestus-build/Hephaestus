@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.RoutingKeys;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -47,8 +47,8 @@ public class OutlineWebhookSigningSecret {
 
     private final RoutingKeys keys;
 
-    public OutlineWebhookSigningSecret(WebhookProperties properties) {
-        this.keys = new RoutingKeys(properties.routing(), "hephaestus-outline-route-key");
+    public OutlineWebhookSigningSecret(WebhookRoutingProperties routing) {
+        this.keys = new RoutingKeys(routing, "hephaestus-outline-route-key");
     }
 
     /** Whether new subscriptions can be registered. */

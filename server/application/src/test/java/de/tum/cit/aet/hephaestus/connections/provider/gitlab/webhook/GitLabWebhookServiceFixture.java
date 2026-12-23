@@ -5,9 +5,8 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenLifecycleService;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
@@ -33,9 +32,8 @@ public final class GitLabWebhookServiceFixture {
         LockProvider locks = configuration -> Optional.of(() -> {});
         beans.addBean("locks", locks);
         var installation = new InstanceWebhooksFixture(urls);
-        var credential = new GitLabWebhookSecretToken(WebhookPropertiesFixture.configured(
-                "webhook-secret-for-project-hook-tests-0123",
-                new WebhookProperties.Routing("routing-key-for-project-hook-tests-0123456", null)));
+        var credential = new GitLabWebhookSecretToken(
+                new WebhookRoutingProperties("routing-key-for-project-hook-tests-0123456", null));
         var addresses = new GitLabWebhookAddresses(urls, credential, installation);
         var creation = new GitLabWebhookCreation(registrations, installation);
         return new GitLabWebhookService(

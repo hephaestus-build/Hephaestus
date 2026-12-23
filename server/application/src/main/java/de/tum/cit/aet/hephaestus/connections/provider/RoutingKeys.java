@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.webhook;
+package de.tum.cit.aet.hephaestus.connections.provider;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -33,7 +33,7 @@ public final class RoutingKeys {
     private final @Nullable Key current;
     private final @Nullable Key previous;
 
-    public RoutingKeys(WebhookProperties.Routing routing, String purpose) {
+    public RoutingKeys(WebhookRoutingProperties routing, String purpose) {
         this.current = key(routing.secret(), purpose);
         this.previous = key(routing.previousSecret(), purpose);
     }

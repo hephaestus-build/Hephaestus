@@ -8,9 +8,9 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import de.tum.cit.aet.hephaestus.connections.provider.RoutingKeys;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
-import de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -84,8 +84,7 @@ public class GitLabWebhookSecretToken {
 
     private final RoutingKeys keys;
 
-    public GitLabWebhookSecretToken(WebhookProperties properties) {
-        WebhookProperties.Routing routing = properties.routing();
+    public GitLabWebhookSecretToken(WebhookRoutingProperties routing) {
         this.keys = new RoutingKeys(routing, "hephaestus-gitlab-route-key");
     }
 

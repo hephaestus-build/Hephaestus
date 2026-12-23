@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookService;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -154,7 +153,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ConnectionChangeLogWriter changeLogWriter;
 
     @Autowired
-    private WebhookProperties webhookProperties;
+    private GitLabTokenRotationProperties rotationProperties;
 
     @Autowired
     private Clock clock;
@@ -330,7 +329,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 rotation,
                 health,
                 sharedTokens,
-                webhookProperties,
+                rotationProperties,
                 clock,
                 locks,
                 silentMode,

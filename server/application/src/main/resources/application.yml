@@ -775,11 +775,11 @@ hephaestus:
     # ═══════════════════════════════════════════════════════════════════════════
     # WEBHOOK CONFIGURATION
     # ═══════════════════════════════════════════════════════════════════════════
-    # Single `hephaestus.webhook` block consumed by both webhook sides (ADR 0008):
-    #   - GitLab uses routing.* to sign the route for each connection's hooks.
-    #   - connections.webhook.* reads secret (GitHub HMAC verification), routing.* (GitLab and
-    #     Outline route credentials) and the nested publish/stream/http blocks for the receiver.
-    # The server receives provider deliveries.
+    # One `hephaestus.webhook` block, and each part has its own reader:
+    #   - secret and previous-secret*: the GitHub adapter checks the signature of a delivery.
+    #   - routing.*: GitLab and Outline sign the route of each webhook that Hephaestus registers.
+    #   - token-rotation.*: the GitLab adapter renews the token of a connection.
+    #   - http.*: the receiver (connections.webhook).
     webhook:
         secret: ${WEBHOOK_SECRET:}
         # Stays accepted beside the current one until the end time, which it needs.
@@ -793,7 +793,6 @@ hephaestus:
         token-rotation:
             threshold-days: ${WEBHOOK_TOKEN_ROTATION_THRESHOLD_DAYS:7}
             validity-days: ${WEBHOOK_TOKEN_ROTATION_VALIDITY_DAYS:90}
-        # ─── Inbound receiver (connections.webhook.*) ───
         http:
             # Hard cap enforced by WebhookPayloadSizeFilter (Content-Length check before
             # Spring buffers the body). Tomcat's max-http-post-size only enforces on

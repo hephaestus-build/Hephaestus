@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.TokenInfo;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
@@ -244,13 +243,7 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
                 rotation,
                 health,
                 sharedTokens,
-                new WebhookProperties(
-                        null,
-                        null,
-                        null,
-                        new WebhookProperties.TokenRotation(thresholdDays, 90),
-                        new WebhookProperties.Http(26_214_400L),
-                        new WebhookProperties.Routing(null, null)),
+                new GitLabTokenRotationProperties(thresholdDays, 90),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 locks,
                 silentMode,

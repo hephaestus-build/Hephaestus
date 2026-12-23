@@ -27,13 +27,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.Delivery;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -77,7 +77,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     private PublicApiUrls urls;
 
     @Autowired
-    private WebhookProperties properties;
+    private WebhookRoutingProperties routing;
 
     @Autowired
     private ConnectionRepository connections;
@@ -437,7 +437,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** The URL that a release candidate gave this connection: its route names the owner and no webhook. */
     private String releaseCandidateUrl() {
-        return releaseCandidateUrl(Objects.requireNonNull(properties.routing().secret()));
+        return releaseCandidateUrl(Objects.requireNonNull(routing.secret()));
     }
 
     private String releaseCandidateUrl(String secret) {

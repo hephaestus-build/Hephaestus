@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
@@ -19,8 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSub
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import java.io.IOException;
@@ -64,9 +63,8 @@ import tools.jackson.databind.json.JsonMapper;
 class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
 
     private static final Path FIXTURE_DIR = Paths.get("src/test/resources/outline");
-    private static final OutlineWebhookSigningSecret CREDENTIAL =
-            new OutlineWebhookSigningSecret(WebhookPropertiesFixture.withRouting(
-                    new WebhookProperties.Routing("routing-key-for-outline-fixture-tests", null)));
+    private static final OutlineWebhookSigningSecret CREDENTIAL = new OutlineWebhookSigningSecret(
+            new WebhookRoutingProperties("routing-key-for-outline-fixture-tests", null));
     private static final Instant NOW = Instant.parse("2026-07-11T06:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final long WORKSPACE_ID = 42L;

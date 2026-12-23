@@ -63,7 +63,7 @@ A rule that main does not satisfy yet says "1.0 target".
 14. **Each Outline webhook route has its own derived signing secret.** A route id is 128 random bits. The secret is an HMAC-SHA256 of the route id under the routing secret, with a label of its own. Hephaestus stores no Outline signing secret. Verification reads the exact bytes in constant time, with a 300-second window. A route of the previous key stays valid while the key rotates.
     Enforced by: `OutlineRouteCredentialTest#shouldDeriveTheSecretFromTheRoutingSecretWhenTheUrlIsKnown` and `#shouldKeepThePreviousKeysRoutesVerifiableWhenTheKeyRotates`, `OutlineWebhookSignatureVerifierTest#verify_rejectsATamperedBody` and `#verify_rejectsAReplayedStaleTimestamp`.
 15. **The routing secret is a random key of at least 256 bits.** Each route secret is only as strong as this key.
-    Not enforced. `WebhookProperties.Routing` checks only a length of 32 characters. No pull request adds an entropy check.
+    Not enforced. `WebhookRoutingProperties` checks only a length of 32 characters. No pull request adds an entropy check.
 16. **Outline retention follows upstream, not a clock.** A document stays while it exists upstream. A size cap for each workspace evicts the bodies that were fetched least recently. A tombstone stays 30 days by default. ADR 0094 owns tombstones and erasure.
     Enforced by: `OutlineDocumentSyncServiceTest#syncPendingCollections_enforcesTheSizeCapAfterThePass`.
 17. **A document author has no opt-out.** The admin's connection, the registered collections and the connection audit are the consent and the disclosure. Person erasure still reaches documents ([ADR 0094](0094-a-provider-mirror-changes-only-on-a-definitive-answer-and-a-tombstone-is-not-an-erasure.md)).

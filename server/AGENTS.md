@@ -206,9 +206,8 @@ A new path must also be in the ingress chain of `SecurityConfig`. `DeclaredWebho
 The pipeline stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
 
-Configuration binds to
-`hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
-`connections/provider/gitlab/webhook/GitLabWebhookService`.
+Each part of `hephaestus.webhook.*` binds where it is used: `http` in the receiver, `routing` in `connections.provider`,
+the GitHub secret and the GitLab token rotation in their adapters.
 GitLab and Outline deliver to an address for each connection, and their verifiers check the route credential in it.
 `ConnectionLookup` then admits only a webhook that `ConnectionWebhooks` holds for the connection.
 

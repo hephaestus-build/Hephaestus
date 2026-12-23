@@ -2,8 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import org.jspecify.annotations.Nullable;
@@ -19,8 +18,7 @@ class OutlineWebhookSigningSecretTest extends BaseUnitTest {
     private static final String OTHER_KEY = "outline-route-test-other-routing-secret-0123";
 
     private static OutlineWebhookSigningSecret credential(String secret, @Nullable String previous) {
-        return new OutlineWebhookSigningSecret(
-                WebhookPropertiesFixture.withRouting(new WebhookProperties.Routing(secret, previous)));
+        return new OutlineWebhookSigningSecret(new WebhookRoutingProperties(secret, previous));
     }
 
     @Test
@@ -30,6 +28,17 @@ class OutlineWebhookSigningSecretTest extends BaseUnitTest {
         assertThat(credential(KEY, null).signingSecret(issued.keyId(), issued.routeId()))
                 .hasValueSatisfying(secret ->
                         assertThat(new String(secret, StandardCharsets.UTF_8)).isEqualTo(issued.signingSecret()));
+    }
+
+    /** Outline keeps the URL and the secret of each subscription. Another value would refuse its deliveries. */
+    @Test
+    void shouldDeriveTheSameSecretForARegisteredRoute() {
+        OutlineWebhookSigningSecret signing = credential(KEY, null);
+
+        assertThat(signing.issue().keyId()).isEqualTo("7NNv8wN_AjEMnbZU");
+        assertThat(signing.signingSecret("7NNv8wN_AjEMnbZU", "AAECAwQFBgcICQoLDA0ODw"))
+                .hasValueSatisfying(secret -> assertThat(new String(secret, StandardCharsets.UTF_8))
+                        .isEqualTo("uxe3fhPcTHhlJHQZtYhkS-RYvOLFanXxd8TrEJrDkFI"));
     }
 
     @Test

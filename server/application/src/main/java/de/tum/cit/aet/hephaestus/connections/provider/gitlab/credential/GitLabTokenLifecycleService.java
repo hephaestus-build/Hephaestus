@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.Credentials;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.RotatedToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.TokenInfo;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
@@ -54,7 +53,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private final GitLabTokenRotationClient rotationClient;
     private final GitLabCredentialHealth health;
     private final SharedTokens sharedTokens;
-    private final WebhookProperties properties;
+    private final GitLabTokenRotationProperties rotation;
     private final Clock clock;
     private final ClusterLock locks;
     private final SilentModeQuery silentMode;
@@ -72,7 +71,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             GitLabTokenRotationClient rotationClient,
             GitLabCredentialHealth health,
             SharedTokens sharedTokens,
-            WebhookProperties properties,
+            GitLabTokenRotationProperties rotation,
             Clock clock,
             ClusterLock locks,
             SilentModeQuery silentMode,
@@ -84,7 +83,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         this.rotationClient = rotationClient;
         this.health = health;
         this.sharedTokens = sharedTokens;
-        this.properties = properties;
+        this.rotation = rotation;
         this.clock = clock;
         this.locks = locks;
         this.silentMode = silentMode;
@@ -160,7 +159,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private void inspect(Check check) {
         long workspaceId = check.credentials().workspaceId();
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
-        int threshold = properties.tokenRotation().thresholdDays();
+        int threshold = rotation.thresholdDays();
         boolean expiring = check.config().tokenMetadata() != null
                 && isExpiring(check.config().tokenMetadata().expiresAt(), today, threshold);
         boolean attempted = false;
@@ -183,9 +182,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
                         && current.get().isOnlyTokenHolder()) {
                     // No retry: a lost response may have revoked the old token. Re-rotation revokes its whole family.
                     attempted = true;
-                    rotated = rotationClient.rotateToken(
-                            check.credentials(),
-                            today.plusDays(properties.tokenRotation().validityDays()));
+                    rotated = rotationClient.rotateToken(check.credentials(), today.plusDays(rotation.validityDays()));
                 } else {
                     log.info(
                             "GitLab token rotation held back, because the workspace is not known as the only holder: workspaceId={}",
