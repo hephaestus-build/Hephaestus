@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -8,6 +9,26 @@ import org.springframework.modulith.NamedInterface;
  * instance turns it off, because a stored connection then waits until the tool is on again.
  *
  * @param turnedOn whether this instance runs the tool
+ * @param webhookPaths the addresses that the tool posts to: {@code /webhooks/<kind>}, or a path below it. {@code
+ *     SecurityConfig} opens them without a sign-in, so the receiver behind each one checks the delivery before it stores
+ *     anything
  */
 @NamedInterface(name = "provider", propagate = false)
-public record ConnectableTool(IntegrationKind kind, boolean turnedOn) {}
+public record ConnectableTool(IntegrationKind kind, boolean turnedOn, Set<String> webhookPaths) {
+    /** No declaration can open the address of another tool or a route outside {@code /webhooks/}. */
+    public ConnectableTool {
+        String own = "/webhooks/" + kind.path();
+        for (String path : webhookPaths) {
+            if (!path.equals(own) && !path.startsWith(own + "/")) {
+                throw new IllegalArgumentException(
+                        kind + " declares the webhook path " + path + ", which is not " + own + " or below it");
+            }
+        }
+        webhookPaths = Set.copyOf(webhookPaths);
+    }
+
+    /** A tool that sends no deliveries. */
+    public ConnectableTool(IntegrationKind kind, boolean turnedOn) {
+        this(kind, turnedOn, Set.of());
+    }
+}

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.util.EnumSet;
 import java.util.List;
@@ -13,10 +14,12 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.web.DefaultSecurityFilterChain;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
@@ -42,6 +45,12 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping mappings;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private WebTestClient webTestClient;
 
     @Test
     void shouldCheckTheDeliveriesOfExactlyTheIntegrationsThatDeclareIncomingEvents() {
@@ -106,5 +115,27 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
                     .as(address)
                     .isFalse();
         }
+    }
+
+    /** The mapping also serves this address. A post without a session already ends at the check for a forged request. */
+    @Test
+    void shouldAnswerNothingWithoutASignInAtAnAddressThatNoToolDeclares() {
+        String address = ApiWebTestClient.root(context, "/webhooks/figma");
+
+        webTestClient
+                .get()
+                .uri(address)
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+        webTestClient
+                .post()
+                .uri(address)
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
     }
 }

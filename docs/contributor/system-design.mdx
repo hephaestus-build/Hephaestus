@@ -436,7 +436,7 @@ It also lists each webhook path that the security configuration opens.
 
 An adapter gets a shared address through a bean.
 A `WebhookSignatureVerifier` serves `/webhooks/{kind}` and the paths below it, and a `RedirectConnectionStrategy` serves `/oauth/callback/{kind}`.
-A new webhook path must also be in the ingress chain of `SecurityConfig`.
+Each tool names its webhook paths in its `ConnectableTool`. `SecurityConfig` opens those paths without a sign-in, and no other webhook path.
 The verifier returns a `VerifiedEvent`, which names the sender of the event.
 `ConnectionLookup` compares the sender with the connections, so an adapter does not find the connections of an event.
 
