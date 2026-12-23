@@ -58,6 +58,13 @@ class JournalIdSequenceTest {
     }
 
     @Test
+    void shouldFindTheHighestConnectionThatAnErasedNamespaceLists() {
+        assertThat(named(Map.of("workspaceId", 2L, "connectionIds", List.of(12L, 11L))))
+                .containsExactlyInAnyOrderEntriesOf(
+                        Map.of(JournalIdSequence.WORKSPACE, 2L, JournalIdSequence.CONNECTION, 12L));
+    }
+
+    @Test
     void shouldIgnoreAnItemThatAUuidNames() {
         assertThat(named(Map.of("itemId", UUID.randomUUID()))).isEmpty();
     }

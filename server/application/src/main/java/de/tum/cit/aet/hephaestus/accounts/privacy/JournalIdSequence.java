@@ -67,6 +67,9 @@ enum JournalIdSequence {
         for (var sequence : values()) {
             if (refs.get(sequence.reference) instanceof Long id) ids.accept(sequence, id);
         }
+        if (refs.get("connectionIds") instanceof List<?> connections) {
+            for (var connection : connections) if (connection instanceof Long id) ids.accept(CONNECTION, id);
+        }
         if (refs.get("subjectLinks") instanceof List<?> links) {
             for (var link : links) {
                 if (link instanceof ResearchSubjectReference subject) {

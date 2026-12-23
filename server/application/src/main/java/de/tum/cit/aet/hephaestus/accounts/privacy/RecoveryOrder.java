@@ -10,6 +10,7 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONVERSATION_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.NAMESPACE_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.RECORD_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.REPOSITORY_REMOVED;
@@ -75,6 +76,8 @@ final class RecoveryOrder {
             SLACK_REPLIES_SETTLED,
             PERSON_ERASED,
             ACCOUNT_ERASED,
+            // After the people, who find their own workspaces by the login that this step removes.
+            NAMESPACE_ERASED,
             ACCOUNT_SUSPENDED,
             SESSION_REVOKED,
             CONSENT_WITHDRAWN,
@@ -142,6 +145,11 @@ final class RecoveryOrder {
         if (withdrawal.refs().get("slackUserIds") instanceof List<?> listed)
             return listed.stream().map(String.class::cast).toList();
         return List.of(text(withdrawal, "slackUserId"));
+    }
+
+    static List<Long> connectionIds(Replay namespace) {
+        return ((List<?>) Objects.requireNonNull(namespace.refs().get("connectionIds")))
+                .stream().map(Long.class::cast).toList();
     }
 
     static Instant instant(Replay fact, String name) {

@@ -45,10 +45,10 @@ import tools.jackson.databind.ObjectReader;
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
  * conversation messages and records, withdrawn team work, removed teams and team members, changed default project ends,
  * erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
- * ended memberships, then people, then account blocks, session revocations and consent withdrawals, and last the
- * research disclosure facts. It runs only in a server with background work off, so no scheduled task, claimer or inbox
- * subscriber writes while it skips the purge's quiescence guards; the {@code erasure-recovery} profile turns background
- * work off, and startup stops if anything turns it on again.
+ * ended memberships, then people, then erased workspace namespaces, then account blocks, session revocations and consent
+ * withdrawals, and last the research disclosure facts. It runs only in a server with background work off, so no
+ * scheduled task, claimer or inbox subscriber writes while it skips the purge's quiescence guards; the
+ * {@code erasure-recovery} profile turns background work off, and startup stops if anything turns it on again.
  */
 @Component
 @Profile("erasure-recovery")
@@ -230,6 +230,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             int skippedStops = workspaceSteps.reapply(replays, manifest.restorePoint());
             erasures.restrict(restrictOnly);
             Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
+            workspaceSteps.reapplyNamespaces(replays);
             steps.reapplyAccountFacts(replays, manifest.restorePoint());
             int releasesWithoutDisclosure =
                     researchSteps.reapply(replays, manifest.restorePoint()).size();

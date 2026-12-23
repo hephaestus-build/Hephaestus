@@ -19,6 +19,11 @@ public enum PrivacyJournalKind {
     CONNECTION_KEPT("workspaceId", "connectionId"),
     CONNECTION_ERASED("workspaceId", "connectionId"),
     COLLECTION_ERASED("workspaceId", "connectionId", "collectionId"),
+    /**
+     * An instance admin erased the provider namespace of a purged personal workspace, and the login on these of its
+     * connections. The list is empty when only the workspace carried the login.
+     */
+    NAMESPACE_ERASED("workspaceId", "connectionIds"),
     ENTRY_DELETED("workspaceId", "entryId"),
     /** A developer deleted their whole conversation in a workspace, at {@code through}; the fact lists what it erased. */
     CONVERSATION_DELETED("workspaceId", "accountId", "through"),

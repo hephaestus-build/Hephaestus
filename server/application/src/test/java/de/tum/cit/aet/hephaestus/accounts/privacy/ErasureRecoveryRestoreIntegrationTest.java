@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeleti
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMessageDeletions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredNamespaceErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
@@ -126,10 +127,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -157,6 +160,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private WebTestClient webTestClient;
 
     @Autowired
     private ConnectionRepository connections;
@@ -453,6 +459,106 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
         recover(manifest);
         assertThat(status()).isEqualTo("PURGED");
+    }
+
+    @Test
+    void shouldEraseAgainTheNamespaceThatAnAdminErasedAfterTheBackup() throws Exception {
+        String login = personalLogin();
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        var backup = Backup.of(jdbc, workspace.getId());
+        eraseNamespace("[" + connection.getId() + "]");
+        assertThat(namespaceNames()).noneMatch(name -> name.contains(login));
+        String manifest = recordedAfter(backup);
+
+        backup.restore();
+        assertThat(namespaceNames())
+                .as("the restore brought the login back on the workspace and its connection")
+                .filteredOn(login::equals)
+                .hasSize(2);
+
+        recover(manifest);
+
+        var erased = namespaceNames();
+        assertThat(erased).noneMatch(name -> name.contains(login)).contains("Erased workspace", "Erased connection");
+        recover(manifest);
+        assertThat(namespaceNames()).isEqualTo(erased);
+    }
+
+    /** The backup holds the workspace live, so its purge must replay before the erasure of its namespace. */
+    @Test
+    void shouldEraseAgainTheNamespaceOfAWorkspaceThatWasPurgedAfterTheBackup() throws Exception {
+        String login = personalLogin();
+        var backup = Backup.of(jdbc, workspace.getId());
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        eraseNamespace("[]");
+        String manifest = recordedAfter(backup);
+
+        backup.restore();
+        assertThat(status()).isEqualTo("ACTIVE");
+        recover(manifest);
+
+        assertThat(status()).isEqualTo("PURGED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT account_login FROM workspace WHERE id = ?", String.class, workspace.getId()))
+                .startsWith("erased-" + workspace.getId());
+        assertThat(connections.findById(connection.getId()).orElseThrow().getDisplayName())
+                .as("the admin did not name the connection")
+                .isEqualTo(login);
+    }
+
+    /** Makes the workspace a person's own, with the person's login on the workspace and on its connection. */
+    private String personalLogin() {
+        String login = "legacy-login-" + System.nanoTime();
+        jdbc.update(
+                "UPDATE workspace SET account_type = 'USER', account_login = ? WHERE id = ?", login, workspace.getId());
+        jdbc.update("UPDATE connection SET display_name = ? WHERE id = ?", login, connection.getId());
+        return login;
+    }
+
+    private void eraseNamespace(String connectionIds) {
+        long admin = Objects.requireNonNull(
+                persistInstanceAdmin("Person data admin " + UUID.randomUUID()).getId());
+        webTestClient
+                .post()
+                .uri("/admin/person-data/erased-namespaces")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"workspaceId\":%d,\"connectionIds\":%s}".formatted(workspace.getId(), connectionIds))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    private List<String> namespaceNames() {
+        return jdbc
+                .queryForList(
+                        "SELECT unnest(ARRAY[w.account_login, w.slug, w.display_name, c.display_name])"
+                                + " FROM workspace w JOIN connection c ON c.workspace_id = w.id WHERE w.id = ?",
+                        String.class,
+                        workspace.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
+    /** The manifest of the workspace's facts after the backup, as the journal recorded them. */
+    private String recordedAfter(Backup backup) {
+        var facts = jdbc.query(
+                "SELECT kind, entry_id, recorded_at, refs::text FROM privacy_journal"
+                        + " WHERE id > ? AND refs->>'workspaceId' = ? ORDER BY id",
+                (row, index) -> """
+                        {"kind":"%s","entryId":"%s","recordedAt":"%s","refs":%s}""".formatted(
+                                row.getString(1),
+                                row.getObject(2, UUID.class),
+                                Objects.requireNonNull(row.getTimestamp(3)).toInstant(),
+                                row.getString(4)),
+                backup.journalThrough(),
+                String.valueOf(workspace.getId()));
+        assertThat(facts).anyMatch(fact -> fact.contains("NAMESPACE_ERASED"));
+        return """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                """.formatted(String.join(",", facts));
     }
 
     @Test
@@ -2245,7 +2351,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredWorkspacePurges.class),
                                     beans.getBean(RestoredSlackParticipants.class),
                                     beans.getBean(RestoredRepositoryRemovals.class),
-                                    beans.getBean(RestoredMemberships.class)),
+                                    beans.getBean(RestoredMemberships.class),
+                                    beans.getBean(RestoredNamespaceErasures.class)),
                             new RecoveryResearchSteps(
                                     beans.getBean(RestoredResearch.class), beans.getBean(MeterRegistry.class)),
                             new RecoveryJournal(

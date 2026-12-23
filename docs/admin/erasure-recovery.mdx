@@ -113,6 +113,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
 | `SLACK_REPLIES_SETTLED` | `identities`, `replyDigests`, and optionally `accountId` | the fact's object in the journal bucket: the event does not carry `replyDigests` |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
+| `NAMESPACE_ERASED` | `workspaceId`, `connectionIds` | the fact's object in the journal bucket: the event does not carry `connectionIds` |
 | `ACCOUNT_SUSPENDED` | `accountId` | the journal event |
 | `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
@@ -269,6 +270,11 @@ Rules for these kinds:
   A reply that the restored database shows as deleted does not wait. An erasure with no frozen replies does not wait.
   A fact without `replyDigests` stops startup with `MANIFEST_INVALID`.
   It adds no person to the recovery.
+- `NAMESPACE_ERASED`: an instance admin removed a login from a purged workspace.
+  See [A purged workspace still holds an erased person's login](./person-data-requests#a-purged-workspace-still-holds-an-erased-persons-login).
+  `connectionIds` lists the connections that the admin named. It is an empty list if the admin named none.
+  An earlier release recorded no such fact. The instance audit log shows each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`.
+  If a replacement after the recovery point has no fact, do that section again after the recovery.
 
 For a native identity in `identities`:
 
@@ -459,6 +465,9 @@ What each fact does:
     Remove that reply by hand.
     Then resolve it as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
 - A settled-replies fact changes no data. It is the evidence that each reply that it names is deleted or resolved.
+- A namespace erasure replaces the login of the purged workspace again.
+  It also replaces the login on each connection that the fact lists.
+  It runs after the purges and the people. A login that is replaced already stays as it is.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.
 - An Outline identity with a team is different, because the restored database can have the team at an earlier address.
