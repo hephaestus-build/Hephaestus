@@ -487,6 +487,7 @@
 		"connections.connection.api.ProviderResourceRepairController": "connections.cleanup",
 		"connections.connection.api.ProviderResourceRepairDTO": "connections.cleanup",
 		"connections.connection.api.ReleaseProviderResourceRepairRequestDTO": "connections.cleanup",
+		"connections.connection.oauth.OAuthBrowserBinding": "connections.connection",
 		"connections.connection.identity.GitLabWorkspaceInstance": "connections.provider.gitlab.connection",
 		"connections.connection.repair.ConnectionProviderRepair": "connections.cleanup",
 		"connections.connection.repair.ConnectionProviderRepairRepository": "connections.cleanup",

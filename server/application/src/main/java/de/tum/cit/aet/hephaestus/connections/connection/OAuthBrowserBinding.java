@@ -1,5 +1,6 @@
-package de.tum.cit.aet.hephaestus.connections.connection.oauth;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -7,6 +8,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.HexFormat;
 import org.springframework.stereotype.Component;
 
@@ -28,15 +31,18 @@ public class OAuthBrowserBinding {
     private static final String COOKIE_PREFIX = "__Host-CONNECT_";
     private static final int NAME_HASH_LENGTH = 16;
 
-    private final int maxAgeSeconds;
+    private final Clock clock;
 
-    public OAuthBrowserBinding(OAuthStateProperties properties) {
-        this.maxAgeSeconds = Math.toIntExact(properties.ttl().toSeconds());
+    public OAuthBrowserBinding(Clock clock) {
+        this.clock = clock;
     }
 
-    /** Marks this browser as the one that started the flow of {@code state}. */
-    public void bind(HttpServletResponse response, String state) {
-        response.addCookie(cookie(cookieName(state), cookieValue(state), maxAgeSeconds));
+    /** Marks this browser as the one that started the flow of {@code state}, until the state expires. */
+    public void bind(HttpServletResponse response, SignedState state) {
+        long left = Duration.between(clock.instant(), state.expiresAt()).toSeconds();
+        // A negative age would keep the cookie until the browser closes.
+        int maxAge = Math.toIntExact(Math.max(0, left));
+        response.addCookie(cookie(cookieName(state.value()), cookieValue(state.value()), maxAge));
     }
 
     /** Whether the request comes from the browser that started the flow of {@code state}. */
