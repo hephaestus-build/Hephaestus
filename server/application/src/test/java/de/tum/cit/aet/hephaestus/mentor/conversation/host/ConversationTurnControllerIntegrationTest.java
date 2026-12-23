@@ -419,7 +419,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     void shouldKeepTheSystemPromptWithinItsBudgetWhenItServesTheContext() {
         assertThat(ConversationTurnContexts.SYSTEM_PROMPT.getBytes(StandardCharsets.UTF_8).length)
                 .as("system prompt bytes")
-                .isLessThanOrEqualTo(15 * 1024);
+                .isLessThanOrEqualTo(24 * 1024);
         assertThat(ConversationTurnFixtures.contexts(beans)
                         .context(attempt)
                         .context()
