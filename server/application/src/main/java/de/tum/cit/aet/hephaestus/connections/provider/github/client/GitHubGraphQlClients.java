@@ -130,7 +130,7 @@ class GitHubGraphQlClients {
         // A caller that reads page after page must hear before its first page that the installation is gone.
         // A writer calls after its last check, and what it was allowed must not grow old while a new token is awaited.
         if (guard != null) Objects.requireNonNull(credential.apply(longest));
-        else reads.read(longest, () -> {}, credential);
+        else reads.read("GitHub token", longest, () -> {}, credential);
         return http.mutate()
                 .interceptor(new GraphQlClientInterceptor() {
                     @Override
@@ -152,7 +152,7 @@ class GitHubGraphQlClients {
             Chain chain) {
         return Mono.defer(() -> {
             var renewed = new AtomicBoolean();
-            return reads.readAsync(longest, left -> {
+            return reads.readAsync("GitHub GraphQL", longest, left -> {
                 Instant end = Instant.now().plus(left);
                 var first = usable(credential, left);
                 return exchange(first, given, request, chain).onErrorResume(failure -> {

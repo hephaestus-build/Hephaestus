@@ -431,6 +431,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             Object requestBody,
             ParameterizedTypeReference<T> responseType) {
         return reads.read(
+                "Outline",
                 LONGEST_READ,
                 () -> requireSendable(resolvedUrl, path),
                 left -> exchange(

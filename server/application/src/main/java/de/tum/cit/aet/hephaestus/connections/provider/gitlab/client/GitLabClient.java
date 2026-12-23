@@ -136,6 +136,7 @@ class GitLabClient implements GitLabCalls {
                     Duration longest, ParameterizedTypeReference<T> body, String uri, Object... variables) {
                 var current = new AtomicReference<@Nullable GitLabCredential>();
                 return reads.read(
+                        "GitLab REST",
                         longest,
                         () -> {
                             var credential = credentials.get();

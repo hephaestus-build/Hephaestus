@@ -36,15 +36,6 @@ import reactor.util.retry.Retry;
 public class ProviderReads {
     private static final Logger log = LoggerFactory.getLogger(ProviderReads.class);
     private static final int ATTEMPTS = 3;
-    private static final RetryListener LOG_REPEATS = new RetryListener() {
-        @Override
-        public void beforeRetry(RetryPolicy policy, Retryable<?> read, RetryState state) {
-            log.warn(
-                    "Provider read repeats: attempt={}, error={}",
-                    state.getRetryCount(),
-                    state.getLastException().getClass().getSimpleName());
-        }
-    };
 
     private final Duration firstWait;
 
@@ -58,13 +49,15 @@ public class ProviderReads {
     }
 
     /**
+     * @param api what the log names when the read repeats, such as "GitHub REST". No value of the request
      * @param atMost for all attempts together with the waits between them. When the next wait would pass this time, the
      *     read ends with its last failure
      * @param beforeEach whether the call may still be made, checked before each attempt: is the grant current, must the
      *     limit wait? What it throws ends the read, also when it is an outage
      * @param wholeCall the request together with its whole body, in the time that is left. It stores nothing
      */
-    public <T extends @Nullable Object> T read(Duration atMost, Runnable beforeEach, Function<Duration, T> wholeCall) {
+    public <T extends @Nullable Object> T read(
+            String api, Duration atMost, Runnable beforeEach, Function<Duration, T> wholeCall) {
         long end = System.nanoTime() + atMost.toNanos();
         var allowed = new AtomicBoolean();
         var retry = new RetryTemplate(RetryPolicy.builder()
@@ -75,7 +68,12 @@ public class ProviderReads {
                 .timeout(atMost)
                 .predicate(failure -> allowed.get() && isOutage(failure))
                 .build());
-        retry.setRetryListener(LOG_REPEATS);
+        retry.setRetryListener(new RetryListener() {
+            @Override
+            public void beforeRetry(RetryPolicy policy, Retryable<?> read, RetryState state) {
+                logRepeat(api, state.getRetryCount(), state.getLastException());
+            }
+        });
         return retry.invoke(() -> {
             allowed.set(false);
             beforeEach.run();
@@ -91,7 +89,7 @@ public class ProviderReads {
      *
      * @param wholeCall whether the call may still be made, then the request together with its whole body
      */
-    public <T> Mono<T> readAsync(Duration atMost, Function<Duration, Mono<T>> wholeCall) {
+    public <T> Mono<T> readAsync(String api, Duration atMost, Function<Duration, Mono<T>> wholeCall) {
         return Mono.defer(() -> {
             // The clock of the scheduler, so that a test can use virtual time.
             Scheduler scheduler = Schedulers.boundedElastic();
@@ -105,13 +103,18 @@ public class ProviderReads {
                         if (repeats >= ATTEMPTS - 1 || !isOutage(failure) || wait.compareTo(left.get()) >= 0) {
                             return Mono.error(failure);
                         }
-                        log.warn(
-                                "Provider read repeats: attempt={}, error={}",
-                                repeats + 1,
-                                failure.getClass().getSimpleName());
+                        logRepeat(api, repeats + 1, failure);
                         return Mono.delay(wait, scheduler);
                     })));
         });
+    }
+
+    private static void logRepeat(String api, long attempt, Throwable failure) {
+        log.warn(
+                "Provider read repeats: api={}, attempt={}, error={}",
+                api,
+                attempt,
+                failure.getClass().getSimpleName());
     }
 
     private static boolean isOutage(Throwable failure) {

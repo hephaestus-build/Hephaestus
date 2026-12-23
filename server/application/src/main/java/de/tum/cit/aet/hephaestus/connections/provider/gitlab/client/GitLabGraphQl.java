@@ -74,7 +74,8 @@ final class GitLabGraphQl {
             @Override
             public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
                 if (mutations.nameOf(request) == null) {
-                    return reads.readAsync(longest, left -> attempt(request, chain, credentials.get(), null));
+                    return reads.readAsync(
+                            "GitLab GraphQL", longest, left -> attempt(request, chain, credentials.get(), null));
                 }
                 if (guard == null) return Mono.error(new IllegalStateException("The client may only read"));
                 return Mono.defer(() -> attempt(request, chain, credentials.get(), guard))

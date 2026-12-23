@@ -70,7 +70,7 @@ class GitHubRest {
                 String accept, Duration longest, Class<T> body, String uri, Object... variables) {
             URI address = address(uri, variables);
             var renewed = new AtomicBoolean();
-            return reads.read(longest, () -> {}, left -> {
+            return reads.read("GitHub REST", longest, () -> {}, left -> {
                 Instant end = Instant.now().plus(left);
                 // Inside the attempt, because GitHub can fail while it makes the token too.
                 var first = usable(credential, left);
