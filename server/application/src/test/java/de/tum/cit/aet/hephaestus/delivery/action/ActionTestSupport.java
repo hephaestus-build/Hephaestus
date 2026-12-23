@@ -11,9 +11,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Runs the outbox in a test. */
@@ -238,6 +240,11 @@ public final class ActionTestSupport {
             @Override
             public ActionVariants variants() {
                 return ActionVariants.one(Untyped.class);
+            }
+
+            @Override
+            public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return true;
             }
 
             @Override

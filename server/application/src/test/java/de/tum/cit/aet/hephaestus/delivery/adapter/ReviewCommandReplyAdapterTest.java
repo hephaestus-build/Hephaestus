@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedExcepti
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
+import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import java.time.Clock;
@@ -30,8 +32,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.graphql.GraphQlRequest;
 import org.springframework.graphql.client.GraphQlTransportException;
@@ -42,8 +47,10 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     private final AgentActions actions = mock(AgentActions.class);
     private final ScmCommentReplySink sink = mock(ScmCommentReplySink.class);
     private final ActionAttempt.Fence fence = mock(ActionAttempt.Fence.class);
+    private final ConnectionQueries.Activity connections = mock(ConnectionQueries.Activity.class);
+    private final WorkDeliveryTarget targets = mock(WorkDeliveryTarget.class);
     private final ReviewCommandReplyAdapter adapter = new ReviewCommandReplyAdapter(
-            actions, List.of(sink), JsonMapper.shared(), Clock.fixed(NOW, ZoneOffset.UTC));
+            actions, List.of(sink), connections, targets, JsonMapper.shared(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void shouldIdentifyTheNativeCommandAcrossRedeliveryAndRestore() {
@@ -110,7 +117,8 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.check(check)).isEqualTo(new CheckResult.Found("receipt"));
         assertThat(adapter.check(check)).isEqualTo(new CheckResult.Absent());
-        var missing = new ReviewCommandReplyAdapter(actions, List.of(), JsonMapper.shared(), Clock.systemUTC());
+        var missing = new ReviewCommandReplyAdapter(
+                actions, List.of(), connections, targets, JsonMapper.shared(), Clock.systemUTC());
         assertThat(missing.check(check)).isEqualTo(new CheckResult.Unknown());
         assertThat(missing.execute(attempt(request, false)))
                 .isEqualTo(new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED));
@@ -174,6 +182,37 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     private static GraphQlTransportException limited(Instant until) {
         return new GraphQlTransportException(
                 "fixture limit", new ProviderReply.ThrottleException(until), mock(GraphQlRequest.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, true, true", "true, false, false", "false, true, false"})
+    void shouldAnswerOnlyThroughTheQueuedConnectionOnWorkThatIsStillRead(
+            boolean connected, boolean monitored, boolean current) {
+        when(connections.findActiveId(2L, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(8L))
+                .thenReturn(Optional.of(9L));
+        var request = queue();
+        when(connections.holdForActivity(2L, 8L)).thenReturn(connected);
+        // A new connection of the same kind does not stand in for the one that brought the command.
+        when(connections.holdForActivity(2L, 9L)).thenReturn(true);
+        when(targets.find(2L, 3L)).thenReturn(monitored ? Optional.of("github:1#4") : Optional.empty());
+
+        assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isEqualTo(current);
+        assertThat(adapter.sourceIsCurrent(2L, request.payload(), true))
+                .as("a second write asks again")
+                .isEqualTo(current);
+    }
+
+    @Test
+    void shouldAskTheActiveConnectionForAnAnswerThatWasQueuedWithoutOne() {
+        when(connections.findActiveId(2L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
+        var request = queue();
+        when(targets.find(2L, 3L)).thenReturn(Optional.of("github:1#4"));
+        assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isFalse();
+
+        when(connections.findActiveId(2L, IntegrationKind.GITHUB)).thenReturn(Optional.of(9L));
+        when(connections.holdForActivity(2L, 9L)).thenReturn(true);
+        assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isTrue();
     }
 
     private ActionRequest queue() {

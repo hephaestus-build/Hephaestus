@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
 import java.util.Arrays;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Sends one feedback to its work ({@link FeedbackSendAdapterConfiguration}). One service carries out every kind of send. Each
@@ -35,6 +36,12 @@ public record FeedbackSendAdapter(
         return ActionVariants.keySuffix(Arrays.stream(FeedbackSendAction.values())
                 .filter(action -> FeedbackSendQueue.kindOf(action) == kind)
                 .toList());
+    }
+
+    /** Every write passes its own check to the fence, which reads the feedback and its copies under their locks. */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return true;
     }
 
     @Override
