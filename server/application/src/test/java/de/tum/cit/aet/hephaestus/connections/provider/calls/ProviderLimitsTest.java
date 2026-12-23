@@ -7,11 +7,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -104,6 +106,59 @@ class ProviderLimitsTest extends BaseUnitTest {
         limits.observed("new", count(1, NOW.plusSeconds(60)));
 
         assertThat(limits.latest("old"::equals)).isEmpty();
+    }
+
+    @Test
+    void shouldWaitTwiceAsLongAfterEachRefusalThatNamesNoTime() {
+        var clock = MutableClock.atFixedInstant();
+        var limits = new ProviderLimits(clock);
+        var waits = new ArrayList<Long>();
+        for (int refusal = 0; refusal < 6; refusal++) {
+            Instant askedAt = clock.instant();
+            clock.advance(Duration.ofSeconds(1));
+            Instant until = limits.refusedWithoutTime("a", askedAt);
+            waits.add(Duration.between(clock.instant(), until).toMinutes());
+            assertThatThrownBy(() -> limits.check("a")).isInstanceOf(ProviderReply.ThrottleException.class);
+            clock.advance(Duration.between(clock.instant(), until));
+            assertThatCode(() -> limits.check("a")).doesNotThrowAnyException();
+        }
+
+        assertThat(waits).containsExactly(1L, 2L, 4L, 8L, 15L, 15L);
+    }
+
+    @Test
+    void shouldCountCallsThatWereUnderWayTogetherAsOneRefusal() {
+        var clock = MutableClock.atFixedInstant();
+        var limits = new ProviderLimits(clock);
+        Instant askedAt = clock.instant();
+        clock.advance(Duration.ofSeconds(1));
+        Instant first = limits.refusedWithoutTime("a", askedAt);
+        clock.advance(Duration.ofSeconds(1));
+
+        assertThat(limits.refusedWithoutTime("a", askedAt)).isEqualTo(first);
+    }
+
+    @Test
+    void shouldStartAgainAtOneMinuteOnlyAfterAnAnswerToALaterCall() {
+        var clock = MutableClock.atFixedInstant();
+        var limits = new ProviderLimits(clock);
+        Instant early = clock.instant();
+        clock.advance(Duration.ofSeconds(1));
+        limits.refusedWithoutTime("a", early);
+
+        limits.accepted("a", early);
+        clock.advance(Duration.ofMinutes(1));
+        Instant second = clock.instant();
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(limits.refusedWithoutTime("a", second))
+                .isEqualTo(clock.instant().plus(Duration.ofMinutes(2)));
+
+        clock.advance(Duration.ofMinutes(2));
+        limits.accepted("a", clock.instant());
+        Instant third = clock.instant();
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(limits.refusedWithoutTime("a", third))
+                .isEqualTo(clock.instant().plus(Duration.ofMinutes(1)));
     }
 
     private @Nullable Integer remaining() {

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
@@ -168,13 +169,18 @@ class GitLabReadbackLiveTest {
             GitLabTokenService tokens,
             ScmFeedbackFormatter formatter) {
         var guard = mock(OutboundEgressGuard.class);
+        var calls = GitLabCallsFixture.over(
+                GitLabCallsFixture.connected(
+                        1L, tokens.access(1L).serverUrl(), tokens.access(1L).token()),
+                () -> rest);
         return new GitLabLineNoteWriter(
                 provider,
-                new GitLabNotesApi(provider, () -> rest, guard),
+                calls,
+                new GitLabNotesApi(provider, guard),
                 tokens,
                 guard,
                 ScmFeedbackFixtures.resolver(),
-                new GitLabDiffVersionReader(tokens, () -> rest),
+                new GitLabDiffVersionReader(calls),
                 formatter);
     }
 

@@ -15,25 +15,27 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.web.reactive.function.client.WebClient;
 
 /**
- * A workspace whose GitLab connection is replaced by one on another server after each read, so a request is right only
- * when its server and its token come from the same read.
+ * A workspace whose GitLab connection is replaced by one on another server after each read, so nothing may go out for
+ * work that began with an earlier one.
  */
 public final class ReplacedGitLabConnection {
-    private final GitLabTokenService tokens;
+    private final SourceCredentials credentials = mock(SourceCredentials.class);
     private final List<String> requests = new CopyOnWriteArrayList<>();
 
     public ReplacedGitLabConnection(long workspaceId) {
         var reads = new AtomicInteger();
-        var credentials = mock(SourceCredentials.class);
         when(credentials.withToken(workspaceId)).thenAnswer(call -> {
             int read = reads.incrementAndGet();
             return Optional.of(new SourceAccess(gitLab(read, 41L, server(read)), new BearerToken(token(read), null)));
         });
-        tokens = new GitLabTokenService(credentials);
+    }
+
+    public SourceCredentials credentials() {
+        return credentials;
     }
 
     public GitLabTokenService tokens() {
-        return tokens;
+        return new GitLabTokenService(credentials);
     }
 
     /** Records the server and the token of each request before {@code answers} gets it. */
@@ -48,11 +50,6 @@ public final class ReplacedGitLabConnection {
     /** What each recorded request used, in order. */
     public List<String> requests() {
         return List.copyOf(requests);
-    }
-
-    /** What a request uses that takes both values from read number {@code read}. */
-    public static String pair(int read) {
-        return server(read) + " Bearer " + token(read);
     }
 
     public static String server(int read) {

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import java.io.Serial;
 
 /** A delivery failure. Only the writer knows whether a provider write may already have started. */
@@ -30,6 +31,8 @@ public class FeedbackDeliveryException extends RuntimeException {
 
     /** Use only before the write fence. Provider messages can contain private text. */
     public static CopyNotSentReason beforeWrite(RuntimeException failure) {
+        if (ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) != null)
+            return CopyNotSentReason.RATE_LIMITED;
         if (failure instanceof FeedbackNotSentException) return CopyNotSentReason.TARGET_UNAVAILABLE;
         return failure instanceof FeedbackDeliveryException delivery
                 ? delivery.reason

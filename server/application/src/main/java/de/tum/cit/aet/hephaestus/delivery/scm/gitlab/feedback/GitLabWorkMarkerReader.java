@@ -9,7 +9,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.string;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
@@ -21,7 +21,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
 @Component
@@ -32,7 +31,7 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
     private final GitLabGraphQlClientProvider gitlab;
-    private final GitLabWebClients webClients;
+    private final GitLabCalls calls;
 
     @Override
     public IntegrationKind kind() {
@@ -105,26 +104,14 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
     private void readDrafts(SourceAccess credential, long projectId, int number, Consumer<NativePart> consume) {
         var bearer = credential.bearer();
         if (credential.source().kind() != kind() || bearer == null) throw new ReadFailure("no-binding");
-        var uri = UriComponentsBuilder.fromUriString(credential.source().serverUrl())
-                .pathSegment(
-                        "api",
-                        "v4",
-                        "projects",
-                        Long.toString(projectId),
-                        "merge_requests",
-                        Integer.toString(number),
-                        "draft_notes")
-                .build()
-                .toUri();
-        var rows = webClients
-                .builder()
-                .build()
-                .get()
-                .uri(uri)
-                .headers(headers -> headers.setBearerAuth(bearer.token()))
-                .retrieve()
-                .bodyToMono(JsonNode.class)
-                .block(REQUEST_TIMEOUT);
+        var rows = calls.ofToken(credential.source().serverUrl(), bearer.token())
+                .read(
+                        REQUEST_TIMEOUT,
+                        JsonNode.class,
+                        "/projects/{project}/merge_requests/{iid}/draft_notes",
+                        projectId,
+                        number)
+                .getBody();
         if (rows == null || !rows.isArray()) throw new ReadFailure("incomplete-page");
         for (var draft : rows) {
             if (!draft.path("id").isIntegralNumber() || !draft.path("note").isString())

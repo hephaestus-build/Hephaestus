@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -24,8 +25,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -424,7 +423,9 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
         var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
 
-        assertThat(parentReads).hasValue(2);
+        // The first read of the parent answers. The client makes three attempts for the last one, because GitLab has an
+        // outage.
+        assertThat(parentReads).hasValue(1 + 3);
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
         assertUntouched(stored);
     }
@@ -591,8 +592,8 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private GitLabNoteReconciliationService service(String serverUrl, GitLabWebClients clients) {
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.access(workspaceId)).thenReturn(new ServerAccess(serverUrl, "stored-token"));
+        var gitlab =
+                GitLabCallsFixture.over(GitLabCallsFixture.connected(workspaceId, serverUrl, "stored-token"), clients);
         var links = mock(GitLabOrganizationLinkService.class);
         when(links.mayWriteRepository(workspaceId, repository)).thenReturn(true);
         var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
@@ -601,7 +602,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                 comments,
                 diffComments,
                 threads,
-                new GitLabNoteClient(tokens, properties, clients, new GitLabItemIdentity(meters)),
+                new GitLabNoteClient(gitlab, properties, new GitLabItemIdentity(meters)),
                 transactions,
                 links,
                 events,

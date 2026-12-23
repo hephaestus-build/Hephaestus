@@ -21,8 +21,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -34,20 +32,15 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
     @Autowired
     FeedbackReadService read;
 
-    @ParameterizedTest
-    @CsvSource(
-            delimiter = '|',
-            value = {
-                "RATE_LIMITED | The provider’s rate limit blocked the head check.",
-                "READ_FAILED | Hephaestus could not check the head of the pull or merge request."
-            })
-    void shouldShowTheHeadCheckCauseWhenTheSendRunsOutOfAttempts(LiveHead head, String detail) {
+    @Test
+    void shouldShowTheHeadCheckCauseWhenTheSendRunsOutOfAttempts() {
+        String detail = "Hephaestus could not check the head of the pull or merge request.";
         prepare(true);
         assertThat(newestExpiry()).isAfter(Instant.now());
         var result = admittedResult();
         assertThat(jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE id = ?", newestAction()))
                 .isOne();
-        provider.head = head;
+        provider.head = LiveHead.READ_FAILED;
 
         sender.send(workspace.getId(), feedbackId);
 
@@ -75,6 +68,26 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
             assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
             assertThat(copy.getLastError()).isNull();
         });
+    }
+
+    @Test
+    void shouldSpendNoAttemptAndShowTheCauseWhileTheProviderLimitsTheHeadCheck() {
+        prepare(true);
+        assertThat(jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE id = ?", newestAction()))
+                .isOne();
+        provider.head = LiveHead.RATE_LIMITED;
+
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(actionState()).isEqualTo("ADMITTED");
+        assertThat(children()).hasSize(2).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
+            assertThat(copy.getLastError()).isEqualTo("The provider’s rate limit blocked the head check.");
+        });
+        provider.head = LiveHead.CURRENT;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
     }
 
     @Test

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import java.time.Clock;
 import java.time.Duration;
@@ -50,6 +52,12 @@ public class FeedbackSendService {
 
     /** How long a send waits before it reads back a copy whose package write may still land. */
     static final Duration SETTLING = Duration.ofMinutes(5);
+
+    /**
+     * How long a send waits after a provider limited it. If the limit has not ended by then, the next attempt makes the
+     * reads that the limit allows, writes nothing and waits again.
+     */
+    static final Duration LIMITED = Duration.ofMinutes(1);
 
     private final FeedbackSendTransactions transactions;
     private final FeedbackTargetResolver targets;
@@ -172,8 +180,9 @@ public class FeedbackSendService {
 
     /**
      * Writes the package, or reads back a write that may have reached the provider. It returns the attempt's result
-     * when it stops before anything is written because the provider's head could not be read, or when readback must
-     * look again later, without spending an attempt, because a write of its package may still land.
+     * when it stops before anything is written because the provider's head could not be read. It spends no attempt when
+     * the provider limited it before the first write, or when readback must look again later because a write of its
+     * package may still land.
      */
     private @Nullable ActionResult packageOnWork(
             FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
@@ -277,7 +286,9 @@ public class FeedbackSendService {
                         feedbackId,
                         owner.attempt(),
                         head);
-                return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
+                return head == LiveHead.RATE_LIMITED
+                        ? new ActionResult.Defer(LIMITED)
+                        : new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
             }
         }
         var publication = publication(attempt, planned);
@@ -286,6 +297,11 @@ public class FeedbackSendService {
         transactions.receipt(workspaceId, feedbackId, owner, result.receipts());
         // The copies that the refused write did not send stay planned: the outbox ends the action, and its end decides.
         if (writes.refusedByAction()) return new ActionResult.Abandoned();
+        // The writer gives this reason only before its first write.
+        if (!result.receipts().isEmpty()
+                && result.receipts().stream()
+                        .allMatch(receipt -> receipt.notSentReason() == CopyNotSentReason.RATE_LIMITED))
+            return new ActionResult.Defer(LIMITED);
         transactions.withholdCopies(
                 workspaceId, feedbackId, owner, result.withheldCopyIds(), FeedbackStopReason.VOLUME_CAPPED);
         return null;
