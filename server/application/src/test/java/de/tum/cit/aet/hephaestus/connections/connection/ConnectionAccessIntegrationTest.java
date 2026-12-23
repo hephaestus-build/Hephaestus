@@ -214,17 +214,38 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** These act for the caller, so this test reads their rule and does not call them. */
     @Test
     void shouldAskNoAdminRoleForWhatAPersonDoesForThemselves() {
-        assertThat(rulesOf(SIGNED_IN)).containsOnly("isAuthenticated()");
+        assertThat(rulesOf(SIGNED_IN))
+                .allSatisfy((name, rule) -> assertThat(rule).isEqualTo("isAuthenticated()"));
         assertThat(rulesOf(OWN_CHOICE))
-                .containsOnly("@workspaceSecure.isMember()", "@workspaceSecure.isMemberWithoutElevation()");
+                .isEqualTo(Map.of(
+                        "PATCH " + WORKSPACE + "/slack/me/preferences",
+                        "@workspaceSecure.isMember()",
+                        "PUT " + WORKSPACE + "/slack/me/personal-context",
+                        "@workspaceSecure.isMemberWithoutElevation()",
+                        "DELETE " + WORKSPACE + "/slack/me/personal-context",
+                        "@workspaceSecure.isMemberWithoutElevation()"));
     }
 
-    private List<String> rulesOf(List<Operation> operations) {
+    private Map<String, String> rulesOf(List<Operation> operations) {
         var names = operations.stream().map(Operation::name).toList();
         return mappedOperations()
                 .filter(mapped -> names.contains(mapped.name()))
-                .map(Mapped::rule)
-                .toList();
+                .collect(Collectors.toMap(Mapped::name, Mapped::rule));
+    }
+
+    /** A workspace does not exist for a person who is not in it, also when they lead another one. */
+    @Test
+    void shouldHideEveryOperationOfTheWorkspaceFromAnAdminOfAnotherOne() {
+        Workspace other = createWorkspace(
+                "connection-access-other", "Other", "other-org", AccountType.ORG, persistUser("other-admin"));
+        String outsiderToken = token(other, "outsider", WorkspaceRole.ADMIN);
+
+        // The membership check answers before the operation, as the sign-in check does.
+        webTestClient = webTestClient.mutate().filters(List::clear).build();
+
+        assertThat(Stream.of(WORKSPACE_ADMIN, MEMBER, OWN_CHOICE))
+                .allSatisfy(operations -> assertThat(answersOtherThan(404, bearer(outsiderToken), operations))
+                        .isEmpty());
     }
 
     @Test
