@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
@@ -27,7 +28,14 @@ public class ProviderLimits {
     /** A wrong header must not hold the calls or the window of a limit for longer. It is also how long an unused name is kept. */
     private static final Duration LONGEST_WAIT = Duration.ofDays(1);
 
+    /** A refusal can come without a time. The waits for it double from {@link ProviderReply#UNNAMED_WAIT} up to this one. */
+    private static final Duration LONGEST_UNNAMED_WAIT = Duration.ofMinutes(15);
+
+    /** The last refusal without a time under one name, and the wait that followed it. */
+    private record Unnamed(Instant refusedAt, Duration pause) {}
+
     private final Map<String, RateLimitSnapshot> observed = new ConcurrentHashMap<>();
+    private final Map<String, Unnamed> unnamed = new ConcurrentHashMap<>();
     private final Clock clock;
 
     public ProviderLimits(Clock clock) {
@@ -42,8 +50,37 @@ public class ProviderLimits {
         if (until != null && clock.instant().isBefore(until)) throw new ProviderReply.ThrottleException(until);
     }
 
+    /**
+     * A refusal that names no time: one minute, and twice as long after each repetition. Calls that were under way
+     * together are one refusal, so a call that began before the last one makes the wait no longer.
+     *
+     * @return until when the calls under this limit must wait
+     */
+    public Instant refusedWithoutTime(String limit, Instant askedAt) {
+        Instant now = clock.instant();
+        var last = Objects.requireNonNull(unnamed.merge(
+                limit,
+                new Unnamed(now, ProviderReply.UNNAMED_WAIT),
+                (known, first) ->
+                        askedAt.isAfter(known.refusedAt()) ? new Unnamed(now, longer(known.pause())) : known));
+        Instant until = last.refusedAt().plus(last.pause());
+        observed(limit, new RateLimitSnapshot(null, null, null, now, until));
+        return until;
+    }
+
+    /** An answer to a call that began after the last refusal without a time ends the row of growing waits. */
+    public void accepted(String limit, Instant askedAt) {
+        unnamed.computeIfPresent(limit, (name, last) -> askedAt.isAfter(last.refusedAt()) ? null : last);
+    }
+
+    private static Duration longer(Duration wait) {
+        Duration twice = wait.multipliedBy(2);
+        return twice.compareTo(LONGEST_UNNAMED_WAIT) > 0 ? LONGEST_UNNAMED_WAIT : twice;
+    }
+
     public void observed(String limit, RateLimitSnapshot answer) {
         observed.values().removeIf(old -> old.observedAt().plus(LONGEST_WAIT).isBefore(answer.observedAt()));
+        unnamed.values().removeIf(old -> old.refusedAt().plus(LONGEST_WAIT).isBefore(answer.observedAt()));
         observed.merge(limit, capped(answer), ProviderLimits::join);
     }
 
