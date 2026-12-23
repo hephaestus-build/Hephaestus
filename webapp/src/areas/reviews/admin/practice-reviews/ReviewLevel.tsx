@@ -603,7 +603,10 @@ function itemCountsLine(practice: ReviewPractice): string {
 		.join(", ");
 }
 
-/** Why a practice that has not finished stands where it does; a finished one lists its results. */
+/**
+ * Why a practice that has not finished stands where it does. A finished one lists its results, and a Done practice
+ * has a reason only when Hephaestus refused the observation that its run produced.
+ */
 function practiceReason(practice: ReviewPractice): string | undefined {
 	if (hasText(practice.reason)) {
 		return reviewReasonSentence(practice.reason) ?? practice.reason;
@@ -676,8 +679,7 @@ function ReviewPracticeList({
 										/>
 									</span>
 								)}
-								{practice.status !== "DONE" &&
-									(!recorded || hasText(practice.reason)) &&
+								{(hasText(practice.reason) || (practice.status !== "DONE" && !recorded)) &&
 									reason !== undefined && <span>{reason}</span>}
 								{review.kind === "SCAN" && itemCountsLine(practice) !== "" && (
 									<span className="text-xs">Files: {itemCountsLine(practice)}</span>
