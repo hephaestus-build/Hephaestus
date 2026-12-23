@@ -35,6 +35,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
@@ -162,6 +163,7 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
     }
 
     @Test
+    @Timeout(10)
     void shouldStopWaitingForAnAddedRepositoryThatWasRemoved() {
         var targetProvider = mock(SyncTargetProvider.class);
         var target = mock(SyncTarget.class);

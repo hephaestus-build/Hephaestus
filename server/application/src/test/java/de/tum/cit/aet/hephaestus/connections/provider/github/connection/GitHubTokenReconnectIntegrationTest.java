@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -17,12 +16,13 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
-import java.time.Duration;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +54,12 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private SyncTargetProvider syncTargets;
+
+    @Autowired
+    private GitHubDataSyncService sync;
 
     @Autowired
     private ProductItemDirectoryQuery directory;
@@ -152,13 +158,13 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         gitHub.repository("acme/first", 9_811L, "Synthetic issue before the disconnect");
         gitHub.repository("acme/second", 9_821L, "Synthetic issue after the reconnect");
         add("acme/first");
-        awaitIssueOf("acme/first", 9_811L, "Synthetic issue before the disconnect");
+        syncAdded("acme/first", 9_811L, "Synthetic issue before the disconnect");
 
         disconnect();
         reconnect("ghp_second").expectStatus().isOk().expectBody(Void.class);
         add("acme/second");
 
-        awaitIssueOf("acme/second", 9_821L, "Synthetic issue after the reconnect");
+        syncAdded("acme/second", 9_821L, "Synthetic issue after the reconnect");
     }
 
     private void add(String repository) {
@@ -176,18 +182,21 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectBody(Void.class);
     }
 
-    /** The add starts the sync, which stores the repository and its issue, and lists the issue as an item. */
-    private void awaitIssueOf(String repository, long nativeId, String title) {
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(workspace.getId(), repository))
-                .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(nativeId));
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            assertThat(repositories.findByNameWithOwner(repository))
-                    .hasValueSatisfying(
-                            mirror -> assertThat(mirror.getNativeId()).isEqualTo(nativeId));
-            assertThat(directory.list(workspace.getId(), null, PageRequest.of(0, 100)))
-                    .extracting(ItemRefDTO::title)
-                    .contains(title);
-        });
+    /** The add starts no sync in a test, so this runs the one that it starts on a server. */
+    private void syncAdded(String repository, long nativeId, String title) {
+        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(workspace.getId(), repository)
+                .orElseThrow();
+        assertThat(monitor.getNativeId()).isEqualTo(nativeId);
+
+        assertThat(sync.syncAddedTarget(
+                        syncTargets.findSyncTargetById(monitor.getId()).orElseThrow()))
+                .isTrue();
+
+        assertThat(repositories.findByNameWithOwner(repository))
+                .hasValueSatisfying(mirror -> assertThat(mirror.getNativeId()).isEqualTo(nativeId));
+        assertThat(directory.list(workspace.getId(), null, PageRequest.of(0, 100)))
+                .extracting(ItemRefDTO::title)
+                .contains(title);
     }
 
     private Connection connection() {

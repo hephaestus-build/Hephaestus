@@ -150,7 +150,7 @@ public final class ScriptedGitHub {
         accounts.remove(id);
     }
 
-    /** Every accepted token reads this repository with its one open issue. */
+    /** Every accepted token reads this repository with its one open issue and no pull request. */
     public void repository(String nameWithOwner, long id, String issueTitle) {
         projects.put(nameWithOwner, new Project(id, issueTitle));
     }
@@ -238,6 +238,8 @@ public final class ScriptedGitHub {
         return switch (operation) {
             case "WorkDeliveryMarkerPage" -> restorePage(variables);
             case "GetRepository", "GetRepositoryIssueCount", "GetRepositoryIssues" -> project(path(variables));
+            case "GetRepositoryPullRequestLatestUpdate" ->
+                data(Map.of("repository", Map.of("pullRequests", Map.of("totalCount", 0, "nodes", List.of()))));
             case "GetPullRequestNodeId" ->
                 data(Map.of(
                         "repository",
