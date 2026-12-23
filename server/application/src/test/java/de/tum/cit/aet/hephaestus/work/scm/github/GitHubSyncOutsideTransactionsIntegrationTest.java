@@ -70,6 +70,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
@@ -373,9 +374,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         repositoryId,
                         repositoryNativeId));
 
-        int synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
+        OptionalInt synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
-        assertThat(synced).isEqualTo(1);
+        assertThat(synced).hasValue(1);
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         long team = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
@@ -443,9 +444,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                                         "nextPageWithoutFlag".equals(cut) ? "\"pageInfo\":{\"endCursor\":null}," : ""));
             }
         }
-        int synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
+        OptionalInt synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
-        assertThat(synced).isEqualTo(1);
+        assertThat(synced).hasValue(1);
         long team = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
         assertSoftly(softly -> {
@@ -520,7 +521,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                     List.of(repositoryNativeId),
                     false));
             assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
-                    .isEqualTo(1);
+                    .hasValue(1);
         }
         long memberPageId = "members".equals(changedPage) ? replacementId : teamId;
         long repositoryPageId = "repositories".equals(changedPage) ? replacementId : teamId;
@@ -540,7 +541,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """.formatted(RATE_LIMIT, repositoryPageId, repositoryNativeId, repositoryNativeId));
 
         assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
-                .isEqualTo(sameTeam ? 1 : 0);
+                .isEqualTo(sameTeam ? OptionalInt.of(1) : OptionalInt.empty());
 
         // A mismatched page must abort before even checking whether a rate-limit wait is needed.
         verify(clients, times("members".equals(changedPage) ? 2 : 3)).isRateLimitCritical(workspaceId);
@@ -599,7 +600,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
 
-        assertThat(sync.get(30, TimeUnit.SECONDS)).isEqualTo(1);
+        assertThat(sync.get(30, TimeUnit.SECONDS)).hasValue(1);
         assertThat(jdbc.queryForList("""
                         SELECT u.login FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
                         WHERE tm.team_id = ?
@@ -659,7 +660,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
 
-        assertThat(sync.get(30, TimeUnit.SECONDS)).isEqualTo(1);
+        assertThat(sync.get(30, TimeUnit.SECONDS)).hasValue(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM team WHERE id = ?", Long.class, goneTeam))
                 .as("the stale team is deleted")
                 .isZero();
@@ -749,7 +750,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         serve(teamListing(successor, slug, 7_900_000L + gitHubId, Map.of(), false, List.of(), false));
 
         assertThat(teams().syncTeamsForOrganization(workspaceId, successor.getLogin()))
-                .isEqualTo(1);
+                .hasValue(1);
 
         assertTeamIsWhole(team, renamed, slug, member);
         assertThat(jdbc.queryForObject(
@@ -1547,7 +1548,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         serve(emptyPage(page, "organization", organization.getNativeId(), "teams"));
 
-        teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
+        assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
+                .isEmpty();
 
         assertThat(jdbc.queryForList("""
                         SELECT u.login FROM team t JOIN team_membership tm ON tm.team_id = t.id
