@@ -5,8 +5,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Reapplies, after a database restore, the account facts that the journal recorded: a block, a session revocation and
- * a research consent withdrawal. Each call is idempotent and writes no new journal fact: the replay record already
+ * Reapplies, after a database restore, the account facts that the journal recorded: a block, a session revocation, a
+ * deleted login provider and a research consent withdrawal. Each call is idempotent and writes no new journal fact: the replay record already
  * holds the original one.
  */
 public interface RestoredAccounts {
@@ -32,6 +32,19 @@ public interface RestoredAccounts {
             @Nullable UUID credential,
             @Nullable UUID keepTokenId,
             @Nullable UUID keepSessionId);
+
+    /**
+     * Turns off the login provider that an admin deleted, also when it is the last one that is on, and clears the
+     * identifiers that its people signed in with. It keeps the provider, so an admin can turn it on again. It also ends
+     * the sessions of each account that no other enabled login provider signs in. It changes nothing when the restore has
+     * no provider with this ID: a provider that an admin added again has another one.
+     *
+     * @param through the restore holds no session from after the deletion, so this is at or after the recovery point
+     */
+    void turnOffLoginProviderAgain(long loginProviderId, Instant through);
+
+    /** Whether a login provider that is on can still sign somebody in. */
+    boolean hasSignInProvider();
 
     /**
      * Withdraws research participation again, when the current decision is still a grant made at or before the

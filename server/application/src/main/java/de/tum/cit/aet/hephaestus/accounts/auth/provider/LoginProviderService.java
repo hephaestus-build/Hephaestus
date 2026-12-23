@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -76,6 +78,7 @@ public class LoginProviderService implements SystemSecretOwner {
     private final SystemSecrets secrets;
     private final OidcDiscovery oidcDiscovery;
     private final TransactionTemplate transactions;
+    private final PrivacyJournal journal;
 
     public LoginProviderService(
             LoginProviderRepository repository,
@@ -89,7 +92,9 @@ public class LoginProviderService implements SystemSecretOwner {
             ScmServerEndpointPolicy scmEndpoints,
             SystemSecrets secrets,
             OidcDiscovery oidcDiscovery,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            PrivacyJournal journal) {
+        this.journal = journal;
         this.repository = repository;
         this.identities = identities;
         this.providerRegistry = providerRegistry;
@@ -267,7 +272,8 @@ public class LoginProviderService implements SystemSecretOwner {
     }
 
     /**
-     * Delete a login provider. Refuses to remove the last enabled one (would lock everyone out).
+     * Delete a login provider. Refuses to remove the last enabled one (would lock everyone out). The journal fact lets a
+     * recovery close the provider again ({@link #turnOffAgain}).
      */
     @Transactional
     public void delete(String registrationId) {
@@ -278,16 +284,52 @@ public class LoginProviderService implements SystemSecretOwner {
         if (provider.isEnabled()) {
             requireNotLastEnabled(registrationId, "delete");
         }
-        if (provider.getType() == LoginProvider.ProviderType.OIDC) {
-            // The issuer's identities survive provider deletion. A new registration must capture its own identifiers.
-            providerRegistry
-                    .findProviderId(provider.getType().name(), provider.getBaseUrl())
-                    .ifPresent(identities::clearOidcIdentifiers);
-        }
+        clearIdentifiersOfDeleted(provider);
         repository.delete(provider);
+        journal.record(
+                PrivacyJournalKind.LOGIN_PROVIDER_DELETED,
+                Map.of("loginProviderId", Objects.requireNonNull(provider.getId())));
         registrationCache.evict(registrationId);
         audit(AuthEvent.EventType.LOGIN_PROVIDER_DELETED, provider, null);
         log.info("auth.login-provider: admin deleted '{}'", registrationId);
+    }
+
+    /**
+     * Turns off a provider that a restore brought back after its deletion. Unlike an admin's change, it also turns off the
+     * last provider that signs somebody in: the deletion closed that access. An admin can turn the provider on again.
+     *
+     * @return the accounts with a link to the provider that no provider signs in any more
+     */
+    @Transactional
+    public List<Long> turnOffAgain(long id) {
+        LoginProvider provider = repository.findById(id).orElse(null);
+        if (provider == null) return List.of();
+        provider.setEnabled(false);
+        persist(provider);
+        clearIdentifiersOfDeleted(provider);
+        if (!provider.getType().signsIn()) return List.of();
+        Long[] signingIn = signInProviders().stream()
+                .map(this::identityProviderId)
+                .flatMap(Optional::stream)
+                .toArray(Long[]::new);
+        return identityProviderId(provider)
+                .map(closed -> identities.findAccountsSigningInOnlyThrough(closed, signingIn))
+                .orElseGet(List::of);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean canSignSomeoneIn() {
+        return !signInProviders().isEmpty();
+    }
+
+    /** The issuer's identities survive provider deletion. A new registration must capture its own identifiers. */
+    private void clearIdentifiersOfDeleted(LoginProvider provider) {
+        if (provider.getType() == LoginProvider.ProviderType.OIDC)
+            identityProviderId(provider).ifPresent(identities::clearOidcIdentifiers);
+    }
+
+    private Optional<Long> identityProviderId(LoginProvider provider) {
+        return providerRegistry.findProviderId(provider.getType().name(), provider.getBaseUrl());
     }
 
     // Audit changed field names only; provider values can contain credentials.
@@ -530,11 +572,15 @@ public class LoginProviderService implements SystemSecretOwner {
         return trimmed;
     }
 
-    // Link-only providers cannot prevent lockout; count only providers that can still sign somebody in.
-    private void requireNotLastEnabled(String registrationId, String verb) {
-        List<LoginProvider> enabled = repository.findByEnabledTrueOrderByDisplayNameAsc().stream()
+    /** Link-only providers cannot prevent lockout; count only providers that can still sign somebody in. */
+    private List<LoginProvider> signInProviders() {
+        return repository.findByEnabledTrueOrderByDisplayNameAsc().stream()
                 .filter(this::keepsSomeoneSignedIn)
                 .toList();
+    }
+
+    private void requireNotLastEnabled(String registrationId, String verb) {
+        List<LoginProvider> enabled = signInProviders();
         boolean isLast = enabled.stream().allMatch(p -> p.getRegistrationId().equals(registrationId));
         if (!enabled.isEmpty() && isLast) {
             throw new ResponseStatusException(

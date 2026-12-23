@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798001700000-1" author="hephaestus">
-        <comment>The privacy journal admits the erasure of a purged personal workspace's namespace, which recovery repeats after a restore.</comment>
+        <comment>The privacy journal admits the erasure of a purged personal workspace's namespace and the deletion of a login provider, which recovery applies again after a restore.</comment>
         <sql>
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.privacy_journal
@@ -16,7 +16,8 @@ ALTER TABLE public.privacy_journal
         'RESEARCH_REMOVAL_RECORDED', 'RESEARCH_MAPPING_ERASED', 'EXPERIMENT_WITHDRAWN', 'EXPERIMENT_KEY_DESTROYED',
         'TEAM_VERSION_WITHDRAWN', 'TEAM_REMOVED', 'TEAM_MEMBER_REMOVED', 'SLACK_REPLIES_SETTLED',
         'TEAM_WORK_END_CHANGED',
-        'CONVERSATION_DELETED', 'CONNECTION_REMOVED', 'CONNECTION_KEPT', 'NAMESPACE_ERASED')) NOT VALID;
+        'CONVERSATION_DELETED', 'CONNECTION_REMOVED', 'CONNECTION_KEPT', 'NAMESPACE_ERASED',
+        'LOGIN_PROVIDER_DELETED')) NOT VALID;
         </sql>
         <rollback>
 SET LOCAL lock_timeout = '5s';

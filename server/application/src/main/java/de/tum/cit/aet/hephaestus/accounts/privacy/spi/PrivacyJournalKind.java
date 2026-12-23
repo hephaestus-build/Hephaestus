@@ -46,6 +46,8 @@ public enum PrivacyJournalKind {
     ACCOUNT_SUSPENDED("accountId"),
     SESSION_REVOKED("accountId", "through", "target"),
     CONSENT_WITHDRAWN("accountId", "consentId"),
+    /** An instance admin deleted a login provider. Recovery turns it off, so nobody signs in through it again. */
+    LOGIN_PROVIDER_DELETED("loginProviderId"),
     RESEARCH_DATASET_RELEASED("datasetId", "workspaceId", "receiptDigest", "releasedAt", "useUntil", "subjectLinks"),
     RESEARCH_REMOVAL_OWED("datasetId", "rowKey", "reason"),
     RESEARCH_REMOVAL_RECORDED("datasetId", "rowKeys", "removedAt"),

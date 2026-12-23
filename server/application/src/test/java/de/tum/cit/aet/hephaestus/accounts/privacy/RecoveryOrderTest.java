@@ -46,6 +46,7 @@ class RecoveryOrderTest {
                         PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
                         PrivacyJournalKind.REPOSITORY_REMOVED,
                         PrivacyJournalKind.PERSON_ERASED,
+                        PrivacyJournalKind.LOGIN_PROVIDER_DELETED,
                         PrivacyJournalKind.CONSENT_WITHDRAWN,
                         PrivacyJournalKind.RESEARCH_REMOVAL_OWED,
                         PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED,

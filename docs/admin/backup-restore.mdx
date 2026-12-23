@@ -472,7 +472,7 @@ An account that you create after the restore sees no banner.
    Correct the cause and repeat step 7.
 
    Check the manifest against the restricted incident record.
-   It must list each account suspension, session revocation, consent withdrawal, repository removal and membership end after the backup.
+   It must list each account suspension, session revocation, deleted login provider, consent withdrawal, repository removal and membership end after the backup.
    The recovery replays them as version 6 facts.
    If a fact is missing, add it, set `noLaterFacts` to `false` and repeat step 7.
 8. Keep the address limit of step 1, silent mode and the restore barrier in place.
@@ -542,7 +542,8 @@ Restore with the signed release lock of the backup, then upgrade. Do not restore
 ### Close again what admins closed after the backup
 
 A restore brings back the settings that an admin deleted or turned off after the backup, with their stored credentials.
-The erasure recovery does not repeat these changes.
+The erasure recovery of step 7 turns off each login provider that the manifest names as deleted, and ends the sessions that depend on it.
+It does not repeat the other changes, and an earlier release recorded no fact for a deleted login provider.
 A restored login provider lets people sign in through it again.
 A restored AI connection can receive work from reviews, also while silent mode is on.
 
@@ -564,7 +565,7 @@ Leave on one login provider that you know, so that an instance admin can sign in
    FROM workspace_llm_connection c JOIN workspace w ON w.id = c.workspace_id ORDER BY c.id;
    ```
 
-2. Turn off each login provider that an admin deleted or turned off:
+2. Turn off each login provider that an admin turned off, or that an admin deleted without a `LOGIN_PROVIDER_DELETED` fact:
 
    ```sql
    UPDATE login_provider SET enabled = FALSE WHERE registration_id = '<registration id>';

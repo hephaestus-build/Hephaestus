@@ -24,7 +24,8 @@ enum JournalIdSequence {
     REPOSITORY_MONITOR("repository_to_monitor", "monitorId"),
     ITEM("item", "itemId"),
     SLACK_MESSAGE("slack_message", "messageId"),
-    CONSENT_DECISION("consent_decision", "consentId");
+    CONSENT_DECISION("consent_decision", "consentId"),
+    LOGIN_PROVIDER("login_provider", "loginProviderId");
 
     private final String table;
     private final String reference;

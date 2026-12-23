@@ -9,6 +9,7 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONSENT_WITHDRAWN;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONVERSATION_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.LOGIN_PROVIDER_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.NAMESPACE_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
@@ -80,6 +81,7 @@ final class RecoveryOrder {
             NAMESPACE_ERASED,
             ACCOUNT_SUSPENDED,
             SESSION_REVOKED,
+            LOGIN_PROVIDER_DELETED,
             CONSENT_WITHDRAWN,
             RESEARCH_REMOVAL_OWED,
             RESEARCH_REMOVAL_RECORDED,

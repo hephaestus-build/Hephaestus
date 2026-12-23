@@ -42,6 +42,7 @@ final class PrivacyJournalReferences {
             "itemId",
             "keepSessionId",
             "keepTokenId",
+            "loginProviderId",
             "messageId",
             "monitorId",
             "recordId",
@@ -77,6 +78,7 @@ final class PrivacyJournalReferences {
             "monitorId",
             "nativeId",
             "consentId",
+            "loginProviderId",
             "endsOnDay",
             "keepUntilDay");
     private static final Set<String> BOOLEANS = Set.of(
@@ -356,6 +358,7 @@ final class PrivacyJournalReferences {
                     "monitorId",
                     "nativeId",
                     "consentId",
+                    "loginProviderId",
                     "endsOnDay",
                     "keepUntilDay" -> positiveLong(value);
             case "entryId",
