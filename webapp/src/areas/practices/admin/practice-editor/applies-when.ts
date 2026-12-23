@@ -42,6 +42,11 @@ export function clauseKind(clause: AppliesWhenClause): ApplicabilityClause {
 	return clause.diffContains === undefined ? "HAS_ITEMS" : "DIFF_CONTAINS";
 }
 
+/** The values of a condition as its control shows them, one per line. */
+export function clauseText(clause: AppliesWhenClause): string {
+	return (clause.changedPath ?? clause.diffContains)?.join("\n") ?? clause.hasItems ?? "";
+}
+
 export interface AppliesWhenDraft {
 	clauses: AppliesWhenClause[];
 	otherwise: string;
