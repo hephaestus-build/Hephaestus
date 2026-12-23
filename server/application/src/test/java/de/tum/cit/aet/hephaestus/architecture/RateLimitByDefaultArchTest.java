@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterReplayService;
+import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchService;
@@ -121,7 +121,7 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
                 .anyMatch(found -> found.startsWith("Undeclared.resource builds a file"))
                 .anyMatch(found -> found.startsWith("Undeclared.streams builds a file"))
                 .anyMatch(found -> found.startsWith("Undeclared.replaysAnEvent calls")
-                        && found.contains("DeadLetterReplayService.replayWorkspace"))
+                        && found.contains("FailedEventReplayService.replayWorkspace"))
                 .anyMatch(found -> found.startsWith("Undeclared.startsReviewsLater calls")
                         && found.contains("ReviewBatchService.updateStatus"))
                 .anyMatch(found -> found.startsWith("Undeclared.open is open"))
@@ -350,7 +350,7 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
         if (owner.isEquivalentTo(ReviewScheduleService.class)) {
             return Set.of("create", "replace", "enabled").contains(method);
         }
-        if (owner.isEquivalentTo(DeadLetterReplayService.class)) return method.startsWith("replay");
+        if (owner.isEquivalentTo(FailedEventReplayService.class)) return method.startsWith("replay");
         return owner.isEquivalentTo(AgentRuns.class)
                 && (method.startsWith("enqueue") || method.startsWith("continue") || method.equals("resume"));
     }
@@ -395,10 +395,13 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
         private final Provider provider;
         private final ReviewService reviews;
         private final ReviewBatchService batches;
-        private final DeadLetterReplayService replays;
+        private final FailedEventReplayService replays;
 
         Undeclared(
-                Provider provider, ReviewService reviews, ReviewBatchService batches, DeadLetterReplayService replays) {
+                Provider provider,
+                ReviewService reviews,
+                ReviewBatchService batches,
+                FailedEventReplayService replays) {
             this.provider = provider;
             this.reviews = reviews;
             this.batches = batches;
