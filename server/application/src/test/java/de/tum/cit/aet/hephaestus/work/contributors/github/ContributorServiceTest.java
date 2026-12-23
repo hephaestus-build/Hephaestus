@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.contributors.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties;
 import java.net.URI;

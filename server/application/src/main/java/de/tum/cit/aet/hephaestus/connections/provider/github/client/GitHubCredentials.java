@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
+package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +22,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 class GitHubCredentials {
     private final SourceCredentials connections;
-    private final GitHubAppTokenService tokens;
+    private final InstallationTokens tokens;
     private final ConnectionProblemRecorder problems;
 
     /** @throws IllegalStateException if the workspace has no active GitHub connection */

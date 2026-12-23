@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
+package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
+package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -13,8 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

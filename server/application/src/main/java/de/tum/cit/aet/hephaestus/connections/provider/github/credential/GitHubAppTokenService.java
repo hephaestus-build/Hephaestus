@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspend
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits.Count;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.InstallationTokens;
 import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
@@ -68,7 +69,10 @@ import reactor.netty.http.client.HttpClient;
 @Service
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
 public class GitHubAppTokenService
-        implements CapabilityImplementation, GitHubInstallationTokens, InstallationSuspensionTracker {
+        implements CapabilityImplementation,
+                GitHubInstallationTokens,
+                InstallationTokens,
+                InstallationSuspensionTracker {
 
     private static final int INSTALLATIONS_PAGE_SIZE = 100;
 
@@ -233,8 +237,8 @@ public class GitHubAppTokenService
         return suspendedInstallations.contains(installationId);
     }
 
-    /** GitHub refused {@code token}. The next call mints one, unless another call did so already. */
-    void dropToken(long installationId, String token) {
+    @Override
+    public void dropToken(long installationId, String token) {
         installTokenCache
                 .asMap()
                 .computeIfPresent(installationId, (id, stored) -> stored.token().equals(token) ? null : stored);

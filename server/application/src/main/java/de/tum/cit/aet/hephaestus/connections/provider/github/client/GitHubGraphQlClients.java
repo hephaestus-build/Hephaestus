@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
+package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits.Count;
 import io.netty.resolver.DefaultAddressResolverGroup;
 import java.time.Duration;

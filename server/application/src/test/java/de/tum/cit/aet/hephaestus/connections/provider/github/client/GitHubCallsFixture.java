@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
+package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -48,14 +47,14 @@ public final class GitHubCallsFixture {
     }
 
     /** As {@link #over(WebClient.Builder, String)}, but {@code tokens} answers for each installation. */
-    public static GitHubCalls over(WebClient.Builder github, String token, GitHubAppTokenService tokens) {
+    public static GitHubCalls over(WebClient.Builder github, String token, InstallationTokens tokens) {
         return over(github, token, tokens, NO_MODEL, limits(Clock.systemUTC()));
     }
 
     /** As {@link #over(WebClient.Builder, String)}, with the documents, the counts and the time of the test. */
     public static GitHubCalls over(
             WebClient.Builder github, String token, GitHubGraphQlModel model, MeterRegistry metrics, Clock clock) {
-        var tokens = mock(GitHubAppTokenService.class);
+        var tokens = mock(InstallationTokens.class);
         lenient().when(tokens.installationToken(anyLong())).thenReturn(token);
         return over(github, token, tokens, model, new GitHubLimits(new ProviderLimits(clock), metrics, clock));
     }
@@ -63,7 +62,7 @@ public final class GitHubCallsFixture {
     private static GitHubCalls over(
             WebClient.Builder github,
             String token,
-            GitHubAppTokenService tokens,
+            InstallationTokens tokens,
             GitHubGraphQlModel model,
             GitHubLimits limits) {
         var connections = mock(SourceCredentials.class);
@@ -84,10 +83,10 @@ public final class GitHubCallsFixture {
         var reads = ProviderReadsFixture.withoutWaits();
         var graphQl =
                 new GitHubGraphQlClients(credentials, limits, reads, new GraphQlMutations(), model, github.clone());
-        return new GitHubRestCalls(credentials, limits, reads, graphQl, github.clone());
+        return new GitHubClient(credentials, limits, reads, graphQl, github.clone());
     }
 
-    static GitHubLimits limits(Clock clock) {
+    public static GitHubLimits limits(Clock clock) {
         return new GitHubLimits(new ProviderLimits(clock), new SimpleMeterRegistry(), clock);
     }
 }

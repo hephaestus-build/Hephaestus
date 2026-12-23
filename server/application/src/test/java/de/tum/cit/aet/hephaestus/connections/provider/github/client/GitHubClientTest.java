@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
+package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -24,7 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
-class GitHubRestCallsTest extends AbstractGitHubCallsTest {
+class GitHubClientTest extends AbstractGitHubCallsTest {
     @Test
     void shouldMintAgainWhenGitHubRefusesAnInstallationTokenAndReportNothing() {
         connect(1L, app(10L));

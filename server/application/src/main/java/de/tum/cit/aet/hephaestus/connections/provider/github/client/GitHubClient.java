@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
+package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits.Count;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import java.net.URI;
@@ -32,7 +31,7 @@ import org.springframework.web.util.DefaultUriBuilderFactory;
 import org.springframework.web.util.UriBuilderFactory;
 
 @Component
-class GitHubRestCalls implements GitHubCalls {
+class GitHubClient implements GitHubCalls {
     /** A list of 100 repositories is larger than the default of 256 KB. */
     private static final int MAX_BUFFER_SIZE = 16 * 1024 * 1024;
 
@@ -43,7 +42,7 @@ class GitHubRestCalls implements GitHubCalls {
     private final WebClient http;
     private final UriBuilderFactory addresses = new DefaultUriBuilderFactory(GitHubRestApi.BASE_URL);
 
-    GitHubRestCalls(
+    GitHubClient(
             GitHubCredentials credentials,
             GitHubLimits limits,
             ProviderReads reads,
