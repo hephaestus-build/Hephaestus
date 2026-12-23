@@ -23,7 +23,7 @@ class InstallationAccountPersonDataStoreTest extends BaseUnitTest {
     private static final String GITHUB = "https://github.com";
 
     @Test
-    void shouldSelectTheConnectionsInTheTextOrderOfTheirIdsWhateverOrderTheReadsHave() {
+    void shouldSelectOnlyTheConnectionsAtTheProviderOfTheLoginInTheTextOrderOfTheirIds() {
         var people = mock(ProviderPersonLookup.class);
         var providers = mock(IdentityProviderLookup.class);
         var workspaces = mock(WorkspaceNamespaceErasure.class);
@@ -36,7 +36,10 @@ class InstallationAccountPersonDataStoreTest extends BaseUnitTest {
         when(sources.findAll(3))
                 .thenReturn(List.of(
                         SourceConnectionFixtures.gitHubToken(9, GITHUB),
-                        SourceConnectionFixtures.gitHubToken(11, GITHUB)));
+                        SourceConnectionFixtures.gitHubToken(11, GITHUB),
+                        // The same login at another provider or at another server can be another person.
+                        SourceConnectionFixtures.gitLab(12, 41, GITHUB),
+                        SourceConnectionFixtures.gitHubToken(13, "https://github.example.org")));
         when(sources.findAll(20)).thenReturn(List.of(SourceConnectionFixtures.gitHubToken(10, GITHUB)));
         var store = new InstallationAccountPersonDataStore(
                 JsonMapper.builder().build(),
