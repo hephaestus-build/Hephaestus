@@ -46,8 +46,6 @@ import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.lang.ref.Reference;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -112,8 +110,6 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
     @Mock
     private ConnectionProblemRecorder recorder;
 
-    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-
     private final InstanceWebhooksFixture installation =
             new InstanceWebhooksFixture(new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(API_ORIGIN))));
 
@@ -128,8 +124,7 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
                 connectionQueries,
                 hooks,
                 recorder,
-                ClusterLocks.free(),
-                meters);
+                ClusterLocks.free());
     }
 
     @BeforeEach
@@ -263,18 +258,9 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
         stubCreateReturning("sub-99");
 
         var registrar = registrar(API_ORIGIN);
-        try {
-            registrar.healRoutes();
+        registrar.healRoutes();
 
-            verify(outlineApiClient).createWebhookSubscription(any(), any(), any(), any(), any(), any());
-            assertThat(meters.get("outline.webhook.subscription.unrouted")
-                            .gauge()
-                            .value())
-                    .isEqualTo(1);
-        } finally {
-            // Micrometer holds a gauge's state by weak reference, and the registrar owns that state.
-            Reference.reachabilityFence(registrar);
-        }
+        verify(outlineApiClient).createWebhookSubscription(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -289,8 +275,7 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
                         connectionQueries,
                         hooks,
                         recorder,
-                        ClusterLocks.free(),
-                        meters)
+                        ClusterLocks.free())
                 .ensureSubscription(WORKSPACE_ID);
 
         verifyNoInteractions(access);
@@ -492,21 +477,12 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
                 .thenReturn(List.of(upstream("sub-1", true, address + "/webhooks/outline/" + ROUTE)));
 
         var registrar = registrar(API_ORIGIN);
-        try {
-            registrar.healRoutes();
-            registrar.healRoutes();
+        registrar.healRoutes();
+        registrar.healRoutes();
 
-            assertThat(installation.storedAddress()).isEqualTo(address);
-            verify(outlineApiClient).listWebhookSubscriptions(SERVER_URL, "tok");
-            verify(webhookSubscriptions, never()).begin(any(), any(), any(), any());
-            assertThat(meters.get("outline.webhook.subscription.unrouted")
-                            .gauge()
-                            .value())
-                    .isZero();
-        } finally {
-            // Micrometer holds a gauge's state by weak reference, and the registrar owns that state.
-            Reference.reachabilityFence(registrar);
-        }
+        assertThat(installation.storedAddress()).isEqualTo(address);
+        verify(outlineApiClient).listWebhookSubscriptions(SERVER_URL, "tok");
+        verify(webhookSubscriptions, never()).begin(any(), any(), any(), any());
     }
 
     @ParameterizedTest(name = "{0}")

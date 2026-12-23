@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedExcepti
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -92,6 +93,37 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
                 .isEqualTo(new Target("PR_node", null, true, "reply"));
         verify(spec).variable("after", "next");
         verifyNoInteractions(egressGuard);
+    }
+
+    /** An admin replaced the token of one account with the token of another between the two attempts. */
+    @Test
+    void shouldNotCallTheAnswerAbsentWhenAnotherAccountPostedIt() {
+        var client = mock(HttpGraphQlClient.class);
+        var spec = mock(GraphQlClient.RequestSpec.class);
+        var response = mock(ClientGraphQlResponse.class);
+        var field = mock(ClientResponseField.class);
+        when(pullRequestNodes.resolve(1L, "acme", "widgets", 7)).thenReturn("PR_node");
+        when(provider.forScope(1L)).thenReturn(client);
+        when(client.document(anyString())).thenReturn(spec);
+        when(spec.variables(any())).thenReturn(spec);
+        when(spec.execute()).thenReturn(Mono.just(response));
+        when(response.isValid()).thenReturn(true);
+        when(response.getErrors()).thenReturn(List.of());
+        when(response.field("node.comments")).thenReturn(field);
+        when(field.getValue())
+                .thenReturn(Map.of(
+                        "pageInfo",
+                        Map.of("hasNextPage", false),
+                        "nodes",
+                        List.of(
+                                comment("command", 44, "/review", false),
+                                comment("reply", 77, "answer\nmarker", false))));
+
+        assertThatThrownBy(() -> sink().read(1L, ADDRESS, "44", "marker")).isInstanceOf(ForeignAnswerException.class);
+    }
+
+    private static Map<String, Object> comment(String id, long databaseId, String body, boolean own) {
+        return Map.of("id", id, "fullDatabaseId", databaseId, "body", body, "viewerDidAuthor", own);
     }
 
     @Test

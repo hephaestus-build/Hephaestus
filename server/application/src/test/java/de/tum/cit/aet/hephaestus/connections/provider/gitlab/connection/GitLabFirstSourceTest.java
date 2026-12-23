@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier.Account;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
@@ -55,9 +56,9 @@ class GitLabFirstSourceTest extends BaseUnitTest {
     @Test
     void shouldFollowTheWholeGroupWhenNoProjectIsChosen() {
         when(instance.require(null)).thenReturn(SERVER);
-        when(groups.resolveAccountId("glpat-test", SERVER, "my-group")).thenReturn(42L);
+        when(groups.account("glpat-test", SERVER, "my-group")).thenReturn(new Account(42L, "my-group"));
 
-        assertThat(source.confirm(new Request("my-group", null, "glpat-test", null)))
+        assertThat(source.confirm(new Request("my-group", null, null, "glpat-test", null)))
                 .isEqualTo(new Confirmed(SERVER, "my-group", 42L, AccountType.ORG, RepositorySelection.ALL, List.of()));
         verify(groups, never()).verify(anyString(), any(), anyString(), anyCollection());
         // The start of the server confirms its token here too, without a signed-in person.
@@ -69,9 +70,9 @@ class GitLabFirstSourceTest extends BaseUnitTest {
         when(instance.require(SERVER)).thenReturn(SERVER);
         when(groups.verify("glpat-test", SERVER, "my-group", Set.of(5L)))
                 .thenReturn(List.of(new RepositoryIdentity(5L, "my-group/five")));
-        when(groups.resolveAccountId("glpat-test", SERVER, "my-group")).thenReturn(42L);
+        when(groups.account("glpat-test", SERVER, "my-group")).thenReturn(new Account(42L, "my-group"));
 
-        assertThat(source.confirm(new Request("my-group", SERVER, "glpat-test", Set.of(5L))))
+        assertThat(source.confirm(new Request("my-group", null, SERVER, "glpat-test", Set.of(5L))))
                 .isEqualTo(new Confirmed(
                         SERVER,
                         "my-group",
@@ -79,6 +80,24 @@ class GitLabFirstSourceTest extends BaseUnitTest {
                         AccountType.ORG,
                         RepositorySelection.SELECTED,
                         List.of(new Repository(5L, "my-group/five"))));
+    }
+
+    @Test
+    void shouldFollowTheGroupOfTheIdUnderItsPresentPath() {
+        when(instance.require(SERVER)).thenReturn(SERVER);
+        when(groups.account("glpat-test", SERVER, 42L)).thenReturn(new Account(42L, "renamed-group"));
+        when(groups.verify("glpat-test", SERVER, "renamed-group", Set.of(5L)))
+                .thenReturn(List.of(new RepositoryIdentity(5L, "renamed-group/five")));
+
+        assertThat(source.findsAccountById()).isTrue();
+        assertThat(source.confirm(new Request("my-group", 42L, SERVER, "glpat-test", Set.of(5L))))
+                .isEqualTo(new Confirmed(
+                        SERVER,
+                        "renamed-group",
+                        42L,
+                        AccountType.ORG,
+                        RepositorySelection.SELECTED,
+                        List.of(new Repository(5L, "renamed-group/five"))));
     }
 
     /** Without exactly one link on the server, nobody proved who the owner is. */

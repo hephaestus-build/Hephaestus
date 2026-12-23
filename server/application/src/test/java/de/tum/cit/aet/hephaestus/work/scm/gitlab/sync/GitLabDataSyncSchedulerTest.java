@@ -621,6 +621,19 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         verify(syncTargetProvider, never()).updateSyncTimestamp(eq(77L), eq(SyncType.FULL_REPOSITORY), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403, 404})
+    void shouldKeepAProjectWhenGitLabRefusesTheWholeRequest(int status) {
+        prepareProject();
+        when(projectSyncService.fetchProjectById(WORKSPACE_ID, PROJECT_NATIVE_ID))
+                .thenThrow(WebClientResponseException.create(status, "refused", HttpHeaders.EMPTY, new byte[0], null));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(syncTargetProvider, never()).recordRepositoryLoss(any());
+        verify(syncTargetProvider).updateSyncError(eq(77L), any(), eq("Repository metadata sync failed"));
+    }
+
     @Test
     void shouldSkipAllProjectRequestsAfterMetadataFailure() {
         prepareProject();

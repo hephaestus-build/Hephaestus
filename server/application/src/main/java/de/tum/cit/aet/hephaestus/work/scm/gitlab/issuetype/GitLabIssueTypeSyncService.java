@@ -82,15 +82,15 @@ public class GitLabIssueTypeSyncService {
         String safeGroupPath = sanitizeForLog(groupPath);
 
         // ADR 0012: a group path is unique only on its own GitLab instance.
-        Long organizationId = actorSelector
+        Organization organization = actorSelector
                 .connectedProviderId(scopeId)
                 .flatMap(providerId -> organizationRepository.findByLoginIgnoreCaseAndProviderId(groupPath, providerId))
-                .map(Organization::getId)
                 .orElse(null);
-        if (organizationId == null) {
+        if (organization == null) {
             log.debug("Organization not found, skipping issue type sync: groupPath={}", safeGroupPath);
             return 0;
         }
+        long organizationId = organization.getId();
 
         try {
             SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITLAB);
@@ -103,6 +103,10 @@ public class GitLabIssueTypeSyncService {
 
             var handleResult = responseHandler.handle(response, "issue types for " + safeGroupPath, log);
             if (handleResult.action() != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE) {
+                return 0;
+            }
+            if (!GitLabGraphQlResponseHandler.isGroup(Objects.requireNonNull(response), organization.getNativeId())) {
+                log.warn("Skipped issue type sync: reason=notTheStoredGroup, groupPath={}", safeGroupPath);
                 return 0;
             }
 

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -29,6 +30,9 @@ import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -49,6 +53,9 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
 
     @Autowired
     private NotificationSubscriptionService subscriptions;
@@ -131,6 +138,26 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         assertThat(emailsTo(admin)).hasSize(3);
         assertThat(emailsTo(owner)).hasSize(1);
+    }
+
+    @Test
+    void shouldPromiseNoDateWhenAnAdminErasedTheSlackDataBeforeTheEmailWasSent() throws Exception {
+        var removal = new ConnectionLifecycle.Cause("APP_UNINSTALLED", "SLACK", "team", "removed", null);
+        lifecycle.uninstallFromProvider(
+                connection, removal, connection.fencingToken(), Instant.now().plus(Duration.ofDays(7)));
+        recorder.reportEnded(connection.getId(), workspace.getId());
+
+        lifecycle.disconnectForErasure(
+                connections.findById(connection.getId()).orElseThrow(),
+                new ConnectionLifecycle.Cause("DISCONNECT", "SYSTEM", null, "erase-now", null));
+        ActionTestSupport.drain(executor, jdbc);
+
+        var content = new ByteArrayOutputStream();
+        assertThat(emailsTo(owner)).hasSize(1);
+        emailsTo(owner).getFirst().writeTo(content);
+        assertThat(content.toString(StandardCharsets.UTF_8))
+                .contains("Slack ended the access")
+                .doesNotContain("before that date");
     }
 
     private void refuse() {

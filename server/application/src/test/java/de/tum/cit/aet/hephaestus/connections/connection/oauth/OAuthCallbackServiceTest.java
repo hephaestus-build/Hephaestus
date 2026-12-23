@@ -13,7 +13,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -35,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -78,9 +78,6 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     private CredentialBundleConverter credentialBundleConverter;
 
     @Mock
-    private AccountMembershipQuery membershipQuery;
-
-    @Mock
     private WorkspaceAdmins workspaceAdmins;
 
     @Mock
@@ -112,6 +109,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         lenient().when(workspaceAdmins.hold(anyLong(), anyLong())).thenReturn(true);
+        lenient().doCallRealMethod().when(workspaceAdmins).require(anyLong(), anyLong());
 
         lenient().when(connectionRepository.saveAndFlush(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slack.kind()).thenReturn(IntegrationKind.SLACK);
@@ -127,7 +125,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 workspaceRoots,
                 workspaceAdmins,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialBundleConverter),
-                new ConnectedElsewhere(connectionRepository, workspaces, membershipQuery, catalog),
+                new ConnectedElsewhere(connectionRepository, catalog),
                 transactionManager,
                 registrations,
                 namespaces,
@@ -173,7 +171,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         when(workspaceAdmins.hold(42L, 5L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.completeConnection(active, slackCompletion(), 5L))
-                .isInstanceOf(OAuthCallbackService.NotAllowedException.class);
+                .isInstanceOf(AccessForbiddenException.class);
 
         verify(registrations, never()).prepareCredentialCompletion(any(), any(), any());
         verify(connectionRepository, never()).saveAndFlush(any());
@@ -292,35 +290,18 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameTheHoldingWorkspaceToItsAdministratorWhenTheInstanceIsConnectedElsewhere() {
+    void shouldRefuseAnInstanceThatAnotherWorkspaceHoldsWithoutNamingIt() {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, ConnectionState.DISCONNECTED);
         when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
                         IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
-        when(membershipQuery.isAdministrator(43L, 5L)).thenReturn(true);
-        givenTheHoldingWorkspace();
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
-                .hasMessage("This Figma team is already connected to the Hephaestus"
-                        + " workspace \"Acme Engineering\" (acme-eng). Disconnect Figma there"
-                        + " before you connect it here.");
+                .hasMessage("This Figma team is already connected to another workspace in Hephaestus."
+                        + " Disconnect Figma there first, or ask an instance admin.");
         verify(connectionRepository, never()).saveAndFlush(any());
         verify(connectionLifecycle, never()).connect(any(), any(ConnectFinalization.Completed.class), anyLong());
-    }
-
-    @Test
-    void shouldNotNameTheHoldingWorkspaceToSomeoneWhoDoesNotAdministerIt() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        IntegrationKind.FIGMA, "4242", HOLDING_STATES))
-                .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
-        givenTheHoldingWorkspace();
-
-        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
-                .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
-                .hasMessage("This Figma team is already connected to another Hephaestus"
-                        + " workspace. A workspace admin there must disconnect Figma first.");
     }
 
     @Test
@@ -330,7 +311,6 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                         IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of())
                 .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
-        givenTheHoldingWorkspace();
         when(connectionRepository.findByProviderAccount(42L, IntegrationKind.FIGMA, "4242"))
                 .thenReturn(Optional.empty());
         DataIntegrityViolationException violation = duplicateIn("connection");
@@ -339,7 +319,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
                 .hasCause(violation)
-                .hasMessageContaining("another Hephaestus workspace");
+                .hasMessageContaining("another workspace in Hephaestus");
     }
 
     @Test
@@ -443,12 +423,6 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 new ServerErrorMessage("SERROR\0C23505\0Mduplicate key\0t" + table + "\0nuq_any\0\0"));
         return new DataIntegrityViolationException(
                 "duplicate key", new ConstraintViolationException("duplicate key", refused, "uq_any"));
-    }
-
-    private void givenTheHoldingWorkspace() {
-        when(workspaces.findById(43L))
-                .thenReturn(
-                        Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(43L, "acme-eng", "Acme Engineering")));
     }
 
     private void givenActiveSlackTeam(Connection... active) {

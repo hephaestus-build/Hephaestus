@@ -101,10 +101,11 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
                 .value();
     }
 
-    /** A new gauge each time, because one gauge keeps its count for ten seconds. */
     private MeterRegistry gauge() {
         MeterRegistry meters = new SimpleMeterRegistry();
-        new ConnectionProblemGauge(connections, workspaces, meters, Clock.systemUTC());
+        var gauges = new StoredGauges(meters, Clock.systemUTC());
+        new ConnectionProblemGauge(connections, workspaces, gauges);
+        gauges.sample();
         return meters;
     }
 

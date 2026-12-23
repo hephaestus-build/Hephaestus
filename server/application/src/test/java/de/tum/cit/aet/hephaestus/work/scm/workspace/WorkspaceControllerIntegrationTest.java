@@ -148,7 +148,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertNotNull(problem.getProperties());
         assertThat(problem.getProperties().get("errors"))
                 .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
-                .containsKeys("workspaceSlug", "displayName", "accountLogin", "accountType");
+                .containsKeys("workspaceSlug", "displayName", "accountLogin", "kind", "accessToken");
     }
 
     @Test
@@ -158,7 +158,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "override-name",
                 "Cups\u202E",
                 "override-org",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITHUB,
                 "ghp_dummy_token_for_test",
                 null,
@@ -193,7 +193,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "unauthenticated",
                 "Unauthenticated",
                 "unauthenticated",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITLAB,
                 null,
                 null,
@@ -225,7 +225,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "mentor-space",
                 "Mentor Space",
                 "mentor-org",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITHUB,
                 "ghp_dummy_token_for_test",
                 null,
@@ -300,7 +300,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreateWorkspaceRequestDTO(
-                        slug, slug, account, AccountType.ORG, IntegrationKind.GITHUB, token, serverUrl, null, null))
+                        slug, slug, account, null, IntegrationKind.GITHUB, token, serverUrl, null, null))
                 .exchange();
     }
 
@@ -313,7 +313,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "controller-space",
                 "Controller Space",
                 "controller",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITHUB,
                 "ghp_dummy_token_for_test",
                 null,
@@ -528,7 +528,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "duplicate-space",
                 "Duplicate",
                 "duplicate",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITHUB,
                 "ghp_dummy_token_for_test",
                 null,

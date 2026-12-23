@@ -119,10 +119,6 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .contains(new ConnectionQueries.ConnectionSnapshot(
                         active.getId(), active.getVersion(), active.getConfig()));
         assertThat(queries.findActive(mine.getId(), IntegrationKind.OUTLINE)).isEmpty();
-        assertThat(queries.hasConnectionInState(mine.getId(), IntegrationKind.OUTLINE, ConnectionState.DISCONNECTED))
-                .isTrue();
-        assertThat(queries.hasConnectionInState(other.getId(), IntegrationKind.OUTLINE, ConnectionState.DISCONNECTED))
-                .isFalse();
         assertThat(queries.findReferenced(
                         new WorkspaceConnectionRef(IntegrationKind.SLACK, mine.getId(), null, foreignId)))
                 .isEmpty();

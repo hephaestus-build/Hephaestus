@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.sync.push;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -110,6 +111,13 @@ public class SyncPushService {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onConnectionDeactivated(ConnectionLifecycleEvent.Deactivated event) {
+        publish(new Notification(event.workspaceId(), event.connectionId(), SyncStateChangedEvent.Scope.CONNECTION));
+    }
+
+    /** A reconnect of an active connection changes no state, but it can end a problem or grant a permission. */
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onCredentialsReplaced(ConnectionCredentialsReplacedEvent event) {
         publish(new Notification(event.workspaceId(), event.connectionId(), SyncStateChangedEvent.Scope.CONNECTION));
     }
 

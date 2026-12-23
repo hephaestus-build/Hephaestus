@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -123,6 +124,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
             if (!REFUSED_EXCHANGES.contains(refused.error())) throw refused;
             log.warn("Slack refused the OAuth code exchange: error={}", refused.error());
             return new ConnectFinalization.Failed(
+                    ConnectFailure.APP_REFUSED,
                     "Slack refused the connection. Start it again, and if Slack refuses it again, ask your instance operator to check the Slack app settings.");
         }
         if (response.team() == null || response.team().id() == null) {
@@ -132,7 +134,8 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
             return new ConnectFinalization.Failed("The Slack OAuth response has no access_token.");
         }
         if (response.expiresIn() != null || response.refreshToken() != null) {
-            return new ConnectFinalization.Failed("Hephaestus does not support token rotation yet.");
+            return new ConnectFinalization.Failed(
+                    ConnectFailure.TOKEN_ROTATION_ON, "Hephaestus does not support token rotation yet.");
         }
         SlackOAuthClient.BotIdentity identity = oauthClient.botIdentity(response.accessToken());
         if (!response.team().id().equals(identity.teamId())) {

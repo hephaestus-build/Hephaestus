@@ -51,10 +51,16 @@ public class GitHubExceptionClassifier {
         NOT_FOUND,
 
         /**
-         * Authentication or authorization error - sync should be aborted.
-         * Includes: 401 Unauthorized, 403 Forbidden (non-rate-limit).
+         * GitHub refuses the credential itself - sync should be aborted. Says nothing about a repository.
+         * Includes: 401 Unauthorized, GraphQL UNAUTHENTICATED, a suspended installation.
          */
         AUTH_ERROR,
+
+        /**
+         * GitHub accepts the credential and refuses this one read. Says nothing about the credential.
+         * Includes: 403 Forbidden (non-rate-limit), GraphQL FORBIDDEN and UNAUTHORIZED.
+         */
+        FORBIDDEN,
 
         /**
          * Client error - bad request that won't succeed on retry.
@@ -98,6 +104,7 @@ public class GitHubExceptionClassifier {
     private final Counter rateLimitedCounter;
     private final Counter notFoundCounter;
     private final Counter authErrorCounter;
+    private final Counter forbiddenCounter;
     private final Counter clientErrorCounter;
     private final Counter unknownCounter;
 
@@ -120,6 +127,11 @@ public class GitHubExceptionClassifier {
         this.authErrorCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
                 .description("Total GitHub sync errors by category")
                 .tag("category", "auth_error")
+                .register(meterRegistry);
+
+        this.forbiddenCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
+                .description("Total GitHub sync errors by category")
+                .tag("category", "forbidden")
                 .register(meterRegistry);
 
         this.clientErrorCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
@@ -205,6 +217,7 @@ public class GitHubExceptionClassifier {
             case ProviderReply.Throttled throttle -> ClassificationResult.rateLimited(throttle.until(), summary);
             case ProviderReply.NotFound ignored -> ClassificationResult.of(Category.NOT_FOUND, summary);
             case ProviderReply.AuthLost ignored -> ClassificationResult.of(Category.AUTH_ERROR, summary);
+            case ProviderReply.Forbidden ignored -> ClassificationResult.of(Category.FORBIDDEN, summary);
             case ProviderReply.Failed failed ->
                 ClassificationResult.of(
                         switch (failed.kind()) {
@@ -387,6 +400,7 @@ public class GitHubExceptionClassifier {
             case RATE_LIMITED -> rateLimitedCounter.increment();
             case NOT_FOUND -> notFoundCounter.increment();
             case AUTH_ERROR -> authErrorCounter.increment();
+            case FORBIDDEN -> forbiddenCounter.increment();
             case CLIENT_ERROR -> clientErrorCounter.increment();
             case UNKNOWN -> unknownCounter.increment();
         }

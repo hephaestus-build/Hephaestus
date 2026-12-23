@@ -1,20 +1,16 @@
-import { SearchIcon } from "lucide-react";
-import { useState } from "react";
-
 import { cn } from "cn";
 import type { GitLabGroup } from "@/api/types.gen";
-import { AlertRegion } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { hasText } from "@/lib/text";
 
+import { PagedChoiceList, type PagedChoiceListProps } from "./PagedChoiceList";
 import { useWizard } from "./wizard-context";
 
 /**
- * The step's message when the token reads no groups. The wizard shows it in a live region that is
- * mounted before the step, so it is announced after the step's heading.
+ * The step's message when the token reads no groups, in place of the list. The wizard shows it in a
+ * live region that is mounted before the step, so it is announced after the step's heading.
  */
 export function NoGroupsFound() {
 	return (
@@ -25,63 +21,45 @@ export function NoGroupsFound() {
 	);
 }
 
-/** The group list. With no groups it renders nothing: the wizard shows {@link NoGroupsFound}. */
-export function SelectGroupStep() {
+export type SelectGroupStepProps = Pick<
+	PagedChoiceListProps<GitLabGroup>,
+	"choices" | "onSearch" | "onPreviousPage" | "onNextPage"
+>;
+
+/** The groups that the token can read, a page at a time. A chosen group stays chosen on another page. */
+export function SelectGroupStep(props: SelectGroupStepProps) {
 	const { state, dispatch } = useWizard();
-	const [search, setSearch] = useState("");
-
-	const query = search.toLowerCase();
-	const filteredGroups = state.groups.filter(
-		(g) => g.name.toLowerCase().includes(query) || g.fullPath.toLowerCase().includes(query),
-	);
-
-	if (state.groups.length === 0) {
-		return null;
-	}
+	const chosen = state.selectedGroup;
 
 	return (
-		<div className="flex flex-col gap-3">
-			<InputGroup>
-				<InputGroupAddon>
-					<SearchIcon />
-				</InputGroupAddon>
-				<InputGroupInput
-					placeholder="Search groups…"
-					value={search}
-					onChange={(e) => setSearch(e.target.value)}
-					aria-label="Search groups"
-				/>
-			</InputGroup>
-
-			<RadioGroup
-				value={state.selectedGroup?.fullPath ?? ""}
-				onValueChange={(value) => {
-					const group = state.groups.find((g) => g.fullPath === value);
-					if (group) {
-						dispatch({ type: "SELECT_GROUP", group });
-					}
-				}}
-				className="max-h-64 divide-y overflow-y-auto rounded-lg border"
-				aria-label="Available GitLab groups"
-			>
-				{/* Mounted with the list, so a search that matches nothing is announced. First, so that
-				    `divide-y`, which borders every child but the last, draws no line under the last group. */}
-				<AlertRegion>
-					{filteredGroups.length === 0 && (
-						<p className="p-4 text-center text-sm text-muted-foreground">
-							No groups match &ldquo;{search}&rdquo;
-						</p>
-					)}
-				</AlertRegion>
-				{filteredGroups.map((group) => (
-					<GroupItem
-						key={group.id}
-						group={group}
-						isSelected={state.selectedGroup?.fullPath === group.fullPath}
-					/>
-				))}
-			</RadioGroup>
-		</div>
+		<PagedChoiceList
+			noun="group"
+			selection={chosen === null ? "Choose a group." : `Selected: ${chosen.fullPath}`}
+			errorTitle="We could not load your groups"
+			{...props}
+		>
+			{(groups) => {
+				const shown = groups.find(({ id }) => id === chosen?.id);
+				return (
+					<RadioGroup
+						// `null` and not an unknown value: Tab then still reaches the first radio.
+						value={shown === undefined ? null : String(shown.id)}
+						onValueChange={(value) => {
+							const group = groups.find(({ id }) => String(id) === value);
+							if (group) {
+								dispatch({ type: "SELECT_GROUP", group });
+							}
+						}}
+						className="max-h-64 divide-y overflow-y-auto rounded-lg border"
+						aria-label="Available GitLab groups"
+					>
+						{groups.map((group) => (
+							<GroupItem key={group.id} group={group} isSelected={group === shown} />
+						))}
+					</RadioGroup>
+				);
+			}}
+		</PagedChoiceList>
 	);
 }
 
@@ -95,7 +73,7 @@ function GroupItem({ group, isSelected }: { group: GitLabGroup; isSelected: bool
 				isSelected && "bg-muted",
 			)}
 		>
-			<RadioGroupItem id={inputId} value={group.fullPath} />
+			<RadioGroupItem id={inputId} value={String(group.id)} />
 			<Avatar className="size-7 rounded-md">
 				{hasText(group.avatarUrl) && <AvatarImage src={group.avatarUrl} alt={group.name} />}
 				<AvatarFallback className="rounded-md bg-muted text-xs">

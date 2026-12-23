@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -55,7 +57,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
     private static final String REFUSED_TOKEN = "refused-token";
-    private static final String NEW_TOKEN = "new-token";
+    // One for each test: a connection of another test stays active with its own.
+    private final String newToken = "new-token-" + UUID.randomUUID();
 
     @Autowired
     private ConnectionAdminService connectionAdmin;
@@ -89,6 +92,9 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private AccountRepository accounts;
 
     @Autowired
     private PublicApiUrls urls;
@@ -197,7 +203,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
     }
 
     private void requireAccepted(String token) {
-        int status = NEW_TOKEN.equals(token) ? newTokenStatus.get() : 401;
+        int status = newToken.equals(token) ? newTokenStatus.get() : 401;
         if (status == 200) return;
         throw WebClientResponseException.create(
                 status, HttpStatus.valueOf(status).getReasonPhrase(), HttpHeaders.EMPTY, new byte[0], null);
@@ -237,9 +243,14 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
                 .createInlineConnection(
                         owner.getWorkspaceId(),
                         IntegrationKind.GITLAB,
-                        new ConnectInitiation.ReconnectSource(new BearerToken(NEW_TOKEN, null), owner.getId()),
-                        null)
+                        new ConnectInitiation.ReconnectSource(new BearerToken(newToken, null), owner.getId(), "group"),
+                        admin())
                 .connection();
+    }
+
+    private long admin() {
+        return Objects.requireNonNull(accounts.saveAndFlush(AccountFixtures.instanceAdmin("Connection admin"))
+                .getId());
     }
 
     private Connection current(Connection owner) {

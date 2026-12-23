@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
@@ -209,18 +210,26 @@ class SlackOAuthClientTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"token_revoked", "account_inactive", "invalid_auth"})
-    void shouldCallATokenRevokedWhenSlackRefusesIt(String error) {
+    @ValueSource(strings = {"token_revoked", "account_inactive"})
+    void shouldSayThatATokenEndedWhenSlackSaysSo(String error) {
         answer("{\"ok\":false,\"error\":\"" + error + "\"}");
 
-        assertThat(client.isRevoked("T1", new BearerToken("xoxb-old", null))).isTrue();
+        assertThat(client.check("T1", new BearerToken("xoxb-old", null))).isEqualTo(SlackTokenAnswer.ENDED);
+    }
+
+    /** Slack gives the same answer for an app that is still installed, when it does not allow the address of the server. */
+    @Test
+    void shouldNotSayThatATokenEndedWhenSlackOnlyRefusesIt() {
+        answer("{\"ok\":false,\"error\":\"invalid_auth\"}");
+
+        assertThat(client.check("T1", new BearerToken("xoxb-refused", null))).isEqualTo(SlackTokenAnswer.REFUSED);
     }
 
     @Test
-    void shouldNotCallATokenRevokedWhenSlackAcceptsItForTheTeam() {
+    void shouldAcceptATokenThatSlackAcceptsForTheTeam() {
         answer("{\"ok\":true,\"team_id\":\"T1\",\"user_id\":\"U1\"}");
 
-        assertThat(client.isRevoked("T1", new BearerToken("xoxb-new", null))).isFalse();
+        assertThat(client.check("T1", new BearerToken("xoxb-new", null))).isEqualTo(SlackTokenAnswer.ACCEPTED);
     }
 
     @ParameterizedTest
@@ -234,7 +243,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
     void shouldDecideNothingAboutATokenWhenSlackGivesNoClearAnswer(String body) {
         answer(body);
 
-        assertThatThrownBy(() -> client.isRevoked("T1", new BearerToken("xoxb-unclear", null)))
+        assertThatThrownBy(() -> client.check("T1", new BearerToken("xoxb-unclear", null)))
                 .isInstanceOf(SlackOAuthException.class);
     }
 
@@ -242,7 +251,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
     void shouldReportAnOutageDuringATokenCheckAsTransient() {
         slackMock.enqueue(new MockResponse.Builder().code(503).build());
 
-        assertThatThrownBy(() -> client.isRevoked("T1", new BearerToken("xoxb-outage", null)))
+        assertThatThrownBy(() -> client.check("T1", new BearerToken("xoxb-outage", null)))
                 .satisfies(failure ->
                         assertThat(TransientFailures.isTransient(failure)).isTrue());
     }

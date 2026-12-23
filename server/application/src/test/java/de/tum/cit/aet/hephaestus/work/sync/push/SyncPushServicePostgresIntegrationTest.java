@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -145,6 +146,16 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
                                 .contains("\"connectionId\":" + connection.getId()));
             }
         });
+    }
+
+    @Test
+    void shouldTellOpenPagesThatTheCredentialOfAnActiveConnectionWasReplaced() {
+        transactions.executeWithoutResult(tx -> events.publishEvent(
+                new ConnectionCredentialsReplacedEvent(connection.getId(), workspace.getId(), IntegrationKind.GITHUB)));
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(originStream.getResponse().getContentAsString())
+                        .contains("\"scope\":\"connection\"")
+                        .contains("\"connectionId\":" + connection.getId()));
     }
 
     private boolean listening(String name) {

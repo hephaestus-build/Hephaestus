@@ -51,6 +51,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -67,6 +70,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
     private static final Long TEST_PROVIDER_ID = 100L;
     private static final Long SCOPE_ID = 1L;
     private static final String GROUP_PATH = "my-org";
+    private static final long GROUP_ID = 7L;
     private static final GitLabPageInfo LAST_PAGE = new GitLabPageInfo(false, null);
 
     @Mock
@@ -128,6 +132,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
         lenient().when(responseHandler.isWholePage(any(), anyString())).thenReturn(true);
         // Default: this scope's reading of the group is authoritative for it.
         lenient().when(organizationLinkService.mayWriteGroup(anyLong(), any())).thenReturn(true);
+        lenient().when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(GROUP_ID));
         // Default: the database stores each membership row; it refuses only an erased person's.
         lenient()
                 .when(organizationMembershipRepository.upsertMembership(anyLong(), anyLong(), any()))
@@ -148,6 +153,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
         testOrg = new Organization();
         testOrg.setId(42L);
+        testOrg.setNativeId(GROUP_ID);
         testOrg.setLogin("my-org");
         testOrg.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
     }
@@ -230,6 +236,37 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             assertThat(service.syncGroupMemberships(SCOPE_ID, GROUP_PATH, testOrg))
                     .isEqualTo(-1);
             verifyNoInteractions(graphQlClientProvider, organizationMembershipRepository);
+        }
+    }
+
+    @Nested
+    class ConnectedGroup {
+
+        @Test
+        void shouldAskNothingWhenTheOrganizationIsNotTheConnectedGroup() {
+            testOrg.setNativeId(GROUP_ID + 1);
+
+            assertThat(service.syncGroupMemberships(SCOPE_ID, GROUP_PATH, testOrg))
+                    .isEqualTo(-1);
+            verifyNoInteractions(graphQlClientProvider, organizationMembershipRepository);
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = "gid://gitlab/Group/8")
+        void shouldChangeNoMembershipWhenAnotherOrNoGroupAnswersForAPage(@Nullable String answeredId) {
+            var page1 = mockMembersPage(
+                    List.of(createMember("gid://gitlab/User/10", "alice", "Alice", 30)),
+                    new GitLabPageInfo(true, "cursor1"));
+            var page2 = mockMembersPage(List.of(createMember("gid://gitlab/User/20", "bob", "Bob", 50)), LAST_PAGE);
+            answerFor(page2, answeredId);
+            mockSequentialExecute(mockClient(), page1, page2);
+            when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
+
+            assertThat(service.syncGroupMemberships(SCOPE_ID, GROUP_PATH, testOrg))
+                    .isEqualTo(-1);
+
+            verifyNoInteractions(userRepository, organizationMembershipRepository, organizationMembershipListener);
         }
     }
 
@@ -844,17 +881,25 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             List<GitLabGroupMemberResponse> members, @Nullable GitLabPageInfo pageInfo) {
         ClientGraphQlResponse resp = mock(ClientGraphQlResponse.class);
         lenient().when(resp.isValid()).thenReturn(true);
+        answerFor(resp, "gid://gitlab/Group/" + GROUP_ID);
 
         ClientResponseField nodesField = mock(ClientResponseField.class);
-        when(nodesField.<GitLabGroupMemberResponse>toEntityList(any(Class.class)))
+        lenient()
+                .when(nodesField.<GitLabGroupMemberResponse>toEntityList(any(Class.class)))
                 .thenReturn(members);
-        when(resp.field("group.groupMembers.nodes")).thenReturn(nodesField);
+        lenient().when(resp.field("group.groupMembers.nodes")).thenReturn(nodesField);
 
         ClientResponseField pageInfoField = mock(ClientResponseField.class);
-        when(pageInfoField.<GitLabPageInfo>toEntity(any(Class.class))).thenReturn(pageInfo);
-        when(resp.field("group.groupMembers.pageInfo")).thenReturn(pageInfoField);
+        lenient().when(pageInfoField.<GitLabPageInfo>toEntity(any(Class.class))).thenReturn(pageInfo);
+        lenient().when(resp.field("group.groupMembers.pageInfo")).thenReturn(pageInfoField);
 
         return resp;
+    }
+
+    private static void answerFor(ClientGraphQlResponse response, @Nullable String groupId) {
+        ClientResponseField idField = mock(ClientResponseField.class);
+        lenient().when(idField.<String>getValue()).thenReturn(groupId);
+        lenient().when(response.field("group.id")).thenReturn(idField);
     }
 
     private void mockSequentialExecute(

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -28,6 +31,7 @@ public class GitLabOrganizationLinkService {
     private final OrganizationRepository organizationRepository;
     private final WorkspaceActorSelector actorSelector;
     private final WorkspaceRepositoryMonitors monitors;
+    private final SourceConnections sources;
 
     public GitLabOrganizationLinkService(
             WorkspaceRoots workspaces,
@@ -35,13 +39,24 @@ public class GitLabOrganizationLinkService {
             WorkspaceProviderAccounts providerAccounts,
             OrganizationRepository organizationRepository,
             WorkspaceActorSelector actorSelector,
-            WorkspaceRepositoryMonitors monitors) {
+            WorkspaceRepositoryMonitors monitors,
+            SourceConnections sources) {
         this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
         this.organizationRepository = organizationRepository;
         this.actorSelector = actorSelector;
         this.monitors = monitors;
+        this.sources = sources;
+    }
+
+    /**
+     * The native ID of the group that the scope's active connection reads; empty without a connection. Only this ID
+     * identifies the group: GitLab gives its path to another group once it is free.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Long> connectedGroupId(long scopeId) {
+        return sources.findActive(scopeId, IntegrationKind.GITLAB).map(SourceConnection::groupId);
     }
 
     /**

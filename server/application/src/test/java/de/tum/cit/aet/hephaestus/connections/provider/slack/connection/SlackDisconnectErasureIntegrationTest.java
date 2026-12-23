@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
@@ -52,6 +53,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -105,6 +107,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackTokenAnswers tokenAnswers;
+
+    @Autowired
+    private SlackStoredConnections slackStoredConnections;
 
     @Autowired
     private ProviderEventReceiver receiver;
@@ -203,7 +208,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
-        when(slackOAuthClient.isRevoked(any(), any())).thenReturn(true);
+        when(slackOAuthClient.check(any(), any())).thenReturn(SlackTokenAnswer.ENDED);
     }
 
     @AfterEach
@@ -374,7 +379,6 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertKept(conversation);
         assertThat(ConnectionFixtures.problemsOf(stored())).containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
-        verifyNoInteractions(slackOAuthClient);
 
         ConnectionFixtures.end(connectionLifecycle, stored());
         reconnect();
@@ -396,7 +400,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepAReconnectedInstallationWhenAnOldNoticeArrives() {
         var conversation = seedConversation();
-        when(slackOAuthClient.isRevoked(any(), any())).thenReturn(false);
+        when(slackOAuthClient.check(any(), any())).thenReturn(SlackTokenAnswer.ACCEPTED);
 
         uninstall(TEAM, "app_uninstalled", "EvLate");
 
@@ -410,9 +414,35 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheDataUnusedAndWithoutADateWhileSlackOnlyRefusesTheToken() {
+        var conversation = seedConversation();
+        when(slackOAuthClient.check(any(), any())).thenReturn(SlackTokenAnswer.REFUSED);
+
+        uninstall(TEAM, "app_uninstalled", "EvRefused");
+        ScheduledLocks.free(jdbcTemplate, SlackBotTokenRevocationService.class, "checkRefusedTokens");
+        botTokenRevocationService.checkRefusedTokens();
+
+        assertKept(conversation);
+        assertThat(stored().getEraseAfter()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(stored())).containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
+        assertThat(slackStoredConnections.findActiveRefs(workspaceId)).isEmpty();
+        assertThat(slackStoredConnections.removedAt(workspaceId)).isPresent();
+
+        // Slack accepts the token again, for example because it now allows the address of the server.
+        when(slackOAuthClient.check(any(), any())).thenReturn(SlackTokenAnswer.ACCEPTED);
+        ScheduledLocks.free(jdbcTemplate, SlackBotTokenRevocationService.class, "checkRefusedTokens");
+        botTokenRevocationService.checkRefusedTokens();
+
+        assertKept(conversation);
+        assertThat(ConnectionFixtures.problemsOf(stored())).isEmpty();
+        assertThat(slackStoredConnections.findActiveRefs(workspaceId)).hasSize(1);
+        assertThat(slackStoredConnections.removedAt(workspaceId)).isEmpty();
+    }
+
+    @Test
     void shouldKeepEverythingWhenSlackGivesNoClearAnswer() {
         var conversation = seedConversation();
-        when(slackOAuthClient.isRevoked(any(), any())).thenThrow(new SlackOAuthException("bot_identity_unavailable"));
+        when(slackOAuthClient.check(any(), any())).thenThrow(new SlackOAuthException("bot_identity_unavailable"));
 
         assertThatThrownBy(() -> uninstall(TEAM, "app_uninstalled", "EvUnclear"))
                 .isInstanceOf(SlackOAuthException.class);
@@ -423,14 +453,14 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldAskAgainWhenAReconnectStoresANewTokenDuringTheCheck() {
         var conversation = seedConversation();
-        when(slackOAuthClient.isRevoked(any(), any()))
+        when(slackOAuthClient.check(any(), any()))
                 .thenAnswer(call -> {
                     var reconnected = stored();
                     reconnected.setCredentials(new BearerToken("xoxb-reconnected", null), credentialConverter);
                     connectionRepository.saveAndFlush(reconnected);
-                    return true;
+                    return SlackTokenAnswer.ENDED;
                 })
-                .thenReturn(false);
+                .thenReturn(SlackTokenAnswer.ACCEPTED);
 
         // The inbox tries the notice again after any transient failure, and the second check asks about the new token.
         assertThatThrownBy(() -> uninstall(TEAM, "app_uninstalled", "EvRace"))
@@ -438,7 +468,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertKept(conversation);
 
         uninstall(TEAM, "app_uninstalled", "EvRace");
-        verify(slackOAuthClient).isRevoked(TEAM, new BearerToken("xoxb-reconnected", null));
+        verify(slackOAuthClient).check(TEAM, new BearerToken("xoxb-reconnected", null));
         assertKept(conversation);
     }
 

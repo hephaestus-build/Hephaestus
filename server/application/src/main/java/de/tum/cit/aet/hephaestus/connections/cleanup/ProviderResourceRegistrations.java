@@ -401,7 +401,7 @@ public class ProviderResourceRegistrations {
     }
 
     /** Asked after the wait for the locks, so a hold that commits meanwhile stops the change. */
-    private void requireProviderChanges() {
+    public void requireProviderChanges() {
         if (!providerChanges.providerChangesAllowed()) throw new PublicAddressNotConfirmedException();
     }
 }

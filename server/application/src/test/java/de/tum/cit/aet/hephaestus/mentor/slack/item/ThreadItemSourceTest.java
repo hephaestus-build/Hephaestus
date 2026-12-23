@@ -237,6 +237,24 @@ class ThreadItemSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldSayAThreadIsNotReadyWhileSlackRefusesTheToken() {
+        readyThread();
+        when(connections.findActiveRefs(7L)).thenReturn(List.of());
+        when(connections.refusesToken(7L)).thenReturn(true);
+        assertCode(item, ItemCaptureCode.SOURCE_NOT_READY);
+        assertThat(source.refusedForNow(item)).isTrue();
+    }
+
+    @Test
+    void shouldNotWaitForAThreadThatNoAcceptedTokenShowsAgain() {
+        readyThread();
+        assertThat(source.refusedForNow(item)).isFalse();
+        when(connections.refusesToken(7L)).thenReturn(true);
+        when(threads.findConsentedCandidateRow(7L, 19L)).thenReturn(Optional.empty());
+        assertThat(source.refusedForNow(item)).isFalse();
+    }
+
+    @Test
     void shouldNotGuessTheSourceWhenTwoBindingsNameTheSameTeam() {
         readyThread();
         when(connections.findActiveRefs(7L)).thenReturn(List.of(connection("T1", 21L), connection("T1", 22L)));

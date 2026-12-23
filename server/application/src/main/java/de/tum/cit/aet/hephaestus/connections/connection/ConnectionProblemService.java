@@ -152,6 +152,7 @@ public class ConnectionProblemService implements ConnectionProblemRecorder {
     @Transactional(propagation = Propagation.MANDATORY)
     public void onCredentialsReplaced(ConnectionCredentialsReplacedEvent event) {
         recordChange(event.connectionId(), event.workspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, true);
+        recordChange(event.connectionId(), event.workspaceId(), ConnectionProblemType.CREDENTIAL_SHARED, true);
         recordChange(event.connectionId(), event.workspaceId(), ConnectionProblemType.CREDENTIAL_EXPIRING, true);
     }
 

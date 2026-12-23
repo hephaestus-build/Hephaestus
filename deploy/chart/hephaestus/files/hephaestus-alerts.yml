@@ -151,7 +151,7 @@ groups:
           summary: A closed workspace has waited more than two days past its erasure date
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
-      # range covers a new process, whose gauge is 0 until its first pass. The 6 hours keep a dead letter from just before
+      # range covers a new process, whose gauge has no value until its first read. The 6 hours keep a dead letter from just before
       # an outage visible after it.
       - alert: HephaestusInboxDeadLetter
         expr: >-
@@ -254,12 +254,14 @@ groups:
         annotations:
           summary: A provider's oldest due event waited more than 5 minutes for 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusProviderEventBacklogUnsampled
-        expr: sum(increase(integration_inbox_backlog_sampler_failures_total{job="hephaestus"}[15m])) > 10
+      # A gauge keeps its last value when a read fails, so an old 0 keeps the alerts on it silent. The time is that of the
+      # last good read, or of the start of the server before the first one, so a read that hangs counts too.
+      - alert: HephaestusConnectionGaugesUnsampled
+        expr: max by (namespace, gauge) (time() - integration_gauge_read_timestamp_seconds{job="hephaestus"}) >= 900
         labels:
           severity: warning
         annotations:
-          summary: The provider event backlog gauges failed to refresh for 15 minutes and show old values
+          summary: A server has not read {{ $labels.gauge }} for 15 minutes, so its alerts can stay silent
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A wait is measured when the event is handled. A catch-up after a restart ends inside the short window and
       # the hold, so only a consumer that stays behind fires.

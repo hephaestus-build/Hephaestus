@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -67,8 +67,9 @@ interface EventIntakeContract {
         var manifest = manifest();
         var connections = mock(ConnectionQueries.class);
         var coverage = new DeclaredItemEventCoverage(new IntegrationManifestRegistry(List.of(manifest)), connections);
-        when(connections.hasConnectionInState(WORKSPACE, manifest.kind(), ConnectionState.ACTIVE))
-                .thenReturn(true, false);
+        when(connections.findActive(WORKSPACE, manifest.kind()))
+                .thenReturn(Optional.of(mock(ConnectionQueries.ConnectionSnapshot.class)))
+                .thenReturn(Optional.empty());
 
         var event = webhook().reviewEvent();
         if (event == null) {

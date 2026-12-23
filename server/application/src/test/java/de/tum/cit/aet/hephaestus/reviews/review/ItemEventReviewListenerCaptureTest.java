@@ -161,6 +161,19 @@ class ItemEventReviewListenerCaptureTest {
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
     }
 
+    /** The ledger offers an open occasion every hour, so a failed publication would only end as an alert. */
+    @Test
+    void shouldCompleteThePublicationAndDecideNothingWhileTheToolRefusesTheWork() {
+        offer(ItemCaptureCode.SOURCE_NOT_READY);
+        when(items.refusedForNow(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null, null)))
+                .thenReturn(true);
+
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+                .doesNotThrowAnyException();
+
+        verify(events, never()).decide(anyLong(), any(), any(), any(), any());
+    }
+
     @Test
     void shouldPassOnTheSameFailureWhenAReviewDependencyIsMissingAndTheItemRemainsVisible() {
         offer(ItemCaptureCode.CAPTURE_FAILED);

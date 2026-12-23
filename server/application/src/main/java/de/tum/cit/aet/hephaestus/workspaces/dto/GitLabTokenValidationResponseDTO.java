@@ -1,30 +1,13 @@
 package de.tum.cit.aet.hephaestus.workspaces.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
-import org.jspecify.annotations.Nullable;
+import org.jspecify.annotations.NonNull;
 
-/**
- * Response DTO for GitLab PAT pre-creation validation.
- */
-@Schema(description = "Result of GitLab access token validation")
+/** The user of a GitLab token that GitLab accepts. A group access token has a bot user of its own. */
+@Schema(description = "The GitLab user of an accepted token")
 public record GitLabTokenValidationResponseDTO(
-        @Schema(description = "Whether the token is valid", requiredMode = RequiredMode.REQUIRED)
-        boolean valid,
-
-        @Nullable @Schema(description = "Username of the token owner (personal tokens) or group name (group tokens)")
+        @NonNull @Schema(description = "GitLab username of the token's user")
         String username,
 
-        @Nullable @Schema(description = "GitLab user ID or group ID")
-        Long userId,
-
-        @Nullable @Schema(description = "Error message if validation failed")
-        String error) {
-    public static GitLabTokenValidationResponseDTO success(String username, Long userId) {
-        return new GitLabTokenValidationResponseDTO(true, username, userId, null);
-    }
-
-    public static GitLabTokenValidationResponseDTO failure(String error) {
-        return new GitLabTokenValidationResponseDTO(false, null, null, error);
-    }
-}
+        @NonNull @Schema(description = "GitLab numeric ID of the token's user")
+        Long userId) {}

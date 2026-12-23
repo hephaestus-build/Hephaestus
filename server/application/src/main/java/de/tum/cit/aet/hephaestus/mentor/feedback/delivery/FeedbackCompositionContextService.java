@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
@@ -57,6 +58,7 @@ public class FeedbackCompositionContextService {
     private final ResultHistoryQuery history;
     private final ConversationReadinessQuery conversation;
     private final AnsweredProblems answers;
+    private final ProductItemQuery items;
     private final Clock clock;
 
     public FeedbackCompositionContext read(long workspaceId, UUID reviewId, List<UUID> admittedResultIds) {
@@ -89,12 +91,11 @@ public class FeedbackCompositionContextService {
                 .filter(row -> row.getOutcome() == ResultOutcome.NOT_MET)
                 .toList();
         if (negatives.isEmpty()) return complete(now, List.of(), List.of());
+        // Both routes stay open while the tool refuses the work, so the composition is handed on instead of withheld.
+        if (items.refusedForNow(review.item())) return unavailable(now);
         var developers =
                 negatives.stream().map(Result::getDeveloperId).distinct().toList();
-        if (developers.size() != 1 || developers.getFirst() == null)
-            return new FeedbackCompositionContext(
-                    new PracticePageSupport(PracticePageSupport.State.UNAVAILABLE, now, List.of(), null),
-                    new ConversationEligibility(ConversationEligibility.State.UNAVAILABLE, now, List.of()));
+        if (developers.size() != 1 || developers.getFirst() == null) return unavailable(now);
         long developer = Objects.requireNonNull(developers.getFirst());
         var page = new ArrayList<PracticePageSupport.PracticeSupport>();
         var closedPage = new ArrayList<UUID>();
@@ -224,6 +225,12 @@ public class FeedbackCompositionContextService {
                         : new PracticePageSupport(PracticePageSupport.State.COMPLETE, now, page, null),
                 new ConversationEligibility(ConversationEligibility.State.COMPLETE, now, routes),
                 nothingNew);
+    }
+
+    private static FeedbackCompositionContext unavailable(Instant now) {
+        return new FeedbackCompositionContext(
+                new PracticePageSupport(PracticePageSupport.State.UNAVAILABLE, now, List.of(), null),
+                new ConversationEligibility(ConversationEligibility.State.UNAVAILABLE, now, List.of()));
     }
 
     public record PageAdmission(

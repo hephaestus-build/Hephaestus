@@ -42,8 +42,6 @@ export type AccountRef = {
  */
 export type AccountStatus = string;
 
-export type AccountType = "ORG" | "USER";
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -2142,17 +2140,17 @@ export type CreateWorkspaceLlmModelRequest = {
  */
 export type CreateWorkspaceRequest = {
 	/**
-	 * Access token. Required for both kinds: a GitLab access token or a GitHub personal access token. Stored encrypted at rest.
+	 * A GitLab access token or a GitHub personal access token. Stored encrypted at rest.
 	 */
-	accessToken?: string;
+	accessToken: string;
+	/**
+	 * GitLab only. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.
+	 */
+	accountId?: number;
 	/**
 	 * Git provider account login (GitHub org/user or GitLab group path)
 	 */
 	accountLogin: string;
-	/**
-	 * Type of account (USER or ORG). The workspace stores the type that the provider reports.
-	 */
-	accountType: AccountType;
 	/**
 	 * Human-readable name of the workspace
 	 */
@@ -2253,6 +2251,17 @@ export type CursorPageDtoConversationEntry = {
  */
 export type CursorPageDtoDeadLetter = {
 	content: Array<DeadLetter>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoGitLabGroup = {
+	content: Array<GitLabGroup>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -3264,7 +3273,7 @@ export type GitLabTokenValidationRequest = {
 	 */
 	accessToken: string;
 	/**
-	 * GitLab group full path, used to validate the token against the group when /api/v4/user refuses it
+	 * Full path of the group whose projects to list; no other request reads it
 	 */
 	groupFullPath?: string;
 	/**
@@ -3274,25 +3283,17 @@ export type GitLabTokenValidationRequest = {
 };
 
 /**
- * Result of GitLab access token validation
+ * The GitLab user of an accepted token
  */
 export type GitLabTokenValidationResponse = {
 	/**
-	 * Error message if validation failed
+	 * GitLab numeric ID of the token's user
 	 */
-	error?: string;
+	userId: number;
 	/**
-	 * GitLab user ID or group ID
+	 * GitLab username of the token's user
 	 */
-	userId?: number;
-	/**
-	 * Username of the token owner (personal tokens) or group name (group tokens)
-	 */
-	username?: string;
-	/**
-	 * Whether the token is valid
-	 */
-	valid: boolean;
+	username: string;
 };
 
 /**
@@ -6399,6 +6400,9 @@ export type ProblemChanges = {
 export type ProblemDetail = {
 	activeScanId?: string;
 	by?: string;
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
+	 */
 	callbackError?: string;
 	connectionId?: number;
 	currentVersion?: string;
@@ -19303,6 +19307,10 @@ export type CreateWorkspaceErrors = {
 	 */
 	502: ProblemDetail;
 	/**
+	 * GitLab limits requests; Retry-After says when to try again. Nothing was created.
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -19326,13 +19334,16 @@ export type CreateWorkspaceResponse = CreateWorkspaceResponses[keyof CreateWorks
 export type ListGitLabGroupsData = {
 	body: GitLabTokenValidationRequest;
 	path?: never;
-	query?: never;
+	query?: {
+		cursor?: string;
+		search?: string;
+	};
 	url: "/workspaces/gitlab/groups";
 };
 
 export type ListGitLabGroupsErrors = {
 	/**
-	 * The token is absent, or the server address is not valid
+	 * The token is absent, or the cursor or the server address is not valid
 	 */
 	400: ProblemDetail;
 	/**
@@ -19340,13 +19351,17 @@ export type ListGitLabGroupsErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * GitLab refused the token, or this instance reads another GitLab server
+	 * GitLab refuses the token or its scope, or this instance reads another GitLab server
 	 */
 	422: ProblemDetail;
 	/**
 	 * GitLab did not return the groups
 	 */
 	502: ProblemDetail;
+	/**
+	 * GitLab limits requests; Retry-After says when to try again
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -19361,9 +19376,9 @@ export type ListGitLabGroupsError = ListGitLabGroupsErrors[keyof ListGitLabGroup
 
 export type ListGitLabGroupsResponses = {
 	/**
-	 * Accessible groups
+	 * One page of groups, ordered by name; nextCursor is absent on the last page
 	 */
-	200: Array<GitLabGroup>;
+	200: CursorPageDtoGitLabGroup;
 };
 
 export type ListGitLabGroupsResponse = ListGitLabGroupsResponses[keyof ListGitLabGroupsResponses];
@@ -19388,13 +19403,17 @@ export type ListGitLabProjectsErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * GitLab refused the token, the token cannot read the group, or this instance reads another GitLab server
+	 * GitLab refuses the token or its scope, the token cannot read the group, or this instance reads another GitLab server
 	 */
 	422: ProblemDetail;
 	/**
 	 * GitLab did not return the projects
 	 */
 	502: ProblemDetail;
+	/**
+	 * GitLab limits requests; Retry-After says when to try again
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -19434,9 +19453,17 @@ export type ValidateGitLabTokenErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * This instance reads another GitLab server
+	 * GitLab refuses the token or its scope, or this instance reads another GitLab server
 	 */
 	422: ProblemDetail;
+	/**
+	 * GitLab did not answer the check
+	 */
+	502: ProblemDetail;
+	/**
+	 * GitLab limits requests; Retry-After says when to try again
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -19451,7 +19478,7 @@ export type ValidateGitLabTokenError = ValidateGitLabTokenErrors[keyof ValidateG
 
 export type ValidateGitLabTokenResponses = {
 	/**
-	 * Validation result
+	 * GitLab accepts the token
 	 */
 	200: GitLabTokenValidationResponse;
 };

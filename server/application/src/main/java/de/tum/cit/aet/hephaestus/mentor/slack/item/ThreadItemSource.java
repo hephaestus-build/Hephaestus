@@ -161,7 +161,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
         var thread = threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.CONSENT_WITHHELD, "The channel's consent is not active"));
-        var active = connectionFor(item.workspaceId(), thread).orElseThrow(ThreadItemSource::invisible);
+        var active = connectionFor(item.workspaceId(), thread).orElseThrow(() -> unusable(item.workspaceId()));
         switch (projection.threadReadability(
                 item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs())) {
             case NOT_FOUND -> throw new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Thread was removed");
@@ -205,6 +205,24 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
                         thread.getSlackChannelName(),
                         null,
                         IntegrationKind.SLACK));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean refusedForNow(ItemRef item) {
+        Long sourceId = item.sourceId();
+        return supports(item)
+                && sourceId != null
+                && connections.refusesToken(item.workspaceId())
+                && threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
+                        .isPresent();
+    }
+
+    /** A refused token can be accepted again, so the review waits. A connection that ended shows the thread no more. */
+    private ItemCaptureException unusable(long workspaceId) {
+        return connections.refusesToken(workspaceId)
+                ? new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Slack refuses the token")
+                : invisible();
     }
 
     private static ItemCaptureException invisible() {

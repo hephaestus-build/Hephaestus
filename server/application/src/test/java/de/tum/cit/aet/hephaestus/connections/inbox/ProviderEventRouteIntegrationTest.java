@@ -8,9 +8,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -110,7 +112,9 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(added.key().handlerKey());
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, other))
                     .isEqualTo("DONE");
-            new ProviderEventBacklogSampler(events, older.meters).sample();
+            var gauges = new StoredGauges(older.meters, Clock.systemUTC());
+            new ProviderEventBacklogSampler(events, gauges);
+            gauges.sample();
             assertThat(older.meters
                             .get("integration.inbox.oldest.due.seconds")
                             .tag("provider", "github")

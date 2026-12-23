@@ -53,6 +53,11 @@ class GitHubFirstSource implements FirstSource {
     }
 
     @Override
+    public boolean findsAccountById() {
+        return false;
+    }
+
+    @Override
     public void requireLinkedPerson(@Nullable String serverUrl) {
         // The link proves the person. Sign-in records it, while only a sync mirrors the actor.
         if (accounts.providerLinks(IdentityProviderType.GITHUB.name()).isEmpty()) {
@@ -97,6 +102,10 @@ class GitHubFirstSource implements FirstSource {
                 case ProviderReply.AuthLost _ ->
                     refused("GitHub does not accept this token. Check that you copied all of it and that it has not"
                             + " expired.");
+                case ProviderReply.Forbidden _ ->
+                    refused("GitHub does not let this token read " + login + ". Check the permissions of the token. If"
+                            + " the organization uses single sign-on, authorize the token for it on GitHub. Then try"
+                            + " again in a few minutes.");
                 case ProviderReply.NotFound _ ->
                     refused("GitHub has no organization or person with the name " + login + ". Check the name.");
                 default -> unavailable(failure);

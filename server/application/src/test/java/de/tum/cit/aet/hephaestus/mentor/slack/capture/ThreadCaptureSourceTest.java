@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,6 +29,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -42,6 +45,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -80,6 +85,29 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
                 .containsEntry(
                         ThreadCaptureSource.SOURCE,
                         new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER));
+    }
+
+    /** The connection of the pin is not gone: the token can be accepted again, so the capture fails as a wait. */
+    @ParameterizedTest(name = "the refusal arrives while the thread is read: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldFailTheCaptureAsNotReadyWhenSlackRefusesTheTokenAfterThePin(boolean during) {
+        var active = List.of(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L));
+        when(connections.findActiveRefs(7L))
+                .thenReturn(during ? active : List.of())
+                .thenReturn(List.of());
+        when(connections.refusesToken(7L)).thenReturn(true);
+        thread.setLastTs(THREAD_TS);
+        var payload = mapper.createObjectNode().put("channel", "C1");
+        when(projection.threadReadability(7L, "C1", THREAD_TS)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
+        when(projection.threadPayload(7L, "C1", THREAD_TS)).thenReturn(payload);
+        var pinned = snapshot(ThreadEvents.version(mapper.writeValueAsBytes(payload), THREAD_TS));
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+
+        assertThatThrownBy(() -> captureSource().capture(pinned, request))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
     }
 
     @Test

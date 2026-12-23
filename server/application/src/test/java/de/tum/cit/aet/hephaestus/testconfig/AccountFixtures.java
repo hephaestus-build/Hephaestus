@@ -13,6 +13,13 @@ public final class AccountFixtures {
         return account;
     }
 
+    /** An active account that is an admin of every team workspace. */
+    public static Account instanceAdmin(String displayName) {
+        var account = new Account(displayName);
+        account.setAppRole(Account.AppRole.APP_ADMIN);
+        return account;
+    }
+
     /** Moves a new active or unclaimed account on to {@code status}. */
     public static void moveTo(Account account, Account.Status status) {
         if (account.getStatus() == status) {

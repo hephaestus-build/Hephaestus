@@ -13,8 +13,14 @@ import org.jspecify.annotations.Nullable;
 public interface SelectedRepositoryVerifier {
     IntegrationKind kind();
 
-    /** Resolves the account or group with the supplied credential before its workspace exists. */
-    long resolveAccountId(String token, @Nullable String serverUrl, String accountLogin);
+    /** The account or group that has this name now, read with the supplied credential before its workspace exists. */
+    Account account(String token, @Nullable String serverUrl, String accountLogin);
+
+    /** The account or group with this ID, under the name that it has now. The ID stays when the name goes to another one. */
+    Account account(String token, @Nullable String serverUrl, long accountId);
+
+    /** An account or group by the ID and the name that the provider reports. */
+    record Account(long id, String login) {}
 
     /**
      * The provider's identity of every repository in {@code nativeIds}, in the given order. Each must be readable with

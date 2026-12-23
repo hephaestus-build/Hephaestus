@@ -165,6 +165,15 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @WorkspaceAgnostic("Identity ownership is coordinated across workspaces before removal at a provider")
     List<Connection> findAllByKindAndState(IntegrationKind kind, ConnectionState state);
 
+    /**
+     * The stored tokens of the active connections of a kind that name their server. It reads neither the settings nor
+     * the problems, so a row whose JSON cannot be read hides no token of the others. Cross-workspace by design;
+     * selecting {@code workspace_id} satisfies the tenancy inspector without a bypass.
+     */
+    @NativeQuery(Connection.SELECT_STORED_TOKENS
+            + " WHERE kind = :kind AND state = 'ACTIVE' AND origin IS NOT NULL AND credentials_encrypted IS NOT NULL")
+    List<Connection.StoredToken> findStoredTokens(String kind);
+
     @WorkspaceAgnostic("Connect checks shared ownership; webhook admission locks the shared source before fan-out")
     List<Connection> findAllByKindAndProviderAccountIdAndStateIn(
             IntegrationKind kind, String providerAccountId, Collection<ConnectionState> states);

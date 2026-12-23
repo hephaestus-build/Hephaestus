@@ -52,6 +52,12 @@ public class ReviewJobClaimService {
     /** How long a review that its pool refused waits before a dispatch may start a sandbox for it again. */
     private static final Duration BUDGET_HOLD_MAX_JOB_AGE = Duration.ofDays(7);
 
+    /** How long a review waits before a claim asks again whether the tool accepts this server's access to its work. */
+    private static final Duration SOURCE_HOLD_INTERVAL = Duration.ofHours(1);
+
+    /** After this age, a review no longer waits for its source: the claim starts it, and its attempts bound it. */
+    private static final Duration SOURCE_HOLD_MAX_JOB_AGE = Duration.ofDays(7);
+
     /** How long a job whose team AI rule could not be read waits before a claim asks again; each wait spends a retry. */
     private static final Duration TEAM_CHECK_RETRY_INTERVAL = Duration.ofMinutes(1);
 
@@ -114,6 +120,8 @@ public class ReviewJobClaimService {
     enum ClaimOutcome implements ClaimAttempt {
         /** The workspace's budget holds the job. */
         BUDGET_HELD,
+        /** The tool refuses this server's access to the work for now; the wait spends no retry. */
+        SOURCE_HELD,
         /** The team AI rule could not be read; the run waits and spends a retry, so the wait has an end. */
         TEAM_CHECK_FAILED
     }
@@ -184,13 +192,14 @@ public class ReviewJobClaimService {
                     runs.deferReviewForPool(fence);
                     yield Optional.empty();
                 }
-                case ClaimOutcome held
-                when held == ClaimOutcome.TEAM_CHECK_FAILED -> {
-                    runs.requeue(fence, AgentRuns.Charge.SPEND, TEAM_CHECK_RETRY_INTERVAL, null);
-                    yield Optional.empty();
-                }
                 case ClaimOutcome held -> {
-                    runs.requeue(fence, AgentRuns.Charge.FREE, BUDGET_HOLD_INTERVAL, AgentRunHold.BUDGET);
+                    switch (held) {
+                        case TEAM_CHECK_FAILED ->
+                            runs.requeue(fence, AgentRuns.Charge.SPEND, TEAM_CHECK_RETRY_INTERVAL, null);
+                        case SOURCE_HELD -> runs.requeue(fence, AgentRuns.Charge.FREE, SOURCE_HOLD_INTERVAL, null);
+                        case BUDGET_HELD ->
+                            runs.requeue(fence, AgentRuns.Charge.FREE, BUDGET_HOLD_INTERVAL, AgentRunHold.BUDGET);
+                    }
                     yield Optional.empty();
                 }
             };
@@ -297,6 +306,10 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
 
+        // Before retries, budget and model: an attempt could read no source, and a composition would withhold its
+        // feedback for a refusal that passes.
+        if (waitsForSource(job, assigned)) return ClaimOutcome.SOURCE_HELD;
+
         boolean retained = assignments.hasStaged(job);
         // Past the retry limit, the run still offers a lost attempt a few times, so that a review with staged results
         // can withhold what it has open. Anything else past the limit ends here.
@@ -363,6 +376,19 @@ public class ReviewJobClaimService {
         jobRepository.save(job);
 
         return new ClaimResult(job, fence, model, itemKind);
+    }
+
+    private boolean waitsForSource(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        if (job.getSubmittedAt() != null
+                && Duration.between(job.getSubmittedAt(), Instant.now()).compareTo(SOURCE_HOLD_MAX_JOB_AGE) > 0)
+            return false;
+        if (assigned.stream().map(ReviewAssignmentSnapshot::item).noneMatch(reviewStart::waitsForSource)) return false;
+        log.info(
+                "Holding claim: the tool refuses access to the work: jobId={}, workspaceId={}, retryIn={}",
+                job.getId(),
+                job.getWorkspaceId(),
+                SOURCE_HOLD_INTERVAL);
+        return true;
     }
 
     /** Whether the team AI rule keeps the job's review from every model; null when the rule could not be read. */

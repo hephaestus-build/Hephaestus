@@ -815,24 +815,54 @@ tests:
               summary: A provider's oldest due event waited more than 5 minutes for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a backlog sampler that keeps failing fires, a single failure does not
+  # Server b read no refused credential at its start and nothing since, so its count is an old 0. Server c reads again
+  # after 10 minutes. Server d started at minute 20 and never read.
+  - name: a gauge of Connections that a server has not read for 15 minutes fires while its old 0 stays silent
     interval: 1m
     input_series:
-      - series: 'integration_inbox_backlog_sampler_failures_total{job="hephaestus",instance="server-a:9090"}'
-        values: "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0+2x20"
-      - series: 'integration_inbox_backlog_sampler_failures_total{job="hephaestus",instance="server-b:9090"}'
-        values: "0 1+0x40"
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_refused",instance="server-b:9090"}'
+        values: "0x100"
+      - series: 'integration_gauge_read_timestamp_seconds{job="hephaestus",namespace="hephaestus",gauge="integration_connection_problems",instance="server-a:9090"}'
+        values: "0+60x100"
+      - series: 'integration_gauge_read_timestamp_seconds{job="hephaestus",namespace="hephaestus",gauge="integration_connection_problems",instance="server-b:9090"}'
+        values: "0x100"
+      - series: 'integration_gauge_read_timestamp_seconds{job="hephaestus",namespace="hephaestus",gauge="integration_inbox_backlog",instance="server-c:9090"}'
+        values: "0x10 660+60x89"
+      - series: 'integration_gauge_read_timestamp_seconds{job="hephaestus",namespace="hephaestus",gauge="integration_provider_resource_cleanup_open",instance="server-d:9090"}'
+        values: "_x20 1200x80"
     alert_rule_test:
-      - eval_time: 15m
-        alertname: HephaestusProviderEventBacklogUnsampled
+      - eval_time: 14m
+        alertname: HephaestusConnectionGaugesUnsampled
         exp_alerts: []
-      - eval_time: 30m
-        alertname: HephaestusProviderEventBacklogUnsampled
+      - eval_time: 15m
+        alertname: HephaestusConnectionGaugesUnsampled
         exp_alerts:
           - exp_labels:
               severity: warning
+              namespace: hephaestus
+              gauge: integration_connection_problems
             exp_annotations:
-              summary: The provider event backlog gauges failed to refresh for 15 minutes and show old values
+              summary: A server has not read integration_connection_problems for 15 minutes, so its alerts can stay silent
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 90m
+        alertname: HephaestusConnectionCredentialRefused
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: HephaestusConnectionGaugesUnsampled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+              gauge: integration_connection_problems
+            exp_annotations:
+              summary: A server has not read integration_connection_problems for 15 minutes, so its alerts can stay silent
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+              gauge: integration_provider_resource_cleanup_open
+            exp_annotations:
+              summary: A server has not read integration_provider_resource_cleanup_open for 15 minutes, so its alerts can stay silent
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: an agent run sampler that keeps failing fires, nine failures in 15 minutes do not

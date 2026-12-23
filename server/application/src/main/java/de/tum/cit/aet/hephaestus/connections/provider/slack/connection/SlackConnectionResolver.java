@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.AccessLevel;
@@ -37,8 +39,14 @@ class SlackConnectionResolver implements SlackStoredConnections {
         return workspaces
                 .findState(workspaceId)
                 .filter(WorkspaceSummaryQuery.WorkspaceState::active)
+                .filter(_ -> refusedSince(workspaceId).isEmpty())
                 .map(_ -> connections.findActiveRefs(workspaceId, IntegrationKind.SLACK))
                 .orElseGet(List::of);
+    }
+
+    @Override
+    public boolean refusesToken(long workspaceId) {
+        return refusedSince(workspaceId).isPresent();
     }
 
     @Override
@@ -53,7 +61,18 @@ class SlackConnectionResolver implements SlackStoredConnections {
 
     @Override
     public Optional<Instant> removedAt(long workspaceId) {
-        return Optional.ofNullable(connections.findRemovedAt(workspaceId, IntegrationKind.SLACK));
+        return refusedSince(workspaceId)
+                .or(() -> Optional.ofNullable(connections.findRemovedAt(workspaceId, IntegrationKind.SLACK)));
+    }
+
+    /** Since when Slack refuses the token of the active connection. An earlier release did not record the time. */
+    private Optional<Instant> refusedSince(long workspaceId) {
+        return connections.findSummaryRows(workspaceId).stream()
+                .filter(row -> row.kind() == IntegrationKind.SLACK)
+                .flatMap(row -> row.problems().stream()
+                        .filter(problem -> problem.type() == ConnectionProblemType.CREDENTIAL_REFUSED)
+                        .map(problem -> Objects.requireNonNullElse(problem.since(), row.updatedAt())))
+                .findFirst();
     }
 
     @Override
@@ -105,13 +124,6 @@ class SlackConnectionResolver implements SlackStoredConnections {
     public Optional<Instant> activeSince(long workspaceId) {
         return queries.findActive(workspaceId, IntegrationKind.SLACK)
                 .flatMap(connection -> metadata.latestActivation(workspaceId, connection.id()));
-    }
-
-    @Override
-    public Optional<Long> resolveChannelWorkspaceId(String teamId) {
-        return resolveWorkspaceId(teamId)
-                .filter(workspaceId ->
-                        findActiveTeamId(workspaceId).filter(teamId::equals).isPresent());
     }
 
     @Override

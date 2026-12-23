@@ -124,7 +124,7 @@ public class GitHubGraphQlSyncCoordinator {
                         classification.message());
                 yield false;
             }
-            case AUTH_ERROR -> {
+            case AUTH_ERROR, FORBIDDEN -> {
                 log.error(
                         "Authentication error during {} GraphQL response: {}={}, error={}",
                         phase,

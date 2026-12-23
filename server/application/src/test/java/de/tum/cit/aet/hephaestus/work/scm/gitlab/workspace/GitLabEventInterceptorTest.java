@@ -470,20 +470,106 @@ class GitLabEventInterceptorTest {
             when(monitors.monitorsOf(WORKSPACE_ID, PROJECT_A)).thenReturn(List.of(first, second));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")));
+            groupIsNowAt(GROUP);
 
             assertProjectNotAdmitted(projectEvent("project_transfer", PROJECT_A, "elsewhere/a"));
             verify(syncTargets).removeSyncTarget(60L);
             verify(syncTargets).removeSyncTarget(61L);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"project_update", "project_rename", "project_transfer", "project_destroy"})
+        void shouldKeepAProjectWhoseGroupHasAnotherPathNow(String event) {
+            monitored(PROJECT_A);
+            when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
+                    .thenReturn(Optional.of(reported(PROJECT_A, "course.fixture.invalid/Renamed/sub/a")));
+            groupIsNowAt("course.fixture.invalid/renamed");
+
+            assertProjectNotAdmitted(projectEvent(event, PROJECT_A, "course.fixture.invalid/renamed/sub/a"));
+
+            assertNothingRemoved();
+        }
+
         @Test
-        void shouldOnlyStopMonitoringAProjectGitLabReportsElsewhereOrNotAtAll() {
+        void shouldKeepAProjectWhenGitLabReportsNoGroupForTheId() {
+            monitored(PROJECT_A);
+            when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
+                    .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")));
+            when(teamSync.fetchGroup(WORKSPACE_ID, GROUP_ID)).thenReturn(Optional.empty());
+
+            assertProjectNotAdmitted(projectEvent("project_transfer", PROJECT_A, "elsewhere/a"));
+
+            assertNothingRemoved();
+        }
+
+        @Test
+        void shouldKeepAProjectWhosePathChangesWhileTheGroupIsRead() {
+            monitored(PROJECT_A);
+            when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
+                    .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")))
+                    .thenReturn(Optional.of(reported(PROJECT_A, GROUP + "/a")));
+            groupIsNowAt(GROUP);
+
+            assertProjectNotAdmitted(projectEvent("project_transfer", PROJECT_A, "elsewhere/a"));
+
+            assertNothingRemoved();
+        }
+
+        @Test
+        void shouldRedeliverWhenGitLabCannotAnswerForTheGroup() {
+            monitored(PROJECT_A);
+            when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
+                    .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")));
+            when(teamSync.fetchGroup(WORKSPACE_ID, GROUP_ID))
+                    .thenThrow(new IllegalStateException("GitLab unavailable"));
+            installOriginalPermits();
+            String transfer = projectEvent("project_transfer", PROJECT_A, "elsewhere/a");
+
+            assertThatThrownBy(() -> interceptor.admit(WORKSPACE_ID, message(transfer, h -> {}), () -> {}))
+                    .hasMessage("GitLab unavailable");
+
+            assertNothingRemoved();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"project_update", "project_rename", "project_transfer"})
+        void shouldRecordAccessLossWhenGitLabDoesNotListTheProject(String event) {
+            monitored(PROJECT_A);
+            when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A)).thenReturn(Optional.empty());
+
+            assertProjectNotAdmitted(projectEvent(event, PROJECT_A, GROUP + "/a"));
+
+            verify(syncTargets).recordRepositoryLoss(any());
+            assertNothingRemoved();
+        }
+
+        private void monitored(long nativeId) {
+            var own = monitor(60L);
+            own.setNativeId(nativeId);
+            when(monitors.monitorsOf(WORKSPACE_ID, nativeId)).thenReturn(List.of(own));
+        }
+
+        private void groupIsNowAt(String path) {
+            when(teamSync.fetchGroup(WORKSPACE_ID, GROUP_ID))
+                    .thenReturn(Optional.of(new GitLabDescendantGroupResponse(
+                            "gid://gitlab/Group/" + GROUP_ID, path, "group", null, null, null, null)));
+        }
+
+        private void assertNothingRemoved() {
+            verify(syncTargets, never()).removeSyncTarget(anyLong());
+            verify(unusedRepositories, never()).deleteIfUnused(anyLong());
+        }
+
+        @Test
+        void shouldOnlyStopMonitoringAProjectGitLabReportsElsewhereOrAsDeleted() {
             var own = monitor(56L, GROUP + "/a");
             own.setNativeId(PROJECT_A);
             when(monitors.monitorsOf(WORKSPACE_ID, PROJECT_A)).thenReturn(List.of(own));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")))
+                    .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")))
                     .thenReturn(Optional.empty());
+            groupIsNowAt(GROUP);
 
             // A destroy event for a project that was only moved, then one GitLab no longer reports to this connection.
             assertProjectNotAdmitted(projectEvent("project_destroy", PROJECT_A, GROUP + "/a"));

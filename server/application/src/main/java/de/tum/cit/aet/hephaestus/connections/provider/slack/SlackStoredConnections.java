@@ -14,8 +14,9 @@ public interface SlackStoredConnections extends SlackConnections {
     Optional<String> findStoredTeamId(long workspaceId);
 
     /**
-     * When Slack removed the connection whose data is still stored. Until a reconnect or the erasure, only a request of
-     * the person whom the data is about can use it. Empty while no such connection exists.
+     * When Slack removed the connection whose data is still stored, or began to refuse its token. Until Slack accepts a
+     * token again or the erasure, only a request of the person whom the data is about can use it. Empty while no such
+     * connection exists.
      */
     Optional<Instant> removedAt(long workspaceId);
 

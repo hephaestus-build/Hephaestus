@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStates;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
@@ -120,6 +121,7 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
     public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
         if (SETUP_ACTION_REQUEST.equals(callbackParams.get(CALLBACK_PARAM_SETUP_ACTION))) {
             return new ConnectFinalization.Failed(
+                    ConnectFailure.OWNER_APPROVAL_NEEDED,
                     "An owner of the GitHub account must approve the installation request. When the owner approves it, connect GitHub again.");
         }
         Optional<Long> installationId = parseInstallationId(callbackParams.get(CALLBACK_PARAM_INSTALLATION_ID));
@@ -129,6 +131,7 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
         String code = callbackParams.get(CALLBACK_PARAM_CODE);
         if (code == null || code.isBlank()) {
             return new ConnectFinalization.Failed(
+                    ConnectFailure.AUTHORIZATION_MISSING,
                     "GitHub did not confirm who installed the app, so Hephaestus cannot connect the installation. The GitHub App must request user authorization during installation.");
         }
         try {
@@ -174,7 +177,8 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
                     "Rejected GitHub installation the authorizing user cannot access: workspaceId={}, installationId={}",
                     target.workspaceId(),
                     installationId);
-            return new ConnectFinalization.Failed("Your GitHub account cannot access this installation of the app.");
+            return new ConnectFinalization.Failed(
+                    ConnectFailure.NO_ACCESS, "Your GitHub account cannot access this installation of the app.");
         }
         UserInstallation.Account account = installation.get().account();
         String login = account == null ? null : account.login();
@@ -185,16 +189,21 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
                     "Rejected GitHub installation the authorizing user does not own: workspaceId={}, installationId={}",
                     target.workspaceId(),
                     installationId);
-            return new ConnectFinalization.Failed("Only an owner of the GitHub account "
-                    + (login == null ? "" : login + " ")
-                    + "can connect its installation.");
+            return new ConnectFinalization.Failed(
+                    ConnectFailure.NOT_OWNER,
+                    "Only an owner of the GitHub account "
+                            + (login == null ? "" : login + " ")
+                            + "can connect its installation.");
         }
         // The person's token proves the ownership. What the installation is comes from the app's own read.
         GitHubInstallationReader.Installation live;
         try {
             live = installations.read(installationId);
         } catch (ResponseStatusException refused) {
-            return new ConnectFinalization.Failed(Objects.requireNonNull(refused.getReason()));
+            String reason = Objects.requireNonNull(refused.getReason());
+            return refused.getStatusCode().is5xxServerError()
+                    ? new ConnectFinalization.Failed(reason)
+                    : new ConnectFinalization.Failed(ConnectFailure.INSTALLATION_UNUSABLE, reason);
         }
         if (live.accountId() != account.id()) return notConfirmed();
         return new VerifiedInstallation(live.data(), live.repositorySelection()).completed(app.id());
@@ -202,6 +211,7 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
 
     private static ConnectFinalization notConfirmed() {
         return new ConnectFinalization.Failed(
+                ConnectFailure.NOT_CONFIRMED,
                 "GitHub could not confirm your access to this installation. Connect GitHub again.");
     }
 

@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.ReplacementCredentialCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
@@ -29,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
  * Replaces the token that an admin entered for a connection, and keeps everything else of the connection. The provider
  * must confirm the new token first, because the token that it replaces is lost.
  */
+@ConditionalOnServerRole
 @Service
 public class ConnectionTokenReplacement {
 
@@ -38,6 +41,7 @@ public class ConnectionTokenReplacement {
     private final ReplaceToken replaceToken;
     private final List<ReplacementCredentialCheck> checks;
     private final WorkspaceLocks workspaces;
+    private final WorkspaceAdmins admins;
     private final ConfigAuditPort configAudit;
     private final Clock clock;
     private final TransactionTemplate transactions;
@@ -47,6 +51,7 @@ public class ConnectionTokenReplacement {
             ReplaceToken replaceToken,
             List<ReplacementCredentialCheck> checks,
             WorkspaceLocks workspaces,
+            WorkspaceAdmins admins,
             ConfigAuditPort configAudit,
             Clock clock,
             PlatformTransactionManager transactionManager) {
@@ -54,6 +59,7 @@ public class ConnectionTokenReplacement {
         this.replaceToken = replaceToken;
         this.checks = checks;
         this.workspaces = workspaces;
+        this.admins = admins;
         this.configAudit = configAudit;
         this.clock = clock;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -79,10 +85,11 @@ public class ConnectionTokenReplacement {
                         HttpStatus.CONFLICT,
                         "This workspace is no longer active, so Hephaestus kept the stored token. If the workspace is suspended, resume it and try again.");
             }
+            // The role was checked when the request came, and it can have changed while the provider answered.
+            admins.require(workspaceId, accountId);
             BearerTokenReplacement replacement = replaceToken
                     .replace(
                             workspaceId,
-                            kind,
                             new BearerToken(token, null),
                             target.fencingToken(),
                             Cause.credentialReplaced(connectionId, accountId))

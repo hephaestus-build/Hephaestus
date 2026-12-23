@@ -75,10 +75,17 @@ public class SlackChannelMessagePublishGate implements WebhookEventFilter {
         return isActive(teamId, channelId) ? Decision.allow() : Decision.drop("slack-channel-not-active");
     }
 
-    /** Throws when consent cannot be read, so nothing is stored. */
+    /**
+     * Channel consent also requires that the installed team matches the route. Throws when consent cannot be read, so
+     * nothing is stored.
+     */
     private boolean isActive(String teamId, String channelId) {
         return connections
-                .resolveChannelWorkspaceId(teamId)
+                .resolveWorkspaceId(teamId)
+                .filter(workspaceId -> connections
+                        .findActiveTeamId(workspaceId)
+                        .filter(teamId::equals)
+                        .isPresent())
                 .flatMap(workspaceId -> channels.findConsentState(workspaceId, teamId, channelId))
                 .filter(ConsentState.ACTIVE::equals)
                 .isPresent();

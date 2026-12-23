@@ -12,6 +12,7 @@ const PROBLEM_ICON = {
 	CREDENTIAL_UNREADABLE: <KeyRoundIcon />,
 	PROVIDER_SUSPENDED: <PlugZapIcon />,
 	CREDENTIAL_REFUSED: <KeyRoundIcon />,
+	CREDENTIAL_SHARED: <KeyRoundIcon />,
 	CREDENTIAL_EXPIRING: <KeyRoundIcon />,
 	WEBHOOK_UNAVAILABLE: <WebhookOffIcon />,
 	WEBHOOK_AT_OTHER_ADDRESS: <WebhookOffIcon />,

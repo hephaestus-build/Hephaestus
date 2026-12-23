@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -55,6 +56,9 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @Mock
     private WorkspaceRepositoryMonitors monitors;
 
+    @Mock
+    private SourceConnections sources;
+
     private GitLabOrganizationLinkService service;
     private Organization group;
     private Repository project;
@@ -62,7 +66,13 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = new GitLabOrganizationLinkService(
-                workspaces, workspaceLookup, providerAccounts, organizationRepository, actorSelector, monitors);
+                workspaces,
+                workspaceLookup,
+                providerAccounts,
+                organizationRepository,
+                actorSelector,
+                monitors,
+                sources);
         IdentityProvider gitLab = TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB);
         group = new Organization();
         group.setId(5L);

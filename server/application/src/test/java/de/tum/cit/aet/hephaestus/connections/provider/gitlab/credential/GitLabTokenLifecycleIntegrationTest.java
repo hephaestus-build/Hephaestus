@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
@@ -24,6 +25,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
+import de.tum.cit.aet.hephaestus.connections.connection.TokenInUseException;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery;
@@ -33,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -52,12 +57,14 @@ import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -107,6 +114,12 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private GitLabTokenLifecycleService lifecycle;
+
+    @Autowired
+    private SharedTokens sharedTokens;
+
+    @Autowired
+    private CredentialBundleConverter converter;
 
     @Autowired
     private GitLabCredentialHealth health;
@@ -231,7 +244,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .thenReturn(new GitLabTokenRotationClient.RotatedToken("rotated-secret", nextExpiry));
         when(rotation.probe(forWorkspace(other.getWorkspaceId())))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(2, 94L, null));
-        new GitLabTokenRotationScheduler(queries, activeWorkspaces, webhooks).rotateTokens();
+        scheduler().rotateTokens();
         assertThat(connections
                         .findActiveBearerToken(workspace, IntegrationKind.GITLAB)
                         .orElseThrow()
@@ -316,6 +329,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 changeLogWriter,
                 rotation,
                 health,
+                sharedTokens,
                 webhookProperties,
                 clock,
                 locks,
@@ -364,6 +378,16 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         var connection = connection("refused");
         var other = connection("other");
         long workspace = connection.getWorkspaceId();
+        client(HttpStatus.FORBIDDEN)
+                .get()
+                .uri("https://gitlab.com/api/v4/projects/11")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer refused")
+                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspace)
+                .exchangeToMono(response -> response.releaseBody())
+                .block();
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .as("a 403 on one project says nothing about the token")
+                .isEmpty();
         var refused = client(HttpStatus.UNAUTHORIZED);
         refused.get()
                 .uri("https://gitlab.com/api/v4/user")
@@ -721,7 +745,6 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 stored.getCredentialsGeneration() - 1);
         assertThat(tokenReplacement.replace(
                         workspace,
-                        IntegrationKind.GITLAB,
                         new BearerToken("late-result", null),
                         stale,
                         Cause.credentialReplaced(stored.getId(), null)))
@@ -767,6 +790,134 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .exchangeFunction(
                         request -> Mono.just(ClientResponse.create(status).build()))
                 .build();
+    }
+
+    /** The upgrade leaves such a pair as it is. Neither token is renewed, because that would end it for the other. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldKeepTwoWorkspacesWithOneTokenRunningUntilOneHasItsOwn(CapturedOutput output) {
+        var first = connectionFromBeforeTheUpgrade("pair");
+        var second = connectionFromBeforeTheUpgrade("pair");
+        when(rotation.probe(any()))
+                .thenReturn(new GitLabTokenRotationClient.TokenInfo(
+                        1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(2)));
+
+        scheduler().rotateTokens();
+
+        verify(rotation, never()).rotateToken(any(), any());
+        for (var connection : List.of(first, second)) {
+            assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                    .containsExactlyInAnyOrder(
+                            ConnectionProblemType.CREDENTIAL_SHARED, ConnectionProblemType.CREDENTIAL_EXPIRING);
+            assertThat(syncTargets.getSyncSession(connection.getWorkspaceId(), IntegrationKind.GITLAB))
+                    .isPresent();
+            assertThat(tokenOf(connection)).isEqualTo("pair");
+        }
+
+        var third = connection("third");
+        assertThatThrownBy(() -> replace(third, "pair")).isInstanceOf(TokenInUseException.class);
+        assertThat(tokenOf(third)).isEqualTo("third");
+
+        replace(first, "first-own");
+
+        // The listener compares after the commit.
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(ConnectionFixtures.problemsOf(current(second)))
+                        .containsExactly(ConnectionProblemType.CREDENTIAL_EXPIRING));
+        assertThat(ConnectionFixtures.problemsOf(current(first))).isEmpty();
+        when(rotation.rotateToken(forWorkspace(second.getWorkspaceId()), any()))
+                .thenReturn(new GitLabTokenRotationClient.RotatedToken(
+                        "second-renewed", LocalDate.now(ZoneOffset.UTC).plusDays(90)));
+        lifecycle.check(second.getWorkspaceId());
+        assertThat(tokenOf(second)).isEqualTo("second-renewed");
+        assertThat(output)
+                .contains("GitLab token rotation held back, because the workspace is not known as the only holder")
+                .doesNotContain(ConnectionFixtures.digestOf("pair"));
+    }
+
+    @Test
+    void shouldRenewATokenAgainWhenTheOtherWorkspaceDisconnected() {
+        var first = connectionFromBeforeTheUpgrade("pair");
+        var second = connectionFromBeforeTheUpgrade("pair");
+        assertThat(sharedTokens.compare(IntegrationKind.GITLAB)).doesNotContain(first.getId(), second.getId());
+        assertThat(ConnectionFixtures.problemsOf(current(second)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_SHARED);
+
+        ConnectionFixtures.end(connectionLifecycle, current(first));
+
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(ConnectionFixtures.problemsOf(current(second)))
+                        .isEmpty());
+        assertThat(current(second).isOnlyTokenHolder()).isTrue();
+    }
+
+    /** One row that nobody can load must not stop the tokens of the other workspaces. */
+    @Test
+    void shouldRenewAndStoreTheOtherTokensWhenTheSettingsOfOneConnectionCannotBeRead() {
+        var broken = connection("broken");
+        var renewed = connection("renewed");
+        var replaced = connection("replaced");
+        when(rotation.probe(any()))
+                .thenReturn(new GitLabTokenRotationClient.TokenInfo(
+                        1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(2)));
+        when(rotation.rotateToken(forWorkspace(renewed.getWorkspaceId()), any()))
+                .thenReturn(new GitLabTokenRotationClient.RotatedToken(
+                        "renewed-next", LocalDate.now(ZoneOffset.UTC).plusDays(90)));
+        jdbc.update(
+                "UPDATE connection SET config = config || '{\"tokenMetadata\": \"broken\"}' WHERE id = ?",
+                broken.getId());
+        try {
+            assertThatThrownBy(() -> current(broken)).isInstanceOf(RuntimeException.class);
+
+            lifecycle.check(renewed.getWorkspaceId());
+            replace(replaced, "replaced-next");
+
+            assertThat(tokenOf(renewed)).isEqualTo("renewed-next");
+            assertThat(tokenOf(replaced)).isEqualTo("replaced-next");
+            assertThatThrownBy(() -> replace(replaced, "broken")).isInstanceOf(TokenInUseException.class);
+        } finally {
+            jdbc.update("UPDATE connection SET config = config - 'tokenMetadata' WHERE id = ?", broken.getId());
+        }
+    }
+
+    @Test
+    void shouldGiveATokenToOneOfTwoWorkspacesThatStoreItAtOnce() throws Exception {
+        var winner = connection("winner");
+        var loser = connection("loser");
+        var storing =
+                HeldTransaction.holdIn(new TransactionTemplate(transactions), jdbc, () -> replace(winner, "same"));
+
+        // The second one sees no holder yet, so the index decides.
+        var second = CompletableFuture.runAsync(() -> replace(loser, "same"));
+        storing.commitAfter(second, () -> assertThat(second.isDone()).isFalse());
+
+        assertThatThrownBy(() -> second.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(TokenInUseException.class);
+        assertThat(tokenOf(winner)).isEqualTo("same");
+        assertThat(tokenOf(loser)).isEqualTo("loser");
+    }
+
+    private void replace(Connection connection, String token) {
+        ConnectionFixtures.storeToken(
+                tokenReplacement, repository, connection.getWorkspaceId(), IntegrationKind.GITLAB, token);
+    }
+
+    private String tokenOf(Connection connection) {
+        return connections
+                .findActiveBearerToken(connection.getWorkspaceId(), IntegrationKind.GITLAB)
+                .orElseThrow()
+                .token();
+    }
+
+    /** The previous release stored the token, and it named none. */
+    private Connection connectionFromBeforeTheUpgrade(String token) {
+        var connection = current(connection("before-" + UUID.randomUUID()));
+        connection.setCredentials(new BearerToken(token, null), converter);
+        ConnectionFixtures.forgetToken(connection);
+        return repository.saveAndFlush(connection);
+    }
+
+    private GitLabTokenRotationScheduler scheduler() {
+        return new GitLabTokenRotationScheduler(queries, activeWorkspaces, webhooks, sharedTokens);
     }
 
     private Connection connection(String token) {

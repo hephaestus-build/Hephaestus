@@ -58,6 +58,7 @@ class GitHubFirstSourceTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "401, 422, GitHub does not accept this token",
+        "403, 422, GitHub does not let this token read octo",
         "404, 422, GitHub has no organization or person with the name octo",
         "429, 502, GitHub did not confirm this token",
         "503, 502, GitHub did not confirm this token",
@@ -112,6 +113,12 @@ class GitHubFirstSourceTest extends BaseUnitTest {
         verifyNoInteractions(accounts);
     }
 
+    /** {@code confirm} reads the login only, so an ID that a person sends must be refused before it. */
+    @Test
+    void shouldNotFindAnAccountByItsId() {
+        assertThat(source(HttpStatus.OK, "{}").findsAccountById()).isFalse();
+    }
+
     @Test
     void shouldConnectTheConfirmedAccount() {
         source(HttpStatus.OK, "{}")
@@ -132,7 +139,7 @@ class GitHubFirstSourceTest extends BaseUnitTest {
     }
 
     private static Request request(@Nullable String serverUrl) {
-        return new Request("octo", serverUrl, "ghp-test", null);
+        return new Request("octo", null, serverUrl, "ghp-test", null);
     }
 
     private GitHubFirstSource source(HttpStatus status, String body) {

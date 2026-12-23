@@ -102,6 +102,10 @@ public class WorkspaceRegistryController {
             responseCode = "502",
             description = "The provider gave no answer that confirms or refuses the token. Nothing was created.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "GitLab limits requests; Retry-After says when to try again. Nothing was created.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) {
         boolean adminOnly = workspaceProperties.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY;
         if (adminOnly && !SecurityUtils.isSuperAdmin()) {
@@ -110,7 +114,7 @@ public class WorkspaceRegistryController {
         }
         passkeyAccess.requireWorkspaceAdmin(false, adminOnly, true);
 
-        Workspace created = workspaceCreation.create(request);
+        Workspace created = workspaceCreation.create(request, adminOnly);
 
         return ResponseEntity.created(publicApiUrls.uri("/workspaces/{workspaceSlug}", created.getWorkspaceSlug()))
                 .body(workspaceQueryService.toWorkspaceDTO(created));

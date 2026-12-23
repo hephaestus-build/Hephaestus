@@ -6,11 +6,11 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -37,10 +37,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -50,6 +52,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -77,6 +80,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Mock
     private WorkspaceSummaryQuery workspaces;
+
+    @Mock
+    private WorkspaceAdmins admins;
 
     @Mock
     private EntityManager entityManager;
@@ -114,6 +120,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 connectionRepository,
                 connectionLifecycle,
                 workspaces,
+                admins,
                 providerNames,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialConverter),
                 operations,
@@ -121,26 +128,11 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 namespaces,
                 connectable,
                 erasures,
-                dataSweeper,
-                () -> true);
+                dataSweeper);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
         lenient()
                 .when(providerNames.connectableKinds())
                 .thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
-    }
-
-    @Test
-    void shouldEraseTheDataOnlyAfterTheConnectionEnded() {
-        var connection =
-                new Connection(42L, IntegrationKind.OUTLINE, new OutlineConfig("https://wiki.example.com", "team-1"));
-        ReflectionTestUtils.setField(connection, "id", 7L);
-        var cause = ConnectionLifecycle.Cause.credentialReplaced(7L, 1L);
-
-        service.disconnect(connection, cause, null, locked -> {});
-
-        var order = inOrder(connectionLifecycle, dataSweeper);
-        order.verify(connectionLifecycle).disconnect(same(connection), same(cause), isNull(), any());
-        order.verify(dataSweeper).eraseNow(42L, 7L);
     }
 
     @Test
@@ -238,24 +230,28 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         new DisconnectEffectsDTO(List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
     }
 
-    /** A team that connects again keeps its row, so a row that was created later can be the older removal. */
+    /**
+     * The workspace connected team A, then team B, then A again on its first row, and Slack removed A. B is the newer row,
+     * but only A has data that an admin can still keep or erase.
+     */
     @Test
-    void catalogShowsTheRemovedConnectionWhoseDataIsStillStored() {
+    void catalogShowsTheConnectionThatWaitsForItsErasureBeforeALaterOneWithoutData() {
         var eraseAfter = Instant.EPOCH.plusSeconds(7);
         when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
         when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
-        var waiting = removed(8, IntegrationKind.SLACK, eraseAfter);
-        var erased = removed(9, IntegrationKind.SLACK, null);
-        when(connectionRepository.findSummaryRows(1L))
-                .thenReturn(List.of(waiting, erased))
-                .thenReturn(List.of(erased, waiting));
-        offer(IntegrationKind.SLACK);
+        var teamA = removed(8, IntegrationKind.SLACK, eraseAfter, 4L);
+        var teamB = removed(9, IntegrationKind.SLACK, null, 2L);
 
-        for (int order = 0; order < 2; order++) {
+        offer(IntegrationKind.SLACK);
+        for (var rows : List.of(List.of(teamA, teamB), List.of(teamB, teamA))) {
+            when(connectionRepository.findSummaryRows(1L)).thenReturn(rows);
             assertThat(service.catalog(1L))
                     .singleElement()
-                    .extracting(IntegrationCatalogEntryDTO::connectionId, IntegrationCatalogEntryDTO::eraseAfter)
-                    .containsExactly(8L, eraseAfter);
+                    .extracting(
+                            IntegrationCatalogEntryDTO::connectionId,
+                            IntegrationCatalogEntryDTO::connectionEtag,
+                            IntegrationCatalogEntryDTO::eraseAfter)
+                    .containsExactly(8L, "\"4\"", eraseAfter);
         }
     }
 
@@ -270,7 +266,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(connectionRepository.findSummaryRows(1L))
                 .thenReturn(List.of(
                         removed(8, IntegrationKind.GITLAB, due),
-                        // This later row of the same tool has no data any more.
+                        // A later connection of the same tool. Its data is gone.
                         removed(9, IntegrationKind.GITLAB, null)));
 
         offer(IntegrationKind.GITLAB, IntegrationKind.OUTLINE);
@@ -302,6 +298,11 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     }
 
     private static SummaryRow removed(long id, IntegrationKind kind, @Nullable Instant eraseAfter) {
+        return removed(id, kind, eraseAfter, 2L);
+    }
+
+    private static SummaryRow removed(
+            long id, IntegrationKind kind, @Nullable Instant eraseAfter, long lifecycleGeneration) {
         return new SummaryRow(
                 id,
                 kind,
@@ -314,7 +315,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 null,
                 Map.of(),
                 eraseAfter,
-                2L);
+                lifecycleGeneration);
     }
 
     @Test
@@ -654,28 +655,34 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 "\"5\""));
     }
 
+    /** The lifecycle asks for admission under the lock of the workspace, which each role change takes first. */
     @Test
-    void findInWorkspaceOrThrow_matchingWorkspace_returns() {
-        long workspaceId = 7L;
-        Connection c = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
-        when(connectionRepository.findById(42L)).thenReturn(Optional.of(c));
+    void shouldEraseNothingWhenTheAdminLostTheRoleBeforeTheLock() {
+        var connection =
+                new Connection(42L, IntegrationKind.OUTLINE, new OutlineConfig("https://wiki.example.com", "team-1"));
+        ReflectionTestUtils.setField(connection, "id", 7L);
+        when(connectionLifecycle.disconnect(any(), any(), any(), any())).thenAnswer(call -> {
+            call.<Consumer<Connection>>getArgument(3).accept(connection);
+            return true;
+        });
+        var lostRole = new AccessForbiddenException("no longer an admin");
+        doThrow(lostRole).when(admins).require(42L, 9L);
 
-        assertThat(service.findInWorkspaceOrThrow(workspaceId, 42L)).isSameAs(c);
+        assertThatThrownBy(() -> service.disconnect(
+                        connection, 9L, ConnectionLifecycle.Cause.credentialReplaced(7L, 9L), null, locked -> {}))
+                .isSameAs(lostRole);
+        verifyNoInteractions(dataSweeper);
     }
 
     @Test
-    void findInWorkspaceOrThrow_missingId_throws() {
-        when(connectionRepository.findById(99L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.findInWorkspaceOrThrow(7L, 99L)).isInstanceOf(NoSuchElementException.class);
-    }
+    void shouldReadAConnectionOnlyTogetherWithItsWorkspace() {
+        Connection connection = new Connection(7L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
+        when(connectionRepository.findByIdAndWorkspaceId(42L, 7L)).thenReturn(Optional.of(connection));
 
-    @Test
-    void findInWorkspaceOrThrow_wrongWorkspace_throws() {
-        Connection c = new Connection(1L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
-        when(connectionRepository.findById(42L)).thenReturn(Optional.of(c));
-
-        // requested workspace 999 != actual 1
+        assertThat(service.findInWorkspaceOrThrow(7L, 42L)).isSameAs(connection);
         assertThatThrownBy(() -> service.findInWorkspaceOrThrow(999L, 42L)).isInstanceOf(NoSuchElementException.class);
+
+        verify(connectionRepository, never()).findById(any());
     }
 
     @Test
@@ -774,15 +781,17 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 .when(entityManager)
                 .refresh(previous);
         var token = new BearerToken("fresh", null);
-        var reconnect = new ConnectInitiation.ReconnectSource(token, 99L);
+        var reconnect = new ConnectInitiation.ReconnectSource(token, 99L, "group");
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);
 
-        var order = inOrder(namespaces, workspaces, operations, connectionRepository, entityManager);
+        var order = inOrder(namespaces, workspaces, admins, operations, connectionRepository, entityManager);
         // The copy fence comes before the workspace row (ProviderSyncLocks).
         order.verify(namespaces).holdBeforeConnection();
         order.verify(workspaces).findStateForUpdate(17L);
+        // The role is asked under the workspace row, which each role change locks first.
+        order.verify(admins).require(17L, 42L);
         order.verify(operations).requireAdoptableChange(previous, config, token);
         order.verify(connectionRepository).acquireLifecycleLock(99L, 17L);
         order.verify(entityManager).refresh(previous);

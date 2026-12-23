@@ -242,7 +242,7 @@ public class GitHubCollaboratorSyncService {
                     }
                     if (classification != null
                             && (classification.category() == Category.NOT_FOUND
-                                    || classification.category() == Category.AUTH_ERROR)
+                                    || classification.category() == Category.FORBIDDEN)
                             && graphQlResponse != null
                             && graphQlResponse.field("repository").getValue() == null
                             && GitHubGraphQlErrorUtils.isRepositoryAccessRefusal(graphQlResponse)) {

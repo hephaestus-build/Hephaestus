@@ -71,7 +71,7 @@ public class ThreadCaptureSource {
                 || integration.workspaceId() != pinned.item().workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread source does not match the pinned item");
-        if (!connected(integration)) return noProvider();
+        if (!connected(integration)) return unconnected(integration);
         Long sourceId = pinned.item().sourceId();
         if (sourceId == null) throw new IllegalArgumentException("Thread source id is required");
         var thread = threads.findByWorkspaceIdAndId(pinned.item().workspaceId(), sourceId);
@@ -153,7 +153,7 @@ public class ThreadCaptureSource {
                                 case CONSENT_NOT_ACTIVE, READABLE ->
                                     new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE);
                             }));
-        if (!connected(integration)) return noProvider();
+        if (!connected(integration)) return unconnected(integration);
         Instant effectiveAt = projection.sourceEffectiveAt(lastTs);
         var files = new LinkedHashMap<String, byte[]>();
         var texts = new ArrayList<CitableText>();
@@ -190,6 +190,13 @@ public class ThreadCaptureSource {
                 .filter(ref -> team.equals(ref.providerAccountId()))
                 .toList();
         return matches.size() == 1 && pinned.equals(matches.getFirst());
+    }
+
+    /** A refused token can be accepted again, so the capture fails as a wait. Any other end leaves no provider. */
+    private CaptureContribution unconnected(WorkspaceConnectionRef pinned) {
+        if (connections.refusesToken(pinned.workspaceId()))
+            throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Slack refuses the token");
+        return noProvider();
     }
 
     private static CaptureContribution noProvider() {

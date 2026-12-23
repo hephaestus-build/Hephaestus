@@ -586,9 +586,12 @@ public class AgentRuns {
         return runs.findByRef(run.id(), run.workspaceId()).map(AgentRunFacts::of);
     }
 
-    /** Whether the run waits on a hold now, as its row says. */
+    /**
+     * Whether the run gives back its sandbox while it waits, as its row says: it waits on a hold, or for longer than a
+     * sandbox may stay idle. A short wait, such as a retry's, keeps the sandbox warm.
+     */
     public boolean isHeld(AgentRunRef run) {
-        return runs.isHeld(run.id(), run.workspaceId());
+        return runs.isHeld(run.id(), run.workspaceId(), capacity.sandboxIdle().toSeconds());
     }
 
     /** Extends the lease; empty when the holder no longer holds it, after which it must not write. */

@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -173,13 +174,21 @@ public class GitLabRouteWrites {
      * what GitLab reported. A created, renamed, moved or deleted project is looked up by its id, so a stale or invented
      * path cannot move it. A scoped access loss affects the receiving workspace. For a destroy event, a separate
      * check can establish that a project this route monitors is no longer publicly accessible.
+     *
+     * @param presentGroupPath the path that GitLab reports now for the ID of the connected group, empty when it reports
+     *     no such group; asked only when a project seems to have left
      */
-    boolean admitProject(AdmittedRoute route, JsonNode payload, GitLabProjectAdmission.ConnectionRead read) {
+    boolean admitProject(
+            AdmittedRoute route,
+            JsonNode payload,
+            GitLabProjectAdmission.ConnectionRead read,
+            Supplier<Optional<String>> presentGroupPath) {
         String eventName = text(payload, "event_name");
         if (eventName != null && eventName.startsWith("project_")) {
             Long nativeId = number(payload, "project_id");
             return nativeId != null
-                    && admitProjectEvent(route, nativeId, read, EVENT_PROJECT_DESTROY.equals(eventName));
+                    && admitProjectEvent(
+                            route, nativeId, read, EVENT_PROJECT_DESTROY.equals(eventName), presentGroupPath);
         }
         JsonNode project = payload.path("project");
         String path = text(project, "path_with_namespace");
@@ -238,7 +247,11 @@ public class GitLabRouteWrites {
     }
 
     private boolean admitProjectEvent(
-            AdmittedRoute route, long nativeId, GitLabProjectAdmission.ConnectionRead read, boolean destroy) {
+            AdmittedRoute route,
+            long nativeId,
+            GitLabProjectAdmission.ConnectionRead read,
+            boolean destroy,
+            Supplier<Optional<String>> presentGroupPath) {
         var metadata = projectAdmission.beginRepositoryReads(read).forRepository(nativeId);
         final GitLabProjectResponse reported;
         try {
@@ -250,10 +263,12 @@ public class GitLabRouteWrites {
             return false;
         }
         if (reported == null) {
-            handleMissingProject(route, read, metadata, destroy, false);
+            // GitLab lists no project that the token cannot read, so only its report of a deletion tells the two apart.
+            handleMissingProject(route, read, metadata, destroy, !destroy);
             return false;
         }
         boolean inside = route.contains(reported.fullPath());
+        boolean left = !inside && leftGroup(route, read, nativeId, reported.fullPath(), presentGroupPath);
         Boolean applied = transaction.execute(status -> {
             if (!holdActive(route, read)) {
                 return false;
@@ -278,7 +293,7 @@ public class GitLabRouteWrites {
                                             .orElse(null))
                             .orElse(null)
                     : null;
-            if (!inside) {
+            if (left) {
                 removeOriginalMonitors(route, read, nativeId, lockForRemoval(route, nativeId));
             }
             if (stored == null) {
@@ -288,9 +303,35 @@ public class GitLabRouteWrites {
             return true;
         });
         if (!inside) {
-            log.info("Skipped GitLab project event: reason=outsideConnectedGroup, projectId={}", nativeId);
+            log.info(
+                    "Skipped GitLab project event: reason={}, projectId={}",
+                    left ? "leftConnectedGroup" : "outsideKnownGroupPath",
+                    nativeId);
         }
         return Boolean.TRUE.equals(applied);
+    }
+
+    /**
+     * Whether GitLab says, for the ID of the group and the ID of the project, that the project is not below the group.
+     * The stored path of the group proves nothing, because the group can have another one now. An answer that GitLab
+     * cannot give throws, so the inbox delivers the event again.
+     */
+    private boolean leftGroup(
+            AdmittedRoute route,
+            GitLabProjectAdmission.ConnectionRead read,
+            long nativeId,
+            @Nullable String reportedPath,
+            Supplier<Optional<String>> presentGroupPath) {
+        if (reportedPath == null
+                || GitLabProjectAdmission.originalMonitors(read, nativeId).isEmpty()) return false;
+        String group = presentGroupPath.get().orElse(null);
+        if (group == null || GitLabProjectAdmission.contains(group, reportedPath)) return false;
+        // The same path before and after the read of the group, so both answers describe one moment.
+        return projectSyncService
+                .fetchProjectById(route.workspaceId(), nativeId)
+                .map(GitLabProjectResponse::fullPath)
+                .filter(reportedPath::equals)
+                .isPresent();
     }
 
     private void handleMissingProject(

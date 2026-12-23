@@ -152,7 +152,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         String token = Objects.requireNonNull(config.token());
 
         FirstSource source = firstSource(IntegrationKind.GITHUB);
-        FirstSource.Confirmed confirmed = source.confirm(new FirstSource.Request(accountLogin, null, token, null));
+        FirstSource.Confirmed confirmed =
+                source.confirm(new FirstSource.Request(accountLogin, null, null, token, null));
         Supplier<Long> owner = prepareGitHubUserForPAT(token, accountLogin);
         List<RepositoryIdentity> repositories = config.repositoriesToMonitor().stream()
                 .map(repo -> repo == null ? null : repo.trim())
@@ -252,7 +253,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
 
         FirstSource source = firstSource(IntegrationKind.GITLAB);
         FirstSource.Confirmed confirmed =
-                source.confirm(new FirstSource.Request(groupPath, config.serverUrl(), token, null));
+                source.confirm(new FirstSource.Request(groupPath, null, config.serverUrl(), token, null));
         String serverUrl = confirmed.serverUrl();
         Supplier<Long> owner = prepareGitLabUserForPAT(token, serverUrl, groupPath);
         writes.executeWithoutResult(status -> {

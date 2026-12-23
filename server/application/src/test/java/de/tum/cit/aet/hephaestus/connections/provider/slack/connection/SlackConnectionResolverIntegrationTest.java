@@ -32,12 +32,12 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
     private SlackConnectionResolver resolver;
 
     @Test
-    void shouldRejectChannelMessagesWhenTheInstalledTeamDoesNotMatchTheRoute() {
+    void shouldNameTheInstalledTeamWhenItDoesNotMatchTheRoute() {
         var owner = workspace();
         var connection = new Connection(owner.getId(), IntegrationKind.SLACK, new SlackConfig("T-OTHER", null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        assertThat(resolver.resolveChannelWorkspaceId("T-ROUTE")).isEmpty();
+        assertThat(resolver.findActiveTeamId(owner.getId())).contains("T-OTHER");
     }
 
     @Test
@@ -46,7 +46,6 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         connect(workspace, "T-BOUND", ConnectionState.ACTIVE);
 
         assertThat(resolver.resolveWorkspaceId("T-BOUND")).contains(workspace.getId());
-        assertThat(resolver.resolveChannelWorkspaceId("T-BOUND")).contains(workspace.getId());
     }
 
     @Test
@@ -55,7 +54,6 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
 
         assertThat(resolver.resolveWorkspaceId("T-UNBOUND")).isEmpty();
         assertThat(resolver.resolveWorkspaceId("T-ENDED")).isEmpty();
-        assertThat(resolver.resolveChannelWorkspaceId("T-ENDED")).isEmpty();
         assertThat(resolver.resolveWorkspaceId("")).isEmpty();
     }
 

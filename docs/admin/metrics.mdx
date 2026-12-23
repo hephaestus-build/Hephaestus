@@ -339,7 +339,7 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 | `agent_sandbox_sandboxes`                | Gauge     | `kind`, `state`, `claim` | Sandbox rows at the start of the last reaper pass, by kind, state (`requested`, `ready` or `deleting`) and claim. `claim` is `running` while the claim is listed and its Pod has not ended. It is `finished` when the claim reports that its Pod exited. It is `missing` when the claim is not listed: not created yet, being deleted, or gone. Each server with the sandbox client samples it. Take the maximum over the servers |
 | `agent_sandbox_dispatch_failure_total`   | Counter   | none      | Dispatch passes that failed to request the sandbox of a due run, and failed requests of the new sandbox after a `carries_source` take-back. It tries again at the next pass |
 | `agent_sandbox_reaper_failure_total`       | Counter   | none      | Sandbox reaper passes or claim deletes that failed. It tries each again next pass |
-| `agent_sandbox_revoked_total`            | Counter   | `reason`  | Sandboxes that the server took back early. `unisolated` means the network policy did not hold. `draft_requeued` means a report draft returned its lease. `foreign_address` means a sandbox token arrived from a different address than its first call. `unbound` means a call to an upgraded server found a sandbox that a server of the previous release had made ready without its address. `run_held` means its claim put the run on a hold, such as a full model pool, so the slot goes back at once. `carries_source` means a turn received its context or repository content, so the next attempt gets a new sandbox |
+| `agent_sandbox_revoked_total`            | Counter   | `reason`  | Sandboxes that the server took back early. `unisolated` means the network policy did not hold. `draft_requeued` means a report draft returned its lease. `foreign_address` means a sandbox token arrived from a different address than its first call. `unbound` means a call to an upgraded server found a sandbox that a server of the previous release had made ready without its address. `run_held` means its claim put the run on a hold, such as a full model pool, or back in the queue for a long wait. The slot goes back at once. `carries_source` means a turn received its context or repository content, so the next attempt gets a new sandbox |
 | `agent_sandbox_ended_total`              | Counter   | `kind`, `reason` | Sandboxes whose claim the server deleted, by how the sandbox ended. `reason` is `completed`, `error`, `oom_killed`, `evicted`, `running`, `deleted`, `unread` or `other`. [Log records § Sandbox ends](./log-records#sandbox-ends) defines each reason |
 | `conversation_turn_duration_seconds`       | Histogram | none      | An attempt, from its claim to its end                                   |
 | `agent_run_first_token_seconds`          | Histogram | `kind`, `start` | From the run start to the first part of the answer. `kind="turn"`, `start="cold"` or `"warm"`         |
@@ -669,16 +669,22 @@ One instance-wide lock orders every removal of team message and team guidance te
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `integration_connection_problems` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin. Each server reads the stored state at most every ten seconds |
+| `integration_connection_problems` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin |
+| `integration_gauge_read_timestamp_seconds` | Gauge | `gauge` | Unix time when this server last read the stored rows behind the gauge. The start of the server before the first good read |
 
 `kind` is `github`, `gitlab`, `slack`, `outline` or `figma`.
-`problem` is `credential_unreadable`, `credential_refused`, `credential_expiring`, `provider_suspended`, `webhook_unavailable`, `webhook_at_other_address`, `webhook_connection_error` or `webhook_http_error`.
+`problem` is `credential_unreadable`, `credential_refused`, `credential_shared`, `credential_expiring`, `provider_suspended`, `webhook_unavailable`, `webhook_at_other_address`, `webhook_connection_error` or `webhook_http_error`.
 A connection with more than one problem counts once for each.
 The labels name no workspace.
 
 Each server reports the same count, so take the maximum, not the sum.
-If a read fails, the metric keeps its last values and the server logs `integration.problem.count_failed`.
-Before the first successful read, the value is `NaN`.
+Before the first good read, the value is `NaN`.
+
+`gauge` is `integration_connection_problems`, `integration_inbox_backlog` or `integration_provider_resource_cleanup_open`.
+`integration_inbox_backlog` also covers the other gauges of the inbox, because one query feeds them.
+Each server reads the rows every 30 seconds.
+If a read fails, the gauge keeps its last values and the server logs `integration.gauge.read_failed`.
+`HephaestusConnectionGaugesUnsampled` fires when a server has not read a gauge for 15 minutes.
 
 The server records a refused credential from the answers to its own calls:
 
@@ -690,12 +696,12 @@ The server records a refused credential from the answers to its own calls:
 
 The Slack errors `token_revoked` and `account_inactive` mean that the token has ended.
 Hephaestus then asks Slack once more.
-If Slack gives one of these two answers again, or `invalid_auth`, Hephaestus disconnects Slack.
+If Slack gives one of these two answers again, Hephaestus disconnects Slack.
 If Slack accepts the token, the connection stops counting as refused.
 A disconnected connection does not count.
-If Hephaestus cannot finish this check, the next call with one of these two answers starts it again.
+Hephaestus asks about each refused Slack token again every 10 minutes, so a check that fails repeats.
 
-After a restore, Hephaestus does not start this check for a connection from before the restore, because the restored token can be an old one.
+After a restore, Hephaestus does not disconnect a connection from before the restore, because the restored token can be an old one.
 The connection continues to count as refused, also after the restore [hold on sends](./reconcile-after-restore) ends.
 If an admin holds sends again later, the same applies to each connection from before that hold.
 To start the check again for later refusals, disconnect Slack and connect it again.
@@ -714,7 +720,7 @@ Removal records and credential expiry are independent.
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `integration_provider_resource_cleanup_attempts_total` | Counter | `kind`, `outcome` | Ownership checks and removal attempts by their recorded outcome |
-| `integration_provider_resource_cleanup_open` | Gauge | `kind`, `state` | Unresolved provider identities. Aggregate reads are cached for at most ten seconds |
+| `integration_provider_resource_cleanup_open` | Gauge | `kind`, `state` | Unresolved provider identities. Each server reads them every 30 seconds |
 
 `kind` is `github`, `gitlab`, `slack`, or `outline`.
 `state` is `registering`, `pending`, `checking`, `dispatching`, `awaiting_confirmation`, `needs_authorization`, or `confirmation_required`.

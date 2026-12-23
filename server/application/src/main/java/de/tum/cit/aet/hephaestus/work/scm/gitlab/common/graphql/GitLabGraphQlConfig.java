@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.MutationGuardInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
@@ -123,8 +124,8 @@ public class GitLabGraphQlConfig {
                 .exchangeStrategies(strategies)
                 .filter(throttle.capture(GitLabGraphQlClientProvider.EXCHANGE_ATTRIBUTE))
                 .filter(rateLimitTrackingFilter())
-                .filter(retryFilter())
-                .filter(transportErrorRetryFilter())
+                .filter(MutationGuardInterceptor.readsOnly(retryFilter()))
+                .filter(MutationGuardInterceptor.readsOnly(transportErrorRetryFilter()))
                 .build();
     }
 

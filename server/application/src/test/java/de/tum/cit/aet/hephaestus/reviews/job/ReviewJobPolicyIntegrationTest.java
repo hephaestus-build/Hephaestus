@@ -2474,6 +2474,44 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         verifyNoInteractions(modelAdmission);
     }
 
+    /** The wait has no hold reason: raising a budget or freeing a pool does not end it. */
+    @Test
+    void shouldKeepAReviewQueuedAndItsAttemptsUnspentWhileTheToolRefusesItsWork() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var snapshots = mock(ReviewJobAssignments.class);
+        when(snapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        var starts = mock(ReviewStart.class);
+        when(starts.waitsForSource(any())).thenReturn(true);
+        var budgets = mock(RunModelBudgets.class);
+        var modelAdmission = mock(RunModelAdmission.class);
+        var claims = new ReviewJobClaimService(
+                jobs,
+                policy,
+                methods,
+                snapshots,
+                mapper,
+                starts,
+                budgets,
+                modelAdmission,
+                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                SandboxReviewClaims.poolAdmission(context, mock(LlmCallPools.class)),
+                agentRuns,
+                reviewRuns);
+
+        assertThat(claimLeased(job, claims)).isEmpty();
+
+        var waiting = jobs.findById(job.getId()).orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(waiting.getHoldReason()).isNull();
+        assertThat(waiting.spentAttempts()).isZero();
+        assertThat(waiting.getAvailableAt()).isAfter(Instant.now().plus(Duration.ofMinutes(50)));
+        assertThat(RuntimeJobTestData.runState(jdbc, waiting)).isEqualTo("QUEUED");
+        assertThat(agentRuns.isHeld(new AgentRunRef(waiting.getRunId(), waiting.getWorkspaceId())))
+                .as("the wait gives the sandbox back")
+                .isTrue();
+        verifyNoInteractions(budgets, modelAdmission);
+    }
+
     @Test
     void shouldClaimTheLastStagedHandoffOnlyToWithholdWithoutAdmittingAnyModelCall() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));

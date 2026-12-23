@@ -37,4 +37,9 @@ public record OAuthStateProperties(
             nonceRetention = Duration.ofDays(7);
         }
     }
+
+    @Override
+    public String toString() {
+        return "OAuthStateProperties[secret=***, ttl=" + ttl + ", nonceRetention=" + nonceRetention + "]";
+    }
 }

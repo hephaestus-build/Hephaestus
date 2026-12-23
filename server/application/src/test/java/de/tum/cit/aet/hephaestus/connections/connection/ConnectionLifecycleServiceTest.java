@@ -184,7 +184,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         Connection result = connectionLifecycle.connect(
                 connection,
-                new ConnectInitiation.ReconnectSource(new BearerToken("new", null), connection.getId()),
+                new ConnectInitiation.ReconnectSource(new BearerToken("new", null), connection.getId(), "group"),
                 42L);
 
         assertThat(result.getState()).isEqualTo(ConnectionState.ACTIVE);
@@ -697,8 +697,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 ConnectionFixtures.storeCredential(connectionRepository, credentialConverter));
         ReflectionTestUtils.setField(replaceToken, "entityManager", mock(EntityManager.class));
 
-        assertThat(replaceToken.replace(
-                        7L, named.getKind(), new BearerToken("new", null), named.fencingToken(), cause("new-token")))
+        assertThat(replaceToken.replace(7L, new BearerToken("new", null), named.fencingToken(), cause("new-token")))
                 .isPresent();
 
         assertThat(named.credentials(credentialConverter)).contains(new BearerToken("new", null));
@@ -715,11 +714,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 ConnectionFixtures.storeCredential(connectionRepository, credentialConverter));
 
         assertThatThrownBy(() -> replaceToken.replace(
-                        7L,
-                        IntegrationKind.GITHUB,
-                        new BearerToken("ghp-new", null),
-                        app.fencingToken(),
-                        cause("new-token")))
+                        7L, new BearerToken("ghp-new", null), app.fencingToken(), cause("new-token")))
                 .isInstanceOf(ConnectionModeConflictException.class)
                 .hasMessageContaining("uses no stored token");
         verify(connectionRepository, never()).saveAndFlush(any());

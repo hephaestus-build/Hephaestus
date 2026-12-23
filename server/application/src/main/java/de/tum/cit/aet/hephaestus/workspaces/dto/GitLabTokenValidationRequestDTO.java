@@ -26,8 +26,13 @@ public record GitLabTokenValidationRequestDTO(
         String serverUrl,
 
         @Schema(
-                description =
-                        "GitLab group full path, used to validate the token against the group when /api/v4/user refuses it",
+                description = "Full path of the group whose projects to list; no other request reads it",
                 example = "my-org/my-team")
         @Nullable
-        String groupFullPath) {}
+        String groupFullPath) {
+    @Override
+    public String toString() {
+        return "GitLabTokenValidationRequestDTO[accessToken=***, serverUrl=" + serverUrl + ", groupFullPath="
+                + groupFullPath + "]";
+    }
+}

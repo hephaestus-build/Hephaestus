@@ -14,8 +14,6 @@ export const zAccountAppRole = z.enum(["USER", "APP_ADMIN"]);
  */
 export const zAccountStatus = z.string();
 
-export const zAccountType = z.enum(["ORG", "USER"]);
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -1623,6 +1621,14 @@ export const zGitLabGroup = z.object({
 });
 
 /**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoGitLabGroup = z.object({
+	content: z.array(zGitLabGroup),
+	nextCursor: z.string().optional(),
+});
+
+/**
  * GitLab project of a group that the provided access token can read
  */
 export const zGitLabProject = z.object({
@@ -1666,13 +1672,11 @@ export const zGitLabTokenValidationRequest = z.object({
 });
 
 /**
- * Result of GitLab access token validation
+ * The GitLab user of an accepted token
  */
 export const zGitLabTokenValidationResponse = z.object({
-	error: z.string().optional(),
-	userId: z.int().optional(),
-	username: z.string().optional(),
-	valid: z.boolean(),
+	userId: z.int(),
+	username: z.string(),
 });
 
 /**
@@ -4548,9 +4552,9 @@ export const zRepositorySelection = z.enum(["ALL", "SELECTED"]);
  * Request to create a new workspace
  */
 export const zCreateWorkspaceRequest = z.object({
-	accessToken: z.string().min(0).max(512).optional(),
+	accessToken: z.string().min(0).max(512),
+	accountId: z.int().optional(),
 	accountLogin: z.string().min(0).max(255),
-	accountType: zAccountType,
 	displayName: z.string().min(0).max(120),
 	kind: zIntegrationKind,
 	repositorySelection: zRepositorySelection.optional(),

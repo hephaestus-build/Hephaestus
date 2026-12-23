@@ -3,10 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.common;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -68,30 +66,6 @@ class ProviderGraphQlClientFactoryTest extends BaseUnitTest {
                         .block())
                 .hasRootCauseInstanceOf(Refused.class);
         assertThat(sent).hasValue(0);
-    }
-
-    @Test
-    void shouldStopTheRetryWhenTheGuardStartsToRefuseBetweenTwoAttempts() {
-        doNothing().doThrow(new Refused()).when(guard).requireAllowed(OPERATION);
-        var retrying = factory.create(
-                WebClient.builder()
-                        .baseUrl("https://provider.example.test/graphql")
-                        .filter((request, next) -> next.exchange(request).retry(1))
-                        .exchangeFunction(request -> {
-                            sent.incrementAndGet();
-                            return Mono.error(new IllegalStateException("connection lost"));
-                        })
-                        .build(),
-                Mono::just);
-
-        assertThatThrownBy(() -> factory.withWriteGuard(retrying, guard)
-                        .document(MUTATION)
-                        .operationName("UpdateThing")
-                        .execute()
-                        .block())
-                .hasRootCauseInstanceOf(Refused.class);
-        verify(guard, times(2)).requireAllowed(OPERATION);
-        assertThat(sent).hasValue(1);
     }
 
     @Test

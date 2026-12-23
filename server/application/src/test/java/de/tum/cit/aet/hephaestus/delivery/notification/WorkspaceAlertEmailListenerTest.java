@@ -37,17 +37,20 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
@@ -158,6 +161,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
         "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations/scm,The GitLab token for Owned needs a replacement",
         "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,Alert closed: the GitLab token for Owned needs a replacement",
+        "GITLAB,CREDENTIAL_SHARED,false,/admin/integrations/scm,Another workspace uses the GitLab token for Owned",
+        "GITLAB,CREDENTIAL_SHARED,true,/admin/integrations/scm,Alert closed: another workspace uses the GitLab token for Owned",
         "GITLAB,CREDENTIAL_REFUSED,false,/admin/integrations/scm,GitLab no longer accepts the connection to Owned",
         "GITLAB,CREDENTIAL_REFUSED,true,/admin/integrations/scm,Alert closed: GitLab no longer accepts the connection to Owned",
         "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,Hephaestus could not confirm live changes from GitLab for Owned",
@@ -191,16 +196,33 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @CsvSource({
         "GITHUB,CREDENTIAL_REFUSED,Nothing syncs from GitHub while it refuses the token. Replace the token.",
         "GITLAB,CREDENTIAL_EXPIRING,Hephaestus has no new token for GitLab. Replace the token.",
+        "GITLAB,CREDENTIAL_SHARED,'Another workspace uses the same GitLab token, so Hephaestus does not renew it. Create a separate one for this workspace in GitLab. Replace the token.'",
         "FIGMA,CREDENTIAL_REFUSED,Nothing syncs from Figma while it refuses the token. Ask the operator of your Hephaestus instance to fix it.",
-        "SLACK,CREDENTIAL_REFUSED,Hephaestus cannot use Slack until you connect it again."
+        "SLACK,CREDENTIAL_REFUSED,'If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or replace the token. To replace the token, connect Slack again.'"
     })
     void shouldAskForTheActionThatTheServerOffers(IntegrationKind kind, ConnectionProblemType problem, String text) {
         assertThat(alert(kind, problem, false).text()).contains(text);
     }
 
+    /** An admin can erase the data before its date, and an erasure can be due while the email still waits. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"PT0S", "PT-1M"})
+    void shouldPromiseNoDateAndNoRecoveryOnceTheSlackDataNoLongerWaits(@Nullable Duration untilErasure) {
+        slackConnection(ConnectionState.DISCONNECTED);
+        when(connections.findErasureDate(7L, 3L))
+                .thenReturn(Optional.ofNullable(untilErasure).map(NOW::plus));
+
+        assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false)
+                        .text())
+                .contains("Slack ended the access", "Hephaestus deletes the messages", "add each channel")
+                .doesNotContain("the date", "before that date", "To keep them");
+    }
+
     @Test
     void shouldSayWhichSlackDataWaitsForItsErasure() {
         slackConnection(ConnectionState.DISCONNECTED);
+        when(connections.findErasureDate(7L, 3L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false)
                         .text())
@@ -212,6 +234,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldSayWhenSlackChannelsNeedToBeAddedAndActivatedAgain(boolean recovered) {
         slackConnection(recovered ? ConnectionState.ACTIVE : ConnectionState.DISCONNECTED);
+        when(connections.findErasureDate(7L, 3L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, recovered)
                         .text())
@@ -225,8 +248,11 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false)
                         .text())
-                .contains("Slack refuses the token", "connect it again")
-                .doesNotContain("deleted", "add each channel");
+                .contains(
+                        "Slack refuses the token",
+                        "The refusal alone erases nothing. Messages are still deleted when their retention period ends.",
+                        "connect Slack again")
+                .doesNotContain("had already deleted", "It deletes them", "add each channel", "before that date");
     }
 
     @Test

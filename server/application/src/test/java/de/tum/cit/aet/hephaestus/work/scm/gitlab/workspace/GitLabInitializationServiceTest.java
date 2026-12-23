@@ -140,7 +140,13 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                 sources,
                 credentials,
                 new GitLabOrganizationLinkService(
-                        workspaces, workspaceLookup, providerAccounts, organizationRepository, actorSelector, monitors),
+                        workspaces,
+                        workspaceLookup,
+                        providerAccounts,
+                        organizationRepository,
+                        actorSelector,
+                        monitors,
+                        sources),
                 repositoryMonitors,
                 monitoringExecutor);
     }

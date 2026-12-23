@@ -119,7 +119,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         assertThat(response.getBody())
                 .isEqualTo(new CreateConnectionResultDTO(
                         null, new ConnectionNextActionDTO(ConnectionNextActionDTO.Type.REDIRECT, vendor, expiry)));
-        verify(admin, never()).createInlineConnection(anyLong(), any(), any(), any());
+        verify(admin, never()).createInlineConnection(anyLong(), any(), any(), anyLong());
         // The browser that starts the flow is the one whose callback may finish it.
         Cookie binding = servletResponse.getCookie(OAuthBrowserBinding.cookieName("abc"));
         assertNotNull(binding);
@@ -135,7 +135,7 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Test
     void shouldAnswerOkWithTheConnectionWhenGitLabReconnects() {
         long workspaceId = 17L;
-        var reconnect = new ConnectInitiation.ReconnectSource(new BearerToken("glpat-fake", null), 99L);
+        var reconnect = new ConnectInitiation.ReconnectSource(new BearerToken("glpat-fake", null), 99L, "group");
         gitlabStrategy.nextInitiation = reconnect;
         Connection saved = newConnection(99L, workspaceId, IntegrationKind.GITLAB, ConnectionState.ACTIVE);
         when(admin.createInlineConnection(workspaceId, IntegrationKind.GITLAB, reconnect, 42L))
@@ -201,7 +201,7 @@ class ConnectionControllerTest extends BaseUnitTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         ArgumentCaptor<Cause> req = ArgumentCaptor.forClass(Cause.class);
-        verify(admin).disconnect(same(c), req.capture(), same(githubStrategy), any());
+        verify(admin).disconnect(same(c), anyLong(), req.capture(), same(githubStrategy), any());
         assertThat(req.getValue().eventType()).isEqualTo("DISCONNECT");
         assertThat(req.getValue().actorKind()).isEqualTo("ADMIN");
     }
@@ -214,7 +214,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         controller.disconnectConnection(
                 ctx(42L), 7L, ConnectionSummaryDTO.from(c).etag());
 
-        verify(admin).disconnect(same(c), any(), isNull(), any());
+        verify(admin).disconnect(same(c), anyLong(), any(), isNull(), any());
     }
 
     @Test

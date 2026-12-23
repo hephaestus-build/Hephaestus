@@ -1,5 +1,6 @@
 query GetGroupWorkItemTypes($fullPath: ID!) {
     group(fullPath: $fullPath) {
+        id
         workItemTypes {
             nodes {
                 id

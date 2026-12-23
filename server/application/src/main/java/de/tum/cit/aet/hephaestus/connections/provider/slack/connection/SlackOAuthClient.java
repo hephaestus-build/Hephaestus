@@ -192,23 +192,23 @@ public class SlackOAuthClient {
     }
 
     /**
-     * True only when Slack refuses this token as ended or as invalid, false only when Slack accepts it for {@code
-     * teamId}. Any other answer, or none, is an exception: it proves neither.
+     * What Slack says about this token of {@code teamId}. An answer that says nothing about the token, one that accepts
+     * it for another team, or no answer, is an exception.
+     *
+     * <p>Only {@link SlackTokenAnswer#ENDED} proves a removal. Slack also sends {@code invalid_auth} for an app that is
+     * still installed, when the app does not allow the address of this server (Slack's "Restrict IP addresses").
      */
-    public boolean isRevoked(String teamId, BearerToken token) {
+    public SlackTokenAnswer check(String teamId, BearerToken token) {
         BotIdentity identity;
         try {
             identity = botIdentity(token.token());
         } catch (SlackOAuthException refused) {
-            // Slack does not tie invalid_auth to a removal. This question comes only after a removal notice, or after
-            // Slack answered a call that the token ended. The removal erases nothing at once, so a token that Slack
-            // then refuses ends the connection too.
-            if (SlackTokenAnswer.of(refused.error()) == SlackTokenAnswer.ENDED
-                    || "invalid_auth".equals(refused.error())) return true;
-            throw refused;
+            var answer = SlackTokenAnswer.of(refused.error());
+            if (answer == SlackTokenAnswer.OTHER) throw refused;
+            return answer;
         }
         if (!teamId.equals(identity.teamId())) throw new SlackOAuthException("token_of_another_team");
-        return false;
+        return SlackTokenAnswer.ACCEPTED;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -242,6 +242,12 @@ public class SlackOAuthClient {
                 @Nullable Integer expiresIn,
                 @Nullable String refreshToken) {
             this(ok, error, accessToken, team, expiresIn, refreshToken, null);
+        }
+
+        @Override
+        public String toString() {
+            return "OAuthV2Access[ok=" + ok + ", error=" + error + ", accessToken=***, team=" + team
+                    + ", refreshToken=***]";
         }
 
         @JsonIgnoreProperties(ignoreUnknown = true)

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHan
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
@@ -63,6 +64,7 @@ public class GitLabMilestoneSyncService {
     private final MilestoneRepository milestoneRepository;
     private final GitLabProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
+    private final GitLabOrganizationLinkService organizationLinkService;
 
     public GitLabMilestoneSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
@@ -70,13 +72,15 @@ public class GitLabMilestoneSyncService {
             GitLabMilestoneProcessor milestoneProcessor,
             MilestoneRepository milestoneRepository,
             GitLabProperties gitLabProperties,
-            GitLabProjectAdmission admission) {
+            GitLabProjectAdmission admission,
+            GitLabOrganizationLinkService organizationLinkService) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.milestoneProcessor = milestoneProcessor;
         this.milestoneRepository = milestoneRepository;
         this.gitLabProperties = gitLabProperties;
         this.admission = admission;
+        this.organizationLinkService = organizationLinkService;
     }
 
     /**
@@ -143,6 +147,15 @@ public class GitLabMilestoneSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
+                    errorAborted = true;
+                    break;
+                }
+                if (!responseHandler.isWholePageOf(
+                        Objects.requireNonNull(response), read.nativeId(), "project.milestones")) {
+                    log.warn(
+                            "Stopped milestone sync: reason=pageNotWhole, scopeId={}, projectPath={}",
+                            scopeId,
+                            safeProjectPath);
                     errorAborted = true;
                     break;
                 }
@@ -283,6 +296,12 @@ public class GitLabMilestoneSyncService {
                 safeGroupPath,
                 repositoriesInGroup.size());
 
+        Long groupId = organizationLinkService.connectedGroupId(scopeId).orElse(null);
+        if (groupId == null) {
+            log.debug("Skipping group milestone sync: reason=noConnectedGroup, scopeId={}", scopeId);
+            return SyncResult.completed(0);
+        }
+
         List<GitLabMilestoneDTO> collected = new ArrayList<>();
         String cursor = null;
         String previousCursor = null;
@@ -330,6 +349,15 @@ public class GitLabMilestoneSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
+                    errorAborted = true;
+                    break;
+                }
+
+                if (!GitLabGraphQlResponseHandler.isGroup(Objects.requireNonNull(response), groupId)) {
+                    log.warn(
+                            "Stopped group milestone sync: reason=notTheConnectedGroup, scopeId={}, group={}",
+                            scopeId,
+                            safeGroupPath);
                     errorAborted = true;
                     break;
                 }

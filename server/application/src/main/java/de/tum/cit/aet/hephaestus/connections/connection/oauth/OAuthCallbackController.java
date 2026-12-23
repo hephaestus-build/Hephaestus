@@ -4,9 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.StateBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
@@ -103,8 +105,9 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class OAuthCallbackController {
 
     /**
-     * Each failure sends its reason code and a sentence written for this page. An exception message never reaches the
-     * browser: a provider or library writes it for developers, and it can name internal values.
+     * Each failure sends its reason code. The web app has the text for the code, so the address
+     * carries no text. A caller that accepts only JSON also gets a sentence. The message of a provider or a
+     * library is never that sentence: it is written for developers, and it can name internal values.
      */
     private static final String TRANSITION_CONFLICT =
             "The connection changed while you connected it. Reload the integration page and try again.";
@@ -174,7 +177,7 @@ public class OAuthCallbackController {
             log.info("OAuth callback for unknown kind path segment: {}", sanitize(kindPathSegment));
             return failure(
                     kindPathSegment,
-                    "unknown_kind",
+                    ConnectFailure.UNKNOWN_KIND,
                     "This integration is not available on this instance.",
                     HttpStatus.NOT_FOUND,
                     wantsJson);
@@ -183,12 +186,12 @@ public class OAuthCallbackController {
 
         if (vendorError != null && !vendorError.isBlank()) {
             // The provider's error and its description arrive in the query, so anyone can write them into a link.
-            // The page shows a code and a sentence of its own; the log keeps the provider's code.
+            // The page shows its own sentence for our code; the log keeps the provider's code.
             log.info("OAuth callback for kind={} carried a provider error: {}", kind, sanitize(vendorError));
             boolean denied = "access_denied".equals(vendorError);
             var cancelled = failure(
                     kind.name(),
-                    denied ? "access_denied" : "provider_error",
+                    denied ? ConnectFailure.ACCESS_DENIED : ConnectFailure.PROVIDER_ERROR,
                     denied
                             ? "You cancelled the connection. Start it again to connect."
                             : "The provider refused the connection. Start it again.",
@@ -220,7 +223,7 @@ public class OAuthCallbackController {
             log.info("OAuth callback for kind={} missing state parameter", kind);
             return failure(
                     kind.name(),
-                    "missing_state",
+                    ConnectFailure.MISSING_STATE,
                     "The state parameter is required.",
                     HttpStatus.BAD_REQUEST,
                     wantsJson);
@@ -231,7 +234,7 @@ public class OAuthCallbackController {
             log.warn("OAuth callback for kind={} arrived without the browser binding of its state", kind);
             return failure(
                     kind.name(),
-                    "browser_unconfirmed",
+                    ConnectFailure.BROWSER_UNCONFIRMED,
                     "Hephaestus could not confirm that this browser started the connection. Start it again from"
                             + " Hephaestus in this browser.",
                     HttpStatus.BAD_REQUEST,
@@ -248,7 +251,7 @@ public class OAuthCallbackController {
                     e.getClass().getSimpleName());
             return failure(
                     kind.name(),
-                    "invalid_state",
+                    ConnectFailure.INVALID_STATE,
                     "This connection link expired or was already used. Start the connection again.",
                     HttpStatus.BAD_REQUEST,
                     wantsJson);
@@ -262,7 +265,7 @@ public class OAuthCallbackController {
                     binding.workspaceId());
             return failure(
                     kind.name(),
-                    "kind_mismatch",
+                    ConnectFailure.KIND_MISMATCH,
                     "This connection link belongs to another integration. Start the connection again.",
                     HttpStatus.BAD_REQUEST,
                     wantsJson);
@@ -280,7 +283,7 @@ public class OAuthCallbackController {
                     strategy,
                     failure(
                             kind.name(),
-                            "maintenance",
+                            ConnectFailure.MAINTENANCE,
                             "Hephaestus was updating, so the connection did not finish. Start it again in a few"
                                     + " minutes.",
                             HttpStatus.SERVICE_UNAVAILABLE,
@@ -289,19 +292,19 @@ public class OAuthCallbackController {
         } catch (EntityNotFoundException e) {
             return failure(
                     kind.name(),
-                    "workspace_not_found",
+                    ConnectFailure.WORKSPACE_NOT_FOUND,
                     "The workspace no longer exists.",
                     HttpStatus.NOT_FOUND,
                     wantsJson);
-        } catch (OAuthCallbackService.NotAllowedException e) {
+        } catch (AccessForbiddenException e) {
             return notAllowed(binding, wantsJson);
         } catch (ConcurrencyFailureException e) {
             return busy(strategy, binding, e, wantsJson);
         } catch (IllegalStateException superseded) {
             return failure(
                     kind.name(),
-                    "superseded",
-                    "This connection request was superseded. Start a new connection.",
+                    ConnectFailure.SUPERSEDED,
+                    "The connection changed after you started. Start a new one.",
                     HttpStatus.CONFLICT,
                     wantsJson);
         }
@@ -327,7 +330,7 @@ public class OAuthCallbackController {
                     strategy,
                     failure(
                             kind.name(),
-                            "public_address_not_confirmed",
+                            ConnectFailure.PUBLIC_ADDRESS_NOT_CONFIRMED,
                             "The connection did not finish. An instance admin must confirm this server's address"
                                     + " first. Then start it again.",
                             HttpStatus.CONFLICT,
@@ -343,7 +346,7 @@ public class OAuthCallbackController {
                     strategy,
                     failure(
                             kind.name(),
-                            "strategy_error",
+                            ConnectFailure.STRATEGY_ERROR,
                             "The provider did not finish the connection. Start it again.",
                             HttpStatus.BAD_REQUEST,
                             wantsJson),
@@ -359,7 +362,7 @@ public class OAuthCallbackController {
                         case ConnectFinalization.Failed f -> handleFailed(kind, binding, f, wantsJson);
                     },
                     binding);
-        } catch (OAuthCallbackService.NotAllowedException e) {
+        } catch (AccessForbiddenException e) {
             return notAllowed(binding, wantsJson);
         } catch (ConcurrencyFailureException e) {
             return busy(strategy, binding, e, wantsJson);
@@ -381,7 +384,7 @@ public class OAuthCallbackController {
             if (pendingResource.getStatusCode().value() != 409) throw pendingResource;
             return failure(
                     kind.name(),
-                    "provider_resource_pending",
+                    ConnectFailure.PROVIDER_RESOURCE_PENDING,
                     pendingResource.getReason(),
                     HttpStatus.CONFLICT,
                     wantsJson);
@@ -405,7 +408,7 @@ public class OAuthCallbackController {
                 binding.actorAccountId());
         return failure(
                 binding.kind().name(),
-                "not_allowed",
+                ConnectFailure.NOT_ALLOWED,
                 "You can no longer connect integrations in this workspace. Ask a workspace admin to connect it.",
                 HttpStatus.FORBIDDEN,
                 wantsJson);
@@ -426,21 +429,37 @@ public class OAuthCallbackController {
                 strategy,
                 failure(
                         binding.kind().name(),
-                        "busy",
+                        ConnectFailure.BUSY,
                         "The workspace was busy, so nothing was connected. Start the connection again.",
                         HttpStatus.CONFLICT,
                         wantsJson),
                 binding);
     }
 
-    /** Only the two refusals whose message is written for this page show it. */
+    /** Only the two refusals whose message is written for a person send it. */
     private ResponseEntity<?> refusedTarget(IntegrationKind kind, RuntimeException refused, boolean wantsJson) {
         return switch (refused) {
             case OAuthCallbackService.InstanceConnectedElsewhereException elsewhere ->
-                failure(kind.name(), "connected_elsewhere", elsewhere.getMessage(), HttpStatus.CONFLICT, wantsJson);
+                failure(
+                        kind.name(),
+                        ConnectFailure.CONNECTED_ELSEWHERE,
+                        elsewhere.getMessage(),
+                        HttpStatus.CONFLICT,
+                        wantsJson);
             case ConnectionDataKeptException kept ->
-                failure(kind.name(), "removed_data_kept", kept.getMessage(), HttpStatus.CONFLICT, wantsJson);
-            default -> failure(kind.name(), "transition_conflict", TRANSITION_CONFLICT, HttpStatus.CONFLICT, wantsJson);
+                failure(
+                        kind.name(),
+                        ConnectFailure.REMOVED_DATA_KEPT,
+                        kept.getMessage(),
+                        HttpStatus.CONFLICT,
+                        wantsJson);
+            default ->
+                failure(
+                        kind.name(),
+                        ConnectFailure.TRANSITION_CONFLICT,
+                        TRANSITION_CONFLICT,
+                        HttpStatus.CONFLICT,
+                        wantsJson);
         };
     }
 
@@ -448,7 +467,7 @@ public class OAuthCallbackController {
             IntegrationKind kind, StateBinding binding, ConnectFinalization.Failed failed, boolean wantsJson) {
         log.warn("OAuth callback failed for kind={} workspace={}: {}", kind, binding.workspaceId(), failed.reason());
         // Each connection strategy writes its failure reasons for the person who connects.
-        return failure(kind.name(), "finalize_failed", failed.reason(), HttpStatus.BAD_REQUEST, wantsJson);
+        return failure(kind.name(), failed.failure(), failed.reason(), HttpStatus.BAD_REQUEST, wantsJson);
     }
 
     /**
@@ -459,24 +478,21 @@ public class OAuthCallbackController {
      */
     private ResponseEntity<?> failure(
             @Nullable String kind,
-            String error,
+            ConnectFailure error,
             @Nullable String description,
             HttpStatus jsonStatus,
             boolean wantsJson) {
         if (wantsJson) {
             return problemDetail(error, description, jsonStatus);
         }
-        return redirect(buildFailureRedirect(kind, error, description));
+        return redirect(buildFailureRedirect(kind, error));
     }
 
-    private String buildFailureRedirect(@Nullable String kind, String error, @Nullable String description) {
+    private String buildFailureRedirect(@Nullable String kind, ConnectFailure error) {
         String base = properties.resolvedFailureRedirect();
         StringBuilder sb = new StringBuilder(base);
         sb.append(base.indexOf('?') < 0 ? '?' : '&');
-        sb.append("reason=").append(URLEncoder.encode(error, StandardCharsets.UTF_8));
-        if (description != null) {
-            sb.append("&description=").append(URLEncoder.encode(description, StandardCharsets.UTF_8));
-        }
+        sb.append("reason=").append(URLEncoder.encode(error.code(), StandardCharsets.UTF_8));
         if (kind != null) {
             sb.append("&kind=").append(URLEncoder.encode(kind, StandardCharsets.UTF_8));
         }
@@ -495,7 +511,7 @@ public class OAuthCallbackController {
         } catch (EntityNotFoundException e) {
             return failure(
                     binding.kind().name(),
-                    "workspace_not_found",
+                    ConnectFailure.WORKSPACE_NOT_FOUND,
                     "The workspace no longer exists.",
                     HttpStatus.NOT_FOUND,
                     false);
@@ -527,10 +543,10 @@ public class OAuthCallbackController {
      * the same value as the browser redirect's {@code reason}.
      */
     private static ResponseEntity<ProblemDetail> problemDetail(
-            String error, @Nullable String description, HttpStatus status) {
+            ConnectFailure error, @Nullable String description, HttpStatus status) {
         ProblemDetail pd = ProblemType.OAUTH_CALLBACK_FAILED.problem(
-                status, "OAuth callback failed", description != null ? description : error);
-        pd.setProperty("callbackError", error);
+                status, "OAuth callback failed", description != null ? description : error.code());
+        pd.setProperty("callbackError", error.code());
         return ResponseEntity.status(status)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(pd);

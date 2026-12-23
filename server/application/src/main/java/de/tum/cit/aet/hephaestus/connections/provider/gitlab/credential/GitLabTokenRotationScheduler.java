@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
@@ -22,10 +23,19 @@ public class GitLabTokenRotationScheduler {
     private final ConnectionQueries connections;
     private final ActiveWorkspaceIds activeWorkspaces;
     private final GitLabWebhookService webhooks;
+    private final SharedTokens sharedTokens;
 
     @Scheduled(cron = "0 0 3 * * *", zone = "UTC")
     @SchedulerLock(name = "gitlabTokenRotation", lockAtMostFor = "PT2H", lockAtLeastFor = "PT1M")
     public void rotateTokens() {
+        // After an upgrade nothing names the stored tokens yet, so two workspaces that share one learn it here.
+        try {
+            sharedTokens.compare(IntegrationKind.GITLAB);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Scheduled comparison of the GitLab tokens failed: error={}",
+                    e.getClass().getSimpleName());
+        }
         for (long workspaceId :
                 connections.findWorkspaceIdsByKindAndState(IntegrationKind.GITLAB, ConnectionState.ACTIVE)) {
             if (!activeWorkspaces.isActiveTeam(workspaceId)) continue;

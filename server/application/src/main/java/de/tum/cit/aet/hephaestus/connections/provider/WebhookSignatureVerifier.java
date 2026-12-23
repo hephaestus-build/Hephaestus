@@ -17,7 +17,13 @@ public interface WebhookSignatureVerifier extends CapabilityImplementation {
 
     /** Body + headers. Workspace context is resolved by the verifier itself when needed. */
     @SuppressWarnings("ArrayRecordComponent") // raw webhook body; never compared, hashed or printed
-    record WebhookRequest(byte[] body, Map<String, String> headers) {}
+    record WebhookRequest(byte[] body, Map<String, String> headers) {
+        /** Only the names of the headers: a provider can send its secret in one. */
+        @Override
+        public String toString() {
+            return "WebhookRequest[body=" + body.length + " bytes, headers=" + headers.keySet() + "]";
+        }
+    }
 
     sealed interface VerificationResult
             permits VerificationResult.Verified,

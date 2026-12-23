@@ -99,36 +99,44 @@ export const TokenValid = meta.story({
 			step: 1,
 			serverUrl,
 			accessToken: "glpat-abc123def456",
-			tokenValidationResult: { valid: true, username: "admin" },
+			tokenValidationResult: { username: "admin", userId: 42 },
 		}),
 	],
 });
 
-/** Token validation failed — shows destructive alert with error message. */
-export const TokenInvalid = meta.story({
-	decorators: [
-		withWizardState({
-			step: 1,
-			serverUrl,
-			accessToken: "glpat-bad-token",
-			tokenValidationResult: {
-				valid: false,
-				error: "Token lacks required “api” scope.",
-			},
-		}),
-	],
+/** GitLab does not accept the token: the title says so, and the text says what to check. */
+export const TokenRefused = meta.story({
+	args: {
+		checkError: {
+			status: 422,
+			detail:
+				"GitLab does not accept this token. Check that you copied all of it and that it has not expired, then try again.",
+		},
+	},
+	decorators: [withWizardState({ step: 1, serverUrl, accessToken: "glpat-abc123def456" })],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			/Token not accepted.*GitLab does not accept this token/u,
+		);
+		await expect(canvas.queryByText("Token valid")).toBeNull();
+	},
 });
 
-/** Token validation failed with no specific error message. */
-export const TokenInvalidGenericError = meta.story({
-	decorators: [
-		withWizardState({
-			step: 1,
-			serverUrl,
-			accessToken: "glpat-expired",
-			tokenValidationResult: { valid: false },
-		}),
-	],
+/** GitLab limits requests: the token is not blamed, and the text names the wait. */
+export const GitLabLimitsRequests = meta.story({
+	args: {
+		checkError: {
+			status: 503,
+			detail: "GitLab limits requests at the moment. Try again in 2 minutes.",
+		},
+	},
+	decorators: [withWizardState({ step: 1, serverUrl, accessToken: "glpat-abc123def456" })],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			/We could not check that token.*Try again in 2 minutes/u,
+		);
+		await expect(canvas.queryByText("Token not accepted")).toBeNull();
+	},
 });
 
 /** The check is under way: the button shows a spinner and sends no second check. */
@@ -148,9 +156,19 @@ export const Validating = meta.story({
 	},
 });
 
-/** The GitLab instance did not answer the last check of this token. */
+/** GitLab did not answer the last check of this token, which says nothing about the token. */
 export const Unreachable = meta.story({
-	args: { checkFailure: "The GitLab instance did not answer. Try again in a moment." },
+	args: {
+		checkError: {
+			status: 502,
+			detail: "GitLab did not answer the token check. Try again in a moment.",
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			/We could not check that token.*GitLab did not answer/u,
+		);
+	},
 	decorators: [
 		withWizardState({
 			step: 1,
@@ -162,7 +180,9 @@ export const Unreachable = meta.story({
 
 /** The server turned the check away because this account checked too often; its words name the wait. */
 export const RateLimited = meta.story({
-	args: { checkFailure: "Too many requests. Wait 420 seconds, then try again." },
+	args: {
+		checkError: { status: 429, detail: "Too many requests. Wait 420 seconds, then try again." },
+	},
 	decorators: [
 		withWizardState({
 			step: 1,

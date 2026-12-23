@@ -139,6 +139,14 @@ class GitHubReplacementTokenCheckTest extends BaseUnitTest {
         assertRefused(HttpStatus.UNPROCESSABLE_CONTENT, "GitHub does not accept this token");
     }
 
+    /** The token is good, so the advice to copy it again would not help. */
+    @Test
+    void shouldSayThatGitHubDoesNotLetTheTokenRead() {
+        answers(List.of(project(9101L)), HttpStatus.FORBIDDEN, "{\"message\":\"Resource protected by SAML\"}");
+
+        assertRefused(HttpStatus.UNPROCESSABLE_CONTENT, "GitHub does not let this token read");
+    }
+
     /** An outage or a spent rate limit says nothing about the token, so it must not read as a refusal. */
     @ParameterizedTest
     @ValueSource(

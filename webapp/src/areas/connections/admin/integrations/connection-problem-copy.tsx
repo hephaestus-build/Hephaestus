@@ -76,6 +76,11 @@ export const PROBLEM_COPY = {
 		title: `${name} no longer accepts this ${credential}`,
 		happened: `Nothing syncs from ${name} while it refuses the ${credential}. Your synced work stays.`,
 	}),
+	CREDENTIAL_SHARED: ({ name, credential, replace }) => ({
+		title: `Another workspace uses the same ${credential}`,
+		happened: `Hephaestus does not renew a shared ${credential}, because that would end it for the other workspace. Syncing continues until the ${credential} expires.`,
+		repair: `Create a separate ${credential} for this workspace in ${name}. ${replace}`,
+	}),
 	CREDENTIAL_EXPIRING: ({ name, credential }) => ({
 		title: `The ${name} ${credential} is about to expire`,
 		happened: `Hephaestus could not renew it, so syncing stops when the ${credential} expires.`,

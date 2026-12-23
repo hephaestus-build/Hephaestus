@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection.StoredToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -77,6 +79,25 @@ public class CredentialReader {
     /** A restore read must leave credential health unchanged, including on failure. */
     public Optional<CredentialBundle> readWithoutRecording(Connection connection) {
         return connection.getState() == ConnectionState.DISCONNECTED ? Optional.empty() : read(connection, false);
+    }
+
+    /**
+     * Names the token that is stored now, also when a server stored it that does not know the digest. A token that
+     * cannot be read keeps the name that it has, so one bad row stops nobody else.
+     */
+    @Nullable
+    String tokenDigest(IntegrationKind kind, StoredToken stored) {
+        try {
+            return Connection.credentialOf(stored, kind, converter) instanceof BearerToken token
+                    ? TokenDigest.of(token.token())
+                    : null;
+        } catch (RuntimeException unreadable) {
+            log.warn(
+                    "Could not read a stored token to compare it: workspaceId={}, error={}",
+                    stored.getWorkspaceId(),
+                    unreadable.getClass().getSimpleName());
+            return stored.getTokenDigest();
+        }
     }
 
     /** Reads a bearer token for the named installation if it is still active in this workspace. */

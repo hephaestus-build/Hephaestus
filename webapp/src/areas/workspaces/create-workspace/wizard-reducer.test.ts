@@ -11,7 +11,7 @@ import {
 } from "@/areas/workspaces/create-workspace/wizard-context";
 
 const initialWizardState = createInitialWizardState("https://gitlab.lrz.de");
-const validTokenValidation: GitLabTokenValidationResponse = { valid: true, username: "admin" };
+const validTokenValidation: GitLabTokenValidationResponse = { username: "admin", userId: 42 };
 const request = {
 	serverUrl: initialWizardState.serverUrl,
 	accessToken: initialWizardState.accessToken,
@@ -22,19 +22,13 @@ const sampleGroup: GitLabGroup = {
 	fullPath: "ls1intum/hephaestus",
 	visibility: "public",
 };
-const sampleGroups: GitLabGroup[] = [
-	sampleGroup,
-	{ id: 2, name: "Artemis", fullPath: "ls1intum/artemis" },
-];
-
 function stateAt(step: 1 | 2 | 3, overrides: Partial<WizardState> = {}): WizardState {
 	const base: Record<1 | 2 | 3, Partial<WizardState>> = {
 		1: {},
-		2: { step: 2, tokenValidationResult: validTokenValidation, groups: sampleGroups },
+		2: { step: 2, tokenValidationResult: validTokenValidation },
 		3: {
 			step: 3,
 			tokenValidationResult: validTokenValidation,
-			groups: sampleGroups,
 			selectedGroup: sampleGroup,
 		},
 	};
@@ -82,32 +76,30 @@ describe("wizardReducer", () => {
 	});
 
 	describe("ADVANCE_TO_GROUPS", () => {
-		it("advances from step 1 to step 2 with groups", () => {
+		it("advances from step 1 to step 2", () => {
 			const result = wizardReducer(initialWizardState, {
 				type: "ADVANCE_TO_GROUPS",
-				groups: sampleGroups,
 				request,
 			});
 			expect(result.step).toBe(2);
-			expect(result.groups).toStrictEqual(sampleGroups);
 		});
 
 		it("drops groups listed for a token edited since the request", () => {
 			const state = stateAt(1, { accessToken: "glpat-edited" });
-			const result = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", groups: [], request });
+			const result = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", request });
 			expect(result).toBe(state);
 		});
 
 		it("rejects advancement from step 2 (guard)", () => {
 			const state = stateAt(2);
-			const result = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", groups: [], request });
+			const result = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", request });
 			// unchanged reference
 			expect(result).toBe(state);
 		});
 
 		it("rejects advancement from step 3 (guard)", () => {
 			const state = stateAt(3);
-			const result = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", groups: [], request });
+			const result = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", request });
 			expect(result).toBe(state);
 		});
 	});
@@ -225,13 +217,12 @@ describe("wizardReducer", () => {
 			const state = stateAt(2, { selectedGroup: sampleGroup });
 			const result = wizardReducer(state, { type: "GO_BACK" });
 			expect(result.step).toBe(1);
-			expect(result.groups).toStrictEqual([]);
 			expect(result.selectedGroup).toBeNull();
 			expect(result.displayName).toBe("");
 			expect(result.workspaceSlug).toBe("");
 		});
 
-		it("goes from step 3 to step 2, clearing step-3 state but preserving groups", () => {
+		it("goes from step 3 to step 2, clearing step-3 state but keeping the group", () => {
 			const state = stateAt(3, {
 				displayName: "Test",
 				workspaceSlug: "test",
@@ -242,8 +233,7 @@ describe("wizardReducer", () => {
 			expect(result.displayName).toBe("");
 			expect(result.workspaceSlug).toBe("");
 			expect(result.slugManuallyEdited).toBe(false);
-			// Groups and selectedGroup preserved
-			expect(result.groups).toStrictEqual(sampleGroups);
+			// The group stays chosen.
 			expect(result.selectedGroup).toStrictEqual(sampleGroup);
 		});
 	});
@@ -357,7 +347,6 @@ describe("wizardReducer", () => {
 			});
 			state = wizardReducer(state, {
 				type: "ADVANCE_TO_GROUPS",
-				groups: sampleGroups,
 				request: sent,
 			});
 			expect(state.step).toBe(2);
@@ -371,7 +360,7 @@ describe("wizardReducer", () => {
 
 		it("round-trip: 1 → 2 → 3 → back → back → 1", () => {
 			let state = initialWizardState;
-			state = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", groups: sampleGroups, request });
+			state = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", request });
 			state = wizardReducer(state, { type: "SELECT_GROUP", group: sampleGroup });
 			state = wizardReducer(state, { type: "ADVANCE_TO_CONFIGURE" });
 			expect(state.step).toBe(3);
@@ -382,7 +371,6 @@ describe("wizardReducer", () => {
 
 			state = wizardReducer(state, { type: "GO_BACK" });
 			expect(state.step).toBe(1);
-			expect(state.groups).toStrictEqual([]);
 			expect(state.selectedGroup).toBeNull();
 		});
 
@@ -393,11 +381,7 @@ describe("wizardReducer", () => {
 				fullPath: "org/new-group",
 			};
 			let state = initialWizardState;
-			state = wizardReducer(state, {
-				type: "ADVANCE_TO_GROUPS",
-				groups: [sampleGroup, groupB],
-				request,
-			});
+			state = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", request });
 			state = wizardReducer(state, { type: "SELECT_GROUP", group: sampleGroup });
 			state = wizardReducer(state, { type: "ADVANCE_TO_CONFIGURE" });
 			expect(state.displayName).toBe("Hephaestus");
@@ -409,13 +393,6 @@ describe("wizardReducer", () => {
 			// displayName was cleared on GO_BACK, so auto-populate uses new group
 			expect(state.displayName).toBe("New Group");
 			expect(state.workspaceSlug).toBe("new-group");
-		});
-
-		it("still advances on ADVANCE_TO_GROUPS with an empty array", () => {
-			const state = initialWizardState;
-			const result = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", groups: [], request });
-			expect(result.step).toBe(2);
-			expect(result.groups).toStrictEqual([]);
 		});
 	});
 });

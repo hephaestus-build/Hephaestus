@@ -106,6 +106,12 @@ public record GitHubProperties(@Valid App app) {
             }
         }
 
+        @Override
+        public String toString() {
+            return "App[id=" + id + ", privateKey=***, installationUrl=" + installationUrl + ", clientId=" + clientId
+                    + ", clientSecret=***]";
+        }
+
         private static @Nullable String blankToNull(@Nullable String value) {
             return value == null || value.isBlank() ? null : value;
         }

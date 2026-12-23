@@ -358,7 +358,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
             quoteCharacter = '`',
             nullValues = "none",
             value = {
-                "401 | none | {\"message\":\"401 Unauthorized\"} | NOT_LISTABLE",
+                "401 | none | {\"message\":\"401 Unauthorized\"} | LISTING_INCOMPLETE",
                 "403 | none | {\"message\":\"403 Forbidden\"} | NOT_LISTABLE",
                 "404 | none | {\"message\":\"404 Project Not Found\"} | NOT_LISTABLE",
                 "429 | none | {\"message\":\"Retry later\"} | RATE_LIMITED",
@@ -412,7 +412,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                         + " access does not exist or you don't have permission to perform this action\"}]} | true",
                 "200 | {\"data\":null,\"errors\":[{\"message\":\"Denied\",\"extensions\":{\"code\":\"FORBIDDEN\"}}]}"
                         + " | true",
-                "401 | {} | true",
+                "401 | {} | false",
                 "403 | {} | true",
                 "200 | {\"data\":{\"project\":null},\"errors\":[{\"message\":\"Internal server error\"}]} | false",
                 "200 | {\"data\":null,\"errors\":[{\"message\":\"Timeout on validation of query\"}]} | false",

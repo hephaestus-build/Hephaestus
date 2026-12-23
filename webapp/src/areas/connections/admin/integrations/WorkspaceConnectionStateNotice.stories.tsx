@@ -130,6 +130,21 @@ export const OutlineKeyRefused = meta.story({
 	},
 });
 
+/** The notice does not say which workspace, because this admin may not know it. */
+export const CredentialShared = meta.story({
+	args: {
+		...GITLAB,
+		problem: { type: "CREDENTIAL_SHARED", action: "REPLACE_TOKEN", since: daysBefore(1) },
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Another workspace uses the same token")).toBeVisible();
+		await expect(
+			canvas.getByText(/create a separate token for this workspace in GitLab/iu),
+		).toBeVisible();
+	},
+});
+
 export const CredentialExpiring = meta.story({
 	args: {
 		...GITLAB,

@@ -206,7 +206,7 @@ public class GitLabProjectSyncService {
             return false;
         } catch (WebClientResponseException e) {
             var reply = ProviderReply.classify(ProviderReply.signalOf(e), Instant.now());
-            if (reply instanceof ProviderReply.AuthLost) return false;
+            if (reply instanceof ProviderReply.AuthLost || reply instanceof ProviderReply.Forbidden) return false;
             if (!(reply instanceof ProviderReply.NotFound)) throw e;
             MediaType type = e.getHeaders().getContentType();
             if (type == null || !MediaType.APPLICATION_JSON.isCompatibleWith(type)) return false;
@@ -288,18 +288,9 @@ public class GitLabProjectSyncService {
             Object value,
             String context,
             boolean complete) {
-        ClientGraphQlResponse response;
-        try {
-            response = ScmGraphQlRead.execute(
-                    client.get().documentName(document).variable(name, value), gitLabProperties.graphqlTimeout());
-        } catch (RuntimeException e) {
-            var category = exceptionClassifier.classifyWithDetails(e).category();
-            if (category == GitLabExceptionClassifier.Category.NOT_FOUND
-                    || category == GitLabExceptionClassifier.Category.AUTH_ERROR) {
-                throw new RepositoryNotFoundOnGitProviderException(context, e);
-            }
-            throw e;
-        }
+        // An HTTP error answers the whole request, so it says nothing about this project.
+        ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                client.get().documentName(document).variable(name, value), gitLabProperties.graphqlTimeout());
         var handled = complete && response != null && !response.getErrors().isEmpty()
                 ? new GitLabGraphQlResponseHandler.HandleResult(
                         GitLabGraphQlResponseHandler.HandleResult.Action.ABORT,
@@ -309,7 +300,7 @@ public class GitLabProjectSyncService {
         if (response != null
                 && classification != null
                 && (classification.category() == GitLabExceptionClassifier.Category.NOT_FOUND
-                        || classification.category() == GitLabExceptionClassifier.Category.AUTH_ERROR)) {
+                        || classification.category() == GitLabExceptionClassifier.Category.FORBIDDEN)) {
             boolean single = GET_PROJECT_DOCUMENT.equals(document);
             Object projectData =
                     response.field(single ? "project" : "projects.nodes").getValue();
@@ -323,7 +314,7 @@ public class GitLabProjectSyncService {
                                                 || path.equals(List.of("projects", "nodes")));
                     }),
                     Instant.now());
-            if ((refusal instanceof ProviderReply.NotFound || refusal instanceof ProviderReply.AuthLost)
+            if ((refusal instanceof ProviderReply.NotFound || refusal instanceof ProviderReply.Forbidden)
                     && (projectData == null || (projectData instanceof List<?> projects && projects.isEmpty()))) {
                 throw new RepositoryNotFoundOnGitProviderException(context);
             }

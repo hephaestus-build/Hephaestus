@@ -604,7 +604,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 projectProcessor,
                 gitLabProperties,
                 identityProviders,
-                projectAdmission);
+                projectAdmission,
+                organizationLinkService);
         trigger = triggerWith(syncTargetProvider, discoveryConfig);
         doThrow(new GitLabSyncException("Project refresh failed"))
                 .when(projects)
@@ -695,7 +696,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 projectProcessor,
                 gitLabProperties,
                 identityProviders,
-                projectAdmission);
+                projectAdmission,
+                organizationLinkService);
 
         var result =
                 service.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl());
@@ -730,6 +732,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         null,
                         "public",
                         null));
+        when(response.field("group.id").getValue()).thenReturn("gid://gitlab/Group/42");
         when(response.field("group.projects.count").getValue()).thenReturn(1);
         when(response.field("group.projects.nodes").toEntityList(GitLabProjectResponse.class))
                 .thenReturn(List.of(projectMetadata(visibility)));

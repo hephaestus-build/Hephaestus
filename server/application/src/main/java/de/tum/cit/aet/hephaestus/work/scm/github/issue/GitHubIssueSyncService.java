@@ -409,7 +409,7 @@ public class GitHubIssueSyncService {
                                 classification.message());
                         abortReason = SyncResult.Status.ABORTED_ERROR;
                     }
-                    case AUTH_ERROR -> {
+                    case AUTH_ERROR, FORBIDDEN -> {
                         // Authentication error - abort sync
                         log.error(
                                 "Aborting issue sync due to auth error: repoName={}, error={}",

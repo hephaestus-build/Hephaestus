@@ -478,6 +478,11 @@ public class GitLabWebhookClient {
             boolean subgroupEvents,
             boolean projectEvents,
             boolean enableSslVerification) {
+        @Override
+        public String toString() {
+            return "WebhookConfig[url=" + url + ", token=***]";
+        }
+
         public Map<String, Object> toPayload() {
             // Map.ofEntries used because Map.of supports at most 10 entries
             return Map.ofEntries(

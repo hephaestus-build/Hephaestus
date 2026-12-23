@@ -88,11 +88,6 @@ export const AccountStatusSchema = {
 	examples: ["UNCLAIMED", "ACTIVE", "BLOCKED", "DELETING", "DELETED"],
 } as const;
 
-export const AccountTypeSchema = {
-	type: "string",
-	enum: ["ORG", "USER"],
-} as const;
-
 export const ActionKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -2430,6 +2425,7 @@ export const ConnectionProblemTypeSchema = {
 		"CREDENTIAL_UNREADABLE",
 		"PROVIDER_SUSPENDED",
 		"CREDENTIAL_REFUSED",
+		"CREDENTIAL_SHARED",
 		"CREDENTIAL_EXPIRING",
 		"WEBHOOK_UNAVAILABLE",
 		"WEBHOOK_AT_OTHER_ADDRESS",
@@ -3960,10 +3956,17 @@ export const CreateWorkspaceRequestSchema = {
 		accessToken: {
 			type: "string",
 			description:
-				"Access token. Required for both kinds: a GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
+				"A GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
 			example: "glpat-...",
 			maxLength: 512,
 			minLength: 0,
+		},
+		accountId: {
+			type: "integer",
+			format: "int64",
+			description:
+				"GitLab only. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
+			exclusiveMinimum: 0,
 		},
 		accountLogin: {
 			type: "string",
@@ -3971,11 +3974,6 @@ export const CreateWorkspaceRequestSchema = {
 			example: "my-org",
 			maxLength: 255,
 			minLength: 0,
-		},
-		accountType: {
-			$ref: "#/components/schemas/AccountType",
-			description:
-				"Type of account (USER or ORG). The workspace stores the type that the provider reports.",
 		},
 		displayName: {
 			type: "string",
@@ -4020,7 +4018,7 @@ export const CreateWorkspaceRequestSchema = {
 			pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$",
 		},
 	},
-	required: ["accountLogin", "accountType", "displayName", "kind", "workspaceSlug"],
+	required: ["accessToken", "accountLogin", "displayName", "kind", "workspaceSlug"],
 } as const;
 
 export const CurrentUserViewSchema = {
@@ -4168,6 +4166,24 @@ export const CursorPageDTODeadLetterSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/DeadLetter",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOGitLabGroupSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitLabGroup",
 			},
 		},
 		nextCursor: {
@@ -6277,8 +6293,7 @@ export const GitLabTokenValidationRequestSchema = {
 		},
 		groupFullPath: {
 			type: "string",
-			description:
-				"GitLab group full path, used to validate the token against the group when /api/v4/user refuses it",
+			description: "Full path of the group whose projects to list; no other request reads it",
 			example: "my-org/my-team",
 		},
 		serverUrl: {
@@ -6293,27 +6308,19 @@ export const GitLabTokenValidationRequestSchema = {
 
 export const GitLabTokenValidationResponseSchema = {
 	type: "object",
-	description: "Result of GitLab access token validation",
+	description: "The GitLab user of an accepted token",
 	properties: {
-		error: {
-			type: "string",
-			description: "Error message if validation failed",
-		},
 		userId: {
 			type: "integer",
 			format: "int64",
-			description: "GitLab user ID or group ID",
+			description: "GitLab numeric ID of the token's user",
 		},
 		username: {
 			type: "string",
-			description: "Username of the token owner (personal tokens) or group name (group tokens)",
-		},
-		valid: {
-			type: "boolean",
-			description: "Whether the token is valid",
+			description: "GitLab username of the token's user",
 		},
 	},
-	required: ["valid"],
+	required: ["userId", "username"],
 } as const;
 
 export const GrantSlackPersonalContextRequestSchema = {
@@ -12716,6 +12723,37 @@ export const ProblemDetailSchema = {
 		},
 		callbackError: {
 			type: "string",
+			description:
+				"Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.",
+			examples: [
+				"unknown_kind",
+				"access_denied",
+				"provider_error",
+				"missing_state",
+				"browser_unconfirmed",
+				"invalid_state",
+				"kind_mismatch",
+				"maintenance",
+				"workspace_not_found",
+				"superseded",
+				"public_address_not_confirmed",
+				"provider_resource_pending",
+				"not_allowed",
+				"busy",
+				"connected_elsewhere",
+				"removed_data_kept",
+				"transition_conflict",
+				"strategy_error",
+				"finalize_failed",
+				"app_refused",
+				"token_rotation_on",
+				"owner_approval_needed",
+				"authorization_missing",
+				"no_access",
+				"not_owner",
+				"not_confirmed",
+				"installation_unusable",
+			],
 		},
 		connectionId: {
 			type: "integer",

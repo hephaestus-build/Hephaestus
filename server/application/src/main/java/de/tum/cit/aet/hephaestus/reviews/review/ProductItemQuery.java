@@ -87,6 +87,11 @@ public class ProductItemQuery {
         return source(item).pinOccasion(item, version, eventId);
     }
 
+    /** {@link ItemSource#refusedForNow}, for the source of the item. */
+    public boolean refusedForNow(ItemRef item) {
+        return sources.stream().anyMatch(source -> source.supports(item) && source.refusedForNow(item));
+    }
+
     private ItemSource source(ItemRef item) {
         var matched = sources.stream().filter(s -> s.supports(item)).toList();
         if (matched.size() != 1) throw new InvalidInputException("The item has no unambiguous source.");

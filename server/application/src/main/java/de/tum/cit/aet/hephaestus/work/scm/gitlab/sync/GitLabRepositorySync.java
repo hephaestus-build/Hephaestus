@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
@@ -365,11 +364,7 @@ public class GitLabRepositorySync {
                 continue;
             } catch (Exception e) {
                 if (!admission.current(read)) continue;
-                var refusal = ProviderReply.refusalOf(e);
-                if (e instanceof RepositoryNotFoundOnGitProviderException
-                        || (refusal != null
-                                && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
-                                        instanceof ProviderReply.NotFound)) {
+                if (e instanceof RepositoryNotFoundOnGitProviderException) {
                     admission.runWrite(read, () -> syncTargetProvider.recordRepositoryLoss(metadataRead));
                     if (unavailable) projectSyncService.recheckPublicAccess(read, metadataRead);
                     GitLabSyncReports.warn(

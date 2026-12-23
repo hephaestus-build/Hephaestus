@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRows;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -473,6 +474,25 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .isNull();
     }
 
+    /** The disconnect waits for the workspace behind a role change, so the role counts as it is afterwards. */
+    @Test
+    @WithMentorUser
+    void shouldKeepTheConnectionWhenTheAdminLosesTheRoleWhileTheDisconnectWaits() throws Exception {
+        User admin = persistUser("mentor");
+        ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
+        var request = preparedDisconnect(webTestClient, connection, etag());
+        var demotion = HeldTransaction.holdIn(
+                new TransactionTemplate(transactionManager),
+                jdbcTemplate,
+                () -> MembershipRows.demote(jdbcTemplate, workspace.getId(), accountId(admin)));
+
+        var response = CompletableFuture.supplyAsync(request::exchange);
+        demotion.commitAfter(response);
+
+        response.get(20, TimeUnit.SECONDS).expectStatus().isForbidden().expectBody(Void.class);
+        assertConnectionUntouched();
+    }
+
     @Test
     void shouldStopASyncThatStartsWhileADisconnectWaitsForTheWorkspace() throws Exception {
         linkOrganization();
@@ -606,13 +626,17 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private WebTestClient.ResponseSpec disconnectRequest(
             WebTestClient client, Connection target, @Nullable String ifMatch) {
+        return preparedDisconnect(client, target, ifMatch).exchange();
+    }
+
+    private WebTestClient.RequestHeadersSpec<?> preparedDisconnect(
+            WebTestClient client, Connection target, @Nullable String ifMatch) {
         return client.delete()
                 .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), target.getId())
                 .headers(TestAuthUtils.withCurrentUser())
                 .headers(headers -> {
                     if (ifMatch != null) headers.set(HttpHeaders.IF_MATCH, ifMatch);
-                })
-                .exchange();
+                });
     }
 
     private void disconnect() {

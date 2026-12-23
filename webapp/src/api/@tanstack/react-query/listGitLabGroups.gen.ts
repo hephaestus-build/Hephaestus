@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen.js";
 
 /**
- * List GitLab groups accessible to an access token
+ * List one page of the GitLab groups that the user of an access token is a member of
  */
 export const listGitLabGroupsMutation = (
 	options?: Partial<Options<ListGitLabGroupsData>>,

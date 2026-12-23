@@ -40,7 +40,10 @@ public class GitLabExceptionClassifier {
         RETRYABLE,
         RATE_LIMITED,
         NOT_FOUND,
+        /** GitLab refuses the credential itself. Says nothing about a project. */
         AUTH_ERROR,
+        /** GitLab accepts the credential and refuses this one read. Says nothing about the credential. */
+        FORBIDDEN,
         CLIENT_ERROR,
         UNKNOWN,
     }
@@ -72,6 +75,7 @@ public class GitLabExceptionClassifier {
     private final Counter rateLimitedCounter;
     private final Counter notFoundCounter;
     private final Counter authErrorCounter;
+    private final Counter forbiddenCounter;
     private final Counter clientErrorCounter;
     private final Counter unknownCounter;
 
@@ -87,6 +91,9 @@ public class GitLabExceptionClassifier {
                 .register(meterRegistry);
         this.authErrorCounter = Counter.builder(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL)
                 .tag("category", "auth_error")
+                .register(meterRegistry);
+        this.forbiddenCounter = Counter.builder(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL)
+                .tag("category", "forbidden")
                 .register(meterRegistry);
         this.clientErrorCounter = Counter.builder(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL)
                 .tag("category", "client_error")
@@ -136,6 +143,7 @@ public class GitLabExceptionClassifier {
             case ProviderReply.Throttled throttle -> ClassificationResult.rateLimited(throttle.until(), summary);
             case ProviderReply.NotFound ignored -> ClassificationResult.of(Category.NOT_FOUND, summary);
             case ProviderReply.AuthLost ignored -> ClassificationResult.of(Category.AUTH_ERROR, summary);
+            case ProviderReply.Forbidden ignored -> ClassificationResult.of(Category.FORBIDDEN, summary);
             case ProviderReply.Failed failed ->
                 ClassificationResult.of(
                         switch (failed.kind()) {
@@ -272,6 +280,7 @@ public class GitLabExceptionClassifier {
             case RATE_LIMITED -> rateLimitedCounter.increment();
             case NOT_FOUND -> notFoundCounter.increment();
             case AUTH_ERROR -> authErrorCounter.increment();
+            case FORBIDDEN -> forbiddenCounter.increment();
             case CLIENT_ERROR -> clientErrorCounter.increment();
             case UNKNOWN -> unknownCounter.increment();
         }

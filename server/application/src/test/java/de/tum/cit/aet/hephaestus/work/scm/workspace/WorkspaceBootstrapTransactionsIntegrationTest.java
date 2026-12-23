@@ -111,7 +111,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                         .findActiveBearerToken(workspace.getId(), IntegrationKind.GITLAB)
                         .orElseThrow()
                         .token())
-                .isEqualTo("bootstrap-token");
+                .isEqualTo("token-of-" + group);
         assertThat(jdbc.queryForObject(
                         "select count(*) from \"user\" where native_id = ? and login = ?", Long.class, nativeId, group))
                 .isEqualTo(1L);
@@ -397,7 +397,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 false,
                 null,
                 true,
-                new WorkspaceProperties.GitLabDefaultProperties(group, "bootstrap-token", origin),
+                new WorkspaceProperties.GitLabDefaultProperties(group, "token-of-" + group, origin),
                 null);
         return new WorkspaceProvisioningService(
                 settings,
@@ -426,6 +426,11 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     private record UnaskedSource(
             IntegrationKind kind, String serverUrl, ConnectionProvisioning connect, Runnable onConfirm)
             implements FirstSource {
+        @Override
+        public boolean findsAccountById() {
+            return false;
+        }
+
         @Override
         public void requireLinkedPerson(@Nullable String serverUrl) {
             throw new AssertionError("The start of the server has no signed-in person");

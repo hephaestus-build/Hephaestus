@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppInstallations;
@@ -444,6 +445,21 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
                 .isInstanceOf(ProductFeedbackIssues.Unknown.class)
                 .hasMessageContaining("Retry at");
+        assertThat(github.getRequestCount()).isZero();
+    }
+
+    /** GitHub names a secondary limit only in the body, so the headers of the refusal behind it look like a real one. */
+    @Test
+    void shouldReturnUnknownWithTheRetryTimeWhenGitHubLimitsTheAppWithoutAHeader() {
+        Instant until = Instant.parse("2026-10-31T00:00:00Z");
+        var limit = new ProviderReply.ThrottleException(until);
+        limit.initCause(WebClientResponseException.create(
+                403, "Forbidden", new HttpHeaders(), new byte[0], StandardCharsets.UTF_8));
+        when(tokens.installationToken(7)).thenThrow(limit);
+
+        assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
+                .hasMessageContaining("Retry at " + until);
         assertThat(github.getRequestCount()).isZero();
     }
 

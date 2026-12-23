@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -144,9 +145,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     protected Account persistInstanceAdmin(String displayName) {
-        Account account = new Account(displayName);
-        account.setAppRole(Account.AppRole.APP_ADMIN);
-        return accountRepository.save(account);
+        return accountRepository.save(AccountFixtures.instanceAdmin(displayName));
     }
 
     protected User persistUser(String login) {
@@ -209,7 +208,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
         SecurityContextHolder.setContext(signedIn);
         try {
-            return workspaceCreation.create(request);
+            return workspaceCreation.create(request, false);
         } finally {
             SecurityContextHolder.setContext(previous);
         }

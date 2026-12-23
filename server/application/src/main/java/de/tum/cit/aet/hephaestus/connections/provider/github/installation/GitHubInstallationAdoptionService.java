@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitHubInstallationDecisionAudit;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRepository.View;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -34,6 +37,7 @@ public class GitHubInstallationAdoptionService {
     private final GitHubInstallationReader github;
     private final GitHubInstallationBinding binding;
     private final WorkspaceSummaryQuery workspaces;
+    private final AccountRoleHold roles;
     private final GitHubInstallationDecisionAudit audit;
     private final TransactionTemplate transactions;
 
@@ -43,6 +47,7 @@ public class GitHubInstallationAdoptionService {
             GitHubInstallationReader github,
             GitHubInstallationBinding binding,
             WorkspaceSummaryQuery workspaces,
+            AccountRoleHold roles,
             GitHubInstallationDecisionAudit audit,
             PlatformTransactionManager transactionManager) {
         this.requests = requests;
@@ -50,6 +55,7 @@ public class GitHubInstallationAdoptionService {
         this.github = github;
         this.binding = binding;
         this.workspaces = workspaces;
+        this.roles = roles;
         this.audit = audit;
         this.transactions = new TransactionTemplate(transactionManager);
     }
@@ -92,6 +98,12 @@ public class GitHubInstallationAdoptionService {
                             () -> new ResponseStatusException(
                                     HttpStatus.CONFLICT,
                                     "Hephaestus cannot adopt this installation. A deleted workspace used its GitHub account, an admin of its workspace disconnected it, or GitHub suspended it."));
+            // The role was checked when the request came, and it can have changed while GitHub answered.
+            // The adoption locked the row of the workspace, so the row of the account comes after it.
+            if (roles.hold(adminAccountId) != HeldRole.INSTANCE_ADMIN) {
+                throw new AccessForbiddenException(
+                        "You are no longer an instance admin, so Hephaestus changed nothing.");
+            }
             request.adopt(adminAccountId, accountId, live.login(), adopted, Instant.now());
             if (!audit.adopted(adminAccountId, installationId, adopted)) {
                 throw new IllegalStateException("The adoption was not audited, so it was not saved");

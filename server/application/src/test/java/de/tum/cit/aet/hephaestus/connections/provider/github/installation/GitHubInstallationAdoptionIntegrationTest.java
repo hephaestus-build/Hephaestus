@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -297,6 +298,26 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
+    void shouldAdoptNothingWhenTheAdminLosesTheInstanceRoleWhileGitHubAnswers() {
+        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        Account admin = persistInstanceAdmin("Former admin");
+        givenGitHubConfirms("Organization");
+        doAnswer(asked -> {
+                    assertThat(jdbc.update("UPDATE account SET app_role = 'USER' WHERE id = ?", id(admin)))
+                            .isOne();
+                    return confirmed("Organization");
+                })
+                .when(appTokens)
+                .installation(installationId);
+
+        adopt(admin, HttpStatus.FORBIDDEN);
+
+        assertUnchangedAndWithoutWorkspace();
+        assertThat(decisions(admin, AuthEvent.EventType.GITHUB_INSTALLATION_ADOPTED))
+                .isEmpty();
+    }
+
+    @Test
     void shouldNeverLetAReplayedInstallationEventReplaceAnAdoptedWorkspace() {
         installationCreated(InstallationListener.AccountType.USER);
         Account admin = persistInstanceAdmin("Adopting admin");
@@ -569,15 +590,13 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void givenGitHubConfirms(String targetType) {
-        doReturn(new AppInstallation(
-                        installationId,
-                        targetType,
-                        new AppInstallation.Account(accountId, login, null),
-                        "selected",
-                        null))
-                .when(appTokens)
-                .installation(installationId);
+        doReturn(confirmed(targetType)).when(appTokens).installation(installationId);
         doReturn(false).when(appTokens).isInstallationMarkedSuspended(anyLong());
+    }
+
+    private AppInstallation confirmed(String targetType) {
+        return new AppInstallation(
+                installationId, targetType, new AppInstallation.Account(accountId, login, null), "selected", null);
     }
 
     private void givenTheCodeProves(long githubUserId, boolean accessible) {

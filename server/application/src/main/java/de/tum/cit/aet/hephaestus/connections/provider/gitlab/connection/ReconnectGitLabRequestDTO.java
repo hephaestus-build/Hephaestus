@@ -38,4 +38,9 @@ public record ReconnectGitLabRequestDTO(
     public IntegrationKind integration() {
         return IntegrationKind.GITLAB;
     }
+
+    @Override
+    public String toString() {
+        return "ReconnectGitLabRequestDTO[accessToken=***]";
+    }
 }

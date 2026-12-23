@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
@@ -35,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -130,19 +130,18 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
         // Lenient: half these tests only ask the compiled question, which never consults a
         // connection.
         lenient()
-                .when(connections.hasConnectionInState(
-                        anyLong(), eq(FixtureIntegration.KIND), eq(ConnectionState.ACTIVE)))
-                .thenReturn(connected);
+                .when(connections.findActive(anyLong(), eq(FixtureIntegration.KIND)))
+                .thenReturn(
+                        connected ? Optional.of(mock(ConnectionQueries.ConnectionSnapshot.class)) : Optional.empty());
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())), connections);
     }
 
     private static DeclaredItemEventCoverage splitCoverage() {
         ConnectionQueries connections = mock(ConnectionQueries.class);
-        when(connections.hasConnectionInState(WORKSPACE_ID, FixtureIntegration.KIND, ConnectionState.ACTIVE))
-                .thenReturn(true);
-        when(connections.hasConnectionInState(WORKSPACE_ID, UNCONNECTED_KIND, ConnectionState.ACTIVE))
-                .thenReturn(false);
+        when(connections.findActive(WORKSPACE_ID, FixtureIntegration.KIND))
+                .thenReturn(Optional.of(mock(ConnectionQueries.ConnectionSnapshot.class)));
+        when(connections.findActive(WORKSPACE_ID, UNCONNECTED_KIND)).thenReturn(Optional.empty());
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(
                         FixtureIntegration.manifest(

@@ -358,7 +358,6 @@ async function assertCandidateReachesRecorder(api: string, session: Session): Pr
 		body: JSON.stringify({
 			accessToken: "upgrade-fixture-token",
 			serverUrl: "https://gitlab.com",
-			groupFullPath: WORKSPACE_SLUG,
 		}),
 	});
 	await response.body?.cancel();
@@ -594,6 +593,7 @@ async function seedWorkspace(
 			workspaceSlug,
 			displayName: "Upgrade Fixture",
 			accountLogin: workspaceSlug,
+			// The release before the upgrade requires it.
 			accountType: "ORG",
 			kind: "GITHUB",
 			[tokenField]: "upgrade-fixture-token",

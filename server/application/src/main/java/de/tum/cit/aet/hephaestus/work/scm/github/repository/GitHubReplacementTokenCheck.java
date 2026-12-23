@@ -121,15 +121,7 @@ public class GitHubReplacementTokenCheck implements ReplacementCredentialCheck {
                     .execute()
                     .block(syncProperties.graphqlTimeout());
         } catch (RuntimeException failure) {
-            var refusal = ProviderReply.refusalOf(failure);
-            if (refusal != null
-                    && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
-                            instanceof ProviderReply.AuthLost) {
-                throw refused(
-                        "GitHub does not accept this token. Check that you copied all of it and that it has not expired.",
-                        failure);
-            }
-            throw unavailable(failure);
+            throw problemOf(failure);
         }
         if (response == null) throw unavailable(null);
         Map<String, Object> answer = response.getData();
@@ -137,6 +129,25 @@ public class GitHubReplacementTokenCheck implements ReplacementCredentialCheck {
         // decide nothing here.
         if (answer == null || answer.get("viewer") == null) throw unavailable(null);
         return response;
+    }
+
+    private static ResponseStatusException problemOf(RuntimeException failure) {
+        var refusal = ProviderReply.refusalOf(failure);
+        if (refusal == null) return unavailable(failure);
+        return switch (ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())) {
+            case ProviderReply.AuthLost _ ->
+                refused(
+                        "GitHub does not accept this token. Check that you copied all of it and that it has not"
+                                + " expired.",
+                        failure);
+            case ProviderReply.Forbidden _ ->
+                refused(
+                        "GitHub does not let this token read the repositories of this workspace. Check the"
+                                + " permissions of the token. If the organization uses single sign-on, authorize"
+                                + " the token for it on GitHub. Then try again in a few minutes.",
+                        failure);
+            default -> unavailable(failure);
+        };
     }
 
     private record Monitored(RepositoryOwnerAndName name, long nativeId) {}
