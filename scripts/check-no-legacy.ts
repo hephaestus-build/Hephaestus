@@ -119,7 +119,7 @@ function renamedSlugRedirect(file: string, source: string, statement: string): b
 	);
 }
 
-/** Permanent redirects and forwards in server code. */
+/** Permanent redirects and forwards in server code. A comparison reads the answer of another server. */
 function javaRedirects(
 	file: string,
 	source: string,
@@ -137,6 +137,7 @@ function javaRedirects(
 		const end = source.indexOf("\n", match.index);
 		const statement = source.slice(start, end === -1 ? undefined : end).trim();
 		if (
+			!/\.isSameCodeAs\(\s*HttpStatus\.$/u.test(source.slice(0, match.index)) &&
 			!renamedSlugRedirect(file, source, statement) &&
 			!workspaceHostRedirect(file, source, statement)
 		) {
