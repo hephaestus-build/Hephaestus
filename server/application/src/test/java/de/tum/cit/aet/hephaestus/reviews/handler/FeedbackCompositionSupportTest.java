@@ -283,21 +283,22 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
     }
 
     /**
-     * ADR 0160 item 6: the mentor's practice-page call is given the earlier feedback on the page only. The newest pieces
-     * are selected over both destinations, as for a composition of both, so a card that newer notes push out of that
-     * window is not given either.
+     * ADR 0160 item 6: the newest pieces for the mentor's practice-page call are selected over both destinations, as for a
+     * composition of both, so a card that newer notes push out of that window is not read either. Only the copies of the
+     * cards count as read: the call leaves the notes out.
      */
     @Test
-    void shouldGiveThePracticePageOnlyItsCardsOfTheSharedWindow() {
+    void shouldReadThePracticePagesCardsFromTheSharedWindow() {
         var card = entry(FeedbackDestination.PRACTICE_PAGE);
+        var note = entry(FeedbackDestination.CONVERSATION);
         when(copies.of(any())).thenReturn(new HistoryCopy(true, List.of(), List.of(), List.of()));
         when(feedbackHistory.forPrivateComposition(eq(1L), eq(job.getReviewId()), eq(5L), any(), eq(30)))
-                .thenReturn(Optional.of(new PrivateFeedbackHistory(
-                        AT, 30, true, 0, List.of(entry(FeedbackDestination.CONVERSATION), card))));
+                .thenReturn(Optional.of(new PrivateFeedbackHistory(AT, 30, true, 0, List.of(note, card))));
 
         var read = composition.readForPracticePage(job.getWorkspaceId(), job.getReviewId(), admitted, Set.of(), AT);
 
-        assertThat(Objects.requireNonNull(read.privateHistory()).entries()).containsExactly(card);
+        assertThat(Objects.requireNonNull(read.privateHistory()).entries()).containsExactly(note, card);
+        verify(copies).of(any());
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Collection<PrivateFeedbackHistory.Route>> routes = ArgumentCaptor.forClass(Collection.class);
         verify(feedbackHistory).forPrivateComposition(eq(1L), eq(job.getReviewId()), eq(5L), routes.capture(), eq(30));

@@ -243,10 +243,11 @@ public class FeedbackCompositionService {
     }
 
     /**
-     * What the mentor's practice-page call is given: its page support and the earlier feedback on the practice page,
+     * What the mentor's practice-page call is built from: its page support and the earlier feedback on the practice page,
      * without the points that the person answered before {@code answerAsOf}. A note in the person's private conversation
-     * is no input to it (ADR 0160, amendment of 2026-12-14, item 6). It still counts in the window of the newest pieces,
-     * so the call is given no card that a composition of both destinations would leave out.
+     * is no input to the call (ADR 0160, amendment of 2026-12-14, item 6), so its copies are not read here. The history
+     * still holds it: it counts in the window of the newest pieces and in the size of the block, and the caller leaves it
+     * out. So the call is given no card that a composition of both destinations would leave out.
      */
     public Read readForPracticePage(
             long workspaceId,
@@ -299,7 +300,7 @@ public class FeedbackCompositionService {
 
     /**
      * @param earlier the private destinations whose newest earlier feedback is read; none reads no feedback
-     * @param given the destinations whose feedback of that read the composition is given
+     * @param given the destinations whose feedback of that read the composition is given; only their copies are read
      */
     private Read read(
             long workspaceId,
@@ -371,19 +372,11 @@ public class FeedbackCompositionService {
                 ? null
                 : feedbackHistory
                         .forPrivateComposition(workspaceId, reviewId, developer, routes, PRIVATE_HISTORY_LIMIT)
-                        .map(found -> new PrivateFeedbackHistory(
-                                found.readAt(),
-                                found.maxEntries(),
-                                found.hasMore(),
-                                found.withoutCopyAuthority(),
-                                found.entries().stream()
-                                        .filter(entry ->
-                                                given.contains(entry.feedback().destination()))
-                                        .toList()))
                         .orElse(null);
         var readCopies = new ArrayList<HistoryCopy>();
         if (said != null)
             said.entries().stream()
+                    .filter(entry -> given.contains(entry.feedback().destination()))
                     .map(entry -> copies.of(entry.feedback().custody()))
                     .forEach(readCopies::add);
         retained.stream()

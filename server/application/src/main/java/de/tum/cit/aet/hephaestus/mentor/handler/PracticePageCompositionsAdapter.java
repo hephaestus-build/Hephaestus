@@ -93,6 +93,9 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             Base each decision only on that practice's results and problems, by their ids. Write in plain, kind, direct \
             language, in the second person.""".formatted(PracticePageCards.MIN_DISTINCT_ITEMS);
 
+    private static final StringNode TOO_LARGE =
+            StringNode.valueOf("Too large to show here; not available in this turn.");
+
     private static final String DESCRIPTION =
             "Decide the practice page: one decision for each practice in the results, a card or a withholding.";
 
@@ -164,19 +167,40 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
     }
 
     /**
-     * The person's earlier feedback within the size that a composition gives it: without its words when they are too
-     * many, and left out when its facts alone are too many.
+     * The person's earlier feedback on the page, within the size that a composition of both destinations gives it:
+     * without its words when they are too many, and left out when its facts alone are too many. A note for a conversation
+     * counts in that size, so no card is given that the composition would leave out, and is then left out itself.
      */
     private static JsonNode history(JsonNode history) {
-        if (JsonText.stringify(history, 1).length() <= JsonText.BLOCK_LIMIT) return history;
-        history.path("delivered").forEach(entry -> ((ObjectNode) entry).remove("body"));
-        return shown(history, 1);
+        if (!(history instanceof ObjectNode said)) return history;
+        if (!deliveredFits(said)) {
+            said.path("delivered").forEach(entry -> ((ObjectNode) entry).remove("body"));
+            if (!deliveredFits(said)) return TOO_LARGE;
+        }
+        for (String pieces : List.of("delivered", "queued")) {
+            var onPage = said.path(pieces)
+                    .valueStream()
+                    .filter(entry -> FeedbackDestination.PRACTICE_PAGE
+                            .name()
+                            .equals(entry.path("destination").asString("")))
+                    .toList();
+            said.putArray(pieces).addAll(onPage);
+        }
+        return said;
+    }
+
+    /** Measures the same block as the composition's own prompt: the delivered feedback, without what still waits. */
+    private static boolean deliveredFits(ObjectNode said) {
+        var block = said.objectNode();
+        block.set("readAt", said.path("readAt"));
+        block.set("coverage", said.path("coverage"));
+        block.put("recordRole", "RECORDED_DELIVERY");
+        block.set("feedback", said.path("delivered"));
+        return JsonText.stringify(block, 1).length() <= JsonText.BLOCK_LIMIT;
     }
 
     private static JsonNode shown(JsonNode block, int indent) {
-        return JsonText.stringify(block, indent).length() <= JsonText.BLOCK_LIMIT
-                ? block
-                : StringNode.valueOf("Too large to show here; not available in this turn.");
+        return JsonText.stringify(block, indent).length() <= JsonText.BLOCK_LIMIT ? block : TOO_LARGE;
     }
 
     /** A review only about the person, or one whose model is now within the person's own AI choice. */

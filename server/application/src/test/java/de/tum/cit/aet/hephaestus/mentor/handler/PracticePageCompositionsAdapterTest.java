@@ -273,6 +273,27 @@ class PracticePageCompositionsAdapterTest {
                 .isTrue();
     }
 
+    /**
+     * No note for a conversation is in the request. It still counts in the size, as in a composition of today, so notes
+     * that fill the block take the words of a short card with them.
+     */
+    @Test
+    void shouldCountTheNotesForAConversationInTheSizeButNotGiveThem() {
+        results(1);
+        reads(
+                page(List.of()),
+                new PrivateFeedbackHistory(AT, 30, false, 0, List.of(note("Private talk"), card("Kept words"))));
+        assertThat(open().input()).contains("Kept words").doesNotContain("Private talk", "CONVERSATION");
+
+        reads(
+                page(List.of()),
+                new PrivateFeedbackHistory(
+                        AT, 30, false, 0, List.of(note("x".repeat(JsonText.BLOCK_LIMIT)), card("Marked words"))));
+        assertThat(mapper.readTree(open().input()).at("/privateHistory/delivered"))
+                .hasSize(1);
+        assertThat(open().input()).doesNotContain("Marked words", "CONVERSATION");
+    }
+
     /** When no unmet practice has anything new to say, there is no prompt, and the withheld drafts record why. */
     @Test
     void shouldStayQuietWhenNoPracticeHasAnythingNew() {
@@ -454,9 +475,17 @@ class PracticePageCompositionsAdapterTest {
 
     /** One earlier card on the page with these words. */
     private static PrivateFeedbackHistory.Entry card(String body) {
+        return said(FeedbackDestination.PRACTICE_PAGE, body);
+    }
+
+    private static PrivateFeedbackHistory.Entry note(String body) {
+        return said(FeedbackDestination.CONVERSATION, body);
+    }
+
+    private static PrivateFeedbackHistory.Entry said(FeedbackDestination destination, String body) {
         var row = mock(FeedbackHistoryEntry.class);
         when(row.feedbackId()).thenReturn(UUID.randomUUID());
-        when(row.destination()).thenReturn(FeedbackDestination.PRACTICE_PAGE);
+        when(row.destination()).thenReturn(destination);
         when(row.deliveredAt()).thenReturn(AT);
         when(row.body()).thenReturn(body);
         return new PrivateFeedbackHistory.Entry(row, List.of(), Currentness.CURRENT, false, null);

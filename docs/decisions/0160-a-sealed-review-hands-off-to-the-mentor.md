@@ -500,6 +500,6 @@ This amendment replaces the update "the AI choice must be explicit" and the cond
 - `ReviewToDeliveryContractIntegrationTest`: the seal pins `MENTOR` for an author without a choice, and never for an author who chose No AI.
 - `MentorReviewIntakeIntegrationTest`: such an author gets a review request. An author who chose No AI gets none.
 - `MentorReviewRoutesTest` and `ProxyRequestPolicyTest`: the mentor's work for a person takes the route and the call check of a review job.
-- `ReviewToDeliveryContractIntegrationTest`: marked text in the goal, the advice, the memory and the conversation of an author without a choice is not in the request for their practice page. `FeedbackCompositionSupportTest`: this request reads no note for a conversation.
+- `ReviewToDeliveryContractIntegrationTest`: marked text in the goal, the advice, the memory and the conversation of an author without a choice is not in the request for their practice page. `PracticePageCompositionsAdapterTest`: no note for a conversation is in this request.
 - `PracticePageCompositionsAdapterTest`: a review that is also about somebody else reads nothing private when its model is not within the person's choice.
 - `MemberAiRoutingAdapterTest`: that route is the workspace's model whatever the person chose, and none for No AI.
