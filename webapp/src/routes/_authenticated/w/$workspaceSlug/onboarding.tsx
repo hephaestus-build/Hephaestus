@@ -24,7 +24,10 @@ import {
 	type WorkspaceOnboardingPageProps,
 	WorkspaceOnboardingPage,
 } from "@/areas/workspaces/onboarding/WorkspaceOnboardingPage";
-import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
+import {
+	AI_CHOICE_WORDING_VERSION,
+	type MemberAiChoice,
+} from "@/components/practice-vocabulary/data-handling-defs";
 import { pageHead } from "@/lib/page-title";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -136,7 +139,10 @@ function OnboardingRoute() {
 		if (value === current.aiChoice) {
 			finish(current);
 		} else {
-			choice.mutate({ path, body: { choice: value } }, { onSuccess: finish });
+			choice.mutate(
+				{ path, body: { choice: value, wordingVersion: AI_CHOICE_WORDING_VERSION } },
+				{ onSuccess: finish },
+			);
 		}
 	};
 	const link = (
@@ -150,7 +156,10 @@ function OnboardingRoute() {
 				`/w/${encodeURIComponent(workspaceSlug)}/onboarding?${new URLSearchParams({ returnTo: destination, step: "accounts" })}`,
 			);
 		if (draft && draft !== current.aiChoice) {
-			choice.mutate({ path, body: { choice: draft } }, { onSuccess: redirect });
+			choice.mutate(
+				{ path, body: { choice: draft, wordingVersion: AI_CHOICE_WORDING_VERSION } },
+				{ onSuccess: redirect },
+			);
 		} else {
 			redirect();
 		}

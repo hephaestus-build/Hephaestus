@@ -44,8 +44,9 @@ public interface RestoredAccounts {
      * time is the person's later answer, and it stays.
      *
      * @param choice {@code NO_AI} or {@code IN_HOUSE_ONLY}
+     * @param wording the version of the wording that the person saw, or {@code null} when it was not recorded
      */
-    void narrowAiChoiceAgain(long accountId, String choice, Instant decidedAt);
+    void narrowAiChoiceAgain(long accountId, String choice, Instant decidedAt, @Nullable String wording);
 
     /**
      * Withdraws every confirmation that an AI choice also covers personal conversations. Each person confirms it again

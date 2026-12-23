@@ -14,6 +14,7 @@ import { useOwnSupportShares } from "@/areas/accounts/hooks/use-own-support-shar
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope";
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
+import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { toast } from "@/lib/toast";
 import type { Route as RootRoute } from "@/routes/__root";
@@ -746,7 +747,10 @@ function RouteComponent() {
 				}}
 				aiChoiceProps={{
 					choice: aiChoiceQuery.data?.choice ?? undefined,
-					onSave: (choice) => aiChoiceMutation.mutate({ body: { choice } }),
+					onSave: (choice) =>
+						aiChoiceMutation.mutate({
+							body: { choice, wordingVersion: AI_CHOICE_WORDING_VERSION },
+						}),
 					pending: aiChoiceMutation.isPending,
 					loading: aiChoiceQuery.isLoading,
 					isError: aiChoiceQuery.isError,

@@ -213,7 +213,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         return client.put()
                 .uri("/user/ai-choice")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
-                .bodyValue(Map.of("choice", "NO_AI"))
+                .bodyValue(Map.of("choice", "NO_AI", "wordingVersion", "2026-12-23"))
                 .exchange();
     }
 

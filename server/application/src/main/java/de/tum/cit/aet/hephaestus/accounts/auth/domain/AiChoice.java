@@ -11,6 +11,12 @@ public enum AiChoice {
     CLOUD;
 
     /**
+     * The form of a wording version: the date of the words that a person chose under. The webapp holds the words and
+     * their version ({@code AI_CHOICE_WORDING_VERSION}), and a release keeps both in git.
+     */
+    public static final String WORDING_VERSION = "\\d{4}-\\d{2}-\\d{2}";
+
+    /**
      * Whether this choice permits less than the answer before it. Without an answer, only the reviews of a team
      * workspace run, and only {@link #NO_AI} stops those.
      */

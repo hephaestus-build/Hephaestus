@@ -55,7 +55,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         var github = identity(account, IdentityProviderType.GITHUB, "https://github.com", "");
         var gitlab = identity(account, IdentityProviderType.GITLAB, "https://gitlab.com", "");
         var slack = identity(account, IdentityProviderType.SLACK, "https://slack.com", "choice-team");
-        directory.setAiChoice(accountId, AiChoice.NO_AI);
+        directory.setAiChoice(accountId, AiChoice.NO_AI, "2026-12-23");
         directory.setFeedbackDeliveryEnabled(accountId, false);
         for (var identity : List.of(github, gitlab, slack)) {
             var resolved = identityQuery.resolveAccountId(
@@ -68,33 +68,35 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         var saved = directory.find(accountId).orElseThrow();
         assertThat(saved.aiChoice()).isEqualTo(AiChoice.NO_AI);
         assertThat(saved.aiChoiceAt()).isNotNull();
-        directory.setAiChoice(accountId, AiChoice.IN_HOUSE_ONLY);
+        assertThat(directory.aiChoiceWording(accountId)).contains("2026-12-23");
+        directory.setAiChoice(accountId, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         directory.setFeedbackDeliveryEnabled(accountId, true);
         assertThat(aiPreferences.forDeveloper(accountId).choice()).isEqualTo(AiChoice.IN_HOUSE_ONLY);
         assertThat(preferences.practiceFeedbackDeliveryEnabled(accountId)).isTrue();
-        directory.setAiChoice(accountId, null);
+        directory.setAiChoice(accountId, null, "2026-12-23");
         assertThat(directory.find(accountId).orElseThrow().aiChoice()).isNull();
         assertThat(directory.find(accountId).orElseThrow().aiChoiceAt()).isNull();
+        assertThat(directory.aiChoiceWording(accountId)).isEmpty();
     }
 
     /** #7445: a restore repeats only a choice that permits less, so only that choice is a privacy fact. */
     @Test
     void shouldRecordAPrivacyFactOnlyWhenAChoicePermitsLess() {
         long narrowed = accountId("Narrowing developer");
-        directory.setAiChoice(narrowed, AiChoice.IN_HOUSE_ONLY);
-        directory.setAiChoice(narrowed, AiChoice.CLOUD);
+        directory.setAiChoice(narrowed, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(narrowed, AiChoice.CLOUD, "2026-12-23");
         assertThat(narrowings(narrowed))
                 .as("a first answer that serves AI, and a wider one")
                 .isEmpty();
 
-        directory.setAiChoice(narrowed, AiChoice.IN_HOUSE_ONLY);
-        directory.setAiChoice(narrowed, AiChoice.NO_AI);
-        directory.setAiChoice(narrowed, AiChoice.NO_AI);
-        directory.setAiChoice(narrowed, AiChoice.CLOUD);
+        directory.setAiChoice(narrowed, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(narrowed, AiChoice.NO_AI, "2026-12-23");
+        directory.setAiChoice(narrowed, AiChoice.NO_AI, "2026-12-23");
+        directory.setAiChoice(narrowed, AiChoice.CLOUD, "2026-12-23");
         assertThat(narrowings(narrowed)).containsExactly("IN_HOUSE_ONLY", "NO_AI");
 
         long refused = accountId("Refusing developer");
-        directory.setAiChoice(refused, AiChoice.NO_AI);
+        directory.setAiChoice(refused, AiChoice.NO_AI, "2026-12-23");
         assertThat(narrowings(refused))
                 .as("a first No AI stops the team reviews that ran without an answer")
                 .containsExactly("NO_AI");

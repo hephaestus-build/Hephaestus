@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
@@ -30,7 +31,11 @@ describe("the account AI choice on the settings page", () => {
 		expect(bodies).toStrictEqual([]);
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
 
-		await waitFor(() => expect(bodies).toStrictEqual([{ choice: "NO_AI" }]));
+		await waitFor(() =>
+			expect(bodies).toStrictEqual([
+				{ choice: "NO_AI", wordingVersion: AI_CHOICE_WORDING_VERSION },
+			]),
+		);
 		await waitFor(() => {
 			expect(screen.getByRole("radio", { name: NO_AI }).getAttribute("aria-checked")).toBe("true");
 			// Saved: nothing is left to submit until the answer changes again.

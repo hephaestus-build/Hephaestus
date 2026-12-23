@@ -111,11 +111,19 @@ class PrivacyJournalManifestTest {
         for (String choice : List.of("NO_AI", "IN_HOUSE_ONLY")) {
             Map<String, Object> refs = Map.of("accountId", 37L, "choice", choice, "decidedAt", decidedAt);
             assertThat(readBack(PrivacyJournalKind.AI_CHOICE_NARROWED, refs)).isEqualTo(refs);
+            var withWording = new HashMap<>(refs);
+            withWording.put("wording", "2026-12-23");
+            assertThat(readBack(PrivacyJournalKind.AI_CHOICE_NARROWED, withWording))
+                    .isEqualTo(withWording);
         }
 
         assertThatThrownBy(() -> readBack(
                         PrivacyJournalKind.AI_CHOICE_NARROWED,
                         Map.of("accountId", 37L, "choice", "CLOUD", "decidedAt", decidedAt)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> readBack(
+                        PrivacyJournalKind.AI_CHOICE_NARROWED,
+                        Map.of("accountId", 37L, "choice", "NO_AI", "decidedAt", decidedAt, "wording", "latest")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

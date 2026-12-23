@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798054200000-1" author="hephaestus">
+        <comment>The version of the wording that a person saw when they made their AI choice. Empty for a choice from before this column: it was not recorded.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE account ADD COLUMN IF NOT EXISTS ai_choice_wording varchar(32)</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE account DROP COLUMN IF EXISTS ai_choice_wording</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

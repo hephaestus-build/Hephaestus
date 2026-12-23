@@ -119,7 +119,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `ACCOUNT_SUSPENDED` | `accountId` | the journal event |
 | `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
-| `AI_CHOICE_NARROWED` | `accountId`, `choice`, `decidedAt` | the fact's object in the journal bucket: the event does not carry `choice` or `decidedAt` |
+| `AI_CHOICE_NARROWED` | `accountId`, `choice`, `decidedAt`, and `wording` when the fact has it | the fact's object in the journal bucket: the event does not carry `choice`, `decidedAt` or `wording` |
 | `TEAM_WORK_END_CHANGED` | `workspaceId`, `endScope`, `cleared`, for a set `endsOnDay` and `keepUntilDay`, and for `TEAM_PROJECT` also `teamId` | `team_work.retention.changed` |
 | `RESEARCH_DATASET_RELEASED` | `datasetId`, `workspaceId`, `receiptDigest`, `releasedAt`, `windowFrom`, `windowTo`, `useUntil`, `subjectLinks` | the fact's object in the journal bucket |
 | `RESEARCH_REMOVAL_OWED` | `datasetId`, `rowKey`, `reason` | the journal event |
@@ -220,6 +220,7 @@ Rules for these kinds:
 - `AI_CHOICE_NARROWED`: a person chose less AI than before, or answered **No AI** first. `choice` is `NO_AI` or `IN_HOUSE_ONLY`, and `decidedAt` is the time of the choice.
   If you have only the event, give `NO_AI` as the `choice`, and the recording time as `decidedAt`.
   Then AI stays off for the person until they choose again.
+  `wording` is the version of the wording that the person saw. Leave it out if you do not have it.
   A choice that permits more is not a fact. After the restore, the person must make it again.
 - `MEMBERSHIP_ENDED`: recovery takes the person out of every team project of that workspace.
   It deletes their notes on the team work that they submitted there. The work stays with its team.
