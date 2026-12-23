@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspend
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
+import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import io.netty.resolver.DefaultAddressResolverGroup;
@@ -98,8 +99,7 @@ public class GitHubAppTokenService
         this.privateKey = credentialsConfigured ? loadKey(privateKeyRes, privateKeyPem) : generateEphemeralRsaKey();
         // An uninstall runs while a disconnect holds the connection's lifecycle lock, so no call may wait without
         // bound.
-        HttpClient httpClient = HttpClient.create()
-                .resolver(DefaultAddressResolverGroup.INSTANCE)
+        HttpClient httpClient = WebClientConnectors.httpClient(DefaultAddressResolverGroup.INSTANCE)
                 .responseTimeout(Duration.ofSeconds(15));
         this.webClient = webClients
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
