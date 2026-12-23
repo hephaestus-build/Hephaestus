@@ -72,8 +72,8 @@ jobs:
       windows: ${{ steps.filter.outputs.windows != 'false' || steps.filter.outputs.windows-scripts != 'false' }}
       clean-install: ${{ steps.filter.outputs.clean-install }}
       evals: ${{ steps.filter.outputs.evals }}
-      # The seeded upgrade installs the merge group's candidate image, even for a drill-only change.
-      server-image: ${{ steps.filter.outputs.server-image == 'true' || steps.filter.outputs.docker-config == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.image-scan == 'true' || (github.event_name == 'merge_group' && steps.filter.outputs.database-upgrade == 'true') }}
+      # The seeded upgrade installs the run's candidate image, even for a drill-only change.
+      server-image: ${{ steps.filter.outputs.server-image == 'true' || steps.filter.outputs.docker-config == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.image-scan == 'true' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && steps.opt_in.outputs.full == 'true')) && steps.filter.outputs.database-upgrade == 'true') }}
       e2e: ${{ steps.filter.outputs.e2e }}
       extension-e2e: ${{ steps.filter.outputs.extension-e2e }}
       api-clients: ${{ steps.filter.outputs.api-clients }}
@@ -84,7 +84,11 @@ jobs:
       postgres-image: ${{ steps.filter.outputs.postgres-image }}
       postgres-drill: ${{ steps.filter.outputs.postgres-drill }}
       # Main checks the merged commit again against the releases available at the time of the push.
-      seeded-upgrade: ${{ (github.event_name == 'merge_group' || github.event_name == 'push') && steps.filter.outputs.database-upgrade == 'true' }}
+      # `ci:full` runs it on a pull request that builds its images: one of this repository, and ready
+      # for review or with `ci:images`. `images` below has the same condition.
+      seeded-upgrade: ${{ (github.event_name == 'merge_group' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.full == 'true' && (github.event.pull_request.draft != true || steps.opt_in.outputs.images == 'true'))) && steps.filter.outputs.database-upgrade == 'true' }}
+      # Whether `ci:full` selects the PostgreSQL build of that upgrade, so no job aliases the image.
+      upgrade-postgres: ${{ (github.event_name != 'push' && steps.opt_in.outputs.full == 'true' && steps.filter.outputs.database-upgrade == 'true') }}
       # Only a merge group starts the server image it builds, when the image or the chart's JVM options change.
       queue-server-image: ${{ (github.event_name == 'merge_group' && (steps.filter.outputs.server-image == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.kubernetes == 'true')) }}
       # The platforms whose server image starts when `queue-server-image` is true: always amd64, and arm64 too when
@@ -182,9 +186,10 @@ jobs:
       # except on a draft.
       head-images: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true'))) }}
       # Whether this run builds images at all: every event except a pull request, unless that pull
-      # request is a release candidate, needs head images or moves the advisory snapshot. The merge
-      # group builds every other changed image before it lands. ci-cd.mdx § The `ci:images` label.
-      images: ${{ github.event_name != 'pull_request' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true' || steps.filter.outputs.advisory-snapshot == 'true')))) }}
+      # request is a release candidate, needs head images, moves the advisory snapshot or runs the
+      # seeded upgrade. The merge group builds every other changed image before it lands. ci-cd.mdx
+      # § The `ci:images` label.
+      images: ${{ github.event_name != 'pull_request' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true' || steps.filter.outputs.advisory-snapshot == 'true' || (steps.opt_in.outputs.full == 'true' && steps.filter.outputs.database-upgrade == 'true'))))) }}
       # A head that only moved `next/` migrations to later names after the last green head of this pull
       # request (scripts/detect-rename-only.ts). It runs Security, which holds the order guard, the server
       # package and the Generated API replay; the rest of the fast tier is reduced, not empty.
@@ -972,7 +977,9 @@ jobs:
               - 'scripts/lib/process.ts'
               - 'scripts/lib/restore-probe.ts'
               - '.github/actions/postgres-image/**'
-            # The drill, the changelog and the fixtures it reads.
+            # The drill, the changelog and the fixtures it reads. The candidate also creates a workspace and
+            # checks a token against the drill's stand-in for GitHub and GitLab (release-upgrade-recorder.ts).
+            # So a new question to a provider on that path can fail the drill too.
             database-upgrade:
               - '.github/workflows/release-upgrade.yml'
               - '.migration/**'
@@ -997,6 +1004,13 @@ jobs:
               - 'server/application/src/test/resources/db/cutover-seeds/**'
               - 'server/application/src/test/resources/db/practice-native/assert-migrated.sql'
               - 'server/application/src/test/resources/db/practice-native/result-parent.sql'
+              - 'server/application/src/main/java/**/workspaces/WorkspaceCreationService.java'
+              - 'server/application/src/main/java/**/workspaces/WorkspaceRegistryController.java'
+              - 'server/application/src/main/java/**/workspaces/dto/CreateWorkspaceRequestDTO.java'
+              - 'server/application/src/main/java/**/workspaces/spi/FirstSource*.java'
+              - 'server/application/src/main/java/**/connections/connection/ConnectedFirstSource.java'
+              - 'server/application/src/main/java/**/connections/provider/calls/**'
+              - 'server/application/src/main/java/**/connections/provider/{github,gitlab}/{client,connection}/**'
             # What a cluster install of the chart exercises: the chart, its scripts, the server's sandbox
             # runtime and what it binds, and the agent image that its sandboxes run. A change to the
             # one-host platform files runs it too; the k3s smoke itself runs only at a release or by
@@ -1824,9 +1838,9 @@ jobs:
       scan-images: ${{ needs.detect-changes.outputs.release-preflight != 'true' }}
       application_server_changed: ${{ (needs.detect-changes.outputs.server-image == 'true' || needs.detect-changes.outputs.kubernetes == 'true' || needs.detect-changes.outputs.all-images == 'true') && 'true' || 'false' }}
       agent_images_changed: ${{ (needs.detect-changes.outputs.agent-images == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true') && 'true' || 'false' }}
-      # Image inputs decide whether a PR aliases PostgreSQL. The `postgres` input below selects the
-      # additional image builds needed for upgrade and startup checks.
-      postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true' || needs.detect-changes.outputs.queue-server-image == 'true') && 'true' || 'false' }}
+      # Decides whether a PR aliases PostgreSQL. A run that builds it, because its inputs changed or a
+      # check needs it, does not: both would write the tag of the head commit.
+      postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true' || needs.detect-changes.outputs.upgrade-postgres == 'true' || needs.detect-changes.outputs.queue-server-image == 'true') && 'true' || 'false' }}
       alias_base: ${{ needs.detect-changes.outputs.alias-base }}
       dockerfile_images: ${{ (needs.detect-changes.outputs.should_skip != 'true' && needs.detect-changes.outputs.draft != 'true' && needs.detect-changes.outputs.images == 'true' && (needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.head-images == 'true' || needs.detect-changes.outputs.any-code == 'true' || needs.detect-changes.outputs.ci-config == 'true' || needs.detect-changes.outputs.kubernetes == 'true')) && 'true' || 'false' }}
       application-artifact: server-build-${{ github.run_id }}
@@ -1904,6 +1918,11 @@ jobs:
     permissions:
       contents: read
       packages: read
+    with:
+      # A pull request builds its images from the merge commit `github.sha`, and its head commit only
+      # tags them. The drill comes from the tree of the images.
+      candidate-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      candidate-source-sha: ${{ github.sha }}
 
   # The image's JVM settings rest on facts that a code or JDK change can break unseen: the AOT cache
   # loads under the chart's options, the memory calculator's class count covers a run without the

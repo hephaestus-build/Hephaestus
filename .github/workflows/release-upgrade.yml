@@ -2,8 +2,9 @@ name: Release / Seeded upgrade
 
 on:
   workflow_call:
-    # A release passes all four; the merge group passes none, so the resolver takes the last release
-    # from the tags and the images of this commit.
+    # A release passes the first four. CI passes the commit that tags its images (`candidate-sha`) and the
+    # commit they were built from (`candidate-source-sha`), so the resolver takes the last release from the
+    # tags in that source.
     inputs:
       previous-version:
         description: >-
@@ -19,6 +20,9 @@ on:
         type: string
         required: false
       candidate-source-sha:
+        type: string
+        required: false
+      candidate-sha:
         type: string
         required: false
   workflow_dispatch:

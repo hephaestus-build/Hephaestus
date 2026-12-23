@@ -520,7 +520,8 @@ The 1.0 cutover dropped every earlier pending contraction.
    It compares the fingerprint of the upgraded schema with a fresh install.
    It checks readiness, seeded relationships, the practice catalog and authenticated reads.
    Release publication depends on this upgrade. The same procedure runs weekly.
-   A merge group runs it on its own images when it changes a changelog or `UpgradeFloor`.
+   A merge group runs it on its own images when it changes an upgrade input, such as a changelog or `UpgradeFloor`.
+   [`ci:full`](./ci-cd.mdx#reproduce-a-queue-tier-failure) runs it on a pull request with such a change.
    Thus, a migration that breaks the upgrade fails before it merges.
    [Previous release on the new schema](#previous-release-on-the-new-schema) describes its other checks.
    A second job of the same workflow runs `scripts/postgres-major-upgrade-test.ts`.
