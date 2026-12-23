@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
@@ -77,6 +78,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Reader
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
@@ -315,7 +317,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(issueTypeSyncService.syncIssueTypesForScope(SCOPE_ID)).thenAnswer(endedOnce(0));
         when(issueSyncService.syncForRepository(any(), any(), any(), any()))
                 .thenAnswer(endedOnce(new RecentSyncResult(SyncResult.completed(3), null)));
-        when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme")).thenAnswer(endedOnce(0));
+        when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme")).thenAnswer(endedOnce(OptionalInt.of(0)));
         when(issueDependencySyncService.syncDependenciesForScope(SCOPE_ID)).thenAnswer(endedOnce(0));
         when(subIssueSyncService.syncSubIssuesForScope(SCOPE_ID)).thenAnswer(endedOnce(0));
         var handle = mock(SyncExecutionHandle.class);
@@ -703,6 +705,22 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncSyncTarget(target)).isFalse();
         verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Issue sync: ABORTED_ERROR");
+    }
+
+    /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */
+    @Test
+    void shouldRecordTheTeamSyncOnlyWhenGitHubListedEveryTeam() {
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID)).thenReturn(List.of(syncTarget(null, null)));
+        when(syncTargetProvider.getSyncMetadata(SCOPE_ID))
+                .thenReturn(Optional.of(new SyncMetadata(SCOPE_ID, "Workspace", "acme", null, null, null, null)));
+        when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme"))
+                .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
+
+        service.syncAllRepositories(SCOPE_ID);
+        verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(any(), any());
+
+        service.syncAllRepositories(SCOPE_ID);
+        verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(SCOPE_ID), any());
     }
 
     @Test

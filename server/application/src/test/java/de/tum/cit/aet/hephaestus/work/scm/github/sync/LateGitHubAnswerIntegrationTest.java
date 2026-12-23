@@ -333,7 +333,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(() -> teamSync.syncTeamsForOrganization(workspaceId, login))
                     .isInstanceOf(ConnectionEndedException.class);
         } else {
-            assertThat(teamSync.syncTeamsForOrganization(workspaceId, login)).isOne();
+            assertThat(teamSync.syncTeamsForOrganization(workspaceId, login)).hasValue(1);
         }
 
         assertThat(teams.findAllByOrganizationId(organizationId(login))).hasSize(disconnects ? 0 : 1);
@@ -357,7 +357,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         });
 
         assertThat(teamSync(observed).syncTeamsForOrganization(workspaceId, login))
-                .isEqualTo(2);
+                .hasValue(2);
 
         // A disconnect waits for one team's write, not for those of the whole organization.
         assertThat(committed).containsExactly(0L, 1L);

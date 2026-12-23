@@ -52,6 +52,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -128,19 +129,19 @@ public class GitHubTeamSyncService {
      *
      * @param scopeId       the scope ID for authentication
      * @param organizationLogin the GitHub organization login to sync teams for
-     * @return number of teams synced
+     * @return the number of teams synced; empty when GitHub did not list every team, also if the listed ones are stored
      */
-    public int syncTeamsForOrganization(Long scopeId, String organizationLogin) {
+    public OptionalInt syncTeamsForOrganization(Long scopeId, String organizationLogin) {
         if (organizationLogin == null || organizationLogin.isBlank()) {
             log.warn("Skipped team sync: reason=missingOrgLogin, scopeId={}", scopeId);
-            return 0;
+            return OptionalInt.empty();
         }
         String logScopeId = scopeId.toString();
 
         Organization organization = teamProcessor.findOrganization(organizationLogin);
         if (organization == null) {
             log.warn("Skipped team sync: reason=organizationNotFound, scopeId={}", logScopeId);
-            return 0;
+            return OptionalInt.empty();
         }
         Long organizationId = organization.getId();
         Long organizationNativeId = organization.getNativeId();
@@ -240,7 +241,7 @@ public class GitHubTeamSyncService {
                             scopeId);
                     if (members != null && members.status() == Listing.TEAM_CHANGED) {
                         log.warn("Discarded team listing: reason=memberPageTeamChanged, scopeId={}", logScopeId);
-                        return 0;
+                        return OptionalInt.empty();
                     }
                     var repositories = repositoryEdges(
                             client,
@@ -250,7 +251,7 @@ public class GitHubTeamSyncService {
                             scopeId);
                     if (repositories != null && repositories.status() == Listing.TEAM_CHANGED) {
                         log.warn("Discarded team listing: reason=repositoryPageTeamChanged, scopeId={}", logScopeId);
-                        return 0;
+                        return OptionalInt.empty();
                     }
                     fetched.add(new FetchedTeam(graphQlTeam, members, repositories));
                 }
@@ -280,9 +281,9 @@ public class GitHubTeamSyncService {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                     classification, 0, MAX_RETRY_ATTEMPTS, "team sync", "scopeId", logScopeId, log))) {
-                return 0;
+                return OptionalInt.empty();
             }
-            return 0;
+            return OptionalInt.empty();
         }
 
         if (!complete) {
@@ -306,7 +307,7 @@ public class GitHubTeamSyncService {
                 stored.size(),
                 permissions,
                 complete);
-        return stored.size();
+        return complete ? OptionalInt.of(stored.size()) : OptionalInt.empty();
     }
 
     /** One team as GitHub listed it, with its member and repository edges; null where GitHub sent none. */
