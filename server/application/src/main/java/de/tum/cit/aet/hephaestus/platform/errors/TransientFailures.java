@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.errors;
 
+import io.netty.channel.unix.Errors;
 import io.netty.handler.timeout.ReadTimeoutException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
@@ -51,6 +52,8 @@ public final class TransientFailures {
                     || cause instanceof WebClientRequestException
                     // WebClient wraps no failure that comes after the headers of an answer.
                     || cause instanceof PrematureCloseException
+                    // A reset by the other side on Linux. Elsewhere Netty gives a SocketException.
+                    || cause instanceof Errors.NativeIoException
                     || cause instanceof ReadTimeoutException) {
                 return true;
             }
