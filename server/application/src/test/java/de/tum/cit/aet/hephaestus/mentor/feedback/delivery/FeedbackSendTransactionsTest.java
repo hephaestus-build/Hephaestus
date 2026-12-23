@@ -405,6 +405,7 @@ class FeedbackSendTransactionsTest {
         transactions.ended(1, id, action, ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, false);
 
         verify(actions, times(released)).resolveUncertainty(1, action, UncertaintyResolution.FOUND);
+        verify(actions, times(released)).resolveUncertainty(anyLong(), any(), any());
         verify(copies, times(released)).failUnstarted(1, id);
     }
 

@@ -164,7 +164,10 @@ class FeedbackOwnCopyEditorTest {
     @Test
     void shouldWaitWhenTheProviderLimitsTheReadbackOfAStartedNote() {
         first = note(edit, 1, FeedbackCopyState.WRITE_STARTED);
-        when(reader.read(eq(target), anyList())).thenThrow(LIMIT);
+        when(reader.read(eq(target), anyList()))
+                .thenThrow(LIMIT)
+                .thenAnswer(call -> List.of(new CopyReadback(
+                        second.getId(), CopyReadback.Status.FOUND, "words", "words", ANCHOR, false, false)));
 
         assertThat(edit()).isSameAs(LIMIT);
 
