@@ -30,6 +30,7 @@ public class ApiWebTestClient {
             "/admin/provider-resource-cleanup/**",
             "/workspaces/{workspaceSlug}/dead-letters/**",
             "/admin/dead-letters/**",
+            "/admin/person-data/erased-namespaces",
             "/workspaces/{workspaceSlug}/sync/progress",
             // Connecting a tool, and what it covers
             "/workspaces/gitlab/**",
