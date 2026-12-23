@@ -7,7 +7,7 @@ import com.slack.api.model.block.composition.MarkdownTextObject;
 import com.slack.api.model.block.composition.PlainTextObject;
 import com.slack.api.model.block.element.ButtonElement;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -148,7 +148,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         if (target.kind() == EffectKind.RETRACT) return retraction.retract(attempt, proof, target);
 
         Instant observedAt = clock.instant();
-        var bound = bind(route, Purpose.WORK).orElse(null);
+        var bound = bind(route, ConnectionPurpose.WORK).orElse(null);
         if (bound == null && !attempt.writeStarted() && !workspaceActive(route.workspaceId())) {
             return new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
         }
@@ -194,7 +194,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         boolean deletesAtReceipt = retract && target.providerRef() != null;
         SlackMessageService.BoundRoute bound;
         try {
-            bound = bind(route, Purpose.RESTORE_READBACK).orElse(null);
+            bound = bind(route, ConnectionPurpose.RESTORE_READBACK).orElse(null);
         } catch (CredentialUnreadableException unreadable) {
             return unread(check, unreadable, CREDENTIAL_UNREADABLE, false, deletesAtReceipt);
         }
@@ -234,7 +234,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     /** The route's own Slack connection; empty without Slack or once that connection is gone or replaced. */
-    private Optional<SlackMessageService.BoundRoute> bind(Route route, Purpose purpose) {
+    private Optional<SlackMessageService.BoundRoute> bind(Route route, ConnectionPurpose purpose) {
         var slack = messages.getIfAvailable();
         return slack == null ? Optional.empty() : slack.bind(route, purpose);
     }

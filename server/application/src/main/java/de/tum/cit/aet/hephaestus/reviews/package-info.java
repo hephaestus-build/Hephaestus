@@ -30,6 +30,7 @@
             "agentruns::sandbox",
             "agentruns::spi",
             "agentruns::stage-telemetry",
+            "connections::connection",
             "connections::provider",
             "connections::spi",
             "delivery::spi",

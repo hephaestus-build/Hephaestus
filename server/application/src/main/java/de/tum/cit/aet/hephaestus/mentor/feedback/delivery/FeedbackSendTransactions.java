@@ -493,8 +493,8 @@ public class FeedbackSendTransactions {
      * copies. Restore proof covers the copies it found. Leave the planned copies for restore readback.
      *
      * <p>However the send ended, the feedback's uncertain write settles here once its copies are known: the send can
-     * store the last receipt and then end without {@link #finish}, or an edit can use up its attempts while it waits
-     * between two comments, and a write that nothing settles holds its work. The lane lets no send write while an
+     * store the last receipt and then end without {@link #finish}, or an edit can lose its lease between two
+     * comments, and a write that nothing settles holds its work. The lane lets no send write while an
      * earlier write is uncertain, so a feedback has at most one.
      */
     @Transactional(propagation = Propagation.MANDATORY)

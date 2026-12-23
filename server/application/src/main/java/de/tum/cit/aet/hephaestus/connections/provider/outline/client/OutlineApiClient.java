@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException.Reason;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineApiKey;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineAuth;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
@@ -19,6 +20,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -151,24 +153,26 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     }
 
     /** Lists the collections the token can see ({@code collections.list}); the catalog pass refreshes mirrored-collection metadata. */
-    public List<OutlineCollectionModel> listCollections(String serverUrl, String token) {
-        return listCollections(serverUrl, token, MAX_PAGES);
+    public List<OutlineCollectionModel> listCollections(String serverUrl, String token, PageReader pages) {
+        return listCollections(serverUrl, token, MAX_PAGES, pages);
     }
 
     /**
-     * {@link #listCollections(String, String)} under an explicit page cap — interactive admin paths pass a
+     * {@link #listCollections(String, String, PageReader)} under an explicit page cap — interactive admin paths pass a
      * small cap so a pathological instance cannot stall a request thread; a hit cap logs and returns partial.
      */
     public List<OutlineCollectionModel> listCollections(String serverUrl, String token, int maxPages) {
+        return listCollections(serverUrl, token, maxPages, Supplier::get);
+    }
+
+    private List<OutlineCollectionModel> listCollections(
+            String serverUrl, String token, int maxPages, PageReader pages) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         List<OutlineCollectionModel> all = new ArrayList<>();
         for (int page = 0, offset = 0; page < maxPages; page++, offset += PAGE_LIMIT) {
-            OutlineResponse<List<OutlineCollectionModel>> body = post(
-                    resolvedUrl,
-                    token,
-                    "/api/collections.list",
-                    Map.of("offset", offset, "limit", PAGE_LIMIT),
-                    COLLECTION_LIST);
+            Map<String, Object> request = Map.of("offset", offset, "limit", PAGE_LIMIT);
+            OutlineResponse<List<OutlineCollectionModel>> body =
+                    pages.read(() -> post(resolvedUrl, token, "/api/collections.list", request, COLLECTION_LIST));
             List<OutlineCollectionModel> pageData = body == null ? null : body.data();
             if (pageData == null || pageData.isEmpty()) {
                 return all;
@@ -202,26 +206,24 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
      * Lists per-document metadata ({@code documents.list}, newest-{@code updatedAt} first). Ordering matters:
      * the sync spends its bounded export budget front-to-back, and {@code updatedAt} is the incremental cursor.
      */
-    public List<OutlineDocumentModel> listDocuments(String serverUrl, String token, String collectionId) {
+    public List<OutlineDocumentModel> listDocuments(
+            String serverUrl, String token, String collectionId, PageReader pages) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         List<OutlineDocumentModel> all = new ArrayList<>();
         for (int page = 0, offset = 0; page < MAX_PAGES; page++, offset += PAGE_LIMIT) {
-            OutlineResponse<List<OutlineDocumentModel>> body = post(
-                    resolvedUrl,
-                    token,
-                    "/api/documents.list",
-                    Map.of(
-                            "collectionId",
-                            collectionId,
-                            "offset",
-                            offset,
-                            "limit",
-                            PAGE_LIMIT,
-                            "sort",
-                            "updatedAt",
-                            "direction",
-                            "DESC"),
-                    DOCUMENT_LIST);
+            Map<String, Object> request = Map.of(
+                    "collectionId",
+                    collectionId,
+                    "offset",
+                    offset,
+                    "limit",
+                    PAGE_LIMIT,
+                    "sort",
+                    "updatedAt",
+                    "direction",
+                    "DESC");
+            OutlineResponse<List<OutlineDocumentModel>> body =
+                    pages.read(() -> post(resolvedUrl, token, "/api/documents.list", request, DOCUMENT_LIST));
             List<OutlineDocumentModel> pageData = requirePage(body, "documents.list", collectionId);
             if (pageData.isEmpty()) {
                 return all;
@@ -256,39 +258,73 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
      * Lists a collection's ARCHIVED documents ({@code documents.list} with {@code statusFilter:["archived"]}).
      * Outline's default listing excludes archived documents, so without this call the tombstone-by-absence
      * sweep would wipe an archived (soft-deleted, recoverable) document as a permanent delete.
+     *
+     * <p>The order is by creation, which never changes. By change, a document could move to a page that was read
+     * already: Outline also saves the archived children of a document that somebody archives.
+     *
+     * <p>Two documents can have the same time of creation, and Outline may give those in another order for each request.
+     * So each page after the first starts with a document that is newer than the last one read, and all documents of
+     * that last time come again. If a page does not start with a newer one, a document left the archive meanwhile and
+     * one can be missing. The sweep would erase it, so the list fails. For a document that is not archived, the document
+     * tree of the collection shows that it is still there.
      */
-    public List<OutlineDocumentModel> listArchivedDocuments(String serverUrl, String token, String collectionId) {
+    public List<OutlineDocumentModel> listArchivedDocuments(
+            String serverUrl, String token, String collectionId, PageReader pages) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
-        List<OutlineDocumentModel> all = new ArrayList<>();
-        for (int page = 0, offset = 0; page < MAX_PAGES; page++, offset += PAGE_LIMIT) {
-            OutlineResponse<List<OutlineDocumentModel>> body = post(
-                    resolvedUrl,
-                    token,
-                    "/api/documents.list",
-                    Map.of(
-                            "collectionId",
-                            collectionId,
-                            "offset",
-                            offset,
-                            "limit",
-                            PAGE_LIMIT,
-                            "sort",
-                            "updatedAt",
-                            "direction",
-                            "DESC",
-                            "statusFilter",
-                            List.of("archived")),
-                    DOCUMENT_LIST);
+        Map<String, OutlineDocumentModel> all = new LinkedHashMap<>();
+        Instant lastRead = null;
+        int start = 0;
+        for (int page = 0; page < MAX_PAGES; page++) {
+            Map<String, Object> request = Map.of(
+                    "collectionId",
+                    collectionId,
+                    "offset",
+                    start,
+                    "limit",
+                    PAGE_LIMIT,
+                    "sort",
+                    "createdAt",
+                    "direction",
+                    "DESC",
+                    "statusFilter",
+                    List.of("archived"));
+            OutlineResponse<List<OutlineDocumentModel>> body =
+                    pages.read(() -> post(resolvedUrl, token, "/api/documents.list", request, DOCUMENT_LIST));
             List<OutlineDocumentModel> pageData = requirePage(body, "documents.list[archived]", collectionId);
-            if (pageData.isEmpty()) {
-                return all;
+            if (lastRead != null && (pageData.isEmpty() || !isNewer(pageData.getFirst(), lastRead))) {
+                throw new OutlineApiException("The archived documents of collection "
+                        + collectionId
+                        + " changed while Hephaestus read them. The next sync reads them again.");
             }
-            all.addAll(pageData);
+            for (OutlineDocumentModel document : pageData) {
+                if (document.getId() != null) all.putIfAbsent(document.getId(), document);
+            }
             if (pageData.size() < PAGE_LIMIT) {
-                return all;
+                return List.copyOf(all.values());
             }
+            lastRead = pageData.getLast().getCreatedAt();
+            int newer = lastNewer(pageData, lastRead);
+            // The next request would be the same one.
+            if (newer < 1) {
+                throw new OutlineApiException("Collection "
+                        + collectionId
+                        + " has too many archived documents with the same time of creation to read each of them.");
+            }
+            start += newer;
         }
         throw pageCapExhausted("documents.list[archived]", collectionId, all.size());
+    }
+
+    /** The place of the last document that is newer than {@code time}, or -1. */
+    private static int lastNewer(List<OutlineDocumentModel> pageData, @Nullable Instant time) {
+        for (int row = pageData.size() - 1; row >= 0; row--) {
+            if (time != null && isNewer(pageData.get(row), time)) return row;
+        }
+        return -1;
+    }
+
+    private static boolean isNewer(OutlineDocumentModel document, Instant time) {
+        return document.getCreatedAt() != null && document.getCreatedAt().isAfter(time);
     }
 
     /**

@@ -2348,7 +2348,19 @@ So the card compares the highest generation of the replaced copies.
    A copy that is still on the work while its retraction waits or failed is `POSTED`.
    After a withdrawal, a retracted copy counts as posted when the provider did not confirm its restore (`TRANSIENT`).
 2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
+   Rule 3 comes first for an edit that is not confirmed on each comment.
+   The comments of such an edit are on the work.
 3. Any posted copy is `POSTED`. This includes a partial post.
+   While an edit of that copy is not on each of its comments, the card's `edit` field says so.
+   It is `RUNNING` until the send of the edit ends.
+   After that it is `PARTIAL` if the edit is on some of the comments.
+   It is also `PARTIAL` if the result of a write is unknown.
+   It is absent if the edit reached no comment.
+   It is also absent after a withdrawal.
+   An edit by a later review has its own card.
+   While its send runs, that card is also `POSTED`, with no command.
+   After an end with an unknown write, the card stays like this, with `PARTIAL`.
+   It links all comments. If the edit of one comment failed and no result is unknown, it links only those with the new words.
 4. A restore of retracted copies is `POSTING` while its send runs.
    The send restores only a copy whose result is not marked incorrect.
    Its start time is the later of the time that its send was queued and the restore decision.

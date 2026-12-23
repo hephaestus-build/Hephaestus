@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,9 +30,8 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
     private final StoredConnectionQuery connections;
-    private final CredentialReader credentials;
+    private final StoredCredentials credentials;
     private final OutlineOriginPolicy originPolicy;
-    private final WorkspaceSummaryQuery workspaceStates;
     private final ConnectionProblemRecorder recorder;
 
     @Override
@@ -61,19 +60,28 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
 
     @Override
     public Optional<BearerToken> keyOf(Grant grant) {
-        return active(grant.workspaceId())
-                .filter(connection -> grant.equals(grantOf(connection)))
-                .flatMap(credentials::findBearerToken);
+        return Optional.ofNullable(credentials
+                .require(grant.workspaceId(), grant.connection(), ConnectionPurpose.WORK)
+                .token());
     }
 
     @Override
     public boolean isUsable(Grant grant) {
-        return keyOf(grant).isPresent();
+        try {
+            return keyOf(grant).isPresent();
+        } catch (ConnectionEndedException ended) {
+            return false;
+        }
     }
 
     @Override
-    public Optional<Grant> current(Grant grant) {
-        return find(grant.ref()).filter(grant::equals);
+    public boolean isCurrent(Grant grant) {
+        return credentials.isCurrent(grant.workspaceId(), grant.connection(), ConnectionPurpose.WORK);
+    }
+
+    @Override
+    public void requireCurrent(Grant grant) {
+        credentials.requireCurrent(grant.workspaceId(), grant.connection(), ConnectionPurpose.WORK);
     }
 
     @Override
@@ -116,10 +124,7 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
         return connection.config() instanceof OutlineConfig config
                 && isNamed(config.teamId())
                 && isNamed(config.serverUrl())
-                && workspaceStates
-                        .findState(connection.workspaceId())
-                        .filter(WorkspaceState::active)
-                        .isPresent();
+                && credentials.admits(connection, ConnectionPurpose.WORK);
     }
 
     private static boolean isNamed(@Nullable String value) {

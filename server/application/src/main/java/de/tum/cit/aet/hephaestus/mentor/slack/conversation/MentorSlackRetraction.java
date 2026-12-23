@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -37,13 +37,13 @@ final class MentorSlackRetraction {
     private static final Duration RETRACT_WAIT = Duration.ofMinutes(1);
     private static final Duration SILENCED_WAIT = Duration.ofMinutes(5);
 
-    private final BiFunction<Route, Purpose, Optional<SlackMessageService.BoundRoute>> bind;
+    private final BiFunction<Route, ConnectionPurpose, Optional<SlackMessageService.BoundRoute>> bind;
     private final LongPredicate workspaceActive;
     private final Clock clock;
     private final MentorSlackWire wire;
 
     MentorSlackRetraction(
-            BiFunction<Route, Purpose, Optional<SlackMessageService.BoundRoute>> bind,
+            BiFunction<Route, ConnectionPurpose, Optional<SlackMessageService.BoundRoute>> bind,
             LongPredicate workspaceActive,
             Clock clock,
             MentorSlackWire wire) {
@@ -80,7 +80,10 @@ final class MentorSlackRetraction {
             Optional<SlackMessageService.BoundRoute> binding;
             try {
                 binding = bind.apply(
-                        route, retract.reason() == RetractReason.ERASURE ? Purpose.PERSON_ERASURE : Purpose.WORK);
+                        route,
+                        retract.reason() == RetractReason.ERASURE
+                                ? ConnectionPurpose.PERSON_ERASURE
+                                : ConnectionPurpose.WORK);
             } catch (MissingCredentialKeyException missing) {
                 return await(attempt, retract.reason(), deadline, ActionStopReason.NOT_CONFIGURED);
             } catch (CredentialUnreadableException unreadable) {

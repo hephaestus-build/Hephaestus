@@ -3,14 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResourcesFixture;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -38,7 +34,7 @@ class HeldResourcesTest extends BaseUnitTest {
                 .filter(answers -> answers.kind() != missing)
                 .toList();
 
-        assertThatThrownBy(() -> resources(others))
+        assertThatThrownBy(() -> ConnectionResourcesFixture.resources(others))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(missing.name());
     }
@@ -48,7 +44,7 @@ class HeldResourcesTest extends BaseUnitTest {
         var held = HeldResourcesFixture.ofEachKind(URLS);
 
         assertThat(held).extracting(HeldResources::kind).doesNotContain(IntegrationKind.FIGMA);
-        assertThatCode(() -> resources(held)).doesNotThrowAnyException();
+        assertThatCode(() -> ConnectionResourcesFixture.resources(held)).doesNotThrowAnyException();
     }
 
     @Test
@@ -56,7 +52,7 @@ class HeldResourcesTest extends BaseUnitTest {
         List<HeldResources> twice = new ArrayList<>(HeldResourcesFixture.ofEachKind(URLS));
         twice.addAll(HeldResourcesFixture.ofEachKind(URLS));
 
-        assertThatThrownBy(() -> resources(twice)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> ConnectionResourcesFixture.resources(twice)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -85,10 +81,5 @@ class HeldResourcesTest extends BaseUnitTest {
                                 IntegrationKind.GITLAB,
                                 IntegrationKind.SLACK,
                                 IntegrationKind.OUTLINE));
-    }
-
-    private static ConnectionResources resources(List<HeldResources> held) {
-        return HeldResourcesFixture.resources(
-                mock(ConnectionRepository.class), mock(ConnectionWebhooks.class), mock(CredentialReader.class), held);
     }
 }

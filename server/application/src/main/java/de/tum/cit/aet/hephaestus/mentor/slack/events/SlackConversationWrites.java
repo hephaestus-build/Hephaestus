@@ -5,6 +5,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -26,13 +29,16 @@ class SlackConversationWrites {
     private final SlackStoredConnections slackStoredConnections;
     private final ConnectionQueries connections;
     private final ConnectionLocks locks;
+    private final StoredEvents events;
     private final TransactionTemplate transactions;
 
     SlackConversationWrites(
             SlackStoredConnections slackStoredConnections,
             ConnectionQueries connections,
             ConnectionLocks locks,
+            StoredEvents events,
             TransactionTemplate transactions) {
+        this.events = events;
         this.slackStoredConnections = slackStoredConnections;
         this.connections = connections;
         this.locks = locks;
@@ -58,6 +64,10 @@ class SlackConversationWrites {
                 .isPresent();
     }
 
+    boolean refusesToken(long workspaceId) {
+        return slackStoredConnections.refusesToken(workspaceId);
+    }
+
     /** A change that Slack sent before the app was removed still applies while the removed app's data is stored. */
     Optional<Long> storedWorkspace(String teamId) {
         return slackStoredConnections
@@ -77,6 +87,22 @@ class SlackConversationWrites {
                 throw new ConnectionEndedException(source.workspaceId());
             return work.getAsBoolean();
         }));
+    }
+
+    /**
+     * Ends the deliveries of a deleted message that still wait, such as for a working token, so none of them stores or
+     * answers it later. The caller looks for the stored message only after this: a delivery that is handled at the same
+     * moment either commits first or not at all.
+     */
+    void endWaiting(long workspaceId, String channelId, String ts, EventAttempt attempt) {
+        transactions.executeWithoutResult(status -> {
+            if (attempt.claim("slack.message.end-waiting"))
+                events.endByHeader(
+                        workspaceId,
+                        IntegrationKind.SLACK,
+                        SlackEventHeaders.SOURCE,
+                        SlackEventHeaders.source(channelId, ts));
+        });
     }
 
     /** Runs {@code work}, which changes stored data only, unless the team's data is gone. */

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 import static com.slack.api.model.block.Blocks.asBlocks;
 import static com.slack.api.model.block.Blocks.section;
 import static com.slack.api.model.block.composition.BlockCompositions.markdownText;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assumptions.assumeThat;
 import static org.mockito.Mockito.mock;
@@ -14,15 +15,16 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialReaders;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
-import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import java.util.List;
 import java.util.Optional;
@@ -61,9 +63,6 @@ class SlackMessageServiceLiveTest {
         ReflectionTestUtils.setField(connection, "id", 42L);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken(botToken, null), converter);
-        // Prove the round-trip before we ever hit Slack: the stored blob decrypts back to the token.
-        assertThatCode(() -> CredentialReaders.forTests(converter).credentialsOf(connection))
-                .doesNotThrowAnyException();
 
         ConnectionRepository connections = mock(ConnectionRepository.class);
         var stored =
@@ -73,10 +72,15 @@ class SlackMessageServiceLiveTest {
         when(connections.findStored(workspaceId, IntegrationKind.SLACK, 42L)).thenReturn(Optional.of(stored));
         when(connections.findByIdAndWorkspaceId(42L, workspaceId)).thenReturn(Optional.of(connection));
 
-        var grants = new SlackGrants(
-                new StoredConnectionQuery(connections, mock(ConnectionWebhooks.class)),
-                CredentialReaders.forTests(connections, converter),
-                WorkspaceSummaryFixtures.active(workspaceId));
+        var credentials = CredentialReaders.storedCredentials(
+                connections, converter, WorkspaceSummaryFixtures.active(workspaceId));
+        var grants =
+                new SlackGrants(new StoredConnectionQuery(connections, mock(ConnectionWebhooks.class)), credentials);
+        // Prove the round-trip before we ever hit Slack: the stored blob decrypts back to the token.
+        assertThat(credentials
+                        .require(workspaceId, connection.fencingToken(), ConnectionPurpose.WORK)
+                        .token())
+                .isEqualTo(new BearerToken(botToken, null));
         var calls = LocalSlack.calls(LocalSlack.configOf(SlackProperties.SLACK), grants, (_, _, _) -> {});
 
         // The real send: block-kit payload through the app's SlackMessageService to the live channel.

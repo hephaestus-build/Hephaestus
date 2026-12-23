@@ -129,8 +129,8 @@ The server exports these meters on its private management listener.
 | `webhook.publish` | counter | Deliveries that the inbox stored (`outcome=success`) or did not store (`outcome=failure`), by `stream`, which names the provider. | `HephaestusWebhookPublishFailing` |
 | `webhook.rejected` | counter | Deliveries that the receiver refused, by `provider` and `reason`, such as `busy`, `too-slow`, `unverified`, `earlier-version` or `connection-not-active`. | `HephaestusWebhookReceiverBusy` (`reason=busy`), `HephaestusWebhookSignatureRefused` (`reason=unverified`) |
 | `integration.inbox.oldest.lock.wait.seconds` | gauge (s) | Age of the oldest continuous lock wait by `provider`. It includes the delay between retries. A provider wait ends the lock wait. An event that waits for the resume of its workspace does not count. | `HephaestusProviderEventLockWait` |
-| `integration.inbox.oldest.due.seconds` | gauge (s) | Age since receipt of the oldest due event that waits for no lock, by `provider`. An event that waits for the resume of its workspace counts. 0 if no such event exists. | `HephaestusProviderEventsWaiting` |
-| `integration.event.lag` | timer | How long an event waited in the inbox before its first handling, by `kind`. | `HephaestusEventsDelayed` |
+| `integration.inbox.oldest.due.seconds` | gauge (s) | Age since receipt of the oldest due event that waits for no lock, by `provider`. An event that waits for the resume of its workspace counts. An event that waits for a new credential does not. 0 if no such event exists. | `HephaestusProviderEventsWaiting` |
+| `integration.event.lag` | timer | How long an event waited in the inbox before its first handling, by `kind`. An event that failed and then waited for a credential counts again when it is handled after the wait. | `HephaestusEventsDelayed` |
 | `integration.event.process.duration` | timer | How long the handling of one event took, by `kind` and `outcome`: `completed`, `skipped` (the connection refused admission), `failed`, `retried`, `dropped` or `timed_out`. | `HephaestusInboxHandlerTimedOut` (`outcome=timed_out`) |
 | `integration.inbox.backlog` | gauge | Events in the inbox, by `provider` and `state`: `QUEUED`, `LEASED` or `DEAD`. | None |
 | `integration.gauge.read.timestamp` | gauge (s) | Unix time when this server last read the backlog, with `gauge="integration_inbox_backlog"`. After a failed read, the gauges keep their last values. | `HephaestusConnectionGaugesUnsampled` |
@@ -151,6 +151,32 @@ The events of a suspended workspace are not claimed, but they count in `integrat
 If an admin suspends the workspace while a handler runs, the event returns to the queue and waits for the resume.
 A notice that the Slack app was removed is the exception. Hephaestus handles it also while the workspace is suspended, so its lock wait counts as usual.
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
+
+## When an event waits for a new credential
+
+A provider can refuse the token or API key of a connection.
+An event that cannot be handled without it then fails once and waits. It uses none of its attempts and does not hold the later events of the same resource.
+A read that only completes the stored work, such as the approvals of a merge request, does not make its event wait. The event is handled without it.
+
+The admin sees the refusal as a problem of the connection, and `HephaestusConnectionCredentialRefused` fires.
+The server log has one `integration.event.credential_wait` record for each such attempt.
+
+When the provider accepts a credential again, Hephaestus handles the waiting events. You do not replay them.
+If the connection ends, they do not wait longer.
+
+Hephaestus only updates its stored data from an event that it handles more than 6 hours after its arrival.
+It starts no review from it, and it does not follow a `/hephaestus review` command.
+It neither answers nor stores a Slack direct message of that age.
+The 6 hours are `hephaestus.connections.inbox.retry.transient-window`. A replay starts them again.
+
+Two things have no such limit. Hephaestus still sends the fixed reply about self-harm, normally once for each message.
+If a deletion of the message, or an edit without those words, follows before Hephaestus handles the message, it does not send the reply.
+Hephaestus also reviews a Slack thread as it is stored, also when its messages came late or from the history of the channel.
+
+An event that still waits 30 days after its arrival is deleted. The log record `provider_event.wait_expired` gives the count.
+After such a wait, the sync brings the current work.
+
+A GitHub `403` refuses one request, not the token. Such an event does not wait: it is retried and can become a dead letter.
 
 ## When an event waits for a handler
 
@@ -183,13 +209,15 @@ The event also holds later events for the same resource in the queue.
 | --- | --- |
 | Handled | 3 days after its handling |
 | Dead letter | 30 days after its failure |
-| Queued or leased | Until it is handled or becomes a dead letter. An erasure of the workspace's Slack data also deletes the queued Slack events. |
+| Waiting for a new credential | At most 30 days after its arrival or its last replay |
+| Otherwise queued or leased | Until it is handled or becomes a dead letter. An erasure of the workspace's Slack data also deletes the queued Slack events. |
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.
 Plan PostgreSQL space for 3 days of webhook traffic, plus the dead letters of 30 days.
 
-One server deletes the ended events every hour.
+One server deletes the ended events and the events that waited too long every hour.
+If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. In a suspended workspace, the deletion waits for the resume.
 Deleting a workspace deletes its events.
 See the [personal-data map](./dsms/personal-data-map.mdx) for how person erasure applies to leased events.
 

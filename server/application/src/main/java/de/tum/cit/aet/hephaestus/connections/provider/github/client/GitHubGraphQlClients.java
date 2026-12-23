@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlRequest;
@@ -41,7 +43,7 @@ class GitHubGraphQlClients {
     private static final int MAX_BUFFER_SIZE = 16 * 1024 * 1024;
 
     /** One attempt on its way: the token and the time that it has, and what the transport sees of the answer. */
-    private record Attempt(String token, Duration left, ProviderReply.Exchange answer) {
+    private record Attempt(String token, Duration left, Consumer<ProviderReply.Exchange> seen) {
         /** Without the token, because this text can reach a log line. */
         @Override
         public String toString() {
@@ -112,22 +114,22 @@ class GitHubGraphQlClients {
                     })
                     .build();
             return next.exchange(withToken)
-                    .doOnNext(response -> attempt.answer()
-                            .record(
+                    .doOnNext(response -> attempt.seen()
+                            .accept(new ProviderReply.Exchange(
                                     response.statusCode().value(),
-                                    ProviderReply.headersOf(response.headers().asHttpHeaders())));
+                                    ProviderReply.headersOf(response.headers().asHttpHeaders()))));
         });
     }
 
     /**
      * @param guard asked before each mutation leaves, or null for a client that only reads
-     * @param given gets each answer for a caller that decides about a limit itself, or null
+     * @param given gets what the transport sees of each answer for a caller that decides about a limit itself, or null
      */
     HttpGraphQlClient client(
             Duration longest,
             Function<Duration, GitHubCredential> credential,
             @Nullable ProviderWriteGuard guard,
-            ProviderReply.@Nullable Exchange given) {
+            @Nullable Consumer<ProviderReply.Exchange> given) {
         // A caller that reads page after page must hear before its first page that the installation is gone.
         // A writer calls after its last check, and what it was allowed must not grow old while a new token is awaited.
         if (guard != null) Objects.requireNonNull(credential.apply(longest));
@@ -148,7 +150,7 @@ class GitHubGraphQlClients {
     private Mono<ClientGraphQlResponse> read(
             Duration longest,
             Function<Duration, GitHubCredential> credential,
-            ProviderReply.@Nullable Exchange given,
+            @Nullable Consumer<ProviderReply.Exchange> given,
             ClientGraphQlRequest request,
             Chain chain) {
         return Mono.defer(() -> {
@@ -198,13 +200,14 @@ class GitHubGraphQlClients {
     private Mono<ClientGraphQlResponse> exchange(
             GitHubCredential credential,
             Duration left,
-            ProviderReply.@Nullable Exchange given,
+            @Nullable Consumer<ProviderReply.Exchange> given,
             ClientGraphQlRequest request,
             Chain chain) {
-        var answer = given != null ? given : new ProviderReply.Exchange();
+        var answer = new AtomicReference<ProviderReply.@Nullable Exchange>();
+        Consumer<ProviderReply.Exchange> seen = given == null ? answer::set : given.andThen(answer::set);
         Instant askedAt = limits.now();
         return chain.next(request)
-                .contextWrite(context -> context.put(Attempt.class, new Attempt(credential.token(), left, answer)))
+                .contextWrite(context -> context.put(Attempt.class, new Attempt(credential.token(), left, seen)))
                 .onErrorResume(failure -> {
                     var refusal = ProviderReply.refusalOf(failure);
                     if (refusal == null) return Mono.error(failure);
@@ -217,7 +220,7 @@ class GitHubGraphQlClients {
                             .then(Mono.error(failure));
                 })
                 .<ClientGraphQlResponse>handle((response, sink) -> {
-                    var signal = ProviderReply.graphQlSignal(response, answer, error -> false);
+                    var signal = ProviderReply.graphQlSignal(response, answer.get(), error -> false);
                     var limited = limits.answered(credential.limit(), Count.GRAPHQL, askedAt, signal);
                     // With a value the mutation has written, and after an error that is no refusal it may have. Then
                     // its writer gets the answer, because a limit says that nothing was written.

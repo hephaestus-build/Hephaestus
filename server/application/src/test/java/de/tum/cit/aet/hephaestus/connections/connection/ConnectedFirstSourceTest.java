@@ -175,5 +175,9 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
 
         when(rules.findsAccountById()).thenReturn(true);
         assertThat(source.findsAccountById(IntegrationKind.GITLAB)).isTrue();
+        when(rules.choosesRepositories()).thenReturn(true);
+        assertThat(source.choosesRepositories(IntegrationKind.GITLAB)).isTrue();
+        assertThat(source.canStartWorkspace(IntegrationKind.GITLAB)).isTrue();
+        assertThat(source.canStartWorkspace(IntegrationKind.SLACK)).isFalse();
     }
 }

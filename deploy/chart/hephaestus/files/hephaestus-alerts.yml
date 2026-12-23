@@ -55,6 +55,14 @@ groups:
         annotations:
           summary: The {{ $labels.kind }} credential of at least one workspace is refused
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusConnectionCredentialShared
+        expr: max by (namespace, kind) (integration_connection_problems{job="hephaestus",problem="credential_shared"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: At least two workspaces share one {{ $labels.kind }} token, so Hephaestus does not renew it
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProviderChangesStopped
         expr: max(instance_provider_changes_stopped{job="hephaestus"}) > 0
         for: 1h

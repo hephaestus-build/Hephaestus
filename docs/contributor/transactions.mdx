@@ -70,6 +70,7 @@ Spring: "self-invocation (in effect, a method within the target object calling a
 - `SourceWrites` applies this to a source read. `SourceWrites#begin` takes the grant before the read takes its credential.
   `SourceWrites#write` shares the workspace and then the connection, and runs the write in the same transaction.
   If the grant ended, it writes nothing and throws `ConnectionEndedException`. The synchronization then stops, as it does for a removed installation.
+  In a GitHub synchronization, `SourceWrites#againAfterRenewal` repeats the step once if only the token is new.
 - `GitLabProjectAdmission#hold` shares the connection of a GitLab read in the same way.
   A webhook handler that also takes the connection alone takes it alone first (`GitLabRouteWrites#holdActive`).
   If a new token ended the read, the handler fails, and the inbox delivers the event again. After a disconnect, the handler skips the event.
@@ -285,15 +286,18 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Two handoffs that shared the row and then updated it would deadlock.
 
   An eraser that only needs the order takes the fence without a revocation.
-  `DerivedResultEraser` refuses to run without it, except for a retention.
+  `DerivedResultEraser` refuses to erase without it, except for a retention.
   It locks every review of the erased work in id order and cancels the open ones before it selects the results.
   So a result that commits first is selected, and an attempt that comes later finds its review cancelled.
   It also stops the resumed composition of a review that has ended.
+  When the access of a connection ends, before its data is erased, the same reviews stop in the same order, without the fence (`DerivedResultEraser.stop`).
+  It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
   A new review tries to share the fence in the transaction that records it, after its workspace row (`ReviewServiceImpl.request`).
   It never waits there, because two erasures use that row in the opposite order.
   A code host disconnect writes the workspace row under the fence.
   A person erasure holds the row while it waits for the fence.
   If the fence is held, the request rolls back and tries again a few times without a lock.
+  It does the same when its wait for the workspace row ends with a lock timeout.
   Under the shared fence it reads its source again, because the first read ran without a lock.
   An eraser of several workspaces takes the fence of all of them before its first practices row.
   The result step of a person erasure is the one exception.
@@ -310,6 +314,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   An ended-version sweep tries again in its next run.
   An after-commit listener tries again through the registry.
   A disconnect or a purge that an administrator starts answers `409`, and the administrator starts it again.
+  An owner's purge or a scheduled one that PostgreSQL aborts with `40P01` runs again by itself, at most three times (`WorkspacePurgeTransaction`).
   A Slack opt-out does not wait, because the person waits for it.
   It deletes the person's outbox actions, messages and thread participation, then tries the fence without a wait (`ConversationContextFence.tryExclude`).
   If another transaction holds the fence, the opt-out commits without the conversation results.
@@ -347,6 +352,13 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   So a turn there that shares the context fence is refused at its sandbox before it inserts a row.
   A late writer waits on the row and then fails, and the erasure can delete the row.
   A Slack workspace erasure therefore locks all channel rows of the workspace before the fence, as a channel erasure locks its one row.
+  A change of a channel's consent and a channel erasure share the workspace row, then lock the channel row (`SlackChannelLocks`).
+  Only after that do they claim an inbox step or delete the channel's stored events.
+  A workspace purge locks the workspace, deletes the stored events, and then locks the channels.
+  So without the workspace row, a channel removal could hold the channel while it waits for the events, and the purge would wait for the channel.
+  The settlement of a consent announcement is the exception: it locks the channel under its outbox action, as a workspace erasure does.
+  It never waits for the workspace row, because a purge holds that row while it waits for the action.
+  Its insert takes only `FOR KEY SHARE` there, which does not conflict with the lock of the purge.
   The storage of a new channel message shares its channel row after the person and the workspace, and then checks the consent again.
   A deletion that Slack reports shares the workspace and the channel row too.
   Both claim their inbox step after that, because a channel erasure deletes the channel's stored events under the channel row.

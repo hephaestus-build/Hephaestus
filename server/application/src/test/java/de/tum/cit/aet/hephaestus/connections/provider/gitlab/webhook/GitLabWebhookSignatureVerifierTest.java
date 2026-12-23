@@ -110,7 +110,6 @@ class GitLabWebhookSignatureVerifierTest extends BaseUnitTest {
                 1L,
                 "https://gitlab.example.com",
                 42L,
-                "my-org",
                 UUID.fromString("6d4f0c1e-0000-4000-8000-000000000001"),
                 UUID.fromString("6d4f0c1e-0000-4000-8000-000000000002"),
                 projectId);

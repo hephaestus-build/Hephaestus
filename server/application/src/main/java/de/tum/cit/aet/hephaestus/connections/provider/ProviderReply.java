@@ -96,26 +96,14 @@ public sealed interface ProviderReply {
     }
 
     /**
-     * What the transport saw of one response. A filter of the provider's client fills it, so an answered request is
-     * classified with its headers too.
+     * What the transport saw of one response, so an answered request is classified with its headers too.
+     *
+     * @param headers names in lower case, first value each
      */
     @NamedInterface(name = "provider", propagate = false)
-    final class Exchange {
-        private volatile int status;
-        private volatile Map<String, String> headers = Map.of();
-
-        public void record(int status, Map<String, String> headers) {
-            this.status = status;
-            this.headers = Map.copyOf(headers);
-        }
-
-        /** The HTTP status, or 0 when no response arrived. */
-        public int status() {
-            return status;
-        }
-
-        public Map<String, String> headers() {
-            return headers;
+    record Exchange(int status, Map<String, String> headers) {
+        public Exchange {
+            headers = Map.copyOf(headers);
         }
     }
 
@@ -174,7 +162,7 @@ public sealed interface ProviderReply {
                 }
             }
         }
-        int status = exchange == null || exchange.status() == 0 ? 200 : exchange.status();
+        int status = exchange == null ? 200 : exchange.status();
         return new Signal(status, exchange == null ? Map.of() : exchange.headers(), errors, remaining, resetAt);
     }
 

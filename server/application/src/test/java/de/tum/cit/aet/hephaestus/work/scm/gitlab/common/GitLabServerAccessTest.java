@@ -10,9 +10,9 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,7 +51,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
     private static final long PROJECT = 7L;
 
-    private final SourceCredentials credentials = mock(SourceCredentials.class);
+    private final ConnectedWorkspaces credentials = new ConnectedWorkspaces();
 
     /** The server and the authorization of each request that reached GitLab, in order. */
     private final List<String> requests = new ArrayList<>();
@@ -105,12 +104,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
     @ParameterizedTest(name = "active GitHub connection: {0}")
     @ValueSource(booleans = {false, true})
     void shouldSendNothingWithoutAnActiveGitLabConnection(boolean gitHub) {
-        when(credentials.withToken(WORKSPACE))
-                .thenReturn(
-                        gitHub
-                                ? Optional.of(new SourceAccess(
-                                        gitHubToken(5L, "https://github.com"), new BearerToken("ghp-test-token", null)))
-                                : Optional.empty());
+        if (gitHub) credentials.connect(WORKSPACE, gitHubToken(5L, "https://github.com"), "ghp-test-token");
         var gitlab = replacedAfterEachAnswer(json("[]"));
         var read = mock(ProjectRead.class);
 
@@ -142,10 +136,11 @@ class GitLabServerAccessTest extends BaseUnitTest {
     }
 
     private void connect(int number) {
-        when(credentials.withToken(WORKSPACE))
-                .thenReturn(Optional.of(new SourceAccess(
+        credentials.connect(
+                WORKSPACE,
+                new Row(
                         gitLab(number, 41L, "https://gitlab-" + number + ".example.test"),
-                        new BearerToken("token-" + number, null))));
+                        new BearerToken("token-" + number, null)));
     }
 
     private static String pair(int number) {

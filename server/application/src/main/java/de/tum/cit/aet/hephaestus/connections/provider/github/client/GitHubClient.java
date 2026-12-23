@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits.Count;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -87,8 +88,8 @@ public class GitHubClient implements GitHubCalls {
             }
 
             @Override
-            public HttpGraphQlClient graphQl(Duration longest, ProviderReply.Exchange answer) {
-                return graphQl.client(longest, credential, null, answer);
+            public HttpGraphQlClient graphQlAnswers(Duration longest, Consumer<ProviderReply.Exchange> seen) {
+                return graphQl.client(longest, credential, null, seen);
             }
 
             @Override

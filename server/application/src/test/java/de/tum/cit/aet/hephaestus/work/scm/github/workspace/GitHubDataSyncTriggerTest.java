@@ -97,7 +97,7 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
                         SyncJobRequest::type,
                         SyncJobRequest::trigger)
                 .containsExactly(41L, 99L, SyncJobType.INITIAL, SyncJobTrigger.LIFECYCLE);
-        verify(dataSyncService).syncSyncTarget(target);
+        verify(dataSyncService).syncAddedTarget(target);
     }
 
     @Test

@@ -41,19 +41,24 @@ public final class HeldTransaction {
             TransactionTemplate transactions, JdbcTemplate jdbc, Runnable work, Runnable last) {
         CountDownLatch release = new CountDownLatch(1);
         CompletableFuture<Integer> holding = new CompletableFuture<>();
-        CompletableFuture<Void> done = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-                    work.run();
-                    holding.complete(
-                            Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                    try {
-                        assertThat(release.await(PATIENCE_SECONDS, TimeUnit.SECONDS))
-                                .isTrue();
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        throw new IllegalStateException(interrupted);
-                    }
-                    last.run();
-                }))
+        // A thread of its own: a caller on the common pool would run a task of that pool itself while it waits below,
+        // and
+        // then wait for its own release.
+        CompletableFuture<Void> done = CompletableFuture.runAsync(
+                        () -> transactions.executeWithoutResult(status -> {
+                            work.run();
+                            holding.complete(Objects.requireNonNull(
+                                    jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                            try {
+                                assertThat(release.await(PATIENCE_SECONDS, TimeUnit.SECONDS))
+                                        .isTrue();
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                throw new IllegalStateException(interrupted);
+                            }
+                            last.run();
+                        }),
+                        Thread::startVirtualThread)
                 .whenComplete((ignored, failure) -> {
                     // Work that failed holds no locks. Its failure is the answer, not a wait that ends without one.
                     if (failure != null) holding.completeExceptionally(failure);

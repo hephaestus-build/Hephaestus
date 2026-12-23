@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -34,6 +36,16 @@ public record SlackConfig(
     @Override
     public CredentialUse credentialUse() {
         return CredentialUse.ISSUED;
+    }
+
+    /** What a person is owed, what a restore must know, and whether Slack still accepts the token. */
+    @Override
+    public Set<ConnectionPurpose> purposesWhileInactive() {
+        return EnumSet.of(
+                ConnectionPurpose.PERSON_ERASURE,
+                ConnectionPurpose.CONSENT_WITHDRAWAL,
+                ConnectionPurpose.RESTORE_READBACK,
+                ConnectionPurpose.CREDENTIAL_CHECK);
     }
 
     @Override

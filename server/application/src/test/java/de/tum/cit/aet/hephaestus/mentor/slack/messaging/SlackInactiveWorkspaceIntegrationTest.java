@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
@@ -109,18 +109,18 @@ class SlackInactiveWorkspaceIntegrationTest extends BaseIntegrationTest {
         assertRefused(() -> messages.postAdmitted(workspace, ANSWER, () -> true));
         assertRefused(() -> messages.joinPublicChannel(workspace, "C1"));
         assertRefused(() -> messages.publishHomeView(
-                workspace, team, "U1", new HomeView(View.builder().build(), null), Purpose.WORK, () -> true));
+                workspace, team, "U1", new HomeView(View.builder().build(), null), ConnectionPurpose.WORK, () -> true));
         assertThat(messages.isConnected(workspace)).isFalse();
         assertThat(messages.connection(workspace)).isEmpty();
         assertThat(called).isEmpty();
 
-        messages.deleteOwnMessage(workspace, team, "C1", "101.000001", Purpose.PERSON_ERASURE, () -> true);
+        messages.deleteOwnMessage(workspace, team, "C1", "101.000001", ConnectionPurpose.PERSON_ERASURE, () -> true);
         messages.sendEphemeralForTeam(
                 workspace,
                 team,
                 new Reader("C1", "U1"),
                 new EphemeralMessage(List.of(), "Your choice is stored."),
-                Purpose.CONSENT_WITHDRAWAL,
+                ConnectionPurpose.CONSENT_WITHDRAWAL,
                 () -> true);
         messages.readRestoreMessages(workspace, team, "C1", null, "100.0", _ -> true);
         assertThat(called).containsExactly("chat.delete", "chat.postEphemeral", "conversations.history");

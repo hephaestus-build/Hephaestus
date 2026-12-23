@@ -123,7 +123,10 @@ Do this before the shared token expires.
 
 The server compares the tokens before each check of all tokens, before each rotation, and when a person replaces a token or disconnects GitLab.
 Thus the problem shows a few minutes after the upgrade.
-It stores a SHA-256 digest of each GitLab token for the comparison.
+If that comparison fails, the server compares again at the next check of all tokens, about 6 hours later.
+The alert `HephaestusConnectionCredentialShared` tells the operator after one hour.
+
+The server stores a SHA-256 digest of each GitLab token for the comparison.
 It does not rotate a token that it did not compare.
 
 ### Rotation in silent mode

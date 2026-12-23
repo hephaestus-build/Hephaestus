@@ -56,7 +56,7 @@ public final class ProviderResourceCleanupServices {
         var webhooks = beans.getBean(ConnectionWebhooks.class);
         var rows = beans.getBean(ProviderResourceOperationRepository.class);
         var references = beans.getBean(ProviderResourceOperationOwnerRepository.class);
-        resources = HeldResourcesFixture.resources(
+        resources = ConnectionResourcesFixture.resources(
                 connections, webhooks, beans.getBean(CredentialReader.class), HeldResourcesFixture.ofEachKind(urls));
         var adapters = new StaticListableBeanFactory();
         adapters.addBean("adapter", adapter.apply(resources));

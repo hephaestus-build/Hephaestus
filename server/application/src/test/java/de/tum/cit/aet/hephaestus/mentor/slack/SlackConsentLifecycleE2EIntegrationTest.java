@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
@@ -281,7 +282,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 threadRepository,
                 roster,
                 new SlackChannelErasure(
-                        mock(ProviderEventStore.class),
+                        new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
+                        mock(StoredEvents.class),
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
@@ -301,6 +303,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 slackMessageService,
                 slackStoredConnections,
                 locks,
+                new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                 new TransactionTemplate(transactionManager),
                 event -> {},
                 new SlackChannelJoinActions(actions, consentEventRepository, mapper),

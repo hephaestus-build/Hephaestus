@@ -23,7 +23,6 @@ public record GitLabWebhookRoute(
         long workspaceId,
         String providerOrigin,
         long groupId,
-        String groupPath,
         UUID registration,
         UUID hook,
         @Nullable Long projectId) {
@@ -51,7 +50,6 @@ public record GitLabWebhookRoute(
         headers.put(ProviderEvent.ROUTE_WORKSPACE, Long.toString(workspaceId));
         headers.put(ProviderEvent.ROUTE_ORIGIN, providerOrigin);
         headers.put(ProviderEvent.ROUTE_GROUP_ID, Long.toString(groupId));
-        headers.put(ProviderEvent.ROUTE_GROUP_PATH, groupPath);
         headers.put(ProviderEvent.ROUTE_REGISTRATION, registration.toString());
         headers.put(ProviderEvent.ROUTE_HOOK, hook.toString());
         if (projectId != null) headers.put(ProviderEvent.ROUTE_PROJECT_ID, Long.toString(projectId));
@@ -69,7 +67,6 @@ public record GitLabWebhookRoute(
                 Long.parseLong(required(event, ProviderEvent.ROUTE_WORKSPACE)),
                 required(event, ProviderEvent.ROUTE_ORIGIN),
                 Long.parseLong(required(event, ProviderEvent.ROUTE_GROUP_ID)),
-                required(event, ProviderEvent.ROUTE_GROUP_PATH),
                 canonicalId(required(event, ProviderEvent.ROUTE_REGISTRATION)),
                 canonicalId(required(event, ProviderEvent.ROUTE_HOOK)),
                 project == null ? null : Long.valueOf(project));
@@ -93,14 +90,10 @@ public record GitLabWebhookRoute(
                         .allMatch(id -> id.isIntegralNumber() && id.canConvertToLong() && id.asLong() == projectId);
     }
 
+    /** The connection, its workspace and the group. The group has its ID here and no path, because a path can change. */
     public String owner() {
         return String.join(
-                "\n",
-                Long.toString(connectionId),
-                Long.toString(workspaceId),
-                providerOrigin,
-                Long.toString(groupId),
-                groupPath);
+                "\n", Long.toString(connectionId), Long.toString(workspaceId), providerOrigin, Long.toString(groupId));
     }
 
     public String canonical() {

@@ -15,9 +15,9 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.GitAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
@@ -52,8 +52,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
 
     private static final String CLONE_URL = "https://github.com/owner/repo.git";
 
-    @Mock
-    private SourceCredentials credentials;
+    private final ConnectedWorkspaces credentials = new ConnectedWorkspaces();
 
     @Mock
     private GitHubAppTokenService appTokens;
@@ -66,9 +65,8 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
 
     @Test
     void shouldGiveThePersonalTokenOnlyForACloneUrlOnItsServer() {
-        when(credentials.withToken(1L))
-                .thenReturn(Optional.of(new SourceAccess(
-                        gitHubToken(10L, "https://github.example.test"), new BearerToken("personal", null))));
+        credentials.connect(
+                1L, new Row(gitHubToken(10L, "https://github.example.test"), new BearerToken("personal", null)));
 
         assertThat(sentToken(granted(source().find(1L, "https://github.example.test/owner/repo.git"))))
                 .isEqualTo("personal");
@@ -77,7 +75,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
 
     @Test
     void shouldGiveTheInstallationTokenOfTheConnection() {
-        when(credentials.withToken(1L)).thenReturn(Optional.of(appConnection()));
+        credentials.connect(1L, appConnection());
         when(appTokens.isAppConfigured()).thenReturn(true);
         when(appTokens.installationToken(77L)).thenReturn("installation");
 
@@ -86,7 +84,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
 
     @Test
     void shouldSignInWithNothingWhenTheServerHasNoAppConfigured() {
-        when(credentials.withToken(1L)).thenReturn(Optional.of(appConnection()));
+        credentials.connect(1L, appConnection());
 
         assertThat(sentToken(granted(source().find(1L, CLONE_URL)))).isNull();
     }
@@ -96,32 +94,29 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
         assertThat(source().reviewHead(7)).isEqualTo("refs/pull/7/head");
     }
 
-    static Stream<Named<Optional<SourceAccess>>> connectionsWithoutAccess() {
+    static Stream<Named<Optional<Row>>> connectionsWithoutAccess() {
         return Stream.of(
                 Named.of("no active connection", Optional.empty()),
-                Named.of(
-                        "no stored token", Optional.of(new SourceAccess(gitHubToken(10L, "https://github.com"), null))),
+                Named.of("no stored token", Optional.of(new Row(gitHubToken(10L, "https://github.com"), null))),
                 Named.of(
                         "a blank token",
-                        Optional.of(
-                                new SourceAccess(gitHubToken(10L, "https://github.com"), new BearerToken(" ", null)))),
+                        Optional.of(new Row(gitHubToken(10L, "https://github.com"), new BearerToken(" ", null)))),
                 Named.of(
                         "another provider",
-                        Optional.of(new SourceAccess(
-                                gitLab(10L, 41L, "https://github.com"), new BearerToken("glpat", null)))));
+                        Optional.of(new Row(gitLab(10L, 41L, "https://github.com"), new BearerToken("glpat", null)))));
     }
 
     @ParameterizedTest
     @MethodSource("connectionsWithoutAccess")
-    void shouldGiveNothingWhenTheWorkspaceHasNoAccess(Optional<SourceAccess> access) {
-        when(credentials.withToken(1L)).thenReturn(access);
+    void shouldGiveNothingWhenTheWorkspaceHasNoAccess(Optional<Row> access) {
+        access.ifPresent(row -> credentials.connect(1L, row));
 
         assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.None());
     }
 
     @Test
     void shouldGiveNothingWhenTheConnectionHasNoInstallation() {
-        when(credentials.withToken(1L)).thenReturn(Optional.of(new SourceAccess(gitHubApp(10L, null), null)));
+        credentials.connect(1L, new Row(gitHubApp(10L, null), null));
         when(appTokens.isAppConfigured()).thenReturn(true);
 
         assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.None());
@@ -162,9 +157,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     /** A credential reaches log lines and error texts of the callers, so no text of it may show the token. */
     @Test
     void shouldShowTheTokenInNoTextOfTheCredential() {
-        when(credentials.withToken(1L))
-                .thenReturn(Optional.of(
-                        new SourceAccess(gitHubToken(10L, "https://github.com"), new BearerToken("personal", null))));
+        credentials.connect(1L, new Row(gitHubToken(10L, "https://github.com"), new BearerToken("personal", null)));
 
         var credential = granted(source().find(1L, CLONE_URL));
 
@@ -214,7 +207,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     @Test
     void shouldMintTheTokenOfAnInstallationAgainWhenGitHubEndedIt() {
         var token = new AtomicReference<>("ended");
-        when(credentials.withToken(1L)).thenReturn(Optional.of(appConnection()));
+        credentials.connect(1L, appConnection());
         when(appTokens.isAppConfigured()).thenReturn(true);
         when(appTokens.installationToken(77L)).thenAnswer(call -> token.get());
         // The client asks with the time that its read has left.
@@ -239,7 +232,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     void shouldGiveNoReasonWhenTheConnectionEndedDuringTheFetch() {
         storedToken("personal");
         var credential = granted(source().find(1L, CLONE_URL));
-        when(credentials.withToken(1L)).thenReturn(Optional.empty());
+        credentials.disconnect(1L);
 
         assertThat(credential.afterRefusal()).isEqualTo(GitRefusal.Reason.UNKNOWN);
         assertThat(reads).isEmpty();
@@ -247,20 +240,18 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
 
     @Test
     void shouldNotAskTheApiWithoutACredential() {
-        when(credentials.withToken(1L)).thenReturn(Optional.of(appConnection()));
+        credentials.connect(1L, appConnection());
 
         assertThat(granted(source().find(1L, CLONE_URL)).afterRefusal()).isEqualTo(GitRefusal.Reason.REPOSITORY);
         assertThat(reads).isEmpty();
     }
 
     private void storedToken(String token) {
-        when(credentials.withToken(1L))
-                .thenReturn(Optional.of(
-                        new SourceAccess(gitHubToken(10L, "https://github.com"), new BearerToken(token, null))));
+        credentials.connect(1L, new Row(gitHubToken(10L, "https://github.com"), new BearerToken(token, null)));
     }
 
     private void failToMint(RuntimeException failure) {
-        when(credentials.withToken(1L)).thenReturn(Optional.of(appConnection()));
+        credentials.connect(1L, appConnection());
         when(appTokens.isAppConfigured()).thenReturn(true);
         when(appTokens.installationToken(77L)).thenThrow(failure);
     }
@@ -277,7 +268,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
         return new GitHubGitCredentials(credentials, appTokens, github);
     }
 
-    private static SourceAccess appConnection() {
-        return new SourceAccess(gitHubApp(10L, 77L), null);
+    private static Row appConnection() {
+        return new Row(gitHubApp(10L, 77L), null);
     }
 }

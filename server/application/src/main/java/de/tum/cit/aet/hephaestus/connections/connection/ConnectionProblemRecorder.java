@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Instant;
-import org.springframework.modulith.NamedInterface;
 
 /** Records connection problems and recoveries. A write joins the caller's transaction, or commits on its own. */
-@NamedInterface(name = "connection", propagate = false)
 public interface ConnectionProblemRecorder {
     /** Reports one problem or its end. The other problems of the connection stay as they are. */
     void report(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered);

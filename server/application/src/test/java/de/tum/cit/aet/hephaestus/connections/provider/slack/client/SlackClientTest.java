@@ -9,11 +9,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.methods.SlackApiException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Call;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.NotConnected;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
@@ -23,7 +24,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.SocketEffect;
@@ -71,11 +71,11 @@ class SlackClientTest extends BaseUnitTest {
         when(grants.token(GRANT))
                 .thenReturn(token("xoxb-first"))
                 .thenReturn(token("xoxb-second"))
-                .thenReturn(Optional.empty());
+                .thenThrow(new ConnectionEndedException(7L));
 
         assertThat(calls.read(GRANT, PAGE)).isTrue();
         assertThat(calls.read(GRANT, PAGE)).isTrue();
-        assertThatThrownBy(() -> calls.read(GRANT, PAGE)).isInstanceOf(NotConnected.class);
+        assertThatThrownBy(() -> calls.read(GRANT, PAGE)).isInstanceOf(ConnectionEndedException.class);
 
         assertThat(api.getRequestCount()).isEqualTo(2);
         assertThat(api.takeRequest().getHeaders().get("Authorization")).isEqualTo("Bearer xoxb-first");
@@ -95,9 +95,10 @@ class SlackClientTest extends BaseUnitTest {
     @Test
     void shouldTellTheConnectionNothingAboutTheTokenOfARestore() throws Exception {
         api.enqueue(answer("{\"ok\":false,\"error\":\"token_revoked\"}"));
-        when(grants.tokenForRestore(GRANT)).thenReturn(token("xoxb-first"));
+        var restoring = new Grant(7L, 42L, "T1", 1L, ConnectionPurpose.RESTORE_READBACK);
+        when(grants.token(restoring)).thenReturn(token("xoxb-first"));
 
-        assertThat(calls.readForRestore(GRANT, PAGE)).isFalse();
+        assertThat(calls.read(restoring, PAGE)).isFalse();
 
         verifyNoInteractions(answers);
     }
@@ -235,8 +236,8 @@ class SlackClientTest extends BaseUnitTest {
                 .build();
     }
 
-    private static Optional<BearerToken> token(String value) {
-        return Optional.of(new BearerToken(value, null));
+    private static BearerToken token(String value) {
+        return new BearerToken(value, null);
     }
 
     private static MockResponse answer(String body) {

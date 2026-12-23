@@ -3,9 +3,8 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
@@ -16,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.IOException;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import mockwebserver3.Dispatcher;
@@ -76,7 +74,7 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
         gitlab.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
-                when(connections.withToken(1L)).thenReturn(Optional.empty());
+                connections.disconnect(1L);
                 return new MockResponse.Builder()
                         .addHeader("Content-Type", "application/json")
                         .body(page(100, OTHER))
@@ -92,7 +90,7 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
     @Test
     void shouldSendNothingWithoutAnActiveGitLabConnection() {
         var reader =
-                new GitLabDiffVersionReader(GitLabCallsFixture.over(mock(SourceCredentials.class), WebClient::builder));
+                new GitLabDiffVersionReader(GitLabCallsFixture.over(mock(StoredCredentials.class), WebClient::builder));
 
         assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
                 .isInstanceOf(ItemCaptureException.class);

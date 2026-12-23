@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -140,6 +141,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private ProviderEventStore eventStore;
 
     @Autowired
+    private StoredEvents storedEvents;
+
+    @Autowired
     private PersonDataWriteFence personWriteFence;
 
     @Autowired
@@ -193,7 +197,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 threadRepository,
                 identityResolver,
                 new SlackChannelErasure(
-                        eventStore,
+                        new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
+                        storedEvents,
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),

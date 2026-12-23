@@ -107,11 +107,15 @@ public class GitHubInstallationLifecycle {
                 event.connectionId());
     }
 
-    /** The active workspace whose active connection is this installation, locked. */
-    private Optional<Workspace> lockActiveUsing(long installationId) {
+    /**
+     * The workspace whose active connection is this installation, locked. It can be suspended: an event of the
+     * installation has no workspace, so the inbox does not keep it for the resume. A closed or purged workspace has
+     * no active connection.
+     */
+    private Optional<Workspace> lockUsing(long installationId) {
         return installations
                 .findWorkspaceId(installationId)
-                .flatMap(workspaceLocks::lockActive)
+                .flatMap(workspaceLocks::lock)
                 .filter(workspace -> connections
                         .findByProviderAccountId(
                                 workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
@@ -129,7 +133,7 @@ public class GitHubInstallationLifecycle {
      */
     @Transactional
     public Optional<Workspace> updateRepositorySelection(long installationId, RepositorySelection selection) {
-        var workspaceOpt = lockActiveUsing(installationId);
+        var workspaceOpt = lockUsing(installationId);
         if (workspaceOpt.isEmpty() || selection == null) {
             return workspaceOpt;
         }
@@ -156,7 +160,7 @@ public class GitHubInstallationLifecycle {
             return;
         }
 
-        lockActiveUsing(installationId)
+        lockUsing(installationId)
                 .ifPresentOrElse(
                         workspace -> {
                             String oldLogin = !isBlank(previousLogin) ? previousLogin : workspace.getAccountLogin();

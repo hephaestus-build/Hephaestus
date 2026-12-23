@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.StoredToken;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -19,7 +18,6 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -42,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * logged; neither ever replaces the answer.
  */
 @Service
-public class CredentialReader {
+class CredentialReader {
 
     private static final Logger log = LoggerFactory.getLogger(CredentialReader.class);
 
@@ -99,31 +97,6 @@ public class CredentialReader {
                     unreadable.getClass().getSimpleName());
             return stored.getTokenDigest();
         }
-    }
-
-    /**
-     * The bearer token of a connection that the caller read before. Empty when it ended, was made again or stores another
-     * credential by now, so a token never goes to the address or the account of an earlier credential.
-     */
-    @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
-    public Optional<BearerToken> findBearerToken(StoredConnection connection) {
-        return bearerToken(connection, true);
-    }
-
-    /** As {@link #findBearerToken}, with the rule of {@link #readWithoutRecording}. */
-    @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
-    public Optional<BearerToken> findBearerTokenWithoutRecording(StoredConnection connection) {
-        return bearerToken(connection, false);
-    }
-
-    private Optional<BearerToken> bearerToken(StoredConnection read, boolean recordReadability) {
-        return connectionRepository
-                .findByIdAndWorkspaceId(read.id(), read.workspaceId())
-                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .filter(connection -> connection.fencingToken().equals(read.fencingToken()))
-                .flatMap(connection -> read(connection, recordReadability))
-                .filter(BearerToken.class::isInstance)
-                .map(BearerToken.class::cast);
     }
 
     /** The credential a disconnect retained, read only to remove what it controls at the provider. */

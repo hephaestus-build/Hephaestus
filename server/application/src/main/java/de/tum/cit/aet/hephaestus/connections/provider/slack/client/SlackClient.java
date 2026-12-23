@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.client;
 
 import com.slack.api.Slack;
 import com.slack.api.methods.SlackApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
@@ -61,21 +61,17 @@ public class SlackClient implements SlackCalls, AutoCloseable {
 
     @Override
     public boolean isUsable(Grant grant) {
-        return grants.token(grant).isPresent();
+        try {
+            grants.token(grant);
+            return true;
+        } catch (ConnectionEndedException ended) {
+            return false;
+        }
     }
 
     @Override
     public <T> T read(Grant grant, Call<T> call) throws SlackApiException, IOException {
         return repeated(left -> reported(grant, new Use.Read(), left, call));
-    }
-
-    @Override
-    public <T> T readForRestore(Grant grant, Call<T> call) throws SlackApiException, IOException {
-        return repeated(left -> under(
-                new Caller(grant.teamId(), tokenOf(grants.tokenForRestore(grant)), _ -> {}),
-                new Use.Read(),
-                left,
-                call));
     }
 
     @Override
@@ -158,13 +154,12 @@ public class SlackClient implements SlackCalls, AutoCloseable {
     }
 
     private <T> T reported(Grant grant, Use use, Duration left, Call<T> call) throws SlackApiException, IOException {
-        String token = tokenOf(grants.token(grant));
-        var caller = new Caller(grant.teamId(), token, answer -> answers.answered(grant.workspaceId(), token, answer));
+        String token = grants.token(grant).token();
+        boolean recorded = grant.purpose().recordsReadability();
+        var caller = new Caller(grant.teamId(), token, answer -> {
+            if (recorded) answers.answered(grant.workspaceId(), token, answer);
+        });
         return under(caller, use, left, call);
-    }
-
-    private static String tokenOf(Optional<BearerToken> token) {
-        return token.orElseThrow(NotConnected::new).token();
     }
 
     private <T> T under(Caller caller, Use use, Duration left, Call<T> call) throws SlackApiException, IOException {

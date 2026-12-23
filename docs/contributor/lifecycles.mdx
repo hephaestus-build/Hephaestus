@@ -251,6 +251,7 @@ A Slack removal notice also deletes the credential. A disconnect can keep it for
 The first step erases no data, so the data of another module cannot stop it.
 A running sync does not stop it either. Work closes the sync job in the same transaction (`SyncJobService#onConnectionEnded`), and the runner stops when it sees that.
 A write of the sync that began before the end commits first, and a later one finds that the connection ended.
+A running review does not stop it. Reviews cancels each open review of the tool's work in the same transaction (`ConnectionResultErasure#onAccessEnded`), so a result that arrives later is refused.
 The date is the time of an admin's disconnect, and 7 days after a Slack removal notice.
 The second step erases the data in a transaction of its own (`ConnectionErasures#eraseDue`).
 The admin's request tries it at once, and `ConnectionDataSweeper` tries each due erasure every ten minutes.

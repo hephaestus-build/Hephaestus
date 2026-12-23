@@ -13,6 +13,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -21,8 +22,12 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
@@ -53,6 +58,8 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
 
@@ -99,6 +106,9 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
 
     private GitHubScopeSync scopeSync;
 
+    private ConnectionFencingToken connection =
+            new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.GITHUB, 0L, 0L);
+
     private GitHubDataSyncScheduler scheduler;
 
     @BeforeEach
@@ -123,7 +133,8 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
                 issueDependencySyncService,
                 teamSyncService,
                 graphQlClientProvider,
-                headCheckRunsReread);
+                headCheckRunsReread,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate(), () -> connection));
         scheduler = new GitHubDataSyncScheduler(
                 syncTargetProvider,
                 properties,
@@ -384,6 +395,49 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
             verify(subIssueSyncService, never()).syncSubIssuesForScope(anyLong());
             verify(deletionSweepService, never()).sweepScope(anyLong(), any());
             verify(handle, atLeastOnce()).reportCancelled();
+        }
+
+        @Test
+        void shouldSyncTheRepositoryAgainAndThenTheNextWhenTheTokenIsReplacedDuringIt() {
+            SyncTarget first = target(1L, "acme/first");
+            SyncTarget second = target(2L, "acme/second");
+            stubSession("", List.of(first, second));
+            when(deletionSweepService.sweepScope(WORKSPACE_ID, handle))
+                    .thenReturn(new GitHubDeletionSweepService.SweepOutcome(2, 0, false, 0));
+            when(dataSyncService.syncSyncTarget(first))
+                    .thenAnswer(ignored -> {
+                        connection = new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.GITHUB, 0L, 1L);
+                        throw new ConnectionEndedException(WORKSPACE_ID);
+                    })
+                    .thenReturn(true);
+            when(dataSyncService.syncSyncTarget(second)).thenReturn(true);
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
+
+            verify(dataSyncService, times(2)).syncSyncTarget(first);
+            verify(dataSyncService).syncSyncTarget(second);
+            verify(handle, never()).reportCancelled();
+            verify(handle, never()).reportWarnings();
+        }
+
+        /** A new connection has a new generation. A connection that is still the same ended the step for another reason. */
+        @ParameterizedTest
+        @ValueSource(longs = {0L, 1L})
+        void shouldEndTheRunWhenNoNewTokenExplainsTheEnd(long lifecycleGeneration) {
+            SyncTarget first = target(1L, "acme/first");
+            SyncTarget second = target(2L, "acme/second");
+            stubSession("", List.of(first, second));
+            when(dataSyncService.syncSyncTarget(first)).thenAnswer(ignored -> {
+                connection = new ConnectionFencingToken(
+                        CONNECTION_ID, IntegrationKind.GITHUB, lifecycleGeneration, lifecycleGeneration);
+                throw new ConnectionEndedException(WORKSPACE_ID);
+            });
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
+
+            verify(dataSyncService).syncSyncTarget(first);
+            verify(dataSyncService, never()).syncSyncTarget(second);
+            verify(handle).reportCancelled();
         }
 
         @Test

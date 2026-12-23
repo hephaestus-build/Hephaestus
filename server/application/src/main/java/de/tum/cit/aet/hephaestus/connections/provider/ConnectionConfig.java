@@ -64,6 +64,11 @@ public interface ConnectionConfig {
 
     CredentialUse credentialUse();
 
+    /** What this tool may still be asked for while the workspace is not active. */
+    default Set<ConnectionPurpose> purposesWhileInactive() {
+        return Set.of();
+    }
+
     /** How the requests for the work of the workspace sign in, for a tool that holds its source code. */
     default Optional<SourceAccess> sourceAccess() {
         return Optional.empty();
@@ -73,7 +78,14 @@ public interface ConnectionConfig {
      * @param installationId the installation that the requests act for, for {@link AuthMode#INSTALLATION_APP}
      */
     record SourceAccess(
-            AuthMode mode, String serverUrl, @Nullable Long installationId) {}
+            AuthMode mode, String serverUrl, @Nullable Long installationId) {
+        /** Whether the requests go to the server at {@code url}. False when either names no comparable server. */
+        public boolean isAt(@Nullable String url) {
+            return ScmOrigin.of(serverUrl)
+                    .filter(origin -> ScmOrigin.of(url).filter(origin::equals).isPresent())
+                    .isPresent();
+        }
+    }
 
     /** Where a person can link their own account, for a tool whose accounts Hephaestus links. */
     default Optional<AccountLink> accountLink() {

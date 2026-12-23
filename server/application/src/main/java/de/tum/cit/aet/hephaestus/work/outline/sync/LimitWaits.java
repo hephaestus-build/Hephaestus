@@ -1,19 +1,20 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /** Who waits when Outline limits a read. */
-enum LimitWaits {
+enum LimitWaits implements PageReader {
     /** A job waits for a short limit itself: with its limits on, Outline allows 25 exports a minute. */
     JOB(2),
     /** The inbox waits for a delivery, and that wait costs the event no attempt. */
     DELIVERY(0);
 
-    /** A longer limit ends the pass, so that one collection cannot hold the workspace's sync for it. */
+    /** A longer limit ends the pass, so that one page cannot hold the workspace's sync for it. */
     private static final Duration LONGEST = Duration.ofMinutes(1);
 
     private final int perRead;
@@ -22,7 +23,8 @@ enum LimitWaits {
         this.perRead = perRead;
     }
 
-    <T extends @Nullable Object> T read(Supplier<T> request) {
+    @Override
+    public <T extends @Nullable Object> T read(Supplier<T> request) {
         for (int waits = 0; ; waits++) {
             try {
                 return request.get();

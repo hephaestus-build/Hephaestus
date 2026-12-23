@@ -72,6 +72,34 @@ tests:
         alertname: HephaestusConnectionCredentialRefused
         exp_alerts: []
 
+  - name: a shared token fires after an hour as shared and not as refused, and clears when each workspace has its own
+    interval: 1m
+    input_series:
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_shared",instance="server-a:9090"}'
+        values: "0x4 2x70 0x20"
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_shared",instance="server-b:9090"}'
+        values: "0x4 2x70 0x20"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: HephaestusConnectionCredentialShared
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: HephaestusConnectionCredentialShared
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+              kind: gitlab
+            exp_annotations:
+              summary: At least two workspaces share one gitlab token, so Hephaestus does not renew it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 70m
+        alertname: HephaestusConnectionCredentialRefused
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: HephaestusConnectionCredentialShared
+        exp_alerts: []
+
   - name: unresolved removal stays overdue through a retry and clears after resolution
     interval: 1m
     input_series:

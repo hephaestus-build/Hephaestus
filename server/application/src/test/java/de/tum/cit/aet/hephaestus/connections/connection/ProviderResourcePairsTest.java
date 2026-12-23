@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -89,7 +88,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
     private final ConnectionRepository connections = mock(ConnectionRepository.class);
     private final CredentialReader credentials = mock(CredentialReader.class);
     private final ConnectionResources resources =
-            HeldResourcesFixture.resources(connections, mock(ConnectionWebhooks.class), credentials);
+            ConnectionResourcesFixture.resources(connections, mock(ConnectionWebhooks.class), credentials);
 
     @Test
     void shouldTellTheSameProviderResourceFromAnother() {

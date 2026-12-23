@@ -125,15 +125,14 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldPublishATypeOfProviderOnlyWhileAnotherModuleUsesIt() {
+    void shouldPublishATypeOnlyWhileAnotherModuleUsesIt() {
         var usedOutside = classes.stream()
                 .filter(type -> !inConnections(type))
                 .flatMap(type -> used(type).stream())
                 .map(ConnectionFoldersArchTest::outermost)
                 .collect(Collectors.toSet());
         assertThat(connections().stream()
-                        .filter(type -> type.getPackageName().equals(PROVIDER))
-                        .filter(type -> !marks(type).isEmpty())
+                        .filter(ConnectionFoldersArchTest::isPublished)
                         .filter(type -> !usedOutside.contains(outermost(type)))
                         .map(JavaClass::getName))
                 .as("the marked types that only Connections uses. Remove the mark")

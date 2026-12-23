@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 
@@ -11,7 +11,7 @@ public final class GitHubGitCredentialsFixture {
     private GitHubGitCredentialsFixture() {}
 
     public static GitCredentialSource gitHubGitCredentials(
-            SourceCredentials credentials, GitHubAppTokenService appTokens) {
+            StoredCredentials credentials, GitHubAppTokenService appTokens) {
         return new GitHubGitCredentials(credentials, appTokens, mock(GitHubCalls.class));
     }
 }

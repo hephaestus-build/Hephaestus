@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -10,7 +11,10 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.lang.reflect.Method;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,6 +50,45 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldNameOnlyExistingClassesInUserScopedControllers() {
         AllowlistEntries.assertEachNamesAClass("USER_SCOPED_CONTROLLERS", USER_SCOPED_CONTROLLERS, classes);
+    }
+
+    /**
+     * Each query that reads a channel to lock it, with the classes that may call it because they take the workspace first
+     * or wait for nothing that a purge waits for. The settlement of a consent announcement ({@code SlackChannelActivation})
+     * locks the channel under its outbox action, as a workspace erasure does. The webhook receiver
+     * ({@code SlackMentorHandoff}) takes it as its last lock. This rule does not see an update of a channel, which
+     * locks it too, or a new locking query.
+     */
+    private static final Map<String, Set<String>> CHANNEL_LOCKS = Map.of(
+            "findForUpdate", Set.of("SlackChannelLocks", "SlackChannelActivation"),
+            "holdForWrite", Set.of("SlackIngestService", "SlackMentorHandoff"),
+            "lockByWorkspaceId", Set.of("SlackDataEraser"));
+
+    @Test
+    void shouldNameOnlyExistingClassesInChannelLocks() {
+        CHANNEL_LOCKS
+                .values()
+                .forEach(owners -> AllowlistEntries.assertEachNamesAClass("CHANNEL_LOCKS", owners, classes));
+    }
+
+    @Test
+    @DisplayName("a new path reads a channel for a lock only through SlackChannelLocks")
+    void shouldLockAChannelOnlyInTheOrderOfItsWorkspace() {
+        assertThat(SlackMonitoredChannelRepository.class.getMethods())
+                .as("a renamed query must keep its place in this rule")
+                .extracting(Method::getName)
+                .containsAll(CHANNEL_LOCKS.keySet());
+        CHANNEL_LOCKS.forEach((query, owners) -> noClasses()
+                .that(DescribedPredicate.describe(
+                        "are not one of " + owners, javaClass -> !owners.contains(javaClass.getSimpleName())))
+                .should()
+                .accessTargetWhere(DescribedPredicate.describe(
+                        "call SlackMonitoredChannelRepository." + query,
+                        call -> call.getTargetOwner().isAssignableTo(SlackMonitoredChannelRepository.class)
+                                && query.equals(call.getName())))
+                .because(
+                        "a path that locks the channel before the workspace can deadlock with a purge of the workspace")
+                .check(classes));
     }
 
     @Test

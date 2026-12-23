@@ -10,15 +10,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
@@ -33,7 +33,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Queue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,7 +51,7 @@ class GitLabRestCallsTest extends BaseUnitTest {
     private static final String GITLAB = "https://gitlab.example.test";
 
     private final MutableClock clock = MutableClock.atFixedInstant();
-    private final SourceCredentials connections = mock(SourceCredentials.class);
+    private final ConnectedWorkspaces connections = new ConnectedWorkspaces();
     private final ConnectionProblemRecorder problems = mock(ConnectionProblemRecorder.class);
 
     /** The server, path and authorization of each request that reached GitLab, in order. */
@@ -104,13 +103,14 @@ class GitLabRestCallsTest extends BaseUnitTest {
     void shouldGiveNoAccessWithoutAnActiveGitLabConnection() {
         assertThatThrownBy(() -> calls.ofWorkspace(1L)).isInstanceOf(IllegalStateException.class);
 
-        when(connections.withToken(1L))
-                .thenReturn(Optional.of(new SourceAccess(
+        connections.connect(
+                1L,
+                new Row(
                         SourceConnectionFixtures.gitHubToken(5L, "https://github.com"),
-                        new BearerToken("ghp-test-token", null))));
+                        new BearerToken("ghp-test-token", null)));
         assertThatThrownBy(() -> calls.ofWorkspace(1L)).isInstanceOf(IllegalStateException.class);
 
-        connect(1L, new SourceAccess(SourceConnectionFixtures.gitLab(5L, 41L, GITLAB), null));
+        connect(1L, new Row(SourceConnectionFixtures.gitLab(5L, 41L, GITLAB), null));
         assertThatThrownBy(() -> calls.ofWorkspace(1L)).isInstanceOf(IllegalStateException.class);
         assertThat(asked).isEmpty();
     }
@@ -125,7 +125,7 @@ class GitLabRestCallsTest extends BaseUnitTest {
         assertThatThrownBy(() -> read(gitlab)).isInstanceOf(ConnectionEndedException.class);
         connect(1L, token(11L, 0L, "https://other.example.test", "third"));
         assertThatThrownBy(() -> read(gitlab)).isInstanceOf(ConnectionEndedException.class);
-        when(connections.withToken(1L)).thenReturn(Optional.empty());
+        connections.disconnect(1L);
         assertThatThrownBy(() -> read(gitlab)).isInstanceOf(ConnectionEndedException.class);
 
         assertThat(asked).hasSize(1);
@@ -337,23 +337,22 @@ class GitLabRestCallsTest extends BaseUnitTest {
     @Test
     void shouldRecordNothingAboutTheStoredTokenAfterARestore() {
         var stored = token(10L, 0L, GITLAB, "restored");
-        when(connections.withReadOnlyToken(1L)).thenReturn(Optional.of(stored));
+        connections.connect(1L, stored);
         answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
 
-        assertThatThrownBy(() -> read(calls.afterRestore(1L, stored.source())))
+        assertThatThrownBy(() -> read(calls.afterRestore(1L, source(10L, 0L, GITLAB, "restored"))))
                 .isInstanceOf(WebClientResponseException.Unauthorized.class);
 
         assertThat(asked).hasSize(1).first().asString().contains("restored");
-        verify(connections, never()).withToken(anyLong());
+        assertThat(connections.recorded()).isFalse();
         verifyNoInteractions(problems);
     }
 
     @Test
     void shouldSendNothingAfterARestoreWhenTheConnectionThatWasReadHasEnded() {
-        when(connections.withReadOnlyToken(1L)).thenReturn(Optional.of(token(10L, 1L, GITLAB, "reconnected")));
+        connections.connect(1L, token(10L, 1L, GITLAB, "reconnected"));
 
-        assertThatThrownBy(() -> read(calls.afterRestore(
-                        1L, token(10L, 0L, GITLAB, "restored").source())))
+        assertThatThrownBy(() -> read(calls.afterRestore(1L, source(10L, 0L, GITLAB, "restored"))))
                 .isInstanceOf(ConnectionEndedException.class);
 
         assertThat(asked).isEmpty();
@@ -387,16 +386,19 @@ class GitLabRestCallsTest extends BaseUnitTest {
         return body;
     }
 
-    private void connect(long workspaceId, SourceAccess access) {
-        when(connections.withToken(workspaceId)).thenReturn(Optional.of(access));
+    private void connect(long workspaceId, Row access) {
+        connections.connect(workspaceId, access);
     }
 
-    private static SourceAccess token(long connectionId, long lifecycleGeneration, String serverUrl, String token) {
-        return new SourceAccess(
-                SourceConnectionFixtures.withGrant(
-                        SourceConnectionFixtures.gitLab(connectionId, 41L, serverUrl),
-                        grant(connectionId, lifecycleGeneration, token)),
-                new BearerToken(token, null));
+    private static Row token(long connectionId, long lifecycleGeneration, String serverUrl, String token) {
+        return new Row(source(connectionId, lifecycleGeneration, serverUrl, token), new BearerToken(token, null));
+    }
+
+    private static SourceConnection source(
+            long connectionId, long lifecycleGeneration, String serverUrl, String token) {
+        return SourceConnectionFixtures.withGrant(
+                SourceConnectionFixtures.gitLab(connectionId, 41L, serverUrl),
+                grant(connectionId, lifecycleGeneration, token));
     }
 
     private static ConnectionFencingToken grant(long connectionId, long lifecycleGeneration, String token) {

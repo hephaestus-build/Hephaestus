@@ -25,7 +25,7 @@ import com.slack.api.model.block.composition.MarkdownTextObject;
 import com.slack.api.model.block.composition.PlainTextObject;
 import com.slack.api.model.block.element.ButtonElement;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
@@ -255,7 +255,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN, ProofRefusal.AUTHORIZATION_CHANGED));
-        verify(slack).bind(ROUTE, Purpose.WORK);
+        verify(slack).bind(ROUTE, ConnectionPurpose.WORK);
         verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
@@ -1398,7 +1398,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(runtime.observationTarget(REF))
                 .thenReturn(Optional.of(new ObservationTarget(REF, ROUTE, EffectKind.ANSWER, 3L, 5L)));
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE, Purpose.WORK)).thenReturn(Optional.empty());
+        when(slack.bind(ROUTE, ConnectionPurpose.WORK)).thenReturn(Optional.empty());
         suspended();
 
         assertThat(adapter().execute(attempt(false)))
@@ -1427,7 +1427,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         deletes(RECENT);
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done(RECENT));
-        verify(slack).bind(ROUTE, Purpose.PERSON_ERASURE);
+        verify(slack).bind(ROUTE, ConnectionPurpose.PERSON_ERASURE);
     }
 
     @ParameterizedTest
@@ -1437,7 +1437,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var allowed = effect(EffectKind.RETRACT, retract(RetractReason.QUESTION_DELETED, RECENT), secondsLeft);
         when(runtime.check(REF, NO_READERS)).thenReturn(allowed);
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE, Purpose.WORK)).thenReturn(Optional.empty());
+        when(slack.bind(ROUTE, ConnectionPurpose.WORK)).thenReturn(Optional.empty());
         suspended();
 
         assertThat(adapter.execute(attempt(false)))

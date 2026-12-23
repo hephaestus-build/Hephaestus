@@ -116,8 +116,11 @@ public class FeedbackSendService {
                                 "Feedback edit waits for a limit of the provider: workspaceId={}, feedbackId={}",
                                 workspaceId,
                                 feedbackId);
-                        // Without the finish, the rest of a started edit stays planned and its feedback unconfirmed.
                         if (!writes.started()) return new ActionResult.Defer(LIMITED);
+                        // At the last attempt the finish fails the rest. A reread would end the action uncertain,
+                        // also when the result of each started write is known.
+                        if (owner.attempt() >= FeedbackSendQueue.MAX_ATTEMPTS) break;
+                        // Without the finish, the rest of a started edit stays planned and its feedback unconfirmed.
                         // Each wait spends an attempt, so a limit without a known end must not end them in seconds.
                         var wait = ActionExecutor.untilEndOf(limit);
                         return new ActionResult.Reread(wait.compareTo(LIMITED) < 0 ? LIMITED : wait);

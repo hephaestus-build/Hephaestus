@@ -15,12 +15,19 @@ import tools.jackson.databind.json.JsonMapper;
  * The first attempt to handle an event that no inbox stored, so every step runs and none is recorded. A test of a retry
  * dispatches a stored event instead.
  */
-public record TestEventAttempt(ProviderEvent stored, TransactionOperations transactions) implements EventAttempt {
+public record TestEventAttempt(ProviderEvent stored, TransactionOperations transactions, boolean isTooLateToRespond)
+        implements EventAttempt {
     private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 
     /** Handles {@code payload} without a transaction. */
     public static <T> void handle(ProviderEventHandler<T> handler, T payload) {
         handler.handle(payload, receivedAt(Instant.now()));
+    }
+
+    /** Handles {@code payload} as that of an event that waited too long for a review or an answer. */
+    public static <T> void handleTooLate(ProviderEventHandler<T> handler, T payload) {
+        var attempt = receivedAt(Instant.now());
+        handler.handle(payload, new TestEventAttempt(attempt.stored(), attempt.transactions(), true));
     }
 
     /** Handles {@code event} without a transaction, after it read the payload as the inbox does. */
@@ -29,7 +36,7 @@ public record TestEventAttempt(ProviderEvent stored, TransactionOperations trans
     }
 
     static <T> void handle(ProviderEventHandler<T> handler, ProviderEvent event, TransactionOperations transactions) {
-        handler.handle(read(event, handler.payloadType()), new TestEventAttempt(event, transactions));
+        handler.handle(read(event, handler.payloadType()), new TestEventAttempt(event, transactions, false));
     }
 
     public static TestEventAttempt receivedAt(Instant receivedAt) {
@@ -38,7 +45,7 @@ public record TestEventAttempt(ProviderEvent stored, TransactionOperations trans
 
     static TestEventAttempt receivedAt(Instant receivedAt, TransactionOperations transactions) {
         var event = new ProviderEvent("test.event", Map.of(), "{}".getBytes(StandardCharsets.UTF_8), receivedAt);
-        return new TestEventAttempt(event, transactions);
+        return new TestEventAttempt(event, transactions, false);
     }
 
     private static <T> T read(ProviderEvent event, Class<T> type) {

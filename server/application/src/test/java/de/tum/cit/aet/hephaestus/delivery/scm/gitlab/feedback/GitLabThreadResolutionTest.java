@@ -10,7 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -108,7 +108,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
 
     @Test
     void shouldSendNothingWithoutAnActiveGitLabConnection() {
-        var writer = writer(mock(SourceCredentials.class));
+        var writer = writer(mock(StoredCredentials.class));
 
         assertThat(writer.actor(TARGET)).isNull();
         assertThat(writer.readResolved(TARGET, copy())).isNull();
@@ -270,7 +270,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         assertThat(writer.reopensThreads()).isFalse();
     }
 
-    private GitLabThreadResolutionWriter writer(SourceCredentials connections) {
+    private GitLabThreadResolutionWriter writer(StoredCredentials connections) {
         return new GitLabThreadResolutionWriter(
                 new GitLabNotesApi(egressGuard),
                 GitLabCallsFixture.answeredBy(connections, rest),

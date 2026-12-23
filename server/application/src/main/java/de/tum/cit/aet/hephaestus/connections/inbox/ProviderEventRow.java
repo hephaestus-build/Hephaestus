@@ -89,6 +89,10 @@ public class ProviderEventRow {
     @Column(name = "lock_wait_started_at")
     private @Nullable Instant lockWaitStartedAt;
 
+    /** Set while the event waits for a credential that works, because it failed under a refused one. */
+    @Column(name = "credential_wait_started_at")
+    private @Nullable Instant credentialWaitStartedAt;
+
     @Column(name = "lease_epoch", nullable = false)
     private int leaseEpoch;
 

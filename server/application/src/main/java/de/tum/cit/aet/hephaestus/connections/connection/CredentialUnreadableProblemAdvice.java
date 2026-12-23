@@ -8,8 +8,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * An unreadable credential, or a write the connection's mode cannot take, is a state of the
- * connection, so the answer names it and what clears it; nothing here is a fault of the request or of
+ * An unreadable credential, a connection that ended during the request, or a write the connection's mode cannot
+ * take, is a state of the connection, so the answer names it and what clears it; nothing here is a fault of the request or of
  * the server's ability to serve it. Lives beside the connection API rather than in the core advice,
  * which must not depend on integration types. One step before {@code GlobalControllerAdvice} and after
  * every other advice, so a future one more specific than these outranks them.
@@ -22,6 +22,14 @@ public class CredentialUnreadableProblemAdvice {
     public ProblemDetail handle(CredentialUnreadableException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
         problem.setTitle("Credential unreadable");
+        return problem;
+    }
+
+    @ExceptionHandler(ConnectionEndedException.class)
+    public ProblemDetail handle(ConnectionEndedException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT, "The connection changed. Reload the page and try again.");
+        problem.setTitle("Connection changed");
         return problem;
     }
 

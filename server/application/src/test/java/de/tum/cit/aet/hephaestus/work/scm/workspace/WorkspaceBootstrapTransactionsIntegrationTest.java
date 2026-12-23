@@ -414,6 +414,16 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
             Function<String, Owner> owner)
             implements FirstSource {
         @Override
+        public boolean canStartWorkspace(IntegrationKind tool) {
+            return tool == kind;
+        }
+
+        @Override
+        public boolean choosesRepositories(IntegrationKind tool) {
+            return false;
+        }
+
+        @Override
         public boolean findsAccountById(IntegrationKind tool) {
             return false;
         }

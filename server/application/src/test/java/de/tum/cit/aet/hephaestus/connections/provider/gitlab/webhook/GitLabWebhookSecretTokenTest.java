@@ -34,15 +34,15 @@ class GitLabWebhookSecretTokenTest {
     private static final String ORIGIN = "https://gitlab.fixture.invalid";
     private static final UUID REGISTRATION = UUID.fromString("0a4f3c1e-7f5e-4a57-9d43-0f1d2c3b4a59");
     private static final UUID HOOK = UUID.fromString("5b1c9e2d-3a68-4f0b-8c7d-6e5f4a3b2c1d");
-    private static final GitLabWebhookRoute ROUTE = route(7L, 3L, 42L, "course.fixture.invalid/workshop");
+    private static final GitLabWebhookRoute ROUTE = route(7L, 3L, 42L);
+    private static final String GROUP_PATH = "course.fixture.invalid/workshop";
 
-    private static GitLabWebhookRoute route(long connectionId, long workspaceId, long groupId, String groupPath) {
-        return new GitLabWebhookRoute(connectionId, workspaceId, ORIGIN, groupId, groupPath, REGISTRATION, HOOK, null);
+    private static GitLabWebhookRoute route(long connectionId, long workspaceId, long groupId) {
+        return new GitLabWebhookRoute(connectionId, workspaceId, ORIGIN, groupId, REGISTRATION, HOOK, null);
     }
 
     private static GitLabWebhookRoute route(UUID registration, UUID hook, @Nullable Long projectId) {
-        return new GitLabWebhookRoute(
-                7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop", registration, hook, projectId);
+        return new GitLabWebhookRoute(7L, 3L, ORIGIN, 42L, registration, hook, projectId);
     }
 
     private static GitLabWebhookSecretToken credential(@Nullable String secret, @Nullable String previous) {
@@ -69,7 +69,7 @@ class GitLabWebhookSecretTokenTest {
         GitLabWebhookSecretToken.Issued issued = credential(KEY, null).issue(ROUTE);
 
         assertThat(issued.keyId()).isEqualTo("cPrbPNh8IyzuxNgN");
-        assertThat(issued.routeId()).isEqualTo("Q7DVVkofu_09BgWHkocyiy");
+        assertThat(issued.routeId()).isEqualTo("_pMoXUf9xToD3vSreGFvAl");
     }
 
     @Test
@@ -78,7 +78,8 @@ class GitLabWebhookSecretTokenTest {
         GitLabWebhookSecretToken.Issued issued = gitLabWebhookSecretToken.issue(ROUTE);
 
         for (var changed : List.of(
-                route(7L, 3L, 42L, "course.fixture.invalid/workshop-previous"),
+                route(7L, 4L, 42L),
+                route(7L, 3L, 43L),
                 route(UUID.randomUUID(), HOOK, null),
                 route(REGISTRATION, UUID.randomUUID(), null),
                 route(REGISTRATION, HOOK, 7001L))) {
@@ -184,6 +185,11 @@ class GitLabWebhookSecretTokenTest {
         assertRejected(
                 gitLabWebhookSecretToken, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("gid", null))));
 
+        // A credential that also names the path of the group is of an earlier form.
+        assertRejected(
+                gitLabWebhookSecretToken,
+                sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("gpath", GROUP_PATH))));
+
         // A credential from before registrations had an identity proves none.
         assertRejected(
                 gitLabWebhookSecretToken, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("reg", null))));
@@ -235,28 +241,26 @@ class GitLabWebhookSecretTokenTest {
     void shouldNameTheHookOfAReleaseCandidateButAcceptNoDeliveryFromIt() throws Exception {
         GitLabWebhookSecretToken rotating = credential(NEXT_KEY, KEY);
         for (String key : List.of(KEY, NEXT_KEY)) {
-            String[] named = releaseCandidateRoute(key, ROUTE).split("/", -1);
+            String[] named = releaseCandidateRoute(key, ROUTE, GROUP_PATH).split("/", -1);
 
-            assertThat(rotating.namesReleaseCandidateHook(named[0], named[1], ROUTE))
+            assertThat(rotating.namesReleaseCandidateHook(named[0], named[1], ROUTE, GROUP_PATH))
                     .isTrue();
-            for (var other : List.of(
-                    route(8L, 3L, 42L, ROUTE.groupPath()),
-                    route(7L, 4L, 42L, ROUTE.groupPath()),
-                    route(7L, 3L, 43L, ROUTE.groupPath()),
-                    route(7L, 3L, 42L, "course.fixture.invalid/other"))) {
-                assertThat(rotating.namesReleaseCandidateHook(named[0], named[1], other))
+            for (var other : List.of(route(8L, 3L, 42L), route(7L, 4L, 42L), route(7L, 3L, 43L))) {
+                assertThat(rotating.namesReleaseCandidateHook(named[0], named[1], other, GROUP_PATH))
                         .isFalse();
             }
+            assertThat(rotating.namesReleaseCandidateHook(named[0], named[1], ROUTE, "course.fixture.invalid/other"))
+                    .isFalse();
             assertThat(rotating.names(named[0], named[1], ROUTE)).isFalse();
         }
 
         // The token of a release candidate, at the URL that it was registered with.
-        String[] named = releaseCandidateRoute(KEY, ROUTE).split("/", -1);
+        String[] named = releaseCandidateRoute(KEY, ROUTE, GROUP_PATH).split("/", -1);
         String token = sign(
                 JWSAlgorithm.HS256,
                 named[0],
                 h -> h,
-                claims(b -> b.claim("reg", null).claim("hook", null)));
+                claims(b -> b.claim("gpath", GROUP_PATH).claim("reg", null).claim("hook", null)));
         assertThat(rotating.verify(token, 7L, named[0], named[1])).isEmpty();
         assertThat(rotating.isOfEarlierVersion(token, 7L, named[0])).isTrue();
         assertThat(rotating.isOfEarlierVersion(token, 8L, named[0]))
@@ -276,11 +280,11 @@ class GitLabWebhookSecretTokenTest {
         assertThat(credential(NEXT_KEY, null).isOfEarlierVersion(token, 7L, named[0]))
                 .as("a retired key: the operator has to act")
                 .isFalse();
-        assertThat(credential(NEXT_KEY, null).namesReleaseCandidateHook(named[0], named[1], ROUTE))
+        assertThat(credential(NEXT_KEY, null).namesReleaseCandidateHook(named[0], named[1], ROUTE, GROUP_PATH))
                 .as("a retired key")
                 .isFalse();
         GitLabWebhookSecretToken.Issued current = rotating.issue(ROUTE);
-        assertThat(rotating.namesReleaseCandidateHook(current.keyId(), current.routeId(), ROUTE))
+        assertThat(rotating.namesReleaseCandidateHook(current.keyId(), current.routeId(), ROUTE, GROUP_PATH))
                 .as("a webhook with its own identity")
                 .isFalse();
         assertThat(rotating.isOfEarlierVersion(current.token(), 7L, current.keyId()))
@@ -288,13 +292,36 @@ class GitLabWebhookSecretTokenTest {
                 .isFalse();
     }
 
+    /** The key, the route and the claims that 1.0.0-rc.31 made for this webhook. GitLab still has such webhooks. */
+    @Test
+    void shouldRecognizeTheWebhookThatTheLastReleaseCandidateRegistered() throws Exception {
+        GitLabWebhookSecretToken token = credential(KEY, null);
+        String keyId = "cPrbPNh8IyzuxNgN";
+        String routeId = "pgxgHjMyAaEBRzRtsGVf9i";
+
+        assertThat(token.namesReleaseCandidateHook(keyId, routeId, ROUTE, GROUP_PATH))
+                .isTrue();
+        assertThat(token.names(keyId, routeId, ROUTE)).isFalse();
+        assertThat(token.isOfEarlierVersion(
+                        sign(
+                                JWSAlgorithm.HS256,
+                                keyId,
+                                h -> h,
+                                claims(b -> b.claim("gpath", GROUP_PATH)
+                                        .claim("reg", null)
+                                        .claim("hook", null))),
+                        7L,
+                        keyId))
+                .isTrue();
+    }
+
     /** {@code {keyId}/{routeId}} as a 1.0 release candidate built it: a MAC over the owner of the webhook only. */
-    static String releaseCandidateRoute(String secret, GitLabWebhookRoute route) {
+    static String releaseCandidateRoute(String secret, GitLabWebhookRoute route, String groupPath) {
         RoutingKeys.Key key = new RoutingKeys(new WebhookRoutingProperties(secret, null), "hephaestus-gitlab-route-key")
                 .current()
                 .orElseThrow();
         String owner = route.connectionId() + "\n" + route.workspaceId() + "\n" + route.providerOrigin() + "\n"
-                + route.groupId() + "\n" + route.groupPath();
+                + route.groupId() + "\n" + groupPath;
         return key.id() + "/" + key.mac("hephaestus-gitlab-route-id\n" + owner).substring(0, 22);
     }
 
@@ -302,31 +329,26 @@ class GitLabWebhookSecretTokenTest {
     void shouldRefuseToIssueWhatItWouldNotVerify() {
         GitLabWebhookSecretToken gitLabWebhookSecretToken = credential(KEY, null);
 
-        assertThatThrownBy(() -> gitLabWebhookSecretToken.issue(route(7L, 3L, 42L, "g".repeat(513))))
-                .isInstanceOf(IllegalArgumentException.class);
         // A zero id in any position is no route.
-        for (var zero : List.of(route(0L, 3L, 42L, "group"), route(7L, 0L, 42L, "group"), route(7L, 3L, 0L, "group"))) {
+        for (var zero : List.of(route(0L, 3L, 42L), route(7L, 0L, 42L), route(7L, 3L, 0L))) {
             assertThatThrownBy(() -> gitLabWebhookSecretToken.issue(zero)).isInstanceOf(IllegalArgumentException.class);
         }
-        // A group path within its 512 characters can still make a token too long to verify: each character of a
-        // non-ASCII path takes several bytes once encoded.
-        assertThatThrownBy(() -> gitLabWebhookSecretToken.issue(route(7L, 3L, 42L, "中".repeat(512))))
+        // An operator can set a server address that makes the token too long to verify.
+        var longest = new GitLabWebhookRoute(
+                7L, 3L, "https://" + "g".repeat(2048) + ".invalid", 42L, REGISTRATION, HOOK, null);
+        assertThatThrownBy(() -> gitLabWebhookSecretToken.issue(longest))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("too long");
     }
 
     @Test
-    void shouldIssueAndVerifyTheSmallestIdsAndTheLongestGroupPath() {
+    void shouldIssueAndVerifyTheSmallestIds() {
         GitLabWebhookSecretToken gitLabWebhookSecretToken = credential(KEY, null);
 
-        var smallest = route(1L, 1L, 1L, "g");
+        var smallest = route(1L, 1L, 1L);
         GitLabWebhookSecretToken.Issued issued = gitLabWebhookSecretToken.issue(smallest);
         assertThat(gitLabWebhookSecretToken.verify(issued.token(), 1L, issued.keyId(), issued.routeId()))
                 .contains(smallest);
-        var longest = route(7L, 3L, 42L, "g".repeat(512));
-        GitLabWebhookSecretToken.Issued longIssued = gitLabWebhookSecretToken.issue(longest);
-        assertThat(gitLabWebhookSecretToken.verify(longIssued.token(), 7L, longIssued.keyId(), longIssued.routeId()))
-                .contains(longest);
     }
 
     @Test
@@ -351,7 +373,6 @@ class GitLabWebhookSecretTokenTest {
                 .claim("wid", 3L)
                 .claim("origin", ORIGIN)
                 .claim("gid", 42L)
-                .claim("gpath", "course.fixture.invalid/workshop")
                 .claim("reg", REGISTRATION.toString())
                 .claim("hook", HOOK.toString());
         change.accept(builder);

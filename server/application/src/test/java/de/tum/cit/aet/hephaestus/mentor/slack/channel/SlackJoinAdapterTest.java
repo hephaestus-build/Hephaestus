@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -200,7 +200,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     }
 
     private void lookup(SlackMessageService.ConversationLookup answer) {
-        when(client.lookupConversationDetailed(WORKSPACE, CHANNEL, Purpose.RESTORE_READBACK))
+        when(client.lookupConversationDetailed(WORKSPACE, CHANNEL, ConnectionPurpose.RESTORE_READBACK))
                 .thenReturn(answer);
     }
 
@@ -277,7 +277,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldEndTheJoinUnprovenWhenTheCredentialCannotBeRead() {
-        when(client.lookupConversationDetailed(WORKSPACE, CHANNEL, Purpose.RESTORE_READBACK))
+        when(client.lookupConversationDetailed(WORKSPACE, CHANNEL, ConnectionPurpose.RESTORE_READBACK))
                 .thenThrow(new MissingCredentialKeyException("key version 3 is not configured"))
                 .thenThrow(new CredentialUnreadableException(7L, IntegrationKind.SLACK, new IllegalStateException()));
         assertThat(adapter.check(restoreCheck())).isEqualTo(new CheckResult.Unprovable(SlackJoinAdapter.NO_CONNECTION));

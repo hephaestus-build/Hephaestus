@@ -99,8 +99,16 @@ public class SlackConversationService {
         this.timeline = timeline;
     }
 
-    /** @param threadTs the Slack thread's parent {@code ts}; equal to {@code ts} for a top-level message */
+    /**
+     * @param threadTs the Slack thread's parent {@code ts}; equal to {@code ts} for a top-level message
+     */
     public record DirectMessage(String text, String ts, String threadTs) {}
+
+    /**
+     * @param ts the {@code ts} of the message, which an edit does not change
+     * @param editedTs when the developer wrote this text
+     */
+    public record EditedMessage(String text, String ts, String editedTs) {}
 
     /** A message the developer wrote in the DM. */
     public void handleDm(
@@ -120,6 +128,18 @@ public class SlackConversationService {
         long workspaceId = source.workspaceId();
         if (isForEarlierConnection(source, messageTs)) return;
         String replyTs = threadTs.equals(messageTs) ? null : threadTs;
+        // A person who asks for human help gets this one reply also when the message waited for long.
+        Optional<String> support = inputGuard.supportReply(text);
+        if (support.isPresent()) {
+            var notice = new SlackNotice(channelId, replyTs, messageTs, support.get(), false);
+            replyOnce(source, teamId, slackUserId, messageTs, notice, attempt);
+            return;
+        }
+        // The question is not stored either: a person who got no answer for this long asks again.
+        if (attempt.isTooLateToRespond()) {
+            log.info("Slack DM not answered: workspace={} reason=too_late", workspaceId);
+            return;
+        }
         SlackConversationInputGuard.Verdict verdict = inputGuard.decide(text);
         if (!verdict.allowsConversationTurn()) {
             if (verdict.responseText() != null && !verdict.responseText().isBlank()) {
@@ -236,27 +256,51 @@ public class SlackConversationService {
 
     /**
      * The developer edited a DM into words that ask for human help. Hephaestus answers no edit, but it still sends the
-     * fixed support reply. The reply is stored under the time of the edit, so another notice to the same message, such
-     * as the one to link an account, does not replace it.
+     * fixed support reply, however late, unless the message already got it.
      */
-    public void supportAfterEdit(
-            String teamId, String channelId, String slackUserId, String editedTs, String text, EventAttempt attempt) {
-        if (slackUserId.isBlank() || text.isBlank()) return;
+    public void replyAfterEdit(
+            String teamId, String channelId, String slackUserId, EditedMessage edited, EventAttempt attempt) {
+        if (slackUserId.isBlank() || edited.ts().isBlank() || edited.text().isBlank()) return;
         writes.source(teamId)
                 .ifPresent(source -> inputGuard
-                        .supportReply(text)
-                        .filter(support -> !isForEarlierConnection(source, editedTs))
-                        .ifPresent(support -> reply(
+                        .supportReply(edited.text())
+                        .filter(support -> !isForEarlierConnection(source, edited.editedTs()))
+                        .ifPresent(support -> replyOnce(
                                 source,
                                 teamId,
                                 slackUserId,
-                                channelId,
-                                null,
-                                editedTs,
-                                support,
-                                false,
-                                null,
+                                edited.ts(),
+                                new SlackNotice(channelId, null, edited.editedTs(), support, false),
                                 attempt)));
+    }
+
+    /** Sends the fixed support reply once. A stack trace of it reaches the log, so no name here says what it is. */
+    private void replyOnce(
+            Source source,
+            String teamId,
+            String slackUserId,
+            String messageTs,
+            SlackNotice notice,
+            EventAttempt attempt) {
+        if (attempt.completed(SUBMISSION_RECEIPT)) return;
+        requireAcceptedToken(source, teamId, slackUserId);
+        writes.write(source, () -> {
+            if (!attempt.claim(SUBMISSION_RECEIPT)) return false;
+            notices.reply(source.workspaceId(), teamId, slackUserId, notice, messageTs);
+            return true;
+        });
+    }
+
+    /**
+     * The outbox does not repeat a reply that Slack refused. So a token that Slack refuses must show here, where the event
+     * can wait for a new one. Nothing else that Slack says about the person holds the reply back.
+     */
+    private void requireAcceptedToken(Source source, String teamId, String slackUserId) {
+        try {
+            slack.isCurrentFullMember(source.workspaceId(), teamId, slackUserId);
+        } catch (SlackMembershipUnavailableException unavailable) {
+            if (unavailable.isWithoutToken() || writes.refusesToken(source.workspaceId())) throw unavailable;
+        }
     }
 
     private boolean isForEarlierConnection(Source source, String ts) {
@@ -291,6 +335,9 @@ public class SlackConversationService {
     /** The developer deleted a DM: the ledger erases it and stops Hephaestus's work on it. */
     public void handleDelete(
             String teamId, String channelId, String slackUserId, String deletedTs, EventAttempt attempt) {
+        if (channelId.isBlank() || deletedTs.isBlank()) return;
+        writes.storedWorkspace(teamId)
+                .ifPresent(workspaceId -> writes.endWaiting(workspaceId, channelId, deletedTs, attempt));
         // The signed deletion identifies the original message even when Slack omits the author or the DM was rebound.
         originalMessage(teamId, channelId, deletedTs)
                 .filter(found -> slackUserId.isBlank()

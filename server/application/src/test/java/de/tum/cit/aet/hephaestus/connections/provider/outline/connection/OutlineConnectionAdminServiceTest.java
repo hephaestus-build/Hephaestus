@@ -4,21 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
@@ -27,12 +23,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClie
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -52,32 +48,25 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     @Mock
     private OutlineApiClient apiClient;
 
-    @Mock
-    private StoredConnectionQuery connections;
-
-    @Mock
-    private CredentialReader credentials;
+    private final ConnectedWorkspaces workspaces = new ConnectedWorkspaces();
 
     private OutlineConnectionAdminService service() {
-        connected(CHECKED);
+        connected(CHECKED, null);
         return new OutlineConnectionAdminService(
                 new OutlineConnectionResolver(
-                        connections,
-                        credentials,
+                        workspaces.query(),
+                        workspaces,
                         new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                        WorkspaceSummaryFixtures.active(WS),
                         mock(ConnectionProblemRecorder.class)),
                 apiClient);
     }
 
-    private void connected(ConnectionFencingToken token) {
-        lenient()
-                .when(connections.findActive(WS, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(OutlineClientFixture.connection(new Grant(WS, "team-1", SERVER_URL, token))));
+    private void connected(ConnectionFencingToken fence, @Nullable String token) {
+        workspaces.connect(OutlineClientFixture.connection(new Grant(WS, "team-1", SERVER_URL, fence)), token);
     }
 
     private void storedToken(String token) {
-        when(credentials.findBearerToken(any())).thenReturn(Optional.of(new BearerToken(token, null)));
+        connected(CHECKED, token);
     }
 
     @ParameterizedTest
@@ -125,11 +114,11 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         var admin = service();
         storedToken("ol_live_key");
         when(apiClient.validateToken(SERVER_URL, "ol_live_key")).thenAnswer(invocation -> {
-            connected(new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L));
+            connected(new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L), "ol_next_key");
             return new OutlineApiClient.OutlineIdentity("team-1", "Acme", "user-1");
         });
 
-        assertThatThrownBy(() -> admin.tokenStatus(WS)).isInstanceOf(ChangedException.class);
+        assertThatThrownBy(() -> admin.tokenStatus(WS)).isInstanceOf(ConnectionEndedException.class);
         verify(apiClient, never()).describeToken(any(), any());
     }
 
@@ -145,9 +134,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         OutlineApiKeyStatusDTO status = service.tokenStatus(WS);
 
         assertThat(status.accepted()).isTrue();
-        // Resolve once, read the key of that grant, then recheck the grant before validation and metadata.
-        verify(connections, times(4)).findActive(WS, IntegrationKind.OUTLINE);
-        verify(credentials).findBearerToken(any());
+        assertThat(workspaces.tokenReads()).isOne();
         assertThat(status.name()).isEqualTo("Hephaestus");
         assertThat(status.last4()).isEqualTo("ab12");
         assertThat(status.expiresAt()).isEqualTo(expiresAt);
@@ -187,7 +174,6 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void shouldNotReportARefusedKeyWhenNoKeyIsStored() {
         OutlineConnectionAdminService service = service();
-        when(credentials.findBearerToken(any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.tokenStatus(WS)).isInstanceOf(EntityNotFoundException.class);
         verify(apiClient, never()).validateToken(any(), any());
@@ -196,7 +182,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void tokenStatus_withoutActiveConnection_isNotFound() {
         OutlineConnectionAdminService service = service();
-        when(connections.findActive(WS, IntegrationKind.OUTLINE)).thenReturn(Optional.empty());
+        workspaces.disconnect(WS);
 
         assertThatThrownBy(() -> service.tokenStatus(WS)).isInstanceOf(EntityNotFoundException.class);
     }

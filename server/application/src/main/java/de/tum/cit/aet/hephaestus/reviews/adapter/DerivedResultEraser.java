@@ -26,8 +26,8 @@ import org.springframework.stereotype.Component;
  * <p>It locks the reviews, then the results in id order, then reads and locks their feedback, then the copies, as
  * feedback composition takes them. A composer that cites a selected result shares its key, so its feedback commits
  * before the read or waits until the results are gone. The mentor holds the feedback side ({@link FeedbackErasure}).
- * Unless the results reach their retention, the caller already holds the workspace's context fence: a caller that
- * takes it too late is refused here.
+ * Unless the results reach their retention, the caller of an erasure already holds the workspace's context fence: a
+ * caller that takes it too late is refused here.
  */
 @Component
 @ConditionalOnServerRole
@@ -49,6 +49,18 @@ class DerivedResultEraser {
      */
     int erase(long ws, ErasedWork work) {
         context.requireExcluded(ws);
+        var reviews = stop(ws, work);
+        return erase(ws, resultIds(ws, work), AdviceStaleCause.WITHDRAWAL)
+                + copies.clear(
+                        ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());
+    }
+
+    /**
+     * Stops every review of {@code work} that is still queued or running, in the caller's transaction, and returns all
+     * reviews of the work, locked. It erases nothing. An attempt that comes later finds its review cancelled and stores
+     * nothing. A caller without the context fence holds the workspace row, which a new review also locks first.
+     */
+    List<LockedReview> stop(long ws, ErasedWork work) {
         var reviews = rows.lockReviews(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
         var ended = new ArrayList<UUID>();
         for (var review : reviews)
@@ -57,9 +69,7 @@ class DerivedResultEraser {
         // Read after the locks: a composition that resumes holds its review's lock.
         for (var resumed : rows.reviewsWithOpenJob(ws, ended.toArray(UUID[]::new)))
             termination.stopResumed(ws, resumed);
-        return erase(ws, resultIds(ws, work), AdviceStaleCause.WITHDRAWAL)
-                + copies.clear(
-                        ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());
+        return reviews;
     }
 
     /** Erases the results of work that reached its retention. Its reviews ended long before, so none is stopped. */

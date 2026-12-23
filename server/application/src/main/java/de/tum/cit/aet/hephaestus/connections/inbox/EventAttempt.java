@@ -47,6 +47,11 @@ public interface EventAttempt {
             }
 
             @Override
+            public boolean isTooLateToRespond() {
+                return false;
+            }
+
+            @Override
             public boolean isLastCounted() {
                 return false;
             }
@@ -73,6 +78,12 @@ public interface EventAttempt {
 
     /** Retries and replays keep the original time of receipt. */
     Instant receivedAtOr(Instant fallback);
+
+    /**
+     * Whether the event waited so long, since its receipt or its last replay, that a review or an answer now would
+     * surprise the person. The handler then only updates what is stored.
+     */
+    boolean isTooLateToRespond();
 
     /** Whether another counted failure would leave the event for a replay. */
     boolean isLastCounted();

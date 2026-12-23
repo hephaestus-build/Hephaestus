@@ -27,8 +27,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionUpkeep;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenInUseException;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenRenewer;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
@@ -133,7 +133,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ConnectionProblemRecorder problems;
 
     @Autowired
-    private SourceCredentials sourceCredentials;
+    private StoredCredentials sourceCredentials;
 
     // The GitLab client publishes a change on the thread that observes the answer, before the call returns
     // (testing.mdx § Flaky tests).

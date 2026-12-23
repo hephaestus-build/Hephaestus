@@ -22,7 +22,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -164,48 +163,6 @@ class CredentialReaderTest extends BaseUnitTest {
 
         assertThat(readerWith(converter).credentialsOf(connection)).contains(TOKEN);
         verify(connectionRepository, never()).markCredentialsReadable(any(), any(), any());
-    }
-
-    @Test
-    void shouldReadTheTokenOnlyWhileTheConnectionIsTheOneThatWasRead() {
-        var converter = new CredentialBundleConverter(KEY_A);
-        connection.setCredentials(TOKEN, converter);
-        var reader = readerWith(converter);
-        var read = readBefore();
-
-        assertThat(reader.findBearerToken(read)).contains(TOKEN);
-        assertThat(reader.findBearerTokenWithoutRecording(read)).contains(TOKEN);
-
-        connection.setCredentials(new BearerToken("replacing-token", null), converter);
-        assertThat(reader.findBearerToken(read)).isEmpty();
-        assertThat(reader.findBearerTokenWithoutRecording(read)).isEmpty();
-
-        var replaced = readBefore();
-        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
-        assertThat(reader.findBearerToken(replaced)).isEmpty();
-        assertThat(reader.findBearerTokenWithoutRecording(replaced)).isEmpty();
-    }
-
-    @Test
-    void shouldRecordAnUnreadableTokenOfAConnectionThatWasReadExceptForARestore() {
-        connection.setCredentials(TOKEN, new CredentialBundleConverter(KEY_A));
-        var reader = readerWith(new CredentialBundleConverter(KEY_B));
-        var read = readBefore();
-
-        assertThatThrownBy(() -> reader.findBearerTokenWithoutRecording(read))
-                .isInstanceOf(CredentialUnreadableException.class);
-        verify(connectionRepository, never()).markCredentialsUnreadable(any(), any(), any(), any());
-
-        assertThatThrownBy(() -> reader.findBearerToken(read)).isInstanceOf(CredentialUnreadableException.class);
-        verify(connectionRepository)
-                .markCredentialsUnreadable(eq(55L), eq(7L), eq(connection.getCredentialsEncrypted()), eq(NOW));
-    }
-
-    /** What an adapter holds after it read the settings. */
-    private StoredConnectionQuery.StoredConnection readBefore() {
-        when(connectionRepository.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(connection));
-        return new StoredConnectionQuery.StoredConnection(
-                7L, connection.fencingToken(), true, connection.getConfig(), true, null);
     }
 
     @Test

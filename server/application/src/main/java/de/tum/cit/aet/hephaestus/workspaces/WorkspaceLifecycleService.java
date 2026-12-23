@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolatio
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeGuard;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -52,12 +51,13 @@ public class WorkspaceLifecycleService {
 
     private final List<WorkspacePurgeGuard> purgeGuards;
     private final List<WorkspacePurgeContributor> purgeContributors;
-    private final List<WorkspaceResumeGuard> resumeGuards;
+    private final WorkspaceResumption resumption;
 
     /** Empty in a role without provider resource cleanup. */
     private final List<WorkspaceProviderResourceCleanup> providerResourceCleanups;
 
     private final TransactionTemplate transactions;
+    private final WorkspacePurgeTransaction purgeTransaction;
 
     private final PrivacyJournal journal;
     private final WorkspacePurgeAdmission sweepAdmission;
@@ -69,7 +69,7 @@ public class WorkspaceLifecycleService {
             WorkspaceSlugService slugs,
             List<WorkspacePurgeGuard> purgeGuards,
             List<WorkspacePurgeContributor> purgeContributors,
-            List<WorkspaceResumeGuard> resumeGuards,
+            WorkspaceResumption resumption,
             List<WorkspaceProviderResourceCleanup> providerResourceCleanups,
             PlatformTransactionManager transactionManager,
             ConfigAuditPort configAudit,
@@ -84,9 +84,10 @@ public class WorkspaceLifecycleService {
         this.slugs = slugs;
         this.purgeGuards = purgeGuards;
         this.purgeContributors = purgeContributors;
-        this.resumeGuards = resumeGuards;
+        this.resumption = resumption;
         this.providerResourceCleanups = providerResourceCleanups;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.purgeTransaction = new WorkspacePurgeTransaction(transactions);
     }
 
     /**
@@ -118,11 +119,6 @@ public class WorkspaceLifecycleService {
         return workspace;
     }
 
-    @Transactional
-    public Workspace suspendWorkspace(WorkspaceContext workspaceContext) {
-        return suspendWorkspaceInTransaction(requireSlug(workspaceContext));
-    }
-
     /**
      * Resume a suspended workspace, making it active again. Idempotent: calling resume on an
      * already active workspace is a no-op.
@@ -143,22 +139,13 @@ public class WorkspaceLifecycleService {
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
 
         WorkspaceStatus previous = workspace.getStatus();
-        if (previous == WorkspaceStatus.SUSPENDED) {
-            long workspaceId = workspace.getId();
-            resumeGuards.forEach(guard -> guard.verifyResumable(workspaceId));
-        }
-        if (workspace.resume()) {
+        if (resumption.resume(workspace)) {
             workspace = workspaceRepository.save(workspace);
             recordStatusChange(workspace, previous, WorkspaceStatus.ACTIVE);
             log.info("Resumed workspace: workspaceId={}", workspace.getId());
         }
 
         return workspace;
-    }
-
-    @Transactional
-    public Workspace resumeWorkspace(WorkspaceContext workspaceContext) {
-        return resumeWorkspaceInTransaction(requireSlug(workspaceContext));
     }
 
     /** Purges an idle workspace. Repeated calls after a successful purge are no-ops. */
@@ -299,7 +286,7 @@ public class WorkspaceLifecycleService {
                 .findByWorkspaceSlug(slug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))));
         removeAtProvidersBeforePurge(found.getId(), () -> true);
-        return Objects.requireNonNull(transactions.execute(status -> purgeWorkspaceInTransaction(slug)));
+        return purgeTransaction.execute(found.getId(), status -> purgeWorkspaceInTransaction(slug));
     }
 
     /**
@@ -316,13 +303,13 @@ public class WorkspaceLifecycleService {
         if (!due.getAsBoolean()) return false;
         // A reinstall or the owner's cancellation can come while the providers answer: each removal asks again.
         removeAtProvidersBeforePurge(workspaceId, due);
-        return Boolean.TRUE.equals(transactions.execute(status -> {
+        return purgeTransaction.execute(workspaceId, status -> {
             var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
             if (workspace == null || !workspace.dueForErasure(now)) return false;
             purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
             purge(workspace);
             return true;
-        }));
+        });
     }
 
     /**

@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +39,8 @@ final class GitLabGraphQl {
         void observed(GitLabCredential credential, Instant askedAt, boolean refused);
     }
 
-    private record Attempt(GitLabCredential credential, ProviderReply.Exchange exchange) {}
+    /** @param seen what the transport saw of the answer, once there is one */
+    private record Attempt(GitLabCredential credential, AtomicReference<ProviderReply.@Nullable Exchange> seen) {}
 
     private final HttpGraphQlClient base;
     private final GitLabLimits limits;
@@ -95,7 +97,7 @@ final class GitLabGraphQl {
         String operation = named.find() ? named.group(1) : "anonymous";
         var names = GitLabLimits.names(credential.serverUrl(), credential.token(), "GraphQL", operation);
         limits.check(names);
-        var attempt = new Attempt(credential, new ProviderReply.Exchange());
+        var attempt = new Attempt(credential, new AtomicReference<>());
         request.getAttributes().put(ATTEMPT, attempt);
         Instant askedAt = limits.now();
         if (guard != null) guard.requireAllowed("scm.graphql." + operation);
@@ -117,11 +119,11 @@ final class GitLabGraphQl {
 
     private Mono<ClientGraphQlResponse> answered(
             GitLabLimits.Names names, Instant askedAt, Attempt attempt, ClientGraphQlResponse answer, boolean write) {
-        var signal = ProviderReply.graphQlSignal(answer, attempt.exchange(), error -> false);
+        var signal = ProviderReply.graphQlSignal(answer, attempt.seen().get(), error -> false);
         var limited = limits.limitedInBody(names, askedAt, signal);
         if (limited != null) {
             // The client already counts a limit that is the status of the answer.
-            if (attempt.exchange().status() == 200) limitsInBody.increment();
+            if (signal.status() == 200) limitsInBody.increment();
             // A page with a gap would be stored as if it were whole, so a read ends. A write that has a value happened,
             // and after an error that is no refusal it may have.
             boolean decided = write && (hasValue(answer) || !ProviderReply.refusedForItsLimit(signal));
@@ -157,9 +159,9 @@ final class GitLabGraphQl {
                 })
                 .build();
         return next.exchange(authorized)
-                .doOnNext(answer -> attempt.exchange()
-                        .record(
+                .doOnNext(answer -> attempt.seen()
+                        .set(new ProviderReply.Exchange(
                                 answer.statusCode().value(),
-                                ProviderReply.headersOf(answer.headers().asHttpHeaders())));
+                                ProviderReply.headersOf(answer.headers().asHttpHeaders()))));
     }
 }

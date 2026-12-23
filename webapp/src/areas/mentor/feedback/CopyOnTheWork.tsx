@@ -16,6 +16,7 @@ import { formatDayTime } from "@/lib/dates";
 import {
 	COPY_STATE_TEXT,
 	COPY_TITLE,
+	copyEditText,
 	type CopyOnTheWork as CopyOnTheWorkData,
 	type CopyProblem,
 	type CopyWords,
@@ -311,9 +312,11 @@ function CopyBody({
 			);
 		}
 		case "POSTED": {
+			const editText = copy.edit === undefined ? undefined : copyEditText(copy.edit);
 			return (
 				<>
 					<Lead text={COPY_STATE_TEXT.POSTED} detail={`Posted ${at(copy.postedAt)}.`} />
+					{editText !== undefined && <p className="text-sm">{editText}</p>}
 					<ul className="flex flex-col gap-1 text-sm">
 						{copy.copies
 							.filter((posted) => posted.externalUrl !== undefined)

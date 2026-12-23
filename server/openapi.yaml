@@ -5531,79 +5531,6 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - o-auth-callback
-    post:
-      operationId: callbackPost
-      parameters:
-      - in: path
-        name: kind
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: allParams
-        required: true
-        schema:
-          type: object
-          additionalProperties:
-            type: string
-      responses:
-        "302":
-          description: The page that says whether the integration is connected
-          headers:
-            Location:
-              required: true
-              schema:
-                type: string
-                format: uri
-              style: simple
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The caller accepts only JSON, and the request or the provider\
-            \ ended the connection"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The caller accepts only JSON, and the person who started may\
-            \ not connect tools in the workspace"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The caller accepts only JSON, and this server has no such\
-            \ integration or the workspace is gone"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The caller accepts only JSON, and the workspace was busy,\
-            \ or the connection changed in the meantime or belongs to another workspace"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The caller accepts only JSON, and Hephaestus is updating"
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - o-auth-callback
   /operator:
     get:
       operationId: getOperatorStatement
@@ -25990,6 +25917,11 @@ components:
           $ref: "#/components/schemas/ConversationEntryVote"
       required:
       - vote
+    CopyEditState:
+      type: string
+      enum:
+      - RUNNING
+      - PARTIAL
     CopyNote:
       discriminator:
         mapping:
@@ -26543,12 +26475,8 @@ components:
           minLength: 0
         kind:
           $ref: "#/components/schemas/IntegrationKind"
-          description: "Integration kind to provision. SLACK flows through OAuth,\
-            \ not this endpoint."
-          enum:
-          - GITHUB
-          - GITLAB
-          example: GITLAB
+          description: The source control provider that the workspace reads its work
+            from. The server refuses any other kind.
         repositorySelection:
           $ref: "#/components/schemas/RepositorySelection"
           description: "GitLab only. ALL monitors every project of the group, including\
@@ -32079,6 +32007,10 @@ components:
           type: string
           enum:
           - POSTED
+        edit:
+          $ref: "#/components/schemas/CopyEditState"
+          description: Present only while an edit of the copy is not on each of its
+            comments.
         item:
           $ref: "#/components/schemas/ItemRef"
         pendingCommand:

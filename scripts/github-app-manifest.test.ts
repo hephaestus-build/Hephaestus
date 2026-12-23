@@ -40,10 +40,10 @@ const GRAPHQL =
 const GITHUB_JAVA = "server/application/src/main/java/**/github/**/*.java";
 
 /**
- * What a request to GitHub contains only when its feature needs the permission: a field of a GraphQL document or a
- * REST path. GitHub's schema does not name the permission of a field, so this table does.
+ * What shows that a feature needs the permission: a field of a GraphQL document, a REST path, or an event that the
+ * manifest subscribes to. GitHub's schema does not name the permission of a field, so this table does.
  */
-const USES = new Map<string, { field: RegExp; path?: RegExp }>([
+const USES = new Map<string, { field: RegExp; path?: RegExp; event?: RegExp }>([
 	["metadata", { field: /\brepository\(owner:/u }],
 	// Only the commit sync asks for this. The check runs are also read through a commit, without this permission.
 	["contents", { field: /\bcommittedViaWeb\b/u }],
@@ -53,13 +53,47 @@ const USES = new Map<string, { field: RegExp; path?: RegExp }>([
 	["issue_types", { field: /\bissueTypes\b/u }],
 	["checks", { field: /\bcheckRuns\b|\bCheckRun\b/u }],
 	["statuses", { field: /\bStatusContext\b/u }],
-	["actions", { field: /\bworkflow(?:Run)?\b/u, path: /\/actions\/|\/environments\b/u }],
-	["deployments", { field: /\b(?:latestD|d)eployments?\b/u, path: /\/deployments\b/u }],
-	["merge_queues", { field: /merge_?queue/iu, path: /\/merge-queue\b/u }],
-	["vulnerability_alerts", { field: /\bvulnerabilityAlerts?\b/u, path: /\/dependabot\//u }],
-	["secret_scanning_alerts", { field: /\bsecretScanning/u, path: /\/secret-scanning\//u }],
-	["security_events", { field: /\bcodeScanning/u, path: /\/code-scanning\//u }],
+	[
+		"actions",
+		{
+			field: /\bworkflow(?:Run)?\b/u,
+			path: /\/actions\/|\/environments\b/u,
+			event: /^workflow_(?:run|job)$/u,
+		},
+	],
+	[
+		"deployments",
+		{
+			field: /\b(?:latestD|d)eployments?\b/u,
+			path: /\/deployments\b/u,
+			event: /^deploy(?:ment|_key$)/u,
+		},
+	],
+	["merge_queues", { field: /merge_?queue/iu, path: /\/merge-queue\b/u, event: /^merge_/u }],
+	[
+		"vulnerability_alerts",
+		{
+			field: /\bvulnerabilityAlerts?\b/u,
+			path: /\/dependabot\//u,
+			event: /^dependabot_alert$/u,
+		},
+	],
+	[
+		"secret_scanning_alerts",
+		{
+			field: /\bsecretScanning/u,
+			path: /\/secret-scanning\//u,
+			event: /^secret_scanning_(?:alert|scan)/u,
+		},
+	],
+	[
+		"security_events",
+		{ field: /\bcodeScanning/u, path: /\/code-scanning\//u, event: /^code_scanning_/u },
+	],
 ]);
+
+/** Held permissions that {@link USES} has no pattern for, so the test cannot see a feature that needs one. */
+const WITHOUT_PATTERN = new Set(["administration", "issue_fields", "organization_copilot_metrics"]);
 
 // A string is matched first, so a media type or a URL in it does not start a comment.
 const JAVA_STRING_OR_COMMENT =
@@ -131,16 +165,11 @@ const manifest = asRecord(
 const permissions = asRecord(manifest.default_permissions, "default_permissions");
 const events = asStringArray(manifest.default_events, "default_events");
 
-void test("the manifest grants exactly the permissions the tables explain", () => {
-	const explained = new Map([
-		...grants("Required permissions"),
-		...grants("Provisioned permissions"),
-	]);
-
+void test("the manifest grants exactly the required permissions", () => {
 	assert.deepEqual(
 		new Map(Object.entries(permissions).map(([key, level]) => [key, asString(level, key)])),
-		explained,
-		"the permission tables and the manifest must name the same grants at the same levels",
+		grants("Required permissions"),
+		"the permission table and the manifest must name the same grants at the same levels",
 	);
 });
 
@@ -173,12 +202,12 @@ function sentDocuments(files: string[], java: string[]): string[] {
 	return [...sent].flatMap((name) => named.get(name) ?? []);
 }
 
-void test("a feature uses each required permission, and none uses a provisioned one", async () => {
+void test("a feature uses each required permission, and none uses a held one", async () => {
 	const required = grants("Required permissions");
 	assert.deepEqual(
-		new Set(USES.keys()),
-		new Set([...required.keys(), ...grants("Provisioned permissions").keys()]),
-		"each requested permission names what uses it",
+		new Set([...USES.keys(), ...WITHOUT_PATTERN]),
+		new Set([...required.keys(), ...grants("Held permissions").keys()]),
+		"each permission of the page names what uses it",
 	);
 	const classes = await sources(GITHUB_JAVA);
 	const java = classes.map((text) => text.replaceAll(JAVA_STRING_OR_COMMENT, "$<literal>"));
@@ -194,11 +223,15 @@ void test("a feature uses each required permission, and none uses a provisioned 
 	);
 
 	const used = new Map<string, string>();
-	for (const [key, { field, path }] of USES) {
+	for (const [key, { field, path, event }] of USES) {
 		const users = documents.filter((text) => field.test(text));
 		if (users.some((text) => /^[\s"]*mutation\b/mu.test(text))) {
 			used.set(key, "write");
-		} else if (users.length > 0 || (path !== undefined && java.some((text) => path.test(text)))) {
+		} else if (
+			users.length > 0 ||
+			java.some((text) => path?.test(text) === true) ||
+			events.some((name) => event?.test(name) === true)
+		) {
 			used.set(key, "read");
 		}
 	}
@@ -206,7 +239,7 @@ void test("a feature uses each required permission, and none uses a provisioned 
 	assert.deepEqual(
 		used,
 		required,
-		"a required permission without a user asks for too much; a provisioned one with a user belongs to the required table",
+		"a required permission without a user asks for too much; a held one with a user belongs to the required table",
 	);
 });
 

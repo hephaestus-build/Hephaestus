@@ -13,11 +13,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
@@ -99,7 +99,6 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
     private void admits(String subscriptionId) {
         when(access.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(GRANT));
-        when(access.current(GRANT)).thenReturn(Optional.of(GRANT));
     }
 
     @Test
@@ -159,10 +158,10 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     @ValueSource(strings = {"documents.delete", "documents.update", "collections.delete"})
     void shouldLeaveTheDeliveryForARetryWhenTheConnectionChangesWhileItIsHandled(String event) {
         admits("sub-1");
-        when(access.current(GRANT)).thenReturn(Optional.empty());
+        doThrow(new ConnectionEndedException(GRANT.workspaceId())).when(access).requireCurrent(GRANT);
 
         assertThatThrownBy(() -> handle(handler(), message("sub-1", event, "id-1")))
-                .isInstanceOf(ChangedException.class);
+                .isInstanceOf(ConnectionEndedException.class);
     }
 
     @Test

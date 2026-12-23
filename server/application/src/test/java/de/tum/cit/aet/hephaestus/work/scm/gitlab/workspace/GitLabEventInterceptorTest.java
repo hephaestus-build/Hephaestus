@@ -241,21 +241,6 @@ class GitLabEventInterceptorTest {
         }
 
         @Test
-        void shouldAdmitAHookThatNamesAnEarlierPathOfTheGroup() {
-            AtomicReference<GitLabEventInterceptor.@Nullable AdmittedRoute> seen = new AtomicReference<>();
-
-            boolean admitted = interceptor.admit(
-                    WORKSPACE_ID,
-                    attempt(message(
-                            NEUTRAL_EVENT,
-                            h -> h.put(ProviderEvent.ROUTE_GROUP_PATH, "course.fixture.invalid/earlier"))),
-                    () -> seen.set(GitLabEventInterceptor.current().orElseThrow()));
-
-            assertThat(admitted).isTrue();
-            assertThat(seen.get()).isEqualTo(route);
-        }
-
-        @Test
         void shouldFailTheDeliveryWhenTheGroupGetsAnotherPathBeforeTheWrite() {
             assertThatThrownBy(() -> interceptor.admit(WORKSPACE_ID, attempt(message(NEUTRAL_EVENT, h -> {})), () -> {
                         workspace.setAccountLogin(RENAMED_GROUP);
@@ -1005,19 +990,12 @@ class GitLabEventInterceptorTest {
     }
 
     private static EventAttempt attempt(ProviderEvent event) {
-        return new TestEventAttempt(event, TransactionOperations.withoutTransaction());
+        return new TestEventAttempt(event, TransactionOperations.withoutTransaction(), false);
     }
 
     private static ProviderEvent message(String body, Consumer<Map<String, String>> change) {
         Map<String, String> headers = new HashMap<>(new GitLabWebhookRoute(
-                        CONNECTION_ID,
-                        WORKSPACE_ID,
-                        ORIGIN,
-                        GROUP_ID,
-                        GROUP,
-                        PROOF.registration(),
-                        UUID.randomUUID(),
-                        null)
+                        CONNECTION_ID, WORKSPACE_ID, ORIGIN, GROUP_ID, PROOF.registration(), UUID.randomUUID(), null)
                 .headers());
         headers.put(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(PROOF.lifecycleGeneration()));
         change.accept(headers);

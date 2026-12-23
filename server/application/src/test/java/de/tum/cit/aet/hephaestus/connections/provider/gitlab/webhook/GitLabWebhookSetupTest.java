@@ -97,7 +97,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
     private static final String CONNECTION_URL = API_ORIGIN + "/webhooks/gitlab/connections/" + CONNECTION_ID + "/";
     private static final UUID REGISTRATION = UUID.randomUUID();
     private static final UUID HOOK = UUID.randomUUID();
-    private static final GitLabWebhookRoute ROUTE = route("my-org");
+    private static final GitLabWebhookRoute ROUTE = owner(CONNECTION_ID, 1L, "https://gitlab.com", 42L);
 
     @Mock
     private GitLabWebhookClient webhookClient;
@@ -127,12 +127,6 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
         return new GitLabWebhookSetup(webhookClient, new GitLabWebhookAddresses(URLS, token, installation), meters);
     }
 
-    /** What the credential of the stored group webhook names, for the group {@code groupPath}. */
-    private static GitLabWebhookRoute route(String groupPath) {
-        return new GitLabWebhookRoute(
-                CONNECTION_ID, 1L, "https://gitlab.com", 42L, groupPath, REGISTRATION, HOOK, null);
-    }
-
     /** What the credential of a created webhook proves at the URL that GitLab posts to. */
     private static GitLabWebhookRoute proven(GitLabWebhookSecretToken token, WebhookConfig config) {
         assertThat(config.url()).startsWith(CONNECTION_URL).doesNotContain("?");
@@ -153,12 +147,16 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
     /** The URL of the webhook that a 1.0 release candidate registered for the owner of {@code route}. */
     private static String releaseCandidateUrl(String secret, GitLabWebhookRoute route) {
-        return CONNECTION_URL + releaseCandidateRoute(secret, route);
+        return releaseCandidateUrl(secret, route, "my-org");
     }
 
-    private static GitLabWebhookRoute owner(
-            long connectionId, long workspaceId, String origin, long groupId, String groupPath) {
-        return new GitLabWebhookRoute(connectionId, workspaceId, origin, groupId, groupPath, REGISTRATION, HOOK, null);
+    private static String releaseCandidateUrl(String secret, GitLabWebhookRoute route, String groupPath) {
+        return CONNECTION_URL + releaseCandidateRoute(secret, route, groupPath);
+    }
+
+    /** What the credential of the stored group webhook names, for another owner. */
+    private static GitLabWebhookRoute owner(long connectionId, long workspaceId, String origin, long groupId) {
+        return new GitLabWebhookRoute(connectionId, workspaceId, origin, groupId, REGISTRATION, HOOK, null);
     }
 
     private static String connectionUrl(GitLabWebhookSecretToken token) {
@@ -458,13 +456,13 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                     connectionUrl(webhookSecretToken),
                     "https://elsewhere.example" + URI.create(url).getRawPath(),
                     API_ORIGIN + "/webhooks/gitlab/connections/" + (CONNECTION_ID + 1) + "/"
-                            + releaseCandidateRoute(KEY, ROUTE)));
+                            + releaseCandidateRoute(KEY, ROUTE, "my-org"),
+                    releaseCandidateUrl(KEY, ROUTE, "my-old-org")));
             for (var other : List.of(
-                    owner(CONNECTION_ID + 1, 1L, "https://gitlab.com", 42L, "my-org"),
-                    owner(CONNECTION_ID, 2L, "https://gitlab.com", 42L, "my-org"),
-                    owner(CONNECTION_ID, 1L, "https://gitlab.example.com", 42L, "my-org"),
-                    owner(CONNECTION_ID, 1L, "https://gitlab.com", 43L, "my-org"),
-                    owner(CONNECTION_ID, 1L, "https://gitlab.com", 42L, "my-old-org"))) {
+                    owner(CONNECTION_ID + 1, 1L, "https://gitlab.com", 42L),
+                    owner(CONNECTION_ID, 2L, "https://gitlab.com", 42L),
+                    owner(CONNECTION_ID, 1L, "https://gitlab.example.com", 42L),
+                    owner(CONNECTION_ID, 1L, "https://gitlab.com", 43L))) {
                 foreign.add(releaseCandidateUrl(KEY, other));
             }
             for (GitLabWebhookSecretToken accepting : List.of(webhookSecretToken, credential(NEXT_KEY, KEY))) {
@@ -635,13 +633,20 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldReplaceItsOwnHookWhenTheConnectedGroupWasRenamed() {
-            storeHook(99L, connectionUrl(webhookSecretToken, route("my-old-org")));
+        void shouldKeepItsHookWhenTheConnectedGroupGetsAnotherPath() {
+            connection.check(setup);
+            connection.accountLogin = "my-renamed-org";
+            lenient()
+                    .doThrow(answer(HttpStatus.FORBIDDEN))
+                    .when(webhookClient)
+                    .registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class));
 
-            assertThat(connection.check(setup)).isEqualTo(Outcome.COMPLETE);
+            assertThat(connection.isDue(setup)).isFalse();
+            assertThat(connection.readBack(setup)).isEqualTo(Outcome.COMPLETE);
 
+            assertThat(connection.problems).isEmpty();
             assertThat(groupHookId()).isEqualTo(100L);
-            assertThat(hooks).extracting(WebhookInfo::id).containsExactlyInAnyOrder(99L, 100L);
+            assertThat(registered).hasSize(1);
         }
 
         @Test
@@ -1407,6 +1412,21 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(connection.problems).isEmpty();
             assertThat(connection.isDue(setup)).isFalse();
+        }
+
+        /** Each hook stays, so GitLab has no new one to refuse. */
+        @Test
+        void shouldKeepEachProjectHookWhenTheConnectedGroupGetsAnotherPath() {
+            monitor(7L, 8L);
+            connection.check(setup);
+            connection.accountLogin = "my-renamed-org";
+            refusing.addAll(List.of(7L, 8L));
+
+            assertThat(connection.readBack(setup)).isEqualTo(Outcome.COMPLETE);
+
+            assertThat(connection.problems).isEmpty();
+            assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 100L, 8L, 101L));
+            assertThat(registered).hasSize(2);
         }
 
         @Test

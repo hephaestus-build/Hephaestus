@@ -238,6 +238,6 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     }
 
     private static String source(SlackMentorEvent event) {
-        return event.channelId() + "/" + event.sourceTs();
+        return SlackEventHeaders.source(event.channelId(), event.sourceTs());
     }
 }

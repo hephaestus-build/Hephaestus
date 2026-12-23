@@ -37,7 +37,6 @@ class CreateWorkspaceRequestTest extends BaseUnitTest {
             validator.afterPropertiesSet();
             var refused = validator.validate(empty).stream()
                     .map(violation -> violation.getPropertyPath().toString())
-                    .filter(field -> !field.equals("kindSupported"))
                     .collect(Collectors.toSet());
             assertThat(refused).isEqualTo(REQUIRED);
         }

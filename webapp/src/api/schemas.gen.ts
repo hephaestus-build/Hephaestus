@@ -3367,6 +3367,11 @@ export const ConversationVoteRequestSchema = {
 	required: ["vote"],
 } as const;
 
+export const CopyEditStateSchema = {
+	type: "string",
+	enum: ["RUNNING", "PARTIAL"],
+} as const;
+
 export const CopyNoteSchema = {
 	discriminator: {
 		mapping: {
@@ -4006,9 +4011,8 @@ export const CreateWorkspaceRequestSchema = {
 		},
 		kind: {
 			$ref: "#/components/schemas/IntegrationKind",
-			description: "Integration kind to provision. SLACK flows through OAuth, not this endpoint.",
-			enum: ["GITHUB", "GITLAB"],
-			example: "GITLAB",
+			description:
+				"The source control provider that the workspace reads its work from. The server refuses any other kind.",
 		},
 		repositorySelection: {
 			$ref: "#/components/schemas/RepositorySelection",
@@ -10577,6 +10581,10 @@ export const PostedCardSchema = {
 		copyState: {
 			type: "string",
 			enum: ["POSTED"],
+		},
+		edit: {
+			$ref: "#/components/schemas/CopyEditState",
+			description: "Present only while an edit of the copy is not on each of its comments.",
 		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",

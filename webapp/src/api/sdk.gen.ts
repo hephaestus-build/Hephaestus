@@ -107,7 +107,6 @@ export { assignModel } from "./sdk/assignModel.gen.js";
 export { authorizeMcpClient } from "./sdk/authorizeMcpClient.gen.js";
 export { bindPracticeGroup } from "./sdk/bindPracticeGroup.gen.js";
 export { callbackGet } from "./sdk/callbackGet.gen.js";
-export { callbackPost } from "./sdk/callbackPost.gen.js";
 export { cancelErasure } from "./sdk/cancelErasure.gen.js";
 export { cancelReview } from "./sdk/cancelReview.gen.js";
 export { changePracticeEditedIn } from "./sdk/changePracticeEditedIn.gen.js";

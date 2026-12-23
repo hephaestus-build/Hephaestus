@@ -56,6 +56,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore store;
 
     @Autowired
+    private StoredEvents storedEvents;
+
+    @Autowired
     private ProviderEventDispatch inbox;
 
     @Autowired
@@ -380,7 +383,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 Instant.now(),
                 attempt -> transactions.executeWithoutResult(status -> {
                     assertThat(attempt.claim("erase-channel")).isTrue();
-                    assertThat(store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1"))
+                    assertThat(storedEvents.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1"))
                             .isEqualTo(1);
                 }));
         assertThat(erased).isTrue();
@@ -399,7 +402,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 new EventTypeKey(IntegrationKind.SLACK, "channel_deleted"),
                 attempt -> transactions.executeWithoutResult(status -> {
                     if (attempt.claim("slack.channel.erase"))
-                        store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
+                        storedEvents.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
                 }));
         var registry = new SimpleMeterRegistry();
         var activity = mock(ConnectionActivityRecorder.class);
@@ -433,7 +436,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         Instant.now(),
                         attempt -> transactions.executeWithoutResult(status -> {
                             attempt.claim("slack.channel.erase");
-                            store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
+                            storedEvents.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
                             throw new IllegalStateException("Rollback erasure");
                         })))
                 .isInstanceOf(IllegalStateException.class);
@@ -493,7 +496,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         1,
                         Instant.now(),
                         attempt -> transactions.executeWithoutResult(
-                                status -> store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1"))))
+                                status -> storedEvents.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1"))))
                 .isTrue();
         assertThat(exists(event.id())).isFalse();
     }

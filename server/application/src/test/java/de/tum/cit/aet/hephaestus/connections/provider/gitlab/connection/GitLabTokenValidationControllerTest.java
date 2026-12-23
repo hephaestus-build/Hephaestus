@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
@@ -67,7 +67,7 @@ class GitLabTokenValidationControllerTest {
     void shouldAnswer503WithTheWaitWhenGitLabLimitsUs(String request) throws Exception {
         var endpoints = new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of()));
         GitLabClient gitLab = GitLabCallsFixture.answeredBy(
-                mock(SourceCredentials.class),
+                mock(StoredCredentials.class),
                 _ -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
                         .header(HttpHeaders.RETRY_AFTER, "90")
                         .build()));

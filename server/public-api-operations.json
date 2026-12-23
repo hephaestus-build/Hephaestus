@@ -1628,10 +1628,6 @@
 		]
 	},
 	{
-		"operation": "POST /oauth/callback/{kind}",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /product-feedback",
 		"access": "internal"
 	},
