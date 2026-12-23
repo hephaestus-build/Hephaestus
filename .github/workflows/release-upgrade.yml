@@ -117,8 +117,8 @@ jobs:
           POSTGRES_IMAGE: ${{ steps.images.outputs.postgres }}
         run: node scripts/release-upgrade-test.ts "$PREVIOUS_APP" "$CANDIDATE_APP" "$POSTGRES_IMAGE"
 
-  # The bundled PostgreSQL's major upgrade and each way back, to the release that installations run now. It takes as
-  # long as the seeded upgrades, so it has a runner of its own.
+  # The bundled PostgreSQL's major upgrade and each way back, to the release that installations run now. It has a
+  # runner of its own, so it runs beside the seeded upgrades.
   postgres-major:
     name: Upgrade PostgreSQL 18 to 19
     runs-on: ubuntu-latest
