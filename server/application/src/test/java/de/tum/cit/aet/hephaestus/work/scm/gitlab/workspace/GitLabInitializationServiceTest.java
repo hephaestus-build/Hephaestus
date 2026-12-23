@@ -144,9 +144,11 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                         workspaceLookup,
                         providerAccounts,
                         organizationRepository,
+                        mock(),
                         actorSelector,
                         monitors,
-                        sources),
+                        sources,
+                        mock()),
                 repositoryMonitors,
                 monitoringExecutor);
     }

@@ -927,6 +927,64 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         else verify(syncJobHandle, never()).reportWarnings(any(SyncProgress.class));
     }
 
+    @Test
+    void shouldAskForTheGroupByThePathThatItHasNow() {
+        var teams = mock(GitLabTeamSyncService.class);
+        teamSyncService = teams;
+        when(teams.refreshGroupPath(WORKSPACE_ID)).thenReturn(true);
+        SyncSession renamed = new SyncSession(
+                WORKSPACE_ID,
+                "my-workspace",
+                "My Workspace",
+                "renamed-group",
+                null,
+                "https://gitlab.com",
+                List.of(),
+                session.syncContext());
+        when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(session))
+                .thenReturn(Optional.of(renamed));
+        when(teams.syncTeamsForGroup(WORKSPACE_ID, "renamed-group"))
+                .thenReturn(new GitLabTeamSyncService.Result(2, true));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(teams).refreshGroupPath(WORKSPACE_ID);
+        verify(teams).syncTeamsForGroup(WORKSPACE_ID, "renamed-group");
+        verify(teams, never()).syncTeamsForGroup(WORKSPACE_ID, "my-group");
+        verify(syncJobHandle, never()).reportWarnings(any(SyncProgress.class));
+    }
+
+    /** Each phase compares the ID in its answer, so the stored path can stay until GitLab answers. */
+    @Test
+    void shouldWarnAndKeepTheStoredPathWhenGitLabDoesNotReportTheGroup() {
+        var teams = mock(GitLabTeamSyncService.class);
+        teamSyncService = teams;
+        when(teams.refreshGroupPath(WORKSPACE_ID)).thenThrow(new IllegalStateException("Group unavailable"));
+        when(teams.syncTeamsForGroup(WORKSPACE_ID, "my-group")).thenReturn(new GitLabTeamSyncService.Result(2, true));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(teams).syncTeamsForGroup(WORKSPACE_ID, "my-group");
+        verifyWarning(SyncPhase.CONNECTION, "Connected group check did not complete.");
+    }
+
+    @Test
+    void shouldStopWhenTheWorkspaceDoesNotSyncUnderTheNewPath() {
+        var teams = mock(GitLabTeamSyncService.class);
+        teamSyncService = teams;
+        when(teams.refreshGroupPath(WORKSPACE_ID)).thenReturn(true);
+        when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(session))
+                .thenReturn(Optional.empty());
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
+
+        verify(teams, never()).syncTeamsForGroup(anyLong(), any());
+        verify(deletionSweepService, never()).sweepScope(any(), any());
+        verifyWarning(SyncPhase.CONNECTION, "Sync eligibility check did not complete.");
+    }
+
     /** An issue type failure warns, and the team phase after it still runs. */
     @Test
     void shouldWarnOnAnIssueTypeFailureAndStillSyncTheTeams() {

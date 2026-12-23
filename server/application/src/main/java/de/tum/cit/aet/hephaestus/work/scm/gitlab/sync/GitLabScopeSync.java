@@ -119,11 +119,23 @@ public class GitLabScopeSync {
      * the SCM manual runner. A cancel observed during the repo phase skips the remaining post-repo/team
      * phases.
      */
-    void run(SyncSession session, @Nullable SyncExecutionHandle handle, SyncJobType type) {
-        Long scopeId = session.scopeId();
-        syncContextProvider.setContext(session.syncContext());
+    void run(SyncSession started, @Nullable SyncExecutionHandle handle, SyncJobType type) {
+        Long scopeId = started.scopeId();
+        syncContextProvider.setContext(started.syncContext());
         try {
             log.info("Starting GitLab workspace sync: scopeId={}", scopeId);
+
+            SyncSession session = atPresentGroupPath(started, handle);
+            if (session == null) {
+                log.info("Stopped GitLab workspace sync: reason=scopeNotEligible, scopeId={}", scopeId);
+                GitLabSyncReports.warn(
+                        handle,
+                        SyncResult.Status.ABORTED_ERROR,
+                        SyncPhase.CONNECTION,
+                        "Sync eligibility check",
+                        started.accountLogin());
+                return;
+            }
 
             if (session.accountLogin() == null || session.accountLogin().isBlank()) {
                 log.warn("No accountLogin for GitLab workspace, skipping: scopeId={}", scopeId);
@@ -224,6 +236,31 @@ public class GitLabScopeSync {
         } finally {
             syncContextProvider.clearContext();
         }
+    }
+
+    /**
+     * The session with the path that the connected group has now, because each phase asks for the group by its path.
+     * When GitLab does not answer, the stored path stays: each phase compares the ID in its answer. {@code null} when
+     * the workspace does not sync under the new path.
+     */
+    private @Nullable SyncSession atPresentGroupPath(SyncSession session, @Nullable SyncExecutionHandle handle) {
+        if (teamSync == null) return session;
+        try {
+            if (!teamSync.refreshGroupPath(session.scopeId())) return session;
+        } catch (RuntimeException e) {
+            log.warn("Failed to read the connected GitLab group: scopeId={}", session.scopeId(), e);
+            GitLabSyncReports.warn(
+                    handle,
+                    SyncResult.Status.ABORTED_ERROR,
+                    SyncPhase.CONNECTION,
+                    "Connected group check",
+                    session.accountLogin());
+            return session;
+        }
+        log.info("Stored the new path of a GitLab group: scopeId={}", session.scopeId());
+        return syncTargetProvider
+                .getSyncSession(session.scopeId(), IntegrationKind.GITLAB)
+                .orElse(null);
     }
 
     private void openMissingWebhook(SyncSession session, @Nullable SyncExecutionHandle handle) {

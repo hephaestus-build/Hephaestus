@@ -1,10 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
@@ -29,25 +33,31 @@ public class GitLabOrganizationLinkService {
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceProviderAccounts providerAccounts;
     private final OrganizationRepository organizationRepository;
+    private final OrganizationService organizations;
     private final WorkspaceActorSelector actorSelector;
     private final WorkspaceRepositoryMonitors monitors;
     private final SourceConnections sources;
+    private final ConnectionLocks locks;
 
     public GitLabOrganizationLinkService(
             WorkspaceRoots workspaces,
             WorkspaceLookup workspaceLookup,
             WorkspaceProviderAccounts providerAccounts,
             OrganizationRepository organizationRepository,
+            OrganizationService organizations,
             WorkspaceActorSelector actorSelector,
             WorkspaceRepositoryMonitors monitors,
-            SourceConnections sources) {
+            SourceConnections sources,
+            ConnectionLocks locks) {
         this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
         this.organizationRepository = organizationRepository;
+        this.organizations = organizations;
         this.actorSelector = actorSelector;
         this.monitors = monitors;
         this.sources = sources;
+        this.locks = locks;
     }
 
     /**
@@ -57,6 +67,45 @@ public class GitLabOrganizationLinkService {
     @Transactional(readOnly = true)
     public Optional<Long> connectedGroupId(long scopeId) {
         return sources.findActive(scopeId, IntegrationKind.GITLAB).map(SourceConnection::groupId);
+    }
+
+    /** The scope's active connection, which names the group; empty without one. */
+    @Transactional(readOnly = true)
+    public Optional<SourceConnection> connectedGroup(long scopeId) {
+        return sources.findActive(scopeId, IntegrationKind.GITLAB);
+    }
+
+    /**
+     * Stores the path that GitLab reported for the connected group, read with {@code fencingToken}, for the workspace,
+     * the group and its teams at once.
+     *
+     * @return whether another path was stored before
+     * @throws ConnectionEndedException when the connection ended or its token was replaced since the read
+     */
+    @Transactional
+    public boolean storeGroupPath(long scopeId, ConnectionFencingToken fencingToken, String path) {
+        String earlier = providerAccounts
+                .providerAccount(scopeId)
+                .map(WorkspaceProviderAccounts.ProviderAccount::accountLogin)
+                .orElse(null);
+        if (path.equals(earlier)) return false;
+        // The change locks the workspace row, which comes before the row of the connection.
+        workspaces.renameAccount(scopeId, path);
+        if (!locks.share(scopeId, fencingToken)) throw new ConnectionEndedException(scopeId);
+        Long groupId = sources.findActive(scopeId, IntegrationKind.GITLAB)
+                .map(SourceConnection::groupId)
+                .orElse(null);
+        Long providerId = actorSelector.connectedProviderId(scopeId).orElse(null);
+        if (groupId != null && providerId != null) {
+            // Another workspace can have its group, with teams, at the earlier path. Then only the teams of our
+            // organization follow here, and the team sync moves the others by their ID.
+            String teamsAt = earlier != null
+                            && workspaceLookup.findByAccountLogin(earlier).isEmpty()
+                    ? earlier
+                    : path;
+            organizations.follow(groupId, teamsAt, path, providerId);
+        }
+        return true;
     }
 
     /**

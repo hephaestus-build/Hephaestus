@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -923,6 +924,14 @@ public class GitLabTeamSyncService {
         sourceWrites.write(grant, () -> {
             List<Team> existingTeams =
                     teamRepository.findAllByOrganizationIgnoreCaseAndProviderId(groupFullPath, providerId);
+            // During a long sync the group can get another path, and another group can get this one. The check comes
+            // after the read: a change between the two is seen here, and a later one cannot change what was read.
+            if (organizationLinkService
+                    .groupWriteProviderId(grant.workspaceId(), groupFullPath)
+                    .filter(providerId::equals)
+                    .isEmpty()) {
+                return null;
+            }
             int removed = 0;
 
             for (Team team : existingTeams) {
@@ -961,6 +970,23 @@ public class GitLabTeamSyncService {
         List<GitLabDescendantGroupResponse> groups =
                 response.field("groups.nodes").toEntityList(GitLabDescendantGroupResponse.class);
         return groups.stream().filter(group -> globalId.equals(group.id())).findFirst();
+    }
+
+    /**
+     * Reads the connected group by its ID and stores the path that it has now, which every other read of the group
+     * names. When GitLab does not list the group, the stored path stays. It also stays while GitLab refuses the token:
+     * then each read only repeats the refusal, and the next sync after the token works again reads the path.
+     *
+     * @return whether another path was stored before
+     */
+    public boolean refreshGroupPath(long scopeId) {
+        SourceConnection source =
+                organizationLinkService.connectedGroup(scopeId).orElse(null);
+        if (source == null || source.groupId() == null || source.health().credentialRefused()) return false;
+        return fetchGroup(scopeId, source.groupId())
+                .map(GitLabDescendantGroupResponse::fullPath)
+                .map(path -> organizationLinkService.storeGroupPath(scopeId, source.fencingToken(), path))
+                .orElse(false);
     }
 
     /**

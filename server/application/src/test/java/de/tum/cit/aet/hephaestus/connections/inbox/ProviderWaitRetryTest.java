@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,7 +22,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -29,6 +32,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -44,6 +48,7 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
@@ -109,6 +114,46 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         assertRetriedWithoutCounting();
     }
 
+    /** An event of a project outside the stored path of the group asks for the group first. */
+    @ParameterizedTest
+    @MethodSource("gitLabWithoutAnAnswer")
+    void shouldWaitForGitLabToAnswerTheGroupRead(HttpGraphQlClient client) {
+        handler.handleFailure(atTheBudget(), groupReadFailure(client));
+
+        assertRetriedWithoutCounting();
+    }
+
+    private static Stream<Named<HttpGraphQlClient>> gitLabWithoutAnAnswer() {
+        return Stream.of(
+                Named.of("a limit of forty minutes", limitedClient()),
+                Named.of(
+                        "an outage",
+                        client(request -> Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
+                                .build()))),
+                Named.of("no answer in time", client(request -> Mono.never())));
+    }
+
+    private static Throwable groupReadFailure(HttpGraphQlClient client) {
+        var links = mock(GitLabOrganizationLinkService.class);
+        when(links.connectedGroup(3L)).thenReturn(Optional.of(gitLab(7L, 42L, "https://gitlab.example.com")));
+        var clients = mock(GitLabGraphQlClientProvider.class);
+        when(clients.forScope(3L)).thenReturn(client);
+        var settings = mock(GitLabSyncProperties.class);
+        when(settings.graphqlTimeout()).thenReturn(Duration.ofMillis(500));
+        var teams = new GitLabTeamSyncService(
+                mock(), mock(), mock(), clients, mock(), mock(), mock(), links, settings, mock(), mock(), null);
+        return failureOf(() -> teams.refreshGroupPath(3L));
+    }
+
+    private static HttpGraphQlClient client(ExchangeFunction gitLab) {
+        return HttpGraphQlClient.builder(WebClient.builder()
+                        .baseUrl("https://gitlab.example.com/api/graphql")
+                        .exchangeFunction(gitLab)
+                        .build())
+                .documentSource(name -> Mono.just("query { id }"))
+                .build();
+    }
+
     private static Throwable userReadFailure(String code, String message, boolean partial) {
         var error = mock(ResponseError.class);
         when(error.getExtensions()).thenReturn(Map.of("code", code));
@@ -171,8 +216,12 @@ class ProviderWaitRetryTest extends BaseUnitTest {
     }
 
     private static Throwable longRateLimit() {
+        return failureOf(() -> ScmGraphQlRead.execute(limitedClient().document("query { id }"), Duration.ofSeconds(5)));
+    }
+
+    private static HttpGraphQlClient limitedClient() {
         var throttle = new ProviderGraphQlThrottle(Clock.systemUTC(), () -> {});
-        var client = HttpGraphQlClient.builder(WebClient.builder()
+        return HttpGraphQlClient.builder(WebClient.builder()
                         .baseUrl("https://gitlab.example.com/api/graphql")
                         .filter(throttle.capture("caller"))
                         .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
@@ -180,8 +229,8 @@ class ProviderWaitRetryTest extends BaseUnitTest {
                                 .build()))
                         .build())
                 .interceptor(throttle)
+                .documentSource(name -> Mono.just("query { id }"))
                 .build();
-        return failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"), Duration.ofSeconds(5)));
     }
 
     private static Throwable failureOf(Runnable call) {

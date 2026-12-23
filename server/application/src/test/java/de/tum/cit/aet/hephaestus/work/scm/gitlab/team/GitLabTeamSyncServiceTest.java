@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -158,6 +159,38 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
 
         assertThat(result).isEqualTo(new GitLabTeamSyncService.Result(0, false));
         verifyNoInteractions(teamProcessor);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRemoveAnUnlistedTeamOnlyWhileThePathIsStillThatOfTheGroup(boolean stillThePath) {
+        when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(7L));
+        when(graphQlClientProvider.forScope(anyLong())).thenReturn(client);
+        when(client.documentName(anyString())).thenReturn(request);
+        ClientResponseField group = mock(ClientResponseField.class);
+        when(group.toEntity(GitLabGroupResponse.class))
+                .thenReturn(new GitLabGroupResponse(
+                        "gid://gitlab/Group/7", ROOT, "Course", null, "https://gitlab.com/" + ROOT, null, null, null));
+        when(response.field("group")).thenReturn(group);
+        ClientResponseField subgroups = mock(ClientResponseField.class);
+        when(response.field("group.descendantGroups.nodes")).thenReturn(subgroups);
+        when(response.field("group.descendantGroups.pageInfo")).thenReturn(pageInfo);
+        when(teamProcessor.processRoot(any(), anyString(), anyLong())).thenReturn(team);
+        Team unlisted = new Team();
+        unlisted.setNativeId(9L);
+        when(teamRepository.findAllByOrganizationIgnoreCaseAndProviderId(ROOT, PROVIDER_ID))
+                .thenAnswer(invocation -> {
+                    if (!stillThePath) {
+                        // Another group got the path at this moment, so the listed teams can be its teams.
+                        when(organizationLinkService.groupWriteProviderId(anyLong(), anyString()))
+                                .thenReturn(Optional.empty());
+                    }
+                    return List.of(team, unlisted);
+                });
+
+        service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
+
+        verify(teamProcessor, times(stillThePath ? 1 : 0)).delete(9L, PROVIDER_ID);
     }
 
     @Test

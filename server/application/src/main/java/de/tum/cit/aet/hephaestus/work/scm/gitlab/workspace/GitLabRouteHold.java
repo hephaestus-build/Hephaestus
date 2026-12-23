@@ -30,13 +30,14 @@ class GitLabRouteHold {
     private final GitLabInstance gitLabInstance;
 
     /**
-     * Why the held connection is not the active GitLab connection of group {@code groupId} at {@code groupPath}.
+     * Why the held connection is not the active GitLab connection of group {@code groupId}. The path in the route does
+     * not count: a hook names the path that the group had when the hook was registered, until a check replaces the hook.
      *
      * @throws ConnectionEndedException when the workspace is suspended, so that the inbox keeps the event until the
      *     workspace is active again
      */
     @Nullable
-    String mismatch(long workspaceId, long connectionId, long groupId, String groupPath) {
+    String mismatch(long workspaceId, long connectionId, long groupId) {
         SourceConnection source = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
                 .filter(held -> held.fencingToken().connectionId() == connectionId)
                 .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITLAB))
@@ -55,13 +56,15 @@ class GitLabRouteHold {
         if (!source.isAt(gitLabInstance.defaultServerUrl())) {
             return "instanceMismatch";
         }
-        String accountLogin = workspace.getAccountLogin();
-        if (!Objects.equals(source.groupId(), groupId)
-                || accountLogin == null
-                || !accountLogin.equalsIgnoreCase(groupPath)) {
+        if (!Objects.equals(source.groupId(), groupId)) {
             return "groupMismatch";
         }
         return null;
+    }
+
+    /** Whether {@code groupPath} is the present path of the workspace's group. */
+    boolean isGroupAt(long workspaceId, String groupPath) {
+        return groupPath.equals(workspace(workspaceId).getAccountLogin());
     }
 
     boolean allows(long workspaceId, String repositoryPath) {

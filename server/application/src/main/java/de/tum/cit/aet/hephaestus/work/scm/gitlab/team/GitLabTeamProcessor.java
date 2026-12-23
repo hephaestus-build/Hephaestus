@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.team;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
@@ -32,9 +33,11 @@ public class GitLabTeamProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabTeamProcessor.class);
 
     private final TeamRepository teamRepository;
+    private final OrganizationRepository organizationRepository;
 
-    public GitLabTeamProcessor(TeamRepository teamRepository) {
+    public GitLabTeamProcessor(TeamRepository teamRepository, OrganizationRepository organizationRepository) {
         this.teamRepository = teamRepository;
+        this.organizationRepository = organizationRepository;
     }
 
     /**
@@ -43,7 +46,7 @@ public class GitLabTeamProcessor {
      * @param group         the GraphQL descendant group response
      * @param rootFullPath  the root group full path (workspace account login)
      * @param providerId    the connected GitLab instance
-     * @return the persisted Team, or null if input is invalid
+     * @return the persisted Team, or null if the input is invalid or no organization has the root path
      */
     @Transactional
     @Nullable
@@ -66,9 +69,13 @@ public class GitLabTeamProcessor {
             return null;
         }
 
+        if (isWithoutOrganization(rootFullPath, providerId)) {
+            return null;
+        }
+
         String slug = computeRelativePath(group.fullPath(), rootFullPath);
 
-        Team team = teamRepository.findOrCreateForWrite(nativeId, providerId, rootFullPath, slug);
+        Team team = teamForWrite(nativeId, providerId, group.fullPath(), rootFullPath, slug);
 
         // Update fields
         team.setName(group.name());
@@ -98,7 +105,7 @@ public class GitLabTeamProcessor {
      * @param group         the root group payload
      * @param rootFullPath  the root group full path (also the Team.organization)
      * @param providerId    the connected GitLab instance
-     * @return the persisted Team, or null if input is invalid
+     * @return the persisted Team, or null if the input is invalid or no organization has the root path
      */
     @Transactional
     @Nullable
@@ -120,9 +127,13 @@ public class GitLabTeamProcessor {
             return null;
         }
 
+        if (isWithoutOrganization(rootFullPath, providerId)) {
+            return null;
+        }
+
         String slug = rootSlug(group.fullPath());
 
-        Team team = teamRepository.findOrCreateForWrite(nativeId, providerId, rootFullPath, slug);
+        Team team = teamForWrite(nativeId, providerId, group.fullPath(), rootFullPath, slug);
 
         team.setName(group.name());
         team.setHtmlUrl(group.webUrl());
@@ -136,6 +147,41 @@ public class GitLabTeamProcessor {
         var saved = teamRepository.save(team);
         log.debug("Stored GitLab root team: teamId={}", saved.getId());
         return saved;
+    }
+
+    /**
+     * The row of the team with this ID. The teams of a group move with its path, so a row below a path that no group has
+     * now was written by a sync that read the earlier path. It moves to the present one. A row below another group stays
+     * there: only a sync of that group finds out whether the team left it.
+     */
+    private Team teamForWrite(long nativeId, long providerId, String fullPath, String rootFullPath, String slug) {
+        teamRepository
+                .findByNativeIdAndProviderId(nativeId, providerId)
+                .filter(team -> !isAtOrBelow(fullPath, team.getOrganization()))
+                .filter(team -> team.getOrganization() == null
+                        || organizationRepository
+                                .findByLoginIgnoreCaseAndProviderId(team.getOrganization(), providerId)
+                                .isEmpty())
+                .ifPresent(team -> teamRepository.moveForWrite(team, providerId, rootFullPath, slug));
+        return teamRepository.findOrCreateForWrite(nativeId, providerId, rootFullPath, slug);
+    }
+
+    /**
+     * Only the organization at a path shows whose teams the rows below that path are, so no team is stored before the
+     * project sync stored the organization. The next team sync lists the team again.
+     */
+    private boolean isWithoutOrganization(String rootFullPath, long providerId) {
+        if (organizationRepository
+                .findByLoginIgnoreCaseAndProviderId(rootFullPath, providerId)
+                .isPresent()) {
+            return false;
+        }
+        log.warn("Skipped team processing: reason=organizationNotStored, groupPath={}", rootFullPath);
+        return true;
+    }
+
+    private static boolean isAtOrBelow(String fullPath, @Nullable String groupPath) {
+        return groupPath != null && (fullPath + "/").regionMatches(true, 0, groupPath + "/", 0, groupPath.length() + 1);
     }
 
     /**

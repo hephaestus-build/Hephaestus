@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
@@ -309,6 +310,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionSettings connectionSettings;
+
+    @Autowired
+    private ConnectionProblemRecorder connectionProblems;
 
     @Autowired
     private ItemIndexService itemWriter;
@@ -887,6 +891,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void shouldNotLetOneConnectionActForAnotherOrOutsideItsGroup() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
+        groupIsNowAt(connected, GROUP);
         Workspace other = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaceRepository,
                 connectionRepository,
@@ -921,9 +926,32 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldAskForTheGroupOnceWhenGitLabRefusesTheToken() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        // The client records the refusal before the read fails.
+        doAnswer(invocation -> {
+                    connectionProblems.observeCredential(
+                            IntegrationKind.GITLAB, connected.getId(), tokenOf(connected), true);
+                    throw new IllegalStateException("GitLab refused the token");
+                })
+                .when(teamSyncService)
+                .fetchGroup(connected.getId(), GROUP_ID);
+
+        deliver(connected, onProject(fixture("gitlab/issue.open.json"), "othergroup/project", 555L), "outside");
+
+        awaitAcknowledged();
+        verify(teamSyncService, times(1)).fetchGroup(connected.getId(), GROUP_ID);
+        assertThat(eventJdbc.queryForObject("SELECT count(*) FROM provider_event WHERE state = 'DEAD'", Long.class))
+                .isZero();
+    }
+
+    @Test
     void shouldStoreTheSubgroupReportedOnTheAdmittedConnection() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
+        // Stores the organization of the group too, without which no team is stored.
+        discoveredRepository();
         String path = GROUP + "/confirmed";
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/" + SUBGROUP_ID,
@@ -1025,11 +1053,18 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepAProjectAndItsWorkWhenItsGroupHasAnotherPathNow() throws Exception {
+    void shouldFollowTheGroupToThePathThatItHasNow() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
         Repository project = discoveredRepository();
         String renamed = "renamed-group/demo-repository";
+        Team team = subgroupTeam();
+        Organization before = new Organization();
+        before.setNativeId(GROUP_ID + 1);
+        before.setLogin("renamed-group");
+        before.setProviderId(gitLabProviderId());
+        before = organizationRepository.save(before);
+        Team teamBefore = team(SUBGROUP_ID + 1, "renamed-group", "test-subgroup");
         doReturn(Optional.of(reported(project.getNativeId(), renamed)))
                 .when(projectSyncService)
                 .fetchProjectById(connected.getId(), project.getNativeId());
@@ -1040,9 +1075,32 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, update, "group-renamed");
 
         awaitAcknowledged();
+        assertThat(workspaceRepository.findById(connected.getId()).orElseThrow().getAccountLogin())
+                .isEqualTo("renamed-group");
         assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNativeId(connected.getId(), project.getNativeId()))
                 .hasSize(1);
-        assertThat(repositoryRepository.findById(project.getId())).isPresent();
+        assertThat(repositoryRepository.findById(project.getId()).orElseThrow().getNameWithOwner())
+                .isEqualTo(renamed);
+        assertThat(organizationRepository
+                        .findByNativeIdAndProviderId(GROUP_ID, gitLabProviderId())
+                        .orElseThrow()
+                        .getLogin())
+                .isEqualTo("renamed-group");
+        Team moved = teamRepository.findById(team.getId()).orElseThrow();
+        assertThat(moved.getOrganization()).isEqualTo("renamed-group");
+        assertThat(moved.getSlug()).isEqualTo("test-subgroup");
+        // The group that had the path before keeps its team.
+        String login =
+                organizationRepository.findById(before.getId()).orElseThrow().getLogin();
+        assertThat(login).isEqualTo("RENAMED_" + before.getId());
+        assertThat(teamRepository.findById(teamBefore.getId()).orElseThrow().getOrganization())
+                .isEqualTo(login);
+
+        // The hook still names the path of its registration.
+        deliver(connected, onProject(fixture("gitlab/issue.open.json"), renamed, project.getNativeId()), "work");
+
+        awaitAcknowledged();
+        assertThat(issueRepository.findAll()).anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 
     private void groupIsNowAt(Workspace connected, String path) {

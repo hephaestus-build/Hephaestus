@@ -18,9 +18,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+// Each write names only the columns that it changed, so a sync that read a team before its organization got another
+// login does not store the earlier login again.
+@DynamicUpdate
 @Entity
 @Table(
         name = "team",

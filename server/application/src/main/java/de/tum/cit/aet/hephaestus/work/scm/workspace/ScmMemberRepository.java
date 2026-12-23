@@ -37,7 +37,8 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
               OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.name))>0)))
           AND (:teamId IS NULL OR EXISTS (SELECT tm.id FROM TeamMembership tm
             WHERE tm.user.id=u.id AND tm.team.id=:teamId AND tm.team.providerId=:providerId
-              AND LOWER(tm.team.organization)=LOWER(m.workspace.accountLogin)))
+              AND EXISTS (SELECT o.id FROM Organization o WHERE o.id=m.workspace.organizationId
+                AND o.providerId=tm.team.providerId AND LOWER(o.login)=LOWER(tm.team.organization))))
         """)
     Page<Membership> findMembers(
             @Param("workspaceId") long workspaceId,

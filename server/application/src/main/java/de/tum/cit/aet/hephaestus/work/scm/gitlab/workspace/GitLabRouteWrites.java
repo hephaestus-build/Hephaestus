@@ -99,28 +99,27 @@ public class GitLabRouteWrites {
      * change does, and confirms everything the route was admitted for still holds, the webhook's authority included. A handler calls this before its
      * first write, so a disconnect either finishes first and the handler writes nothing, or waits until it is done.
      *
-     * @throws ConnectionEndedException when the token that read GitLab for this delivery was replaced, or when the
-     *     workspace is suspended
+     * @throws ConnectionEndedException when the token that read GitLab for this delivery was replaced, when the group
+     *     has another path now, or when the workspace is suspended
      */
     public boolean holdActive(AdmittedRoute route) {
         return holdActive(route, GitLabEventInterceptor.currentRead());
     }
 
     /**
-     * As {@link #holdActive(AdmittedRoute)}, for what {@code read} authorized. A new token ends the read but not the
-     * route, so nothing else reports the event again: the delivery fails, and the inbox delivers it for a new read.
+     * As {@link #holdActive(AdmittedRoute)}, for what {@code read} authorized. A new token, or a new path of the
+     * group, ends the read but not the route, so nothing else reports the event again: the delivery fails, and the inbox delivers it for a new read.
      */
     boolean holdActive(AdmittedRoute route, GitLabProjectAdmission.@Nullable ConnectionRead read) {
         // The mismatch check waits for the connection and holds it, so the authority is read from what is stored then.
-        boolean active =
-                routeHold.mismatch(route.workspaceId(), route.connectionId(), route.groupId(), route.groupPath())
-                                == null
-                        && hookAuthority.holds(route.workspaceId(), route.connectionId(), route.proof());
+        boolean active = routeHold.mismatch(route.workspaceId(), route.connectionId(), route.groupId()) == null
+                && hookAuthority.holds(route.workspaceId(), route.connectionId(), route.proof());
         if (!active) {
             log.info("Skipped GitLab delivery: reason=connectionInactive, connectionId={}", route.connectionId());
             return false;
         }
-        if (read != null && !projectAdmission.held(read)) {
+        if (read != null
+                && (!projectAdmission.held(read) || !routeHold.isGroupAt(route.workspaceId(), route.groupPath()))) {
             throw new ConnectionEndedException(route.workspaceId());
         }
         return true;
