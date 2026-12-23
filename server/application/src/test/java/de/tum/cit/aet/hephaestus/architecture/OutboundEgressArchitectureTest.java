@@ -71,6 +71,18 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
             "ask the writer's guard",
             candidate -> candidate.getMethodCallsFromSelf().stream().anyMatch(ASKS));
 
+    /**
+     * The classes that may build a GraphQL client. Each is named, because a class that asks the guard for a REST write
+     * could send a mutation over a GraphQL client of its own unasked. Both are package-private.
+     */
+    private static final Set<String> GRAPHQL_CLIENTS = Set.of(
+            "de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubGraphQlClients",
+            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabGraphQl");
+
+    private static final DescribedPredicate<JavaClass> BUILDS_GRAPHQL_CLIENTS = DescribedPredicate.describe(
+            "be a GraphQL client of a provider that asks the writer's guard",
+            candidate -> GRAPHQL_CLIENTS.contains(candidate.getName()) && ASKS_THE_WRITER.test(candidate));
+
     private static final Set<String> REST_WRITES = Set.of("post", "put", "patch", "delete", "method");
 
     /** The method that writes must ask itself, so that a second method of the same client cannot write unasked. */
@@ -353,6 +365,13 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldNotLetAClassBuildAGraphQlClientBecauseItAsksTheGuard() {
+        var asks = new ClassFileImporter().importClass(AsksTheGuard.class);
+
+        assertThat(BUILDS_GRAPHQL_CLIENTS.test(asks)).isFalse();
+    }
+
+    @Test
     void shouldSeeAMethodThatWritesUnaskedBesideOneThatAsks() {
         var client = new ClassFileImporter().importClass(WritesTwice.class);
 
@@ -384,7 +403,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldBuildAGraphQlClientOnlyWhereTheWriteGuardIsAsked() {
         noClasses()
-                .that(DescribedPredicate.not(ASKS_THE_WRITER))
+                .that(DescribedPredicate.not(BUILDS_GRAPHQL_CLIENTS))
                 .should()
                 .callMethod(HttpGraphQlClient.class, "builder")
                 .orShould()
@@ -410,7 +429,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
 
         noClasses()
-                .that(DescribedPredicate.not(ASKS_THE_WRITER))
+                .that(DescribedPredicate.not(BUILDS_GRAPHQL_CLIENTS))
                 .should()
                 .callMethod(HttpGraphQlClient.class, "mutate")
                 .orShould()
@@ -419,7 +438,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
 
         noClasses()
-                .that(DescribedPredicate.not(ASKS_THE_WRITER))
+                .that(DescribedPredicate.not(BUILDS_GRAPHQL_CLIENTS))
                 .should()
                 .callMethod(HttpGraphQlClient.Builder.class, "interceptor", GraphQlClientInterceptor[].class)
                 .orShould()
