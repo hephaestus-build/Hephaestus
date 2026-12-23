@@ -545,22 +545,17 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     private void announceRepositoryMonitor(Workspace workspace, RepositoryToMonitor monitor, boolean deferSync) {
-        // A GitLab project on the private repository's path is another repository, so only GitHub asks the exclusion.
-        boolean gitLab =
-                sources.findActive(workspace.getId(), IntegrationKind.GITLAB).isPresent();
-        boolean repositoryAllowed = gitLab
-                ? workspaceScopeFilter.isRepositoryAllowed(workspace, monitor.getNameWithOwner())
-                : workspaceScopeFilter.isGitHubRepositoryAllowed(monitor);
         if (deferSync) {
             log.debug(
                     "Persisted repository with deferred sync: repoName={}",
                     LoggingUtils.sanitizeForLog(monitor.getNameWithOwner()));
             return;
         }
-        if (repositoryAllowed) {
+        Optional<IntegrationKind> source = sources.findActive(workspace.getId()).map(SourceConnection::kind);
+        if (workspaceScopeFilter.mayMonitor(workspace, source.orElse(null), monitor.getNameWithOwner())) {
             // Sync the just-persisted target through the bound kind's trigger (async, looked up
             // by monitor id). No trigger for the active kind = no sync wiring, not an error.
-            sources.findActive(workspace.getId()).map(SourceConnection::kind).ifPresent(kind -> {
+            source.ifPresent(kind -> {
                 WorkspaceDataSyncTrigger trigger = dataSyncTriggers.get(kind);
                 if (trigger != null) {
                     trigger.syncSingleSyncTarget(monitor.getId());

@@ -134,10 +134,6 @@ public class WorkspaceScopeFilter {
         return isRepositoryAllowed(nameWithOwner) && nameWithOwner != null && !isExcluded(nameWithOwner);
     }
 
-    public boolean isGitHubRepositoryAllowed(@Nullable RepositoryToMonitor repository) {
-        return isGitHubRepositoryAllowed(repository != null ? repository.getNameWithOwner() : null);
-    }
-
     public boolean isRepositoryAllowed(@Nullable String nameWithOwner) {
         if (nameWithOwner == null) {
             return false;

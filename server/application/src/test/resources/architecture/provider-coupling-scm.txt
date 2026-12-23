@@ -80,8 +80,8 @@ de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryProviderNotConnectedExcep
 de/tum/cit/aet/hephaestus/work/scm/workspace/ScmWorkspaceController.java GITLAB x32 | The controller has routes for the project selection that only GitLab offers.
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITHUB x12 | GitHub and GitLab create a workspace in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITLAB x39 | GitHub and GitLab create a workspace in different ways.
-de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB x18 | GitHub and GitLab monitor repositories in different ways.
-de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITLAB x14 | GitHub and GitLab monitor repositories in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB x17 | GitHub and GitLab monitor repositories in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITLAB x11 | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/RepositoryRemovalRecoveryAdapter.java GITLAB x3 | Only the removal of a GitLab project stores a stop that a retry reads.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceOrganizationMembershipAdapter.java GITLAB x2 | Only the grants of a GitLab group are compared with the connection.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceTeamMembershipAdapter.java GITLAB x1 | Team events come only from GitLab.
