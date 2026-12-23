@@ -14,14 +14,20 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
@@ -37,11 +43,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
@@ -235,7 +246,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             var account = Objects.requireNonNull(actors.bySha().get(other)).getFirst();
             assertThat(account.answered()).isTrue();
             assertThat(Objects.requireNonNull(account.user()).getDatabaseId()).isEqualTo(2L);
-            assertThat(actors.paused()).isFalse();
+            assertThat(actors.stop()).isNull();
         }
 
         @Test
@@ -246,9 +257,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     """, List.of(SHA));
 
             assertThat(actors.bySha()).isEmpty();
-            assertThat(actors.paused())
+            assertThat(actors.stop())
                     .as("a throttle with HTTP 200 is a wait, not a miss that spends an attempt")
-                    .isTrue();
+                    .isInstanceOf(Pause.class);
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
         }
 
@@ -266,9 +277,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                                {"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}
                     """, List.of(SHA, named, nobody));
 
-            assertThat(actors.paused())
+            assertThat(actors.stop())
                     .as("the NOT_FOUND of the first alias does not hide the throttle after it")
-                    .isTrue();
+                    .isInstanceOf(Pause.class);
             assertThat(actors.bySha()).containsOnlyKeys(named, nobody);
             assertThat(Objects.requireNonNull(actors.bySha().get(named))
                             .getFirst()
@@ -292,7 +303,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                      "errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded","path":["repository","commit0"]}]}
                     """, List.of(SHA, nobody));
 
-            assertThat(actors.paused()).isTrue();
+            assertThat(actors.stop()).isInstanceOf(Pause.class);
             assertThat(Objects.requireNonNull(actors.bySha().get(nobody))
                             .getFirst()
                             .answered())
@@ -307,9 +318,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                      "errors":[{"type":"FORBIDDEN","message":"You have triggered an abuse detection mechanism."}]}
                     """, List.of(SHA));
 
-            assertThat(actors.paused())
+            assertThat(actors.stop())
                     .as("abuse detection is a secondary limit: a wait, not a miss that spends the last attempt")
-                    .isTrue();
+                    .isInstanceOf(Pause.class);
             assertThat(actors.bySha()).isEmpty();
         }
 
@@ -321,9 +332,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                                {"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}
                     """, List.of(SHA));
 
-            assertThat(actors.paused())
+            assertThat(actors.stop())
                     .as("the NOT_FOUND before it does not hide the throttle of an invalid response")
-                    .isTrue();
+                    .isInstanceOf(Pause.class);
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
         }
 
@@ -337,14 +348,63 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             return service.fetchCommitActors("owner/repo", 1L, connection, List.of(SHA, "b".repeat(40)));
         }
 
+        private static WebClientResponseException http(int status) {
+            return WebClientResponseException.create(status, "status", new HttpHeaders(), new byte[0], null);
+        }
+
         @Test
         void shouldKeepTheBatchForTheCredentialAfterAnOutage() {
             var before = Instant.now();
-            var actors =
-                    refuse(WebClientResponseException.create(503, "Unavailable", new HttpHeaders(), new byte[0], null));
+            var actors = refuse(http(503));
             assertThat(actors.bySha()).isEmpty();
-            assertThat(actors.pausedUntil()).isAfter(before);
-            assertThat(actors.outage()).isTrue();
+            assertThat(actors.stop()).isInstanceOfSatisfying(Pause.class, pause -> {
+                assertThat(pause.until()).isAfter(before);
+                assertThat(pause.cause()).isEqualTo(Pause.Cause.OUTAGE);
+            });
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "{\"type\":\"INTERNAL_ERROR\",\"message\":\"internal\"}",
+                    "{\"message\":\"Something went wrong while executing your query.\"}"
+                })
+        void shouldKeepTheBatchAfterAnOutageThatGitHubAnswersWithHttp200(String error) {
+            var actors = readBody("{\"data\":null,\"errors\":[" + error + "]}", List.of(SHA));
+
+            assertThat(actors.stop())
+                    .isInstanceOfSatisfying(
+                            Pause.class, pause -> assertThat(pause.cause()).isEqualTo(Pause.Cause.OUTAGE));
+        }
+
+        /** For example without the key of the GitHub App. No request about the commits left the server. */
+        @Test
+        void shouldKeepTheBatchWhenTheReadFailsWithoutAReply() {
+            assertThat(refuse(new IllegalStateException("no key")).stop())
+                    .isInstanceOfSatisfying(
+                            Pause.class, pause -> assertThat(pause.cause()).isEqualTo(Pause.Cause.OUTAGE));
+        }
+
+        static Stream<Named<RuntimeException>> unusable() {
+            return Stream.of(
+                    Named.of("a refused token", http(401)),
+                    Named.of("a connection that ended", new ConnectionEndedException(1L)),
+                    Named.of("a paused installation", new InstallationSuspendedException(1L)),
+                    Named.of("an installation that is gone", new InstallationNotFoundException(1L)));
+        }
+
+        @ParameterizedTest
+        @MethodSource("unusable")
+        void shouldKeepTheBatchWhenTheConnectionCannotAsk(RuntimeException failure) {
+            var actors = refuse(new GraphQlTransportException("failed", failure, mock(GraphQlRequest.class)));
+
+            assertThat(actors.stop()).isEqualTo(new CredentialLost());
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {403, 404})
+        void shouldLeaveTheCommitsUnansweredWhenAWorkingTokenCannotReadThem(int status) {
+            assertThat(refuse(http(status)).stop()).isNull();
         }
 
         /** The client gives each limit in one form, whatever the answer of GitHub looked like. */
@@ -354,8 +414,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             var actors = refuse(new GraphQlTransportException(
                     "limited", new ProviderReply.ThrottleException(until), mock(GraphQlRequest.class)));
 
-            assertThat(actors.pausedUntil()).isEqualTo(until);
-            assertThat(actors.outage()).isFalse();
+            assertThat(actors.stop()).isEqualTo(new Pause(until, CredentialGeneration.of(connection)));
             assertThat(actors.bySha()).isEmpty();
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
         }

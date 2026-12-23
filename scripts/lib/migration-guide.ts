@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { fromMarkdown } from "mdast-util-from-markdown";
 
-import { compareVersions, parseVersion } from "./release-version.ts";
+import { type Version, compareVersions, parseVersion } from "./release-version.ts";
 
 const template = readFileSync(new URL("../templates/migration-guide.md", import.meta.url), "utf8");
 const marker = "<!-- VERSION_HISTORY -->\n\n";
@@ -34,11 +34,19 @@ export function migrationGuideSections(migration: string) {
  */
 export const STOP_EVERY_ROLE_HEADING = "#### 🔴 Stop every role";
 
+/**
+ * Each upgrade from a release below 1.0.0 stops every role, with or without an entry. When 1.0.0 is the previous
+ * release, this no longer applies. `database-migration.mdx` § Before 1.0.0 owns the rule.
+ */
+const BEFORE_FIRST_STABLE = "each upgrade from a release before 1.0.0 is a stopped upgrade";
+const FIRST_STABLE: Version = { major: 1, minor: 0, patch: 0 };
+
 const releaseVersion = (heading: string) =>
 	heading.startsWith("### v") ? parseVersion(heading.slice(5)) : undefined;
 
 /**
- * The stop-every-role headings of the entries that an upgrade from `previousVersion` (X.Y.Z) runs: pending
+ * Why an upgrade from `previousVersion` stops every role; empty if it can roll. The reasons are the rule for a release
+ * below 1.0.0, and the stop-every-role headings of the entries that the upgrade runs: pending
  * `.migration` fragments, and the MIGRATION.md entries of later versions. `release:version` moves the fragments of a
  * release into MIGRATION.md, so the tree of a release carries them there.
  */
@@ -60,9 +68,12 @@ export function stopEveryRoleEntries(
 			);
 		})
 		.map((section) => section.content);
-	return [...upgrade, ...fragments].flatMap((entry) =>
+	const headings = [...upgrade, ...fragments].flatMap((entry) =>
 		entry.split("\n").filter((line) => line.startsWith(STOP_EVERY_ROLE_HEADING)),
 	);
+	return compareVersions(previous, FIRST_STABLE) < 0
+		? [BEFORE_FIRST_STABLE, ...headings]
+		: headings;
 }
 
 export function renderMigrationGuide(migration: string): string {

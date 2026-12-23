@@ -101,7 +101,7 @@ A purge or claim with missing or invalid admission rolls back.
 
 Under the `prod` profile, the server does not migrate at start.
 It waits until the database holds every change set of its release, and writes nothing.
-A schema that is ahead of the server is correct: during a rollout, the previous release runs against the new schema.
+It also accepts a schema that is ahead of it, as in a [rolling upgrade](#rollouts-and-rollback).
 After 10 minutes, the server stops. Its error names the first change set that has not run.
 A migration that takes longer needs the [database maintenance](./maintenance#database-maintenance) procedure.
 
@@ -187,6 +187,9 @@ Make sure that no migration Job or process still runs.
 Then end the session with `SELECT pg_terminate_backend(<pid>);`. Its open change set rolls back, and the next migration runs it again.
 
 ### Rollouts and rollback
+
+This section applies to an upgrade from 1.0.0 or later.
+Before 1.0.0, use a [stopped upgrade](./upgrade#stopped-schema-upgrades), and restore the backup to go back.
 
 Between the migration and the end of the rollout, both releases use the new schema.
 The [expand/contract rule](/contributor/database-migration#expand-and-contract) keeps this safe.

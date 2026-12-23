@@ -1121,7 +1121,8 @@ The release evidence preflight also requires that the newest nightly run on `mai
 
 The nightly run also upgrades the chart of the latest published release to the newest main build (`chart-upgrade.yml`, `scripts/chart-upgrade-drill.ts`).
 The previous release installs with its own chart, images and scripts.
-A release whose migration guide says **Stop every role** takes the three phases of the stopped upgrade.
+An upgrade from a release [before 1.0.0](./database-migration#before-100) takes the three phases of the stopped upgrade.
+So does a release whose migration guide says **Stop every role**.
 Any other release takes one rolling upgrade.
 After it, the previous release must claim a queued review on the new schema ([Claim of a queued review](./database-migration#claim-of-a-queued-review)).
 
