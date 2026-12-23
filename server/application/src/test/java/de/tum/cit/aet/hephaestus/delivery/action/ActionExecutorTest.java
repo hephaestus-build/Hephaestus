@@ -120,19 +120,23 @@ class ActionExecutorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldShowEveryUncertainEndAtZeroFromTheStartSoItsFirstCountIsAnIncrease() {
+    void shouldShowEveryAlertedEndAtZeroFromTheStartSoItsFirstCountIsAnIncrease() {
         var meters = new SimpleMeterRegistry();
         new ActionExecutor(
                 store, JsonMapper.builder().build(), adapters(attempt -> new ActionResult.Done(null)), meters);
 
         assertThat(meters.get(CoreMetrics.ACTION_ENDED).tag("kind", "EMAIL").counters())
-                .as("no series for a reason that cannot end an action uncertain")
-                .allSatisfy(series -> {
-                    assertThat(series.getId().getTag("state")).isEqualTo("UNCERTAIN");
-                    assertThat(series.count()).isZero();
-                })
-                .extracting(series -> series.getId().getTag("reason"))
-                .containsExactlyInAnyOrder("WRITE_UNCONFIRMED", "LEASE_LOST_AFTER_WRITE", "RESTORE_UNPROVEN");
+                .as("no series for an end that no alert reads")
+                .allSatisfy(series -> assertThat(series.count()).isZero())
+                .extracting(series ->
+                        series.getId().getTag("state") + " " + series.getId().getTag("reason"))
+                .containsExactlyInAnyOrder(
+                        "UNCERTAIN WRITE_UNCONFIRMED",
+                        "UNCERTAIN LEASE_LOST_AFTER_WRITE",
+                        "UNCERTAIN RESTORE_UNPROVEN",
+                        "FAILED REJECTED",
+                        "FAILED NOT_CONFIGURED",
+                        "FAILED ATTEMPTS_EXHAUSTED");
     }
 
     @Test

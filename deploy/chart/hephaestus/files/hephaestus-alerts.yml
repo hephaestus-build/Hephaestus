@@ -1005,6 +1005,26 @@ groups:
         annotations:
           summary: An outbox action ended uncertain, so its write may have reached the provider and nothing confirms it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A missing recipient or target ends an action for a normal reason, such as a deleted address or an archived
+      # channel. Three of the other failures show that sends of the kind do not work.
+      - alert: HephaestusOutboxFailing
+        expr: >-
+          sum by (kind) (increase(action_ended_total{job="hephaestus",state="FAILED",reason=~"REJECTED|NOT_CONFIGURED|ATTEMPTS_EXHAUSTED"}[24h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: At least three outbox actions of one kind failed for good in one day
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An action that is put off again becomes due again later, so HephaestusOutboxStalled never sees it. The daily
+      # email limit and a paused workspace can defer an action; two days is longer than the limit holds one.
+      - alert: HephaestusOutboxWaitingLong
+        expr: max by (kind) (action_oldest_open_seconds{job="hephaestus"}) > 172800
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: An outbox action was admitted more than two days ago and has not ended
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The barrier is up while a migration's session holds its lock. A session that outlived its migration stops all
       # new work, and only the alerts on waiting work show it indirectly.
       - alert: HephaestusMaintenanceBarrierStuck

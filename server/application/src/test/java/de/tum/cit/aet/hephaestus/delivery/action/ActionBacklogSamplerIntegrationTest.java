@@ -91,4 +91,27 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                         .value())
                 .isGreaterThanOrEqualTo(1200);
     }
+
+    @Test
+    void shouldMeasureADeferredActionFromItsAdmission() {
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.EMAIL,
+                null,
+                "lane:" + UUID.randomUUID(),
+                "key:" + UUID.randomUUID(),
+                JsonNodeFactory.instance.objectNode().put("n", 1),
+                new ActionRequest.Options(null, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
+        jdbc.update(
+                "UPDATE agent_action SET created_at = now() - interval '3 days',"
+                        + " next_attempt_at = now() + interval '1 hour' WHERE id = ?",
+                id);
+
+        sampler.sample();
+
+        assertThat(meters.get(CoreMetrics.ACTION_OLDEST_OPEN_SECONDS)
+                        .tag("kind", "EMAIL")
+                        .gauge()
+                        .value())
+                .isGreaterThanOrEqualTo(3 * 86_400);
+    }
 }
