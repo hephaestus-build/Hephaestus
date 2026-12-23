@@ -333,7 +333,7 @@ class GitLabWebhookSecretTokenTest {
         for (var zero : List.of(route(0L, 3L, 42L), route(7L, 0L, 42L), route(7L, 3L, 0L))) {
             assertThatThrownBy(() -> gitLabWebhookSecretToken.issue(zero)).isInstanceOf(IllegalArgumentException.class);
         }
-        // An operator can set a server address that makes the token too long to verify.
+        // No stored server address is this long. The limit still holds for each token.
         var longest = new GitLabWebhookRoute(
                 7L, 3L, "https://" + "g".repeat(2048) + ".invalid", 42L, REGISTRATION, HOOK, null);
         assertThatThrownBy(() -> gitLabWebhookSecretToken.issue(longest))

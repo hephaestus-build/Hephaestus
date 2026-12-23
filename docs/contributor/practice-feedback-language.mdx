@@ -168,6 +168,8 @@ Slack wire identifiers keep `heph_*`.
 `gate:no-legacy` rejects the former short name as a case-sensitive word in docs, decision records,
 model prompts, product text and source comments.
 The same name check applies to commit subjects and pull request titles.
+The gate also rejects the former name of a [failed event](#software-technical-names) in docs, code and the API.
+Release notes and decision records can use it.
 
 The same gate runs the product copy rule in [Vale](./simplified-technical-english.mdx#machine-checks-and-human-review).
 It checks docs, UI text, and server strings.
@@ -648,7 +650,7 @@ In a conversation, Hephaestus mirrors *du* or *Sie*, as [Tone rules](./mentoring
 | **Runtime role** | The part of one application JAR that a container starts. The server is the only runtime role ([Server runtime](/admin/runtime-roles)). |  |
 | **Server** | The service that handles application requests. |  |
 | **Webhook** | A provider's HTTP request that reports an event. |  |
-| **Failed event** | A webhook event that Hephaestus stopped trying to handle. An admin can replay it. | dead letter in the UI and the user docs |
+| **Failed event** | A webhook event that Hephaestus stopped trying to handle. An admin can replay it. | dead letter |
 | **API** | An interface for software calls. |  |
 | **UI** | The interface that a person uses. |  |
 | **Pull request** | A GitHub request to merge a branch. |  |

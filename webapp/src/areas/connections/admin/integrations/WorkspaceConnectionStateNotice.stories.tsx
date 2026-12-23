@@ -66,6 +66,7 @@ export const WebhookUnavailableForOneProject = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText("New work in 1 project shows only after a sync")).toBeVisible();
 		const notice = canvas.getByRole("status");
 		await expect(notice).toHaveTextContent("the webhook of 1 project: acme/api.");
 		await expect(notice).toHaveTextContent("Maintainer role on this project");

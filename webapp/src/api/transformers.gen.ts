@@ -145,11 +145,11 @@ import type {
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
 	ListConversationEntriesResponse,
-	ListDeadLettersResponse,
 	ListedScanReportItem,
+	ListFailedEventsResponse,
 	ListFeedbackDecisionsResponse,
 	ListGitHubInstallationsResponse,
-	ListInstanceDeadLettersResponse,
+	ListInstanceFailedEventsResponse,
 	ListInstanceProviderResourceCleanupsResponse,
 	ListLinkedIdentitiesResponse,
 	ListMcpClientGrantsResponse,
@@ -211,8 +211,8 @@ import type {
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
 	ReplaceOwnFeedbackResponseResponse,
-	ReplayDeadLetterResponse,
-	ReplayInstanceDeadLetterResponse,
+	ReplayFailedEventResponse,
+	ReplayInstanceFailedEventResponse,
 	RequestReviewResponse,
 	ResetGroupToCatalogResponse,
 	ResetPracticeToCatalogResponse,
@@ -305,37 +305,6 @@ export const adminListConfigAuditEventsResponseTransformer = async (
 	return data;
 };
 
-const deadLetterSchemaResponseTransformer = (data: any) => {
-	if (data.earliestRetryAt) {
-		data.earliestRetryAt = new Date(data.earliestRetryAt);
-	}
-	data.failedAt = new Date(data.failedAt);
-	data.receivedAt = new Date(data.receivedAt);
-	if (data.replayedAt) {
-		data.replayedAt = new Date(data.replayedAt);
-	}
-	return data;
-};
-
-const cursorPageDtoDeadLetterSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => deadLetterSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listInstanceDeadLettersResponseTransformer = async (
-	data: any,
-): Promise<ListInstanceDeadLettersResponse> => {
-	data = cursorPageDtoDeadLetterSchemaResponseTransformer(data);
-	return data;
-};
-
-export const replayInstanceDeadLetterResponseTransformer = async (
-	data: any,
-): Promise<ReplayInstanceDeadLetterResponse> => {
-	data = deadLetterSchemaResponseTransformer(data);
-	return data;
-};
-
 const lastEmailSchemaResponseTransformer = (data: any) => {
 	data.at = new Date(data.at);
 	return data;
@@ -352,6 +321,37 @@ export const getEmailStatusResponseTransformer = async (
 	data: any,
 ): Promise<GetEmailStatusResponse> => {
 	data = emailStatusSchemaResponseTransformer(data);
+	return data;
+};
+
+const failedEventSchemaResponseTransformer = (data: any) => {
+	if (data.earliestRetryAt) {
+		data.earliestRetryAt = new Date(data.earliestRetryAt);
+	}
+	data.failedAt = new Date(data.failedAt);
+	data.receivedAt = new Date(data.receivedAt);
+	if (data.replayedAt) {
+		data.replayedAt = new Date(data.replayedAt);
+	}
+	return data;
+};
+
+const cursorPageDtoFailedEventSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => failedEventSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listInstanceFailedEventsResponseTransformer = async (
+	data: any,
+): Promise<ListInstanceFailedEventsResponse> => {
+	data = cursorPageDtoFailedEventSchemaResponseTransformer(data);
+	return data;
+};
+
+export const replayInstanceFailedEventResponseTransformer = async (
+	data: any,
+): Promise<ReplayInstanceFailedEventResponse> => {
+	data = failedEventSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2156,17 +2156,17 @@ export const updateConversationTurnStatusResponseTransformer = async (
 	return data;
 };
 
-export const listDeadLettersResponseTransformer = async (
+export const listFailedEventsResponseTransformer = async (
 	data: any,
-): Promise<ListDeadLettersResponse> => {
-	data = cursorPageDtoDeadLetterSchemaResponseTransformer(data);
+): Promise<ListFailedEventsResponse> => {
+	data = cursorPageDtoFailedEventSchemaResponseTransformer(data);
 	return data;
 };
 
-export const replayDeadLetterResponseTransformer = async (
+export const replayFailedEventResponseTransformer = async (
 	data: any,
-): Promise<ReplayDeadLetterResponse> => {
-	data = deadLetterSchemaResponseTransformer(data);
+): Promise<ReplayFailedEventResponse> => {
+	data = failedEventSchemaResponseTransformer(data);
 	return data;
 };
 

@@ -771,11 +771,11 @@ export {
 	listConversationEntriesQueryKey,
 } from "./react-query/listConversationEntries.gen.js";
 export {
-	listDeadLettersInfiniteOptions,
-	listDeadLettersInfiniteQueryKey,
-	listDeadLettersOptions,
-	listDeadLettersQueryKey,
-} from "./react-query/listDeadLetters.gen.js";
+	listFailedEventsInfiniteOptions,
+	listFailedEventsInfiniteQueryKey,
+	listFailedEventsOptions,
+	listFailedEventsQueryKey,
+} from "./react-query/listFailedEvents.gen.js";
 export {
 	listFeedbackDecisionsOptions,
 	listFeedbackDecisionsQueryKey,
@@ -800,11 +800,11 @@ export {
 	listIdentityProvidersQueryKey,
 } from "./react-query/listIdentityProviders.gen.js";
 export {
-	listInstanceDeadLettersInfiniteOptions,
-	listInstanceDeadLettersInfiniteQueryKey,
-	listInstanceDeadLettersOptions,
-	listInstanceDeadLettersQueryKey,
-} from "./react-query/listInstanceDeadLetters.gen.js";
+	listInstanceFailedEventsInfiniteOptions,
+	listInstanceFailedEventsInfiniteQueryKey,
+	listInstanceFailedEventsOptions,
+	listInstanceFailedEventsQueryKey,
+} from "./react-query/listInstanceFailedEvents.gen.js";
 export {
 	listInstanceProviderResourceCleanupsInfiniteOptions,
 	listInstanceProviderResourceCleanupsInfiniteQueryKey,
@@ -1073,8 +1073,8 @@ export { reorderCatalogGroupsMutation } from "./react-query/reorderCatalogGroups
 export { reorderPracticeGroupsMutation } from "./react-query/reorderPracticeGroups.gen.js";
 export { replaceConnectionTokenMutation } from "./react-query/replaceConnectionToken.gen.js";
 export { replaceOwnFeedbackResponseMutation } from "./react-query/replaceOwnFeedbackResponse.gen.js";
-export { replayDeadLetterMutation } from "./react-query/replayDeadLetter.gen.js";
-export { replayInstanceDeadLetterMutation } from "./react-query/replayInstanceDeadLetter.gen.js";
+export { replayFailedEventMutation } from "./react-query/replayFailedEvent.gen.js";
+export { replayInstanceFailedEventMutation } from "./react-query/replayInstanceFailedEvent.gen.js";
 export { reportBrowserFaultsMutation } from "./react-query/reportBrowserFaults.gen.js";
 export { reportWebVitalsMutation } from "./react-query/reportWebVitals.gen.js";
 export { requestDataExportMutation } from "./react-query/requestDataExport.gen.js";

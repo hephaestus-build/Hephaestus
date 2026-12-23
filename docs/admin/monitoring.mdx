@@ -331,8 +331,8 @@ An `increase` rule needs at least two samples.
 It cannot recover an event that occurred before its first sample.
 Scraping does not replace warning and error logs.
 
-The poison counter counts the events that became dead letters.
-The dead letters themselves stay in the provider event inbox until you replay them or their retention ends.
+`integration_inbox_failed_events_total` counts the events that became failed events.
+The events themselves stay in the provider event inbox until you replay them or their retention ends.
 See [Webhook ingestion operations](./webhook-ingestion-operations.mdx#what-to-alert-on).
 
 Prometheus evaluates rules.

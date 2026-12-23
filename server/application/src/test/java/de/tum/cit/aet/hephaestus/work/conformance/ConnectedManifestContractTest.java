@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
@@ -41,8 +42,8 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
         var kind = manifest().kind();
         var rows = mock(ConnectionRepository.class);
         var query = new ConnectionQuery(rows, mock(WorkspaceSummaryQuery.class));
-        var row = new ConnectionRepository.WorkspaceConfigRow(11L, WORKSPACE, kind, config());
-        when(rows.findActiveWorkspaceConfigs(List.of(WORKSPACE))).thenReturn(List.of(row));
+        var row = new StoredConnection(WORKSPACE, activeConnection(11L).fencingToken(), true, config(), true, null);
+        when(rows.findStored(WORKSPACE, kind, ConnectionState.ACTIVE)).thenReturn(List.of(row));
 
         // The two enums name each integration alike.
         var type = IdentityProviderType.valueOf(kind.name());

@@ -34,8 +34,7 @@ public class ConnectionQuery
     public boolean hasActiveSourceInstance(long workspaceId, IdentityProviderType type, String origin) {
         var kind = IntegrationKind.of(type);
         if (kind == null) return false;
-        return connections.findActiveWorkspaceConfigs(List.of(workspaceId)).stream()
-                .filter(connection -> connection.kind() == kind)
+        return connections.findStored(workspaceId, kind, ConnectionState.ACTIVE).stream()
                 .anyMatch(connection -> connection.config().sourceOrigin(kind).equals(Optional.of(origin)));
     }
 
@@ -46,8 +45,8 @@ public class ConnectionQuery
 
     @Override
     public List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind) {
-        return connections.findSettingsRows(workspaceId).stream()
-                .filter(row -> row.kind() == kind && actsForAnInstallation(row.config()))
+        return connections.findSettingsRows(workspaceId, List.of(kind)).stream()
+                .filter(row -> actsForAnInstallation(row.config()))
                 .map(ConnectionRepository.SettingsRow::providerAccountId)
                 .filter(Objects::nonNull)
                 .toList();
@@ -72,10 +71,7 @@ public class ConnectionQuery
 
     @Override
     public Optional<Instant> findErasureDate(long workspaceId, long connectionId) {
-        return connections.findSummaryRows(workspaceId).stream()
-                .filter(row -> row.id() == connectionId)
-                .findFirst()
-                .flatMap(row -> Optional.ofNullable(row.eraseAfter()));
+        return connections.findSummaryRow(workspaceId, connectionId).map(ConnectionRepository.SummaryRow::eraseAfter);
     }
 
     @Override
@@ -94,8 +90,10 @@ public class ConnectionQuery
 
     @Override
     public boolean hasProblem(long workspaceId, long connectionId) {
-        return connections.findSummaryRows(workspaceId).stream()
-                .anyMatch(row -> row.id() == connectionId && row.problem() != null);
+        return connections
+                .findSummaryRow(workspaceId, connectionId)
+                .filter(row -> row.problem() != null)
+                .isPresent();
     }
 
     @Override

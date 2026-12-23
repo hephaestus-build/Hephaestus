@@ -1074,9 +1074,13 @@ export type ConfirmPublicAddressRequest = {
 };
 
 /**
- * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
+ * Connect GitHub. Without a token, the answer is an address where a GitHub owner installs the GitHub App. With a token, the workspace reads the same GitHub account again as before the disconnect.
  */
 export type ConnectGitHubRequest = {
+	/**
+	 * A GitHub personal access token, for a workspace that was connected with one before
+	 */
+	accessToken?: string;
 	kind: "GITHUB";
 };
 
@@ -2268,8 +2272,8 @@ export type CursorPageDtoConversationEntry = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoDeadLetter = {
-	content: Array<DeadLetter>;
+export type CursorPageDtoFailedEvent = {
+	content: Array<FailedEvent>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -2387,23 +2391,6 @@ export type CursorPageDtoTeamVersion = {
 };
 
 export type DataHandlingTier = "IN_HOUSE" | "CLOUD" | "UNDECLARED";
-
-/**
- * A provider event that failed for good: its provider, why, and whether someone replayed it.
- */
-export type DeadLetter = {
-	/**
-	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
-	 */
-	earliestRetryAt?: Date;
-	errorClass: string;
-	failedAt: Date;
-	id: number;
-	provider: IntegrationKind;
-	receivedAt: Date;
-	replayedAt?: Date;
-	replayedBy?: number;
-};
 
 /**
  * A composed copy whose first write did not start by its deadline; its words are kept.
@@ -2628,6 +2615,23 @@ export type ExternalDelivery = {
 	handler: PersonDataCopyHandler;
 	locator: string;
 	workspaceId: number;
+};
+
+/**
+ * A provider event that failed for good: its provider, why, and whether someone replayed it.
+ */
+export type FailedEvent = {
+	/**
+	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
+	 */
+	earliestRetryAt?: Date;
+	errorClass: string;
+	failedAt: Date;
+	id: number;
+	provider: IntegrationKind;
+	receivedAt: Date;
+	replayedAt?: Date;
+	replayedBy?: number;
 };
 
 /**
@@ -12305,93 +12309,6 @@ export type AdminGetConfigurationReadinessResponses = {
 export type AdminGetConfigurationReadinessResponse =
 	AdminGetConfigurationReadinessResponses[keyof AdminGetConfigurationReadinessResponses];
 
-export type ListInstanceDeadLettersData = {
-	body?: never;
-	path?: never;
-	query?: {
-		cursor?: string;
-		size?: number;
-	};
-	url: "/admin/dead-letters";
-};
-
-export type ListInstanceDeadLettersErrors = {
-	/**
-	 * The cursor is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListInstanceDeadLettersError =
-	ListInstanceDeadLettersErrors[keyof ListInstanceDeadLettersErrors];
-
-export type ListInstanceDeadLettersResponses = {
-	/**
-	 * A page of dead letters, oldest first
-	 */
-	200: CursorPageDtoDeadLetter;
-};
-
-export type ListInstanceDeadLettersResponse =
-	ListInstanceDeadLettersResponses[keyof ListInstanceDeadLettersResponses];
-
-export type ReplayInstanceDeadLetterData = {
-	body?: never;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/dead-letters/{id}/replays";
-};
-
-export type ReplayInstanceDeadLetterErrors = {
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * No unassigned dead letter has this ID
-	 */
-	404: ProblemDetail;
-	/**
-	 * The replay could not be recorded, so nothing changed
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReplayInstanceDeadLetterError =
-	ReplayInstanceDeadLetterErrors[keyof ReplayInstanceDeadLetterErrors];
-
-export type ReplayInstanceDeadLetterResponses = {
-	/**
-	 * The dead letter, which waits to be processed again
-	 */
-	200: DeadLetter;
-};
-
-export type ReplayInstanceDeadLetterResponse =
-	ReplayInstanceDeadLetterResponses[keyof ReplayInstanceDeadLetterResponses];
-
 export type GetEmailStatusData = {
 	body?: never;
 	path?: never;
@@ -12458,6 +12375,93 @@ export type AdminSendTestEmailResponses = {
 
 export type AdminSendTestEmailResponse =
 	AdminSendTestEmailResponses[keyof AdminSendTestEmailResponses];
+
+export type ListInstanceFailedEventsData = {
+	body?: never;
+	path?: never;
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/admin/failed-events";
+};
+
+export type ListInstanceFailedEventsErrors = {
+	/**
+	 * The cursor is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListInstanceFailedEventsError =
+	ListInstanceFailedEventsErrors[keyof ListInstanceFailedEventsErrors];
+
+export type ListInstanceFailedEventsResponses = {
+	/**
+	 * A page of failed events, oldest first
+	 */
+	200: CursorPageDtoFailedEvent;
+};
+
+export type ListInstanceFailedEventsResponse =
+	ListInstanceFailedEventsResponses[keyof ListInstanceFailedEventsResponses];
+
+export type ReplayInstanceFailedEventData = {
+	body?: never;
+	path: {
+		id: number;
+	};
+	query?: never;
+	url: "/admin/failed-events/{id}/replays";
+};
+
+export type ReplayInstanceFailedEventErrors = {
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * No unassigned failed event has this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * The replay could not be recorded, so nothing changed
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReplayInstanceFailedEventError =
+	ReplayInstanceFailedEventErrors[keyof ReplayInstanceFailedEventErrors];
+
+export type ReplayInstanceFailedEventResponses = {
+	/**
+	 * The failed event, which waits to be processed again
+	 */
+	200: FailedEvent;
+};
+
+export type ReplayInstanceFailedEventResponse =
+	ReplayInstanceFailedEventResponses[keyof ReplayInstanceFailedEventResponses];
 
 export type ListGitHubInstallationsData = {
 	body?: never;
@@ -19187,7 +19191,7 @@ export type CreateWorkspaceData = {
 
 export type CreateWorkspaceErrors = {
 	/**
-	 * The request is not valid. The answer names each field to correct.
+	 * The request is not valid. `errors` names each field to correct, or `detail` gives the reason.
 	 */
 	400: ProblemDetail;
 	/**
@@ -22041,7 +22045,7 @@ export type UpdateConversationTurnStatusResponses = {
 export type UpdateConversationTurnStatusResponse =
 	UpdateConversationTurnStatusResponses[keyof UpdateConversationTurnStatusResponses];
 
-export type ListDeadLettersData = {
+export type ListFailedEventsData = {
 	body?: never;
 	path: {
 		/**
@@ -22053,10 +22057,10 @@ export type ListDeadLettersData = {
 		cursor?: string;
 		size?: number;
 	};
-	url: "/workspaces/{workspaceSlug}/dead-letters";
+	url: "/workspaces/{workspaceSlug}/failed-events";
 };
 
-export type ListDeadLettersErrors = {
+export type ListFailedEventsErrors = {
 	/**
 	 * The cursor is not valid
 	 */
@@ -22079,18 +22083,18 @@ export type ListDeadLettersErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListDeadLettersError = ListDeadLettersErrors[keyof ListDeadLettersErrors];
+export type ListFailedEventsError = ListFailedEventsErrors[keyof ListFailedEventsErrors];
 
-export type ListDeadLettersResponses = {
+export type ListFailedEventsResponses = {
 	/**
-	 * A page of dead letters, oldest first
+	 * A page of failed events, oldest first
 	 */
-	200: CursorPageDtoDeadLetter;
+	200: CursorPageDtoFailedEvent;
 };
 
-export type ListDeadLettersResponse = ListDeadLettersResponses[keyof ListDeadLettersResponses];
+export type ListFailedEventsResponse = ListFailedEventsResponses[keyof ListFailedEventsResponses];
 
-export type ReplayDeadLetterData = {
+export type ReplayFailedEventData = {
 	body?: never;
 	path: {
 		/**
@@ -22100,16 +22104,16 @@ export type ReplayDeadLetterData = {
 		id: number;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/dead-letters/{id}/replays";
+	url: "/workspaces/{workspaceSlug}/failed-events/{id}/replays";
 };
 
-export type ReplayDeadLetterErrors = {
+export type ReplayFailedEventErrors = {
 	/**
 	 * The account is not an admin of this workspace
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace has no dead letter with this ID
+	 * The workspace has no failed event with this ID
 	 */
 	404: ProblemDetail;
 	/**
@@ -22122,16 +22126,17 @@ export type ReplayDeadLetterErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ReplayDeadLetterError = ReplayDeadLetterErrors[keyof ReplayDeadLetterErrors];
+export type ReplayFailedEventError = ReplayFailedEventErrors[keyof ReplayFailedEventErrors];
 
-export type ReplayDeadLetterResponses = {
+export type ReplayFailedEventResponses = {
 	/**
-	 * The dead letter, which waits to be processed again
+	 * The failed event, which waits to be processed again
 	 */
-	200: DeadLetter;
+	200: FailedEvent;
 };
 
-export type ReplayDeadLetterResponse = ReplayDeadLetterResponses[keyof ReplayDeadLetterResponses];
+export type ReplayFailedEventResponse =
+	ReplayFailedEventResponses[keyof ReplayFailedEventResponses];
 
 export type UpdateFeaturesData = {
 	body: UpdateWorkspaceFeaturesRequest;

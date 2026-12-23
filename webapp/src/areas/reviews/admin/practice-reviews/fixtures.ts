@@ -1333,7 +1333,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				id: "44444444-6666-6666-6666-666666666666",
 				summary: "A dropped delivery is logged at debug and never counted",
 				explanation:
-					"When the backoff gives up, the handler writes a debug line and returns. Nothing increments a counter and nothing reaches the dead-letter queue, so a provider outage looks identical to a quiet afternoon on every dashboard the team has.",
+					"When the backoff gives up, the handler writes a debug line and returns. Nothing increments a counter and nothing keeps the failed event, so a provider outage looks identical to a quiet afternoon on every dashboard the team has.",
 				practiceSlug: "errors-carry-context",
 				outcome: "NOT_MET",
 				recordedAt: "2026-07-29T08:12:00Z",

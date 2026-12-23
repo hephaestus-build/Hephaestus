@@ -200,7 +200,7 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 The verifier refuses each path that its provider does not use. It reads no database.
 
 The `Verified` result carries the delivery key and a `VerifiedEvent`.
-The event has the subject, the sender and the headers to store. It says whether it ends our access.
+The event has the subject, the sender and the headers to store. It says whether it only removes.
 `ConnectionLookup` compares the sender with the connections.
 
 Each tool names its paths in its `ConnectableTool`. `SecurityConfig` opens those paths without a sign-in, and no other webhook path.

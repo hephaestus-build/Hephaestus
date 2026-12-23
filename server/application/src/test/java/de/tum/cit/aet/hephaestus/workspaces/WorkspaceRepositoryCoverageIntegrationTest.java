@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsF
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -901,15 +900,15 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void tokenWorkspaceDoesNotTakeTheIdOfAGitLabRepositoryOfTheSameName() {
+    void tokenWorkspaceTakesTheIdThatGitHubNamesAndNotThatOfAGitLabRepositoryOfTheSameName() {
         Workspace workspace = persistGitHubTokenWorkspace();
         persistRepository(IdentityProviderType.GITLAB, GITLAB_SERVER_URL, 701L);
 
-        assertThatThrownBy(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                        workspace.getWorkspaceSlug(), SHARED_NAME))
-                .isInstanceOf(EntityNotFoundException.class);
+        workspaceRepositoryMonitorService.addRepositoryToMonitor(workspace.getWorkspaceSlug(), SHARED_NAME);
+
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
-                .isEmpty();
+                .extracting(RepositoryToMonitor::getNativeId)
+                .containsExactly(9001L);
     }
 
     @Test

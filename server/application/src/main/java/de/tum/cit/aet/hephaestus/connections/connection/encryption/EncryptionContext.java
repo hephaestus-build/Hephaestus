@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection.encryption;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
@@ -18,12 +17,12 @@ import java.nio.charset.StandardCharsets;
  * </pre>
  *
  * @param workspaceId Hephaestus workspace primary key
- * @param kind        integration kind for this Connection
+ * @param kind        integration kind of this Connection as its row names it, also one that this version does not know
  * @param associatedData the text of the row that never changes. It is empty for a credential that was stored before its row
  *     had such a text
  * @param columnFqn   stable column FQN — future-proof against a second encrypted column
  */
-public record EncryptionContext(long workspaceId, IntegrationKind kind, String associatedData, String columnFqn) {
+public record EncryptionContext(long workspaceId, String kind, String associatedData, String columnFqn) {
     public static final byte SCHEMA_VERSION_V2 = 0x02;
 
     /** Never change this text. It is authenticated with each stored credential. If it changes, no stored credential can be read. */
@@ -38,8 +37,7 @@ public record EncryptionContext(long workspaceId, IntegrationKind kind, String a
         }
     }
 
-    public static EncryptionContext forConnectionCredentials(
-            long workspaceId, IntegrationKind kind, String associatedData) {
+    public static EncryptionContext forConnectionCredentials(long workspaceId, String kind, String associatedData) {
         // Never change this text, also if the table or the column gets another name. It is authenticated with each
         // stored credential. If it changes, no stored credential can be read.
         return new EncryptionContext(workspaceId, kind, associatedData, "connection.credentials_encrypted");
@@ -47,7 +45,7 @@ public record EncryptionContext(long workspaceId, IntegrationKind kind, String a
 
     public byte[] toAad() {
         byte[] workspaceBytes = Long.toString(workspaceId).getBytes(StandardCharsets.US_ASCII);
-        byte[] kindBytes = kind.name().getBytes(StandardCharsets.UTF_8);
+        byte[] kindBytes = kind.getBytes(StandardCharsets.UTF_8);
         byte[] associatedBytes = associatedData.getBytes(StandardCharsets.UTF_8);
         byte[] columnBytes = columnFqn.getBytes(StandardCharsets.UTF_8);
 

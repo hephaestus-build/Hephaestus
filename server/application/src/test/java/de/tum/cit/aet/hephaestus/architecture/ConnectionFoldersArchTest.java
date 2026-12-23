@@ -124,6 +124,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 "Another module implements each type with the mark spi, and no other type of Connections");
     }
 
+    /** Leaves out {@code provider.<name>}: the mark on that package publishes each public type in it. */
     @Test
     void shouldPublishATypeOnlyWhileAnotherModuleUsesIt() {
         var usedOutside = classes.stream()

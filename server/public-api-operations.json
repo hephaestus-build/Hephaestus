@@ -290,7 +290,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /admin/dead-letters",
+		"operation": "GET /admin/failed-events",
 		"access": "public",
 		"callers": [
 			"operator"
@@ -785,7 +785,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/dead-letters",
+		"operation": "GET /workspaces/{workspaceSlug}/failed-events",
 		"access": "public",
 		"callers": [
 			"operator"
@@ -1414,7 +1414,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /admin/dead-letters/{id}/replays",
+		"operation": "POST /admin/failed-events/{id}/replays",
 		"access": "public",
 		"callers": [
 			"operator"
@@ -1762,7 +1762,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/dead-letters/{id}/replays",
+		"operation": "POST /workspaces/{workspaceSlug}/failed-events/{id}/replays",
 		"access": "public",
 		"callers": [
 			"operator"

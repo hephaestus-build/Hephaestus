@@ -209,6 +209,22 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         verify(membershipService).syncWorkspaceMembers(syncOf(linked), any());
     }
 
+    /** The members that the list omits can still be in the organization, so it only adds. */
+    @Test
+    void shouldEndNoMembershipWhenTheListOfGitHubMembersIsIncomplete() {
+        Workspace linked = linked(3L);
+        when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
+        when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITHUB.name());
+        when(locks.holdActive(3L, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(
+                        new LockedConnection(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 0, 0), 0)));
+
+        adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, false));
+
+        verify(membershipService).ensureMemberships(syncOf(linked), any());
+        verify(membershipService, never()).syncWorkspaceMembers(any(), any());
+    }
+
     @Test
     void shouldGrantNobodyWhenTheWorkspaceIsGoneWhileTheEventWaits() {
         linked(3L);

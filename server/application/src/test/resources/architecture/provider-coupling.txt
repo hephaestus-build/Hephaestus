@@ -79,10 +79,6 @@ de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonCopyIdentity.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonCopyIdentity.java OUTLINE x2
 de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonCopyIdentity.java SLACK x3
 de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonSourceNamespace.java FIGMA x1 | No workspace source namespace exists for a member grant (ADR 0185).
-de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonSourceNamespace.java GITHUB x2
-de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonSourceNamespace.java GITLAB x2
-de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonSourceNamespace.java OUTLINE x2
-de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonSourceNamespace.java SLACK x2
 de/tum/cit/aet/hephaestus/platform/security/ScmEgressProperties.java scm.egress x1
 de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.general x2
 de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.inline x1
@@ -104,7 +100,7 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x2 |
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x2 | Names the provider type of GitLab sign-ins, which no longer names its kind.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x2 | Names the provider type of Outline links, which no longer names its kind.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x2 | Names the provider type of Slack sign-ins, which no longer names its kind.
-de/tum/cit/aet/hephaestus/mentor/adapter/LocalMentorAuthorization.java SLACK x5
+de/tum/cit/aet/hephaestus/mentor/adapter/LocalMentorAuthorization.java SLACK x4
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorAttempts.java SLACK x2
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectKeys.java SLACK x4
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectRepository.java SLACK x2

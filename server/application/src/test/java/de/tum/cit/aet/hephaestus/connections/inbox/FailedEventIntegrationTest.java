@@ -36,14 +36,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** The dead-letter API reads the inbox's dead events and queues one again on a replay. */
-class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
+/** The API lists the failed events of the inbox and queues one again on a replay. */
+class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ProviderEventStore store;
 
     @Autowired
-    private DeadLetterService service;
+    private FailedEventService service;
 
     @Autowired
     private ProviderEventPersonDataCatalog privacy;
@@ -74,14 +74,14 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void setUp() {
         String unique = UUID.randomUUID().toString().substring(0, 8);
         var owner = persistUser("admin");
-        slug = "deadletters-a-" + unique;
+        slug = "failed-events-a-" + unique;
         workspace = createWorkspace(slug, "Events A", "events-a-" + unique, AccountType.ORG, owner);
-        other = createWorkspace("deadletters-b-" + unique, "Events B", "events-b-" + unique, AccountType.ORG, owner);
+        other = createWorkspace("failed-events-b-" + unique, "Events B", "events-b-" + unique, AccountType.ORG, owner);
     }
 
     @Test
     @WithAdminUser
-    void shouldListAWorkspacesDeadLettersAndKeepThemOutOfOtherWorkspaces() {
+    void shouldListAWorkspacesFailedEventsAndKeepThemOutOfOtherWorkspaces() {
         long id = dead(workspace.getId(), "private-canary");
 
         assertThat(service.listWorkspace(workspace.getId(), null, 100).content())
@@ -93,7 +93,7 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 });
         assertThat(service.listWorkspace(other.getId(), null, 100).content()).isEmpty();
         client.get()
-                .uri("/workspaces/{slug}/dead-letters", slug)
+                .uri("/workspaces/{slug}/failed-events", slug)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -108,7 +108,7 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .jsonPath("$.content[0].subject")
                 .doesNotExist();
         client.post()
-                .uri("/admin/dead-letters/{id}/replays", id)
+                .uri("/admin/failed-events/{id}/replays", id)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -122,13 +122,13 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long id = dead(null, "installation");
         dead(workspace.getId(), "private-canary");
 
-        CursorPageDTO<DeadLetterDTO> page = client.get()
-                .uri("/admin/dead-letters?cursor={before}", id - 1)
+        CursorPageDTO<FailedEventDTO> page = client.get()
+                .uri("/admin/failed-events?cursor={before}", id - 1)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(new ParameterizedTypeReference<CursorPageDTO<DeadLetterDTO>>() {})
+                .expectBody(new ParameterizedTypeReference<CursorPageDTO<FailedEventDTO>>() {})
                 .returnResult()
                 .getResponseBody();
 
@@ -150,9 +150,9 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long third = dead(workspace.getId(), "c");
 
         var page = service.listWorkspace(workspace.getId(), null, 2);
-        assertThat(page.content()).extracting(DeadLetterDTO::id).containsExactly(first, second);
+        assertThat(page.content()).extracting(FailedEventDTO::id).containsExactly(first, second);
         var next = service.listWorkspace(workspace.getId(), page.nextCursor(), 2);
-        assertThat(next.content()).extracting(DeadLetterDTO::id).containsExactly(third);
+        assertThat(next.content()).extracting(FailedEventDTO::id).containsExactly(third);
         assertThat(next.nextCursor()).isNull();
     }
 
@@ -162,7 +162,7 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long id = dead(workspace.getId(), "replay");
 
         client.post()
-                .uri("/workspaces/{slug}/dead-letters/{id}/replays", slug, id)
+                .uri("/workspaces/{slug}/failed-events/{id}/replays", slug, id)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -181,7 +181,7 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(service.listWorkspace(workspace.getId(), null, 100).content())
                 .isEmpty();
         client.post()
-                .uri("/workspaces/{slug}/dead-letters/{id}/replays", slug, id)
+                .uri("/workspaces/{slug}/failed-events/{id}/replays", slug, id)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -195,17 +195,17 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long id = dead(null, "installation");
 
         assertThat(service.listWorkspace(workspace.getId(), null, 100).content())
-                .extracting(DeadLetterDTO::id)
+                .extracting(FailedEventDTO::id)
                 .doesNotContain(id);
         client.post()
-                .uri("/workspaces/{slug}/dead-letters/{id}/replays", slug, id)
+                .uri("/workspaces/{slug}/failed-events/{id}/replays", slug, id)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
         client.post()
-                .uri("/admin/dead-letters/{id}/replays", id)
+                .uri("/admin/failed-events/{id}/replays", id)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -215,7 +215,7 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Long actor = jdbc.queryForObject("SELECT replayed_by FROM provider_event WHERE id = ?", Long.class, id);
         assertThat(authEvents.findAll().stream()
                         .filter(event -> event.getEventType() == AuthEvent.EventType.INSTANCE_EVENT_REPLAYED
-                                && ("{\"deadLetterId\":" + id + "}").equals(event.getDetails()))
+                                && ("{\"failedEventId\":" + id + "}").equals(event.getDetails()))
                         .toList())
                 .singleElement()
                 .satisfies(event -> assertThat(event.getAccountId()).isEqualTo(actor));
@@ -226,14 +226,14 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRejectMembersWhoAreNotWorkspaceAdministrators() {
         ensureMembership(workspace, persistUser("testuser"), WorkspaceRole.MEMBER);
         client.get()
-                .uri("/admin/dead-letters")
+                .uri("/admin/failed-events")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
         client.get()
-                .uri("/workspaces/{slug}/dead-letters", slug)
+                .uri("/workspaces/{slug}/failed-events", slug)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -246,7 +246,7 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldClearTheReplayActorAndKeepTheEventWhenTheActorIsErased() {
         long id = dead(workspace.getId(), "privacy");
         client.post()
-                .uri("/workspaces/{slug}/dead-letters/{id}/replays", slug, id)
+                .uri("/workspaces/{slug}/failed-events/{id}/replays", slug, id)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -363,12 +363,12 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldDeleteAnInstallationDeadLetterAfterItsRetention() {
+    void shouldDeleteAnInstallationFailedEventAfterItsRetention() {
         long expired = dead(null, "expired");
         long kept = dead(null, "kept");
         jdbc.update(
                 "UPDATE provider_event SET ended_at = now() - CAST(? AS interval) WHERE id = ?",
-                properties.deadLetterRetention().plus(Duration.ofDays(1)).toSeconds() + " seconds",
+                properties.failedEventRetention().plus(Duration.ofDays(1)).toSeconds() + " seconds",
                 expired);
 
         ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");

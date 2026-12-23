@@ -74,8 +74,8 @@ export const handlers = [
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
 	),
-	http.get("*/admin/dead-letters", () => HttpResponse.json({ content: [] })),
-	http.get("*/workspaces/:workspaceSlug/dead-letters", () => HttpResponse.json({ content: [] })),
+	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
+	http.get("*/workspaces/:workspaceSlug/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/provider-resource-cleanup", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
 	),

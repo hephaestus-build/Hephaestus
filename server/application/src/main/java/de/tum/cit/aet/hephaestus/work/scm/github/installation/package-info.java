@@ -1,10 +1,3 @@
-/**
- * GitHub installation repository enumeration — exposed to the workspace provisioning
- * flow so a freshly-installed GitHub App can pull its accessible repo list before any
- * webhook fires.
- *
- * <p>Named interface: {@code installation}.
- */
-@org.springframework.modulith.NamedInterface("github-installation")
+/** The events of a GitHub App installation about its repositories and its account, and the list of its repositories. */
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;

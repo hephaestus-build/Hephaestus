@@ -48,15 +48,21 @@ public class StoredCredentials {
     /**
      * The credential for the next request of a call that began on this connection. A renewed token is followed.
      *
+     * @param kind the tool of the client that asks, so no client gets the token of another tool
      * @throws ConnectionEndedException when the connection ended or was made again since the call began, or when the
      *     workspace may no longer be asked for this purpose
      */
     public StoredCredential follow(
-            long workspaceId, long connectionId, long lifecycleGeneration, ConnectionPurpose purpose) {
+            long workspaceId,
+            IntegrationKind kind,
+            long connectionId,
+            long lifecycleGeneration,
+            ConnectionPurpose purpose) {
         return next(
                 workspaceId,
                 connectionId,
-                connection -> connection.getLifecycleGeneration() == lifecycleGeneration,
+                connection ->
+                        connection.getKind() == kind && connection.getLifecycleGeneration() == lifecycleGeneration,
                 purpose);
     }
 

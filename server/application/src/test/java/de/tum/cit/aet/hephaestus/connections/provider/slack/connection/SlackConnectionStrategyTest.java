@@ -158,7 +158,6 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldNameTheTeamThatACallbackClaims() {
         assertThat(strategy.instanceNoun()).isEqualTo("Slack workspace");
-        assertThat(strategy.returnsToWorkspace()).isTrue();
         assertThat(strategy.claimedInstance(Map.of("team_id", "T1", "team", "T2")))
                 .contains("T1");
         assertThat(strategy.claimedInstance(Map.of("team", "T2"))).contains("T2");

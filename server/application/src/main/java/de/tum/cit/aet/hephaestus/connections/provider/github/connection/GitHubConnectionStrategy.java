@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
@@ -15,9 +17,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,10 +35,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Connects a workspace to a GitHub App installation. The {@code installation_id} GitHub appends to the callback can be
- * forged, so it is only a claim: the App requests user authorization during installation, and the connect proves the
- * claim with the returned {@code code} — the installation must be one the authorizing person can access, on an account
- * they own. The signed state proves which workspace and administrator started the flow; this proves the installation.
+ * Connects a workspace to a GitHub App installation, or again to its account with a token.
+ *
+ * <p>The {@code installation_id} GitHub appends to the callback can be forged, so it is only a claim: the App requests
+ * user authorization during installation, and the connect proves the claim with the returned {@code code} — the
+ * installation must be one the authorizing person can access, on an account they own. The signed state proves which
+ * workspace and administrator started the flow; this proves the installation.
  *
  * @see <a href="https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/about-the-setup-url">GitHub: the installation_id can be spoofed</a>
  */
@@ -55,18 +62,27 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
     private final GitHubAppUserAuthorizationClient userAuthorization;
     private final GitHubInstallationReader installations;
     private final GitHubInstallationBinding binding;
+    private final StoredConnectionQuery connections;
+    private final WorkspaceProviderAccounts accounts;
+    private final WorkspaceRoots workspaces;
 
     public GitHubConnectionStrategy(
             GitHubProperties gitHubProperties,
             OAuthStates oauthStates,
             GitHubAppUserAuthorizationClient userAuthorization,
             GitHubInstallationReader installations,
-            GitHubInstallationBinding binding) {
+            GitHubInstallationBinding binding,
+            StoredConnectionQuery connections,
+            WorkspaceProviderAccounts accounts,
+            WorkspaceRoots workspaces) {
         this.app = gitHubProperties.app();
         this.oauthStates = oauthStates;
         this.userAuthorization = userAuthorization;
         this.installations = installations;
         this.binding = binding;
+        this.connections = connections;
+        this.accounts = accounts;
+        this.workspaces = workspaces;
     }
 
     @Override
@@ -74,8 +90,51 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
         return IntegrationKind.GITHUB;
     }
 
+    /** An installation needs the app of this instance. A token needs nothing from it. */
     @Override
-    public ConnectInitiation.RedirectToVendor initiate(InitiateRequest request) {
+    public boolean reconnectsSource(boolean appInstallation) {
+        return !appInstallation
+                || (app.id() > 0
+                        && app.installationUrl() != null
+                        && app.hasSigningKey()
+                        && userAuthorization.isConfigured());
+    }
+
+    @Override
+    public ConnectInitiation initiate(InitiateRequest request) {
+        String token = request.token();
+        return token == null ? install(request) : reconnect(request.workspaceId(), token);
+    }
+
+    /** GitHub gives a token connection no ID of its own, so GitHub must know the account that the workspace follows. */
+    private ConnectInitiation.CheckDisconnected reconnect(long workspaceId, String token) {
+        var account = accounts.providerAccount(workspaceId).orElseThrow();
+        var disconnected = connections.findAll(workspaceId, IntegrationKind.GITHUB).stream()
+                .filter(row -> !row.active() && row.config() instanceof GitHubPatConfig)
+                .map(row -> new ConnectInitiation.Disconnected(
+                        row.id(),
+                        new Question(
+                                Objects.requireNonNull(row.config().configuredUrl()),
+                                token,
+                                row.config().tokenAccountId(),
+                                account.accountLogin(),
+                                List.of(),
+                                Set.of())))
+                .toList();
+        if (disconnected.isEmpty()) {
+            throw new InvalidInputException(
+                    "This workspace has no disconnected GitHub connection that used a token. Install the GitHub App to connect it.");
+        }
+        return new ConnectInitiation.CheckDisconnected(disconnected);
+    }
+
+    /** The account can have another login since the disconnect, and sync asks GitHub for it by its login. */
+    @Override
+    public void reconnected(long workspaceId, String account) {
+        workspaces.renameAccount(workspaceId, account);
+    }
+
+    private ConnectInitiation.RedirectToVendor install(InitiateRequest request) {
         String installationUrl = app.installationUrl();
         if (app.id() <= 0 || installationUrl == null || !app.hasSigningKey()) {
             throw new InvalidInputException(

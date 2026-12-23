@@ -358,7 +358,7 @@ export function commandList({
 			"Failed events",
 			group,
 			linkOptions({ to: "/admin/failed-events", search }),
-			["replay", "webhook", "dead letter"],
+			["replay", "webhook", "event"],
 		);
 		page(
 			"instance-settings",

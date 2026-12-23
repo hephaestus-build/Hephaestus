@@ -184,6 +184,9 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
                         .findFirst()
                         .orElseThrow();
         return new CheckedConnect.ReconnectSource(
-                new BearerToken("fresh", null), reached.connectionId(), "renamed-group");
+                new BearerToken("fresh", null),
+                reached.connectionId(),
+                "renamed-group",
+                new GitLabConfig(SERVER, groupOfTheToken, null));
     }
 }

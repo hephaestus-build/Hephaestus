@@ -130,6 +130,11 @@ Repeated server errors can still pause requests from all workspaces.
 With Outline off, the receiver answers `404` to each Outline delivery.
 Outline turns off a subscription after 25 failed deliveries.
 
+If an Outline instance gets a new address, add the new origin to `config.outline.allowedOrigins` and keep the old one.
+Hephaestus removes its webhook from the old address only while the old origin is in the list.
+Remove the old origin after each workspace has connected at the new address.
+If Hephaestus could not remove a webhook, it shows as a block under [Provider resource cleanup](./instance-admin#provider-resource-cleanup).
+
 To withdraw one Outline instance only, remove its origin from `config.outline.allowedOrigins` and apply `site.yaml`.
 Its connections then stop their sync, webhooks, account linking and review context.
 Their mirror stays until a workspace admin disconnects them.

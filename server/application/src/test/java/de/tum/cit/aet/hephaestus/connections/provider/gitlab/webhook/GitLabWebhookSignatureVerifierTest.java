@@ -43,7 +43,7 @@ class GitLabWebhookSignatureVerifierTest extends BaseUnitTest {
         var event = verified.event().apply(PUSH);
         assertThat(event.subject()).isEqualTo("gitlab.?connection.5.push");
         assertThat(event.sender()).isEqualTo(ROUTE.sender());
-        assertThat(event.endsAccess()).isFalse();
+        assertThat(event.onlyRemoves()).isFalse();
         assertThat(verified.deliveryKey().get()).isNotBlank();
         assertThat(event.headers()).isEqualTo(ROUTE.headers());
     }

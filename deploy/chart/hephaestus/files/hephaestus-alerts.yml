@@ -186,16 +186,16 @@ groups:
           summary: For an hour, one workspace or more had no owner with an active account
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
-      # range covers a new process, whose gauge has no value until its first read. The 6 hours keep a dead letter from just before
+      # range covers a new process, whose gauge has no value until its first read. The 6 hours keep a failed event from just before
       # an outage visible after it.
-      - alert: HephaestusInboxDeadLetter
+      - alert: HephaestusInboxFailedEvent
         expr: >-
-          (max by (provider) (max_over_time(integration_inbox_newest_dead_timestamp_seconds{job="hephaestus"}[5m])) > 0)
+          (max by (provider) (max_over_time(integration_inbox_newest_failed_timestamp_seconds{job="hephaestus"}[5m])) > 0)
           > time() - 21600
         labels:
           severity: warning
         annotations:
-          summary: An integration event became a dead letter for administrator replay
+          summary: An integration event became a failed event for administrator replay
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A handler that outlived the handler timeout gave its event back to the inbox; it retries like a failure.
       - alert: HephaestusInboxHandlerTimedOut
