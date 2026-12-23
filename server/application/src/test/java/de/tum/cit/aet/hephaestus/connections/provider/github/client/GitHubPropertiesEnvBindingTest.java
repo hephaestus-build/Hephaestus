@@ -155,7 +155,23 @@ class GitHubPropertiesEnvBindingTest {
                 .containsOnlyNulls();
     }
 
+    @Test
+    void shouldBindTheTokenForPublicData() throws IOException {
+        var properties = bindWith(
+                Map.of("GITHUB_CONTRIBUTORS_TOKEN", "configured"),
+                "hephaestus.contributors.github",
+                PublicDataProperties.class);
+
+        assertThat(properties.token()).isEqualTo("configured");
+        assertThat(properties.toString()).doesNotContain("configured");
+    }
+
     private static GitHubProperties bindWith(Map<String, Object> environmentVariables) throws IOException {
+        return bindWith(environmentVariables, "hephaestus.integration.github", GitHubProperties.class);
+    }
+
+    private static <T> T bindWith(Map<String, Object> environmentVariables, String prefix, Class<T> type)
+            throws IOException {
         var environment = new StandardEnvironment();
         environment
                 .getPropertySources()
@@ -163,11 +179,11 @@ class GitHubPropertiesEnvBindingTest {
                         StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
                         new SystemEnvironmentPropertySource(
                                 StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, environmentVariables));
-        // GITHUB_APP_* reach the configuration prefix through application.yml placeholders. Only the
+        // The variables reach the configuration prefix through application.yml placeholders. Only the
         // first document is profile-independent; the rest activate on a profile no test selects.
         var yaml = new YamlPropertySourceLoader().load("application.yml", new ClassPathResource("application.yml"));
         environment.getPropertySources().addLast(yaml.getFirst());
 
-        return Binder.get(environment).bindOrCreate("hephaestus.integration.github", GitHubProperties.class);
+        return Binder.get(environment).bindOrCreate(prefix, type);
     }
 }
