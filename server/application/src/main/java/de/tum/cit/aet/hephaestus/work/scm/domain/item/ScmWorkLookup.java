@@ -18,9 +18,12 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -88,6 +91,13 @@ public class ScmWorkLookup {
         var review = reviews.findById(sourceId).orElseThrow(ScmItemService::gone);
         if (review.getAuthor() == null && !erased.among(List.of(sourceId)).isEmpty()) throw ScmItemService.gone();
         return review;
+    }
+
+    /** The stored reviews among {@code reviewIds}, by id, each with its pull request's author. */
+    Map<Long, PullRequestReview> withPullRequestAuthor(Set<Long> reviewIds) {
+        if (reviewIds.isEmpty()) return Map.of();
+        return reviews.findAllByIdWithPullRequestAuthor(reviewIds).stream()
+                .collect(Collectors.toMap(review -> Objects.requireNonNull(review.getId()), Function.identity()));
     }
 
     /** Which of {@code reviewIds} are GitLab reviews whose reviewer was erased: nobody's work, so no listing holds them. */

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
@@ -30,7 +31,11 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -68,6 +73,7 @@ import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -127,6 +133,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -1426,8 +1433,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private void retainCompleteCustody(Result result) {
+        retainCustody(result, List.of());
+    }
+
+    private void retainCustody(Result result, List<PersonCopyIdentity> copied) {
         var complete = mapper.createObjectNode()
-                .set("custody", mapper.valueToTree(new HistoryCustody(true, false, List.of(), List.of(), List.of())))
+                .set("custody", mapper.valueToTree(new HistoryCustody(true, false, copied, List.of(), List.of())))
                 .toString();
         // Only capture normally writes custody receipts.
         transactions.executeWithoutResult(status -> {
@@ -1497,14 +1508,301 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    /** The real SQL of the subjects relation: roles that are no subject leave the work readable. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldKeepWorkReadableWhenOnlyANonSubjectChoseNoAi(IdentityProviderType type) {
+        var fixture = fixture(type);
+        long workspaceId = fixture.workspace().getId();
+        var pullRef = recordedPullRequest(fixture);
+        long pullId = Objects.requireNonNull(pullRef.sourceId());
+        var refusing = memberWithNoAi(fixture);
+        jdbc.update("UPDATE issue SET merged_by_id=? WHERE id=?", refusing.getId(), pullId);
+        jdbc.update("INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)", pullId, refusing.getId());
+
+        for (var purpose : SourceUsePurpose.values())
+            assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
+        assertThat(authorization.permitsItem(
+                        workspaceId, pullRef.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+
+        // The same person's commit on the pull request keeps its change from AI, and nothing else.
+        commitOn(fixture, pullRef, refusing);
+
+        for (var purpose : SourceUsePurpose.values())
+            assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
+        var other = recordedPullRequest(fixture, 42);
+        var third = recordedPullRequest(fixture, 43);
+        var two = reads.measure(
+                () -> sourceAccess.partlyWithheld(List.of(pullRef, other), SourceReadAudience.PROCESSING));
+        var three = reads.measure(
+                () -> sourceAccess.partlyWithheld(List.of(pullRef, other, third), SourceReadAudience.PROCESSING));
+        assertThat(two.value()).containsExactly(pullRef);
+        assertThat(three.value()).containsExactly(pullRef);
+        // A history read asks about all of its items at once. Both reads look up the refusing person and the author:
+        // one pull request alone can stop at the refusing person.
+        assertThat(three.cost().statements()).isEqualTo(two.cost().statements());
+    }
+
+    /** From the stored comments to the staged files and on to the delivery check, with the real source and access. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCaptureAndDeliverAPullRequestWhoseCommenterChoseNoAi(IdentityProviderType type) {
+        var fixture = fixture(type);
+        long workspaceId = fixture.workspace().getId();
+        var pullRef = recordedPullRequest(fixture);
+        var refusing = memberWithNoAi(fixture);
+        comment(fixture, pullRef, fixture.author(), "The author explains the change", "2026-10-01T11:00:00Z");
+        comment(fixture, pullRef, refusing, "Words that no model may read", "2026-10-01T12:00:00Z");
+
+        var captured = sources.capture(
+                sources.pin(pullRef, null),
+                new CaptureRequest(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        1,
+                        Set.of(PullRequestContentSource.CORE, GeneralReviewCommentContentSource.KIND),
+                        "3.1.0",
+                        3));
+
+        String comments = new String(
+                Objects.requireNonNull(captured.files().get("context/general_comments.json")), StandardCharsets.UTF_8);
+        assertThat(comments)
+                .contains("The author explains the change", LeftOutWords.MARKER)
+                .doesNotContain("Words that no model may read", refusing.getLogin());
+        assertThat(captured.captureLimitations())
+                .containsEntry(GeneralReviewCommentContentSource.KIND, List.of(LeftOutWords.LIMITATION));
+        for (var purpose : SourceUsePurpose.values())
+            assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
+        assertThat(sourceAccess.partlyWithheld(List.of(pullRef), SourceReadAudience.PROCESSING))
+                .isEmpty();
+        assertThat(authorization.permitsItem(
+                        workspaceId, pullRef.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+    }
+
+    private void comment(Fixture fixture, ItemRef pullRef, User author, String body, String createdAt) {
+        jdbc.update(
+                """
+                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
+                VALUES (?,?,?,?,?,'MEMBER',?,?)
+                """,
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                fixture.provider().getId(),
+                pullRef.sourceId(),
+                body,
+                "https://example.test/comment/" + UUID.randomUUID(),
+                Timestamp.from(Instant.parse(createdAt)),
+                author.getId());
+    }
+
+    /** A part of the work that its people keep from AI holds back the results that rest on it, and no others. */
+    @Test
+    void shouldDeliverADescriptionOnlyResultButNotADiffResultWhenACommitAuthorChoseNoAi() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        commitOn(fixture, pullRef, memberWithNoAi(fixture));
+        var result = resultOn(fixture, pullRef, fixture.author());
+        retainCompleteCustody(result);
+
+        assertThat(deliverable(result)).isFalse();
+
+        citeOnly(result, PullRequestContentSource.CORE);
+        assertThat(deliverable(result)).isTrue();
+    }
+
+    @Test
+    void shouldHoldBackAResultWhosePracticeCouldReadTheDiffThoughItCitesOnlyTheDescription() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        commitOn(fixture, pullRef, memberWithNoAi(fixture));
+        var declaring =
+                scenario(fixture, pullRef, withSources(PullRequestContentSource.CORE, PullRequestContentSource.DIFF));
+        link(fixture, fixture.author(), declaring.account());
+        var result =
+                resultData.result(declaring, ResultOutcome.MET, Instant.now().minusSeconds(30));
+        retainCompleteCustody(result);
+        citeOnly(result, PullRequestContentSource.CORE);
+
+        assertThat(deliverable(result)).isFalse();
+    }
+
+    private static PracticeDefinition withSources(SourceKind... kinds) {
+        var base = DefinitionTestFixtures.definition(
+                ScmItemEvents.PULL_REQUEST, "Explain the change", "Check the description.", null);
+        return new PracticeDefinition(
+                base.name(),
+                base.reviewOn(),
+                base.appliesWhen(),
+                base.about(),
+                new PracticeReads(
+                        "3.1.0",
+                        Arrays.stream(kinds)
+                                .map(kind -> new PracticeReadSource(kind, ReadNeed.REQUIRED))
+                                .toList()),
+                base.reviewedBy(),
+                base.criteria(),
+                base.script(),
+                base.scan(),
+                base.lineNotes(),
+                base.guidance(),
+                base.questions());
+    }
+
+    @Test
+    void shouldDeliverADescriptionOnlyResultWhoseCaptureNamedARefusingCommitAuthor() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var refusing = memberWithNoAi(fixture);
+        commitOn(fixture, pullRef, refusing);
+        var result = resultOn(fixture, pullRef, fixture.author());
+        citeOnly(result, PullRequestContentSource.CORE);
+        retainCustody(result, List.of(copy(fixture, fixture.author()), copy(fixture, refusing)));
+
+        assertThat(deliverable(result)).isTrue();
+    }
+
+    @Test
+    void shouldDeliverAResultAboutTheAuthorWhenOnlyACommenterChoseNoAi() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var refusing = memberWithNoAi(fixture);
+        var result = resultOn(fixture, pullRef, fixture.author());
+        citeOnly(result, PullRequestContentSource.CORE);
+        retainCustody(result, List.of(copy(fixture, fixture.author()), copy(fixture, refusing)));
+
+        assertThat(deliverable(result)).isTrue();
+    }
+
+    @Test
+    void shouldDeliverAReviewResultWhenThePullRequestAuthorChoseNoAi() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var reviewer = users.saveAndFlush(TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "reviewer-" + UUID.randomUUID(),
+                fixture.provider()));
+        var review = new PullRequestReview();
+        review.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        review.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
+        review.setPullRequest(
+                pulls.findById(Objects.requireNonNull(pullRef.sourceId())).orElseThrow());
+        review.setAuthor(reviewer);
+        review.setBody("Review words");
+        review.setState(PullRequestReview.State.COMMENTED);
+        review.setHtmlUrl(fixture.repository().getHtmlUrl() + "/pull/41#review");
+        review.setCommitId("e".repeat(40));
+        review.setSubmittedAt(Instant.parse("2026-10-01T11:00:00Z"));
+        review = reviews.saveAndFlush(review);
+        var reviewRef = writer.upsert(new ItemRegistration(
+                pullRef.workspaceId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), pullRef.itemId(), null));
+        refuse(link(fixture, fixture.author(), resultData.member(pullRef.workspaceId())));
+        var result = resultOn(fixture, reviewRef, reviewer);
+        citeOnly(result, PullRequestContentSource.CORE);
+        retainCustody(result, List.of(copy(fixture, reviewer), copy(fixture, fixture.author())));
+
+        assertThat(deliverable(result)).isTrue();
+        // A review is titled after its pull request, and that title is the refusing author's words.
+        var title = Objects.requireNonNull(sources.labels(reviewRef.workspaceId(), List.of(reviewRef))
+                        .get(reviewRef.itemId()))
+                .title();
+        assertThat(Objects.requireNonNull(sources.modelLabels(reviewRef.workspaceId(), List.of(reviewRef))
+                                .get(reviewRef.itemId()))
+                        .title())
+                .isNotEqualTo(title);
+    }
+
+    private boolean deliverable(Result result) {
+        return authorization.permits(
+                result.getWorkspaceId(), result.getId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+    }
+
+    /** A result about {@code developer}, whose provider identity is linked to the account that the result names. */
+    private Result resultOn(Fixture fixture, ItemRef item, User developer) {
+        var scenario = parentScenario(fixture, item);
+        link(fixture, developer, scenario.account());
+        return resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(30));
+    }
+
+    /** Points the result's one citation at {@code kind}, as a review that never read the change records it. */
+    private void citeOnly(Result result, SourceKind kind) {
+        // Only admission writes evidence.
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            jdbc.update(
+                    "UPDATE result SET evidence=jsonb_set(evidence,'{citations,0,sourceKind}',to_jsonb(CAST(? AS text))),"
+                            + "source_kinds=ARRAY[CAST(? AS text)] WHERE workspace_id=? AND id=?",
+                    kind.value(),
+                    kind.value(),
+                    result.getWorkspaceId(),
+                    result.getId());
+        });
+    }
+
+    private void commitOn(Fixture fixture, ItemRef pullRef, User author) {
+        var commit = new Commit();
+        commit.setSha("c".repeat(40));
+        commit.setMessage("Part of the change");
+        commit.setAuthoredAt(Instant.now());
+        commit.setCommittedAt(Instant.now());
+        commit.setRepository(fixture.repository());
+        commit.setAuthor(author);
+        Long commitId = commits.saveAndFlush(commit).getId();
+        jdbc.update(
+                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)",
+                commitId,
+                pullRef.sourceId());
+    }
+
+    private static PersonCopyIdentity copy(Fixture fixture, User person) {
+        return new PersonCopyIdentity(
+                fixture.provider().getType().name(),
+                fixture.provider().getServerUrl(),
+                String.valueOf(person.getNativeId()),
+                null);
+    }
+
+    private Account link(Fixture fixture, User user, Account account) {
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
+        identity.setProviderUserKey(String.valueOf(user.getNativeId()));
+        identityRows.saveAndFlush(identity);
+        return account;
+    }
+
+    private void refuse(Account account) {
+        jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", account.getId());
+    }
+
+    private User memberWithNoAi(Fixture fixture) {
+        var user = users.saveAndFlush(TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "refuser-" + UUID.randomUUID(),
+                fixture.provider()));
+        refuse(link(fixture, user, resultData.member(fixture.workspace().getId())));
+        return user;
+    }
+
     private ReviewIntegrationData.Scenario parentScenario(Fixture fixture, ItemRef item) {
+        return scenario(
+                fixture,
+                item,
+                DefinitionTestFixtures.definition(
+                        item.kind(), "Track parent progress", "Check tracked progress.", null));
+    }
+
+    private ReviewIntegrationData.Scenario scenario(Fixture fixture, ItemRef item, PracticeDefinition definition) {
         var account = resultData.member(item.workspaceId());
         var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
                 fixture.workspace().getId(),
                 "progress-" + UUID.randomUUID(),
-                ScmItemEvents.ISSUE,
-                DefinitionTestFixtures.definition(
-                        ScmItemEvents.ISSUE, "Track parent progress", "Check tracked progress.", null),
+                item.kind(),
+                definition,
                 null,
                 0,
                 account.getId()));

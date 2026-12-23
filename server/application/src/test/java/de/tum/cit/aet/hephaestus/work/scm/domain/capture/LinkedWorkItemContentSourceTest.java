@@ -13,6 +13,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
@@ -24,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
@@ -31,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -78,6 +82,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
     @Mock
     private ReviewRepositoryPreparer repositoryPreparer;
 
+    private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
+
     private LinkedWorkItemContentSource provider;
 
     @BeforeEach
@@ -88,7 +94,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                 issueRepository,
                 gitRepositoryManager,
                 repositoryPreparer,
-                mock(ScmCaptureConsent.class));
+                consent);
         lenient()
                 .when(repositoryPreparer.prepare(any()))
                 .thenReturn(new ReviewRepositoryPreparer.PreparedReview(KEY, HEAD, BASE));
@@ -120,6 +126,40 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         issue.setState(Issue.State.OPEN);
         issue.setHtmlUrl("https://example.com/issues/" + number);
         return issue;
+    }
+
+    @Test
+    void shouldLeaveOutOnlyTheTextOfALinkedIssueWhoseAuthorRefuses() throws Exception {
+        var author = new User();
+        var contributor = new ScmCaptureConsent.Contributor(
+                new PersonIdentity(1L, "22", null), new PersonCopyIdentity("GITHUB", "https://github.com", "22", null));
+        Issue refused = issue(18, "Acceptance criteria", "Confirm the repair.");
+        refused.setAuthor(author);
+        Issue kept = issue(19, "Release check", "Verify the release.");
+        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 18)).thenReturn(Optional.of(refused));
+        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 19)).thenReturn(Optional.of(kept));
+        when(consent.contributorsFor(List.of(author))).thenReturn(user -> contributor);
+        when(consent.admits(contributor)).thenReturn(false);
+        pullRequestWithBody("See #18 and #19.");
+
+        var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
+
+        JsonNode items = objectMapper
+                .readTree(captured.files().get(LinkedWorkItemContentSource.OUTPUT_FILE))
+                .path("workItems");
+        assertThat(items.get(0).path("title").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(items.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(items.get(0).propertyNames()).doesNotContain("url", "createdAt", "closedAt");
+        assertThat(items.get(1).path("title").asString()).isEqualTo("Release check");
+        assertThat(captured.files().values())
+                .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))
+                        .doesNotContain("Acceptance criteria", "Confirm the repair."));
+        assertThat(captured.captureLimitations())
+                .containsEntry(KIND, List.of(LinkedWorkItemContentSource.NOT_PROVEN_COMPLETE, LeftOutWords.LIMITATION));
+        assertThat(captured.stateFor(KIND, Instant.now()))
+                .isInstanceOfSatisfying(
+                        SourceCaptureState.Available.class,
+                        state -> assertThat(state.readsAsComplete()).isFalse());
     }
 
     @Test

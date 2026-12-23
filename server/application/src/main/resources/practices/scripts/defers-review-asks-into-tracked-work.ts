@@ -75,10 +75,17 @@ export default definePracticeScript({
 				}),
 			);
 		}
+		const leftOut = [...(inline ?? []), ...(general ?? [])].filter(
+			(c) => c.leftOut === true,
+		).length;
 		const directions: string[] = [];
 		if (inline === null || general === null) {
 			directions.push(
 				"A required comments file is missing or malformed (comments.json or general_comments.json): report a collection gap and record no problem; an unread source does not establish that no ask exists.",
+			);
+		} else if (asks.length === 0 && leftOut > 0) {
+			directions.push(
+				"No readable comment by anyone other than the author is in the captured record. A left-out comment can hold an ask, so this does not establish that no ask exists.",
 			);
 		} else if (asks.length === 0) {
 			directions.push(
@@ -95,6 +102,11 @@ export default definePracticeScript({
 				"A two-part ask is two asks: address one part and the other still stands.",
 			);
 		}
+		if (leftOut > 0) {
+			directions.push(
+				`${String(leftOut)} comment(s) may not be read: who wrote them, when and what they say are unknown. They are no lead here. Do not conclude that an ask has no reply, no waiver or no tracked issue because none is captured.`,
+			);
+		}
 		return ctx.review({
 			leads: asks.slice(0, 200).map((ask) => ask.lead),
 			facts: {
@@ -103,6 +115,7 @@ export default definePracticeScript({
 				conversationAsks: conversationAsks.length,
 				asksWithAuthorReply: asks.filter((ask) => ask.authorReplied).length,
 				asksNamingAnIssueInReply: asks.filter((ask) => ask.issueNamedInReply).length,
+				...(leftOut > 0 ? { leftOutComments: leftOut } : {}),
 				commentsFileAbsent: inline === null ? 1 : 0,
 				generalCommentsFileAbsent: general === null ? 1 : 0,
 			},

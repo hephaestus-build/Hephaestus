@@ -248,6 +248,7 @@ The repository belongs to the team, and an admin connects it.
   For a diff, tree or commit record, it checks the authors, committers and co-authors of the commits.
   It checks thread resolvers and the people that an event review retained.
   It also checks the authors of the comments, threads and replies that a source holds.
+  The [update of 2026-12-22](#update--2026-12-22-a-refusal-leaves-out-only-the-persons-words) replaces this rule for GitHub and GitLab.
 - **Not subjects.** Someone who only committed earlier is no subject of a review of another person's change.
 - **Erased past authors.** The coordinator decided this on 2026-12-09.
   Erasure removes the person from commit rows and evidence copies.
@@ -300,6 +301,51 @@ Felix has not accepted the text himself.
 - **This clarifies:** R4 ("the ceiling of every included subject") and § Consequences ("Keep checks for every subject").
 
 **Confirmation of this amendment:** `ResultSourceAuthorizationTest` and `MigratedHistoryReadIntegrationTest`.
+
+## Update — 2026-12-22: a refusal leaves out only the person's words
+
+**Status of this update:** The coordinator decided the rules for shared items (2026-12-09), for completeness and for blocked accounts (2026-12-10).
+The rule for claims comes with the implementation.
+
+It applies to GitHub and GitLab. Slack threads and Outline documents keep the rules of 2026-12-09.
+
+- **Subjects.** Capture asks the AI choice of the subjects, and a subject who refuses withholds the source.
+  The subject of an issue or a pull request is its author.
+  The subject of a submitted review is its reviewer, not the author of the pull request.
+  An event review also retains that person, who stays a subject.
+- **The change.** The diff and the tree have more subjects: the pull request's author and the authors, committers and co-authors of its commits.
+  When one of them refuses or has a blocked account, capture withholds these two sources and the commit records.
+  It also closes a past result that quotes a commit record, or whose practice declares the diff or the tree.
+- **What a refusal is.** A person refuses with **No AI**, erasure, account deletion or a conflicting identity link.
+  A blocked account closes the person's own work, the changes that they contributed to and the results about them.
+  It does not leave out their words in the work of others.
+- **Shared items.** The **No AI** of a person who is not a subject does not withhold a shared item.
+  Capture puts `A message that Hephaestus may not read.` in place of their words.
+  The marker names no person, AI choice or account state.
+  A review decision keeps its state, without its author and time.
+  A review thread keeps its place in the code, its state and its dates.
+- **Completeness.** Left-out words make a source partial with the limitation `WORDS_LEFT_OUT`.
+  A source with no other limitation still counts as complete when readiness decides whether a practice can run.
+- **Claims.** Admission refuses a citation that quotes the marker.
+  Left-out words are a gap for each claim about the whole of a source, and for each problem that says the work lacks something.
+  The review prompt also says that a marked message is no evidence.
+- **Names are not words.** Capture keeps the logins of assignees, the merger and thread resolvers.
+  Their AI choice decides nothing.
+  Their erasure or a conflicting identity link withholds the source, because no receipt could lead a later erasure to the name.
+- **Limit: quotes.** A review reads a refusing person's words when another person quotes them in a comment.
+- **Limit: commit records.** A practice that declares only the description can read the commit records that its review captured.
+  Its past result closes only when it cites a commit record.
+  It stays open when it repeats what a commit message says without a citation.
+- **Past results.** A result that quotes a person who is not a subject stays open when that person chooses **No AI** later.
+  Before this update, the source check of a GitHub or GitLab item closed that result to AI.
+  AI can read it again now.
+- **Conversation.** Comments on a shared item stay team context when a teammate asks Hephaestus about it.
+- **Rejected: a refusal of the whole item.** One commenter with **No AI** would withhold every review of the shared work.
+
+**This settles** the condition in item 1 of the amendment of 2026-12-09, "until a review can leave out the person's own words", for GitHub and GitLab.
+A review of the person's own item still does not run, because nothing is left of it without their words.
+
+**Confirmation of this update:** `ScmCaptureConsentTest`, `ScmItemSourceAccessTest`, `ScmItemSourceIntegrationTest`, `ResultSourceAuthorizationTest` and `ReviewOutputServiceTest`.
 
 ## Revisit trigger
 

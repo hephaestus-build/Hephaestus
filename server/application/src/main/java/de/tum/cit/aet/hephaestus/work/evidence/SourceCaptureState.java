@@ -32,8 +32,22 @@ public sealed interface SourceCaptureState
             SourceCaptureFacts facts,
             List<String> limitations)
             implements SourceCaptureState {
+        /** The limitation of a capture that left out the words of people who refuse AI processing of them. */
+        public static final String WORDS_LEFT_OUT = "WORDS_LEFT_OUT";
+
         public Available(SourceContentState content, SourceCompleteness completeness, SourceCaptureFacts facts) {
             this(content, completeness, facts, List.of());
+        }
+
+        /**
+         * Whether the source meets a requirement for a complete source: it is complete, or the only thing it lacks is
+         * the words of people who refuse AI processing of them (ADR 0178 § Update — 2026-12-22). Anything else it
+         * lacks, such as a truncation, still counts. So every collector that reports {@code PARTIAL} names each of its
+         * causes: a source that names only left-out words lacks nothing else.
+         */
+        public boolean readsAsComplete() {
+            return completeness == SourceCompleteness.COMPLETE
+                    || (completeness == SourceCompleteness.PARTIAL && limitations.equals(List.of(WORDS_LEFT_OUT)));
         }
 
         public Available {

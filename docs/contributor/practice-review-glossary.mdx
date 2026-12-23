@@ -93,6 +93,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Admission**           | The server checks that decide whether a candidate can become an observation.                                                                                  | result admission                                    |
 | **Feedback mode**       | How the workspace permits feedback: Off, On request or Automatic. Approve first ended at the cutover (C8).                                                                              | feedback_mode                                       |
 | **Publication context** | What other reviews communicated on the same work to the same person, as one history read issued it.    A public piece keeps the context it was composed from. | publicationContext                                  |
+| **Left-out words**      | Words that a capture leaves out because their author refuses AI processing. The source is partial with `WORDS_LEFT_OUT`.                                      | `LeftOutWords`                                      |
 | **Evidence**            | The material that a review captured and read.                                                                                                                 | result.evidence                                     |
 | **Citation**            | A pointer into captured source text at an item version, with its quote and available coordinates.                                                             | citation                                            |
 | **Coverage**            | What an observation read and what it did not read.                                                                                                            | result.coverage                                     |
@@ -231,8 +232,9 @@ A universal (every, each, all, only) and an absence (no, none, lacks) speak for 
 
 The refusal names the marker word and quotes its segment.
 It names the limitation codes, with no count, or says that the capture is partial or of unknown completeness.
+The code also marks a Not met that speaks for the whole of a source with left-out words.
 The capture limitation makes no claim about the work.
-A correction can submit the result again as a Met about only the cited elements, or as Could not determine.
+A correction can submit the result again about only the cited elements, or as Could not determine.
 
 `PROBLEM_UNCONFIRMED` (`problem_unconfirmed`) marks a withheld candidate with a problem that states a part of the work that the review did not read.
 The summary states the part, and the explanation says that the review did not read it.
