@@ -424,7 +424,7 @@ val integrationInventories =
     mapOf("integrationReviewInventory" to "review") +
         (1..integrationPartition.count).associate { "integrationShard${it}Inventory" to "$it" }
 
-// The limit of one test task, and of one integration shard.
+// The limit of one test task. The integration and database tiers set their own.
 val testTaskTimeout: Duration = Duration.ofMinutes(20)
 val testInventories =
     mapOf("testInventory" to "") +
@@ -664,10 +664,16 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 "criteriaCases cannot be combined with HEPHAESTUS_INTEGRATION_SHARD"
             }
             selectIntegrationShard(integrationShard.get(), integrationPartition)
-            // An unsharded run holds every shard, so it gets every shard's limit.
-            if (integrationShard.get().isEmpty()) {
-                timeout.set(testTaskTimeout.multipliedBy(integrationPartition.count + 1L))
-            }
+            // The slowest shard on a slow runner needs more than another test task.
+            // Its CI job stops after 30 minutes.
+            // An unsharded run holds every shard, so it gets a limit for each.
+            timeout.set(
+                if (integrationShard.get().isEmpty()) {
+                    testTaskTimeout.multipliedBy(integrationPartition.count + 1L)
+                } else {
+                    Duration.ofMinutes(25)
+                }
+            )
         }
         if (tag in setOf("live", "integration") && criteriaCases.isPresent) {
             // Validate the selected inputs before live credentials or model setup are reached.

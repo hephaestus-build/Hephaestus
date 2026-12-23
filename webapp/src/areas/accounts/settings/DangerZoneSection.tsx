@@ -186,7 +186,7 @@ function DeliveredRecordsRow({
 						<li key={records.id} className="flex flex-wrap items-center justify-between gap-2">
 							<p className="text-sm leading-relaxed text-muted-foreground">
 								Your instance admin prepared these records for your request. Only you can download
-								them. They expire <RelativeTime value={records.expiresAt} />.
+								them. They expire <RelativeTime value={records.expiresAt} upcoming />.
 							</p>
 							<Button
 								pending={downloadingDelivered === records.id}

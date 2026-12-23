@@ -128,6 +128,7 @@ class PracticeTraceDeriverTest {
                 null,
                 null,
                 null,
+                null,
                 List.of()));
         assertThat(trace.review()).isNull();
         assertThat(trace.results().met()
