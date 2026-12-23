@@ -52,9 +52,20 @@ public interface WebhookSignatureVerifier extends CapabilityImplementation {
          * @param deliveryKey the same for each repetition of one delivery, so the inbox stores it once
          * @param event what the adapter reads in the payload. It throws {@link IllegalArgumentException} for a payload
          *     that this sender cannot have sent.
+         * @param content the JSON of the event, or {@code null} when the body itself is that JSON
+         * @param bareAnswer whether the provider needs 200 without a body instead of 202 with the status
          */
-        record Verified(Supplier<String> deliveryKey, Function<JsonNode, VerifiedEvent> event)
-                implements VerificationResult {}
+        @SuppressWarnings("ArrayRecordComponent") // Read once by the pipeline; never compared, hashed or printed.
+        record Verified(
+                Supplier<String> deliveryKey,
+                Function<JsonNode, VerifiedEvent> event,
+                byte @Nullable [] content,
+                boolean bareAnswer)
+                implements VerificationResult {
+            public Verified(Supplier<String> deliveryKey, Function<JsonNode, VerifiedEvent> event) {
+                this(deliveryKey, event, null, false);
+            }
+        }
 
         /**
          * Authentication failed. {@code reason} is for server-side logs only — the pipeline

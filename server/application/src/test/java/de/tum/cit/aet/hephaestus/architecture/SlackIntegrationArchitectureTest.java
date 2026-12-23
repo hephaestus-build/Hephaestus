@@ -20,9 +20,9 @@ import org.junit.jupiter.api.Test;
  * silently:
  *
  * <ul>
- *   <li>every REST controller in the module is either workspace-scoped or an {@code @Hidden} inbound webhook
- *       receiver (an explicitly allowlisted user-scoped controller aside) — an unscoped Slack endpoint would
- *       bypass tenancy authorization;</li>
+ *   <li>every REST controller in the module is workspace-scoped (an explicitly allowlisted user-scoped controller
+ *       aside) — an unscoped Slack endpoint would bypass tenancy authorization, and Slack itself calls only the
+ *       webhook receiver of Connections;</li>
  *   <li>every inbox consumer follows one of the two envelope-handler bases — a hand-rolled handler would skip the
  *       shared deserialization/teamId discipline (and, for the channel path, the transaction boundary);</li>
  *   <li>every Slack repository finder carries the workspace predicate in its signature — the compile-time
@@ -51,28 +51,26 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    @DisplayName("every Slack REST controller is workspace-scoped or a hidden webhook receiver")
-    void slackControllersAreWorkspaceScopedOrHiddenReceivers() {
+    @DisplayName("every Slack REST controller is workspace-scoped")
+    void slackControllersAreWorkspaceScoped() {
         classes()
                 .that()
                 .resideInAPackage(SLACK)
                 .and()
-                .areAnnotatedWith("org.springframework.web.bind.annotation.RestController")
+                .areMetaAnnotatedWith("org.springframework.web.bind.annotation.RestController")
                 .and(DescribedPredicate.describe(
                         "are not explicitly allowlisted user-scoped controllers",
                         javaClass -> !USER_SCOPED_CONTROLLERS.contains(javaClass.getSimpleName())))
-                .should(new ArchCondition<>("be @WorkspaceScopedController or @Hidden") {
+                .should(new ArchCondition<>("be @WorkspaceScopedController") {
                     @Override
                     public void check(JavaClass javaClass, ConditionEvents events) {
                         boolean workspaceScoped = javaClass.isAnnotatedWith(
                                 "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController");
-                        boolean hiddenReceiver = javaClass.isAnnotatedWith("io.swagger.v3.oas.annotations.Hidden");
-                        if (!workspaceScoped && !hiddenReceiver) {
+                        if (!workspaceScoped) {
                             events.add(SimpleConditionEvent.violated(
                                     javaClass,
                                     javaClass.getName()
-                                            + " is a Slack @RestController that is neither @WorkspaceScopedController"
-                                            + " nor an @Hidden webhook receiver"));
+                                            + " is a Slack @RestController that is not a @WorkspaceScopedController"));
                         }
                     }
                 })

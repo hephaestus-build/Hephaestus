@@ -61,7 +61,8 @@ public class ProviderEventHandlerResolver {
         return parse(fullSubject).flatMap(registry::resolve).filter(ProviderEventHandler::isEnabled);
     }
 
-    Optional<EventTypeKey> parse(String subject) {
+    /** The event that the subject names, also one without a handler. Empty for a malformed subject. */
+    public Optional<EventTypeKey> parse(String subject) {
         return subjects.parse(subject);
     }
 

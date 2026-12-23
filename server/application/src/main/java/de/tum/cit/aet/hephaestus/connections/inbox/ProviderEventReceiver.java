@@ -11,7 +11,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +54,9 @@ public class ProviderEventReceiver {
 
     private final EventTraceContext traceContext;
     private final TransactionTemplate transactions;
-    private final Map<IntegrationKind, ProviderEventAdmission<?>> admissions = new EnumMap<>(IntegrationKind.class);
+    /** By the event, for an admission that handles one alone, and otherwise by the provider. */
+    private final Map<Object, ProviderEventAdmission<?>> admissions = new HashMap<>();
+
     private final ExecutorService stores = Executors.newVirtualThreadPerTaskExecutor();
 
     public ProviderEventReceiver(
@@ -74,8 +76,10 @@ public class ProviderEventReceiver {
         this.traceContext = traceContext;
         this.transactions = transactions;
         for (var admission : admissions) {
-            if (this.admissions.putIfAbsent(admission.kind(), admission) != null) {
-                throw new IllegalArgumentException("Two event admissions for " + admission.kind());
+            Object decidesAbout =
+                    admission.onlyEvent().<Object>map(event -> event).orElse(admission.kind());
+            if (this.admissions.putIfAbsent(decidesAbout, admission) != null) {
+                throw new IllegalArgumentException("Two event admissions for " + decidesAbout);
             }
         }
     }
@@ -101,7 +105,7 @@ public class ProviderEventReceiver {
      * @throws QueryTimeoutException when the inbox did not store the delivery within the deadline
      */
     public Reception receive(IntegrationKind kind, VerifiedEvent event, String deliveryKey, byte[] body) {
-        if (resolver.dispatch(event.subject()).isEmpty()) {
+        if (resolver.dispatch(event.subject()).isEmpty() && !handlesOnArrival(event.subject())) {
             return new Reception.Unread(resolver.unhandledEventLabel(kind, event.subject()));
         }
         Map<String, String> stored = new LinkedHashMap<>(event.headers());
@@ -141,7 +145,7 @@ public class ProviderEventReceiver {
                 case Recipients.Connections(var active, var refusals) -> {
                     refusals.forEach(reason -> rejected(provider, reason));
                     List<Arrival> arrivals = new ArrayList<>();
-                    var admission = admissions.get(kind);
+                    var admission = admission(kind, event.subject());
                     int received = 0;
                     for (var connection : active) {
                         var headers = from(connection.serverUrl(), stored);
@@ -159,6 +163,16 @@ public class ProviderEventReceiver {
             };
         });
         return count == null ? 0 : count;
+    }
+
+    /** Whether an admission handles the event without the queue, so no handler of the queue has to read it. */
+    private boolean handlesOnArrival(String subject) {
+        return resolver.parse(subject).filter(admissions::containsKey).isPresent();
+    }
+
+    private @Nullable ProviderEventAdmission<?> admission(IntegrationKind kind, String subject) {
+        var only = resolver.parse(subject).<ProviderEventAdmission<?>>map(admissions::get);
+        return only.isPresent() ? only.get() : admissions.get(kind);
     }
 
     private static Arrival arrival(

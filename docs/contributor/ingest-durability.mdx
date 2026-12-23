@@ -19,6 +19,7 @@ The inbox first stores the row without its content, and then asks in the same tr
 | `Later` | It queues the row for the handler, with the content or with a reduced form of it. |
 
 An event that the inbox already holds asks nobody. Slack uses this for messages that need the consent of a channel, and for questions to Hephaestus.
+An admission with an `onlyEvent` handles that event alone, so the event needs no handler of the queue. The press of a button in Slack is such an event: the withdrawal of a person commits with its row, before Slack has the answer.
 The receiver requires UTF-8 JSON without raw NUL bytes, so person erasure can read every stored payload as PostgreSQL text.
 Each stored row keeps the connection's exact source URL in `Hephaestus-Source-Server-Url`.
 The receiver sets that header from the connection, and person erasure matches its registered source namespace.
@@ -26,10 +27,10 @@ It asks `ConnectionLookup` in the same transaction which connections the event i
 The adapter reads a delivery once, at its check. Its `VerifiedEvent` names the sender of the event: a webhook, a subscription, a team or an installation.
 The lookup finds the connections that the sender names. It then takes the scoped lifecycle lock of each one, reads its state again and compares it with the sender.
 Only an `ACTIVE` connection of an ACTIVE workspace can admit a workspace row.
-The one exception is an event that ends the access of Hephaestus. The adapter sets `endsAccess` for it.
+A suspended workspace admits only an event with `whilePaused`. The adapter sets it for the press of a button in Slack, because a person can withdraw at any time.
+It also sets it for an event that ends the access of Hephaestus, together with `endsAccess`.
 Slack sends such a removal notice as `app_uninstalled` or `tokens_revoked`.
-A suspended workspace also admits it.
-It still holds the token that the removal deletes, and the data that gets an erasure date.
+The suspended workspace still holds the token that the removal deletes, and the data that gets an erasure date.
 A concurrent disconnect or workspace suspension commits before this check or waits until the inbox insert commits.
 A refused connection adds no payload or dedupe row. Its refusal reason is recorded in `webhook.rejected` and the admission log.
 GitHub App deliveries match the installation ID from the signed body. A request header cannot set that ID.

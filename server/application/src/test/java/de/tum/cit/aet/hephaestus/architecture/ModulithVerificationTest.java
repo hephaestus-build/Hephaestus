@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackRequestSignatures;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
@@ -61,7 +60,6 @@ class ModulithVerificationTest {
     void shouldExposeSlackContractsWithoutPublishingTheConnectionStore() {
         var connections = MODULES.getModuleByName("connections").orElseThrow();
         assertThat(connections.isExposed(SlackConnections.class)).isTrue();
-        assertThat(connections.isExposed(SlackRequestSignatures.class)).isTrue();
         assertThat(connections.isExposed(SlackAccess.class)).isTrue();
         assertThat(connections.isExposed(SlackCalls.class)).isTrue();
         assertThat(connections.isExposed(SlackGrants.class)).isFalse();

@@ -1,18 +1,25 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Objects;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
@@ -107,6 +114,50 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
                 verifier.verify(new WebhookRequest("", null, body, signedHeaders(body, expiredTimestamp)));
 
         assertThat(result).isInstanceOf(VerificationResult.StaleTimestamp.class);
+    }
+
+    @Test
+    void shouldReadAClickFromItsFormAndNameNoPerson() {
+        String json =
+                "{\"type\":\"block_actions\",\"team\":{\"id\":\"T1\"},\"user\":{\"id\":\"U1\"},\"text\":\"ä & =\"}";
+
+        var click = click("token=x&payload=" + URLEncoder.encode(json, StandardCharsets.UTF_8));
+
+        assertThat(click.bareAnswer()).isTrue();
+        assertThat(click.content()).asString(StandardCharsets.UTF_8).isEqualTo(json);
+        assertThat(click.event().apply(JsonMapper.shared().readTree(json)))
+                .isEqualTo(new VerifiedEvent(
+                        "slack.T1.workspace.block_actions",
+                        new Team("https://slack.com", "T1"),
+                        false,
+                        true,
+                        Map.of()));
+    }
+
+    /** Slack signs a repeated request again, so only the content tells that it is the same click. */
+    @Test
+    void shouldKnowARepeatedClickByItsContent() {
+        String first = "payload=" + URLEncoder.encode("{\"trigger_id\":\"1\"}", StandardCharsets.UTF_8);
+        String second = "payload=" + URLEncoder.encode("{\"trigger_id\":\"2\"}", StandardCharsets.UTF_8);
+
+        assertThat(click(first).deliveryKey().get())
+                .isEqualTo(click(first + "&signed=again").deliveryKey().get())
+                .isNotEqualTo(click(second).deliveryKey().get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "other=1", "payload=", "payload=%zz", "payload=%7B%7D"})
+    void shouldRefuseASignedClickWithoutAnEvent(String form) {
+        var click = click(form);
+        var payload = JsonMapper.shared().readTree(Objects.requireNonNull(click.content()));
+
+        assertThatThrownBy(() -> click.event().apply(payload)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private VerificationResult.Verified click(String form) {
+        byte[] body = form.getBytes(StandardCharsets.UTF_8);
+        return (VerificationResult.Verified) verifier.verify(new WebhookRequest(
+                "/interactivity", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
     }
 
     @Test

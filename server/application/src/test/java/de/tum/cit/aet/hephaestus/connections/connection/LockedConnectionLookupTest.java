@@ -298,18 +298,22 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReachAPausedWorkspaceOnlyWithAnEventThatEndsOurAccess() {
+    void shouldReachAPausedWorkspaceOnlyWithAnEventThatItHandlesWhilePaused() {
         var kind = IntegrationKind.SLACK;
         connected(kind, config(kind), ConnectionState.ACTIVE);
         when(workspaces.admitted(WORKSPACE)).thenReturn(Optional.empty());
-        when(workspaces.admittedForRemoval(WORKSPACE)).thenReturn(Optional.of(new Admitted(WORKSPACE, "org")));
+        when(workspaces.admittedWhilePaused(WORKSPACE)).thenReturn(Optional.of(new Admitted(WORKSPACE, "org")));
 
-        assertThat(lookup.recipients(kind, new VerifiedEvent("subject", sender(kind), true, Map.of())))
-                .isInstanceOfSatisfying(
-                        Recipients.Connections.class,
-                        found -> assertThat(found.active())
-                                .extracting(ActiveConnection::id)
-                                .containsExactly(CONNECTION));
+        for (var event : List.of(
+                new VerifiedEvent("subject", sender(kind), true, Map.of()),
+                new VerifiedEvent("subject", sender(kind), false, true, Map.of()))) {
+            assertThat(lookup.recipients(kind, event))
+                    .isInstanceOfSatisfying(
+                            Recipients.Connections.class,
+                            found -> assertThat(found.active())
+                                    .extracting(ActiveConnection::id)
+                                    .containsExactly(CONNECTION));
+        }
         assertRefused(kind, sender(kind), "no-subscription");
     }
 

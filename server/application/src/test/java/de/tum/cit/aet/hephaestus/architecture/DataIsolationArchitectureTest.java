@@ -169,7 +169,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "HostPairing", // An editor host's pairing request: it precedes any account, team and workspace (ADR 0175)
             "JwtSigningKey", // System-wide signing keys
             "StoredSystemSecret", // Secrets that the instance generates for itself, sealed by the system key
-            "SlackRequestClaim", // Slack request signatures, held 15 minutes, past the signature window
             "ProvenanceSigningKey", // Instance keys that sign the provenance records of generated text
             "AccountExport", // GDPR Art. 20 self-service export; account-scoped, spans workspaces
             "MentorSource", // The personal mentor's intake rows: account-owned under row-level security

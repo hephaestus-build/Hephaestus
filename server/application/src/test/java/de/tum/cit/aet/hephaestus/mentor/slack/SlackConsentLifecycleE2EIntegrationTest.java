@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.ClickArrival;
 import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
@@ -317,7 +318,6 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(invocation ->
                         new PersonIdentity(slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));
         handler = new SlackInteractivityHandler(
-                slackStoredConnections,
                 identityResolver,
                 mock(SlackAppHomeService.class),
                 new SlackParticipantConsentService(
@@ -415,7 +415,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(candidate.getParticipantAccountIds()).containsExactlyInAnyOrder(u1MemberId, u2MemberId);
 
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> handler.handleBlockActions(optOut("U1"), Instant.now(), false));
+                .executeWithoutResult(status -> handler.receive(optOut("U1"), ClickArrival.of(workspaceId)));
         assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
                         workspaceId, "U1"))
                 .isTrue();

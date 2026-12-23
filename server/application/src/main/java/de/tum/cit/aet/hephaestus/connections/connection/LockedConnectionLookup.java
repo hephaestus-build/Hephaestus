@@ -61,14 +61,14 @@ class LockedConnectionLookup implements ConnectionLookup {
             case null -> refused("work-event-without-source");
             case Installation installation
             when installation.work() == null -> new Recipients.Installation(installation.serverUrl());
-            case Sender sender -> compared(kind, sender, event.endsAccess());
+            case Sender sender -> compared(kind, sender, event.whilePaused());
         };
     }
 
-    private Recipients compared(IntegrationKind kind, Sender sender, boolean endsAccess) {
+    private Recipients compared(IntegrationKind kind, Sender sender, boolean whilePaused) {
         var refusals = new ArrayList<String>();
         var candidates = candidates(kind, sender).stream()
-                .filter(candidate -> admitted(candidate.workspaceId(), endsAccess))
+                .filter(candidate -> admitted(candidate.workspaceId(), whilePaused))
                 .sorted(Comparator.comparingLong(Candidate::workspaceId).thenComparingLong(Candidate::connectionId))
                 .toList();
         if (candidates.isEmpty()) refusals.add("no-subscription");
@@ -152,8 +152,9 @@ class LockedConnectionLookup implements ConnectionLookup {
                 .toList();
     }
 
-    private boolean admitted(long workspaceId, boolean endsAccess) {
-        return (endsAccess ? workspaces.admittedForRemoval(workspaceId) : workspaces.admitted(workspaceId)).isPresent();
+    private boolean admitted(long workspaceId, boolean whilePaused) {
+        return (whilePaused ? workspaces.admittedWhilePaused(workspaceId) : workspaces.admitted(workspaceId))
+                .isPresent();
     }
 
     /** The connections that still exist, by id. The order of the ids is one order for all workspaces. */

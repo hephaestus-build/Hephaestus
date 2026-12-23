@@ -26,7 +26,7 @@ public class InboxArrivals {
     /**
      * A delivery for one workspace, or for the installation when {@code workspaceId} is null.
      *
-     * @param endsAccess whether a paused workspace still handles it, as {@link VerifiedEvent#endsAccess()} says
+     * @param endsAccess as {@link VerifiedEvent#endsAccess()} says. Such an event does not wait for the others of its scope.
      */
     @SuppressWarnings("ArrayRecordComponent") // Written once into the row; no caller compares arrivals.
     public record Arrival(

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -15,6 +16,14 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "spi", propagate = false)
 public interface ProviderEventAdmission<T> {
     IntegrationKind kind();
+
+    /**
+     * The one event that this admission handles without the queue. Empty for an admission that decides about each other
+     * event of the provider. Such an event still needs a handler of the queue, or the receiver drops it unread.
+     */
+    default Optional<EventTypeKey> onlyEvent() {
+        return Optional.empty();
+    }
 
     Class<T> payloadType();
 

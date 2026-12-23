@@ -90,7 +90,6 @@ enum TableScope {
                         "repository_collaborator",
                         "restore_barrier",
                         "shedlock",
-                        "slack_request_claim",
                         "system_secret",
                         "team",
                         "team_membership",

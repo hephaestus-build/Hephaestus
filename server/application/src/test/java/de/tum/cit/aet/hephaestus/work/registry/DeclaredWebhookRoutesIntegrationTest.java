@@ -26,7 +26,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
-    /** A click on a button that Hephaestus sent. It is no event of the connected tool. */
+    /** A click on a button that Hephaestus sent. */
     private static final String SLACK_BUTTONS = "/webhooks/slack/interactivity";
 
     @Autowired
@@ -62,7 +62,7 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(mappings.getHandlerMethods().keySet().stream()
                         .flatMap(mapping -> mapping.getPatternValues().stream())
                         .filter(path -> path.startsWith("/webhooks")))
-                .containsExactlyInAnyOrder("/webhooks/{kind}/{*path}", SLACK_BUTTONS);
+                .containsExactly("/webhooks/{kind}/{*path}");
     }
 
     @Test

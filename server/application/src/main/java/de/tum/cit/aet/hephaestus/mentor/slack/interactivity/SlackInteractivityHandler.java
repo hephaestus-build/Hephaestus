@@ -3,11 +3,14 @@ package de.tum.cit.aet.hephaestus.mentor.slack.interactivity;
 import static com.slack.api.model.block.Blocks.section;
 import static com.slack.api.model.block.composition.BlockCompositions.markdownText;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
@@ -20,10 +23,13 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Read
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,19 +46,19 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Routes verified Slack interactivity payloads. Consent state changes and erasure complete synchronously (before the
- * ack), so a member's opt-out is applied even if the process dies right after. The Slack follow-ups (ephemeral
- * confirmation, App Home refresh) are best-effort remote calls that can hit 429 retry waits, so they run on a
- * drained executor off the ack path — Slack's 3-second interactivity budget must never depend on Slack's own API
- * latency.
+ * Handles a click on a button of Hephaestus in Slack. What the person decided commits with the row of the click, before
+ * Slack has its answer, so a withdrawal counts even if the process dies right after. The row keeps no content and names
+ * no person. What Hephaestus then sends to Slack starts after the commit on its own thread, because Slack waits three
+ * seconds for the answer and its own API can take longer.
  */
 @Service
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackInteractivityHandler {
+public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNode> {
 
     /** The {@code action_id} of the turn-off button on Slack notes that the retired weekly digest posted. */
     static final String RETIRED_WEEKLY_DIGEST_TURN_OFF = "weekly_digest_turn_off";
@@ -61,11 +67,15 @@ public class SlackInteractivityHandler {
     static final String WEEKLY_DIGEST_ENDED = "The weekly digest has ended, so there is nothing to turn off."
             + " Your feedback stays on each item and on your practice page.";
 
+    private static final EventTypeKey CLICK = new EventTypeKey(IntegrationKind.SLACK, "block_actions");
+
+    /** Slack does not repeat a click that failed, so a click waits longer for a lock than a message. */
+    private static final Duration LOCK_WAIT = Duration.ofMillis(500);
+
     private static final Logger log = LoggerFactory.getLogger(SlackInteractivityHandler.class);
 
     private final ExecutorService followUpExecutor;
 
-    private final SlackConnections workspaceResolver;
     private final SlackConversationIdentityResolver identityResolver;
     private final SlackAppHomeService appHomeService;
     private final SlackParticipantConsentService participantConsentService;
@@ -77,7 +87,6 @@ public class SlackInteractivityHandler {
 
     @Autowired
     public SlackInteractivityHandler(
-            SlackConnections workspaceResolver,
             SlackConversationIdentityResolver identityResolver,
             SlackAppHomeService appHomeService,
             SlackParticipantConsentService participantConsentService,
@@ -87,7 +96,6 @@ public class SlackInteractivityHandler {
             SlackInteractiveReplyAdapter messageService,
             SlackConversationService conversationService) {
         this(
-                workspaceResolver,
                 identityResolver,
                 appHomeService,
                 participantConsentService,
@@ -100,7 +108,6 @@ public class SlackInteractivityHandler {
     }
 
     SlackInteractivityHandler(
-            SlackConnections workspaceResolver,
             SlackConversationIdentityResolver identityResolver,
             SlackAppHomeService appHomeService,
             SlackParticipantConsentService participantConsentService,
@@ -110,7 +117,6 @@ public class SlackInteractivityHandler {
             SlackInteractiveReplyAdapter messageService,
             SlackConversationService conversationService,
             ExecutorService followUpExecutor) {
-        this.workspaceResolver = workspaceResolver;
         this.identityResolver = identityResolver;
         this.appHomeService = appHomeService;
         this.participantConsentService = participantConsentService;
@@ -122,27 +128,39 @@ public class SlackInteractivityHandler {
         this.followUpExecutor = followUpExecutor;
     }
 
-    public void handleBlockActions(JsonNode payload, Instant signedAt, boolean repeatedRequest) {
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.SLACK;
+    }
+
+    @Override
+    public Optional<EventTypeKey> onlyEvent() {
+        return Optional.of(CLICK);
+    }
+
+    @Override
+    public Class<JsonNode> payloadType() {
+        return JsonNode.class;
+    }
+
+    @Override
+    public Duration lockWait() {
+        return LOCK_WAIT;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Answer receive(JsonNode payload, EventArrival event) {
+        long workspaceId = event.workspaceId();
         String teamId = payload.path("team").path("id").asString("");
         String slackUserId = payload.path("user").path("id").asString("");
         String channelId = payload.path("channel").path("id").asString("");
-        Optional<Long> workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
-        if (workspaceOpt.isEmpty()) {
-            return;
-        }
-        long workspaceId = workspaceOpt.get();
 
         for (JsonNode action : payload.path("actions")) {
             String actionId = action.path("action_id").asString("");
-            if (repeatedRequest
-                    && !SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT.equals(actionId)
-                    && !SlackConsentBlocks.ACTION_PARTICIPANT_OPT_OUT.equals(actionId)) {
-                continue;
-            }
-            // Slack dates every block action. The date orders a consent choice against a later one that Slack
-            // delivered first. The signed timestamp keeps retries without an action timestamp at the same time.
+            // Slack dates each action. The date orders a consent choice against a later one that Slack delivered first.
             Instant decidedAt = Objects.requireNonNullElse(
-                    SlackTs.toInstant(action.path("action_ts").asString("")), signedAt);
+                    SlackTs.toInstant(action.path("action_ts").asString("")), event.receivedAt());
             switch (actionId) {
                 case SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT ->
                     handleChannelMessageOptOut(
@@ -163,6 +181,7 @@ public class SlackInteractivityHandler {
                 default -> log.debug("slack.interactivity: unhandled action_id {}", actionId);
             }
         }
+        return new Answer.Handled(Map.of(), false);
     }
 
     private void handleChannelMessageOptOut(
@@ -248,7 +267,7 @@ public class SlackInteractivityHandler {
             log.debug("slack.interactivity: weekly digest ended answer could not be shown: no channel");
             return;
         }
-        followUpExecutor.execute(() -> {
+        afterCommit(() -> {
             try {
                 messageService.sendEphemeralForWorkspace(
                         workspaceId,
@@ -264,7 +283,11 @@ public class SlackInteractivityHandler {
 
     private void handleChannelMessageOptIn(long workspaceId, String teamId, String slackUserId, Instant decidedAt) {
         participantConsentService.recordChannelMessageOptIn(workspaceId, teamId, slackUserId, decidedAt);
-        followUpExecutor.execute(() -> refreshHomeBestEffort(teamId, slackUserId));
+        afterCommit(() -> refreshHomeBestEffort(teamId, slackUserId));
+    }
+
+    private void afterCommit(Runnable followUp) {
+        TransactionCallbacks.afterCommit(() -> followUpExecutor.execute(followUp));
     }
 
     /** Drain in-flight Slack follow-ups (ephemeral confirmations, App Home refreshes) on shutdown. */

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackRequestSignatures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SigningSecrets;
 import java.nio.charset.StandardCharsets;
@@ -17,14 +16,38 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Verifies Slack's v0 request signatures with the app signing secret, and with the previous one until the end time of a
- * rotation: Events API deliveries before they are published, and interactivity requests, whose consent changes commit
- * before Slack is acknowledged.
+ * Verifies Slack's v0 request signatures over the raw body with the app signing secret, and with the previous one until
+ * the end time of a rotation.
  */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackSignatureVerifier implements SlackRequestSignatures {
+public class SlackSignatureVerifier {
+
+    public record Verification(Status status, long driftSeconds) {
+        public enum Status {
+            VALID,
+            MISSING_SIGNATURE,
+            STALE_TIMESTAMP,
+            INVALID,
+        }
+
+        static Verification valid() {
+            return new Verification(Status.VALID, 0);
+        }
+
+        static Verification missingSignature() {
+            return new Verification(Status.MISSING_SIGNATURE, 0);
+        }
+
+        static Verification staleTimestamp(long driftSeconds) {
+            return new Verification(Status.STALE_TIMESTAMP, driftSeconds);
+        }
+
+        static Verification invalid() {
+            return new Verification(Status.INVALID, 0);
+        }
+    }
 
     private static final long MAX_SKEW_SECONDS = 300;
     private static final String HMAC_ALG = "HmacSHA256";
@@ -48,7 +71,7 @@ public class SlackSignatureVerifier implements SlackRequestSignatures {
                 clock);
     }
 
-    @Override
+    /** The time bounds the replay of an old request. */
     public Verification check(
             @Nullable String timestamp, @Nullable String signature, byte @Nullable [] rawBody, long nowEpochSeconds) {
         if (timestamp == null || signature == null || rawBody == null) {

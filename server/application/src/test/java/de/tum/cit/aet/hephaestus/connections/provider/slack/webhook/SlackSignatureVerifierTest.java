@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mockStatic;
 
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackRequestSignatures;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -106,7 +105,7 @@ class SlackSignatureVerifierTest extends BaseUnitTest {
 
         assertThat(verifier.check(expired, sign(PREVIOUS, expired, body), body, NOW)
                         .status())
-                .isEqualTo(SlackRequestSignatures.Verification.Status.STALE_TIMESTAMP);
+                .isEqualTo(SlackSignatureVerifier.Verification.Status.STALE_TIMESTAMP);
     }
 
     @ParameterizedTest

@@ -433,6 +433,29 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         verify(publisher, never()).receive(any(), any(), any(), any());
     }
 
+    /** The body of a click in Slack is a form, no handler of the queue reads it, and Slack wants 200. */
+    @Test
+    void shouldReceiveTheContentThatTheAdapterReadAndGiveTheAnswerThatTheProviderNeeds() {
+        String subject = "slack.T1.workspace.block_actions";
+        byte[] content = "{\"action\":\"withdraw\"}".getBytes(StandardCharsets.UTF_8);
+        var event = new VerifiedEvent(subject, null, false, true, Map.of());
+        var pipeline = pipeline(List.of(stubVerifier(
+                IntegrationKind.SLACK,
+                new VerificationResult.Verified(() -> "click", payload -> event, content, true))));
+        byte[] form = "payload=x".getBytes(StandardCharsets.UTF_8);
+
+        when(publisher.receive(IntegrationKind.SLACK, event, "click", content))
+                .thenReturn(new Unread("block_actions"), new Stored(1));
+
+        var unread = handle(pipeline, IntegrationKind.SLACK, form, headers());
+        var received = handle(pipeline, IntegrationKind.SLACK, form, headers());
+
+        for (var answer : List.of(unread, received)) {
+            assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(answer.getBody()).isNull();
+        }
+    }
+
     @Test
     void duplicateVerifierRejected() {
         assertThatThrownBy(() -> pipeline(List.of(
