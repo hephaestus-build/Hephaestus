@@ -473,7 +473,9 @@ public class FeedbackSendTransactions {
                         || (retract
                                 && c.getReadback() == FeedbackCopyReadback.TRANSIENT
                                 && c.getStopReason() != FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT));
-        if (!unresolved) unresolved = !PriorWrites.resolve(actions, workspaceId, owner.payload(), children);
+        var reconciled = owner.payload().path("reconciles");
+        if (!unresolved && reconciled.isString())
+            unresolved = !PriorWrites.resolve(actions, workspaceId, UUID.fromString(reconciled.asString()), children);
         project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
     }
@@ -490,17 +492,14 @@ public class FeedbackSendTransactions {
      * change. The same is true of a copy that a removed mark no longer withholds. A send that ended without settling, such as one whose lease ran out on its last attempt, projects its
      * copies. Restore proof covers the copies it found. Leave the planned copies for restore readback.
      *
-     * <p>An edit can use up its attempts while it waits between two comments. If each write that it started is known,
-     * its uncertain end holds nothing back, so the next send of the work can go on.
+     * <p>However the send ended, the feedback's uncertain write settles here once its copies are known: the send can
+     * store the last receipt and then end without {@link #finish}, or an edit can use up its attempts while it waits
+     * between two comments, and a write that nothing settles holds its work. The lane lets no send write while an
+     * earlier write is uncertain, so a feedback has at most one.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void ended(
-            long workspaceId,
-            UUID feedbackId,
-            UUID actionId,
-            ActionState state,
-            ActionStopReason reason,
-            boolean foundDuringRestore) {
+            long workspaceId, UUID feedbackId, ActionState state, ActionStopReason reason, boolean foundDuringRestore) {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         if (row.isEmpty()) {
             // The feedback was deleted while its edit ran, so nothing can prove that write any more.
@@ -508,6 +507,8 @@ public class FeedbackSendTransactions {
             return;
         }
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        actions.unresolvedWithKeyPrefix(workspaceId, FeedbackSendQueue.ownerPrefix(feedbackId))
+                .ifPresent(id -> PriorWrites.resolve(actions, workspaceId, id, children));
         if (reason == ActionStopReason.SUPERSEDED) {
             if (row.get().getState() == FeedbackState.READY || row.get().getDeliveredAt() != null) {
                 store.replaceUnsent(row.get());
@@ -532,7 +533,6 @@ public class FeedbackSendTransactions {
             return;
         }
         boolean unresolved = children.stream().anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED);
-        if (state == ActionState.UNCERTAIN) PriorWrites.resolve(actions, workspaceId, actionId, children);
         if (state != ActionState.DONE) project(row.get(), children, unresolved, true);
         if (unresolved) return;
         var settled = copies.lockByFeedbackId(workspaceId, feedbackId);
