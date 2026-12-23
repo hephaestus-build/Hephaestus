@@ -11,8 +11,9 @@ import java.util.Properties;
 /**
  * Decides in which order a table stores rows, for a proof that a statement locks them in another order.
  *
- * <p>A statement without an order meets the rows as the table stores them. The order of the inserts does not decide
- * that: PostgreSQL gives a new row the place of a deleted one.
+ * <p>A scan of the table, without an index, meets the rows as the table stores them. The order of the inserts does not
+ * decide that: PostgreSQL can give a new row the place of a deleted one. A statement that may use an index can still
+ * meet them in another order, so a proof turns index scans off where PostgreSQL would choose one.
  */
 public final class HeapOrder {
 
@@ -28,7 +29,8 @@ public final class HeapOrder {
         var properties = new Properties();
         properties.setProperty("user", administrator.username());
         properties.setProperty("password", administrator.password());
-        // The replica role fires no trigger, so a row that is written anew keeps the rows that refer to it.
+        // The replica role fires no ordinary trigger and no foreign key action, so a row that is written anew keeps the
+        // rows that refer to it.
         properties.setProperty("options", "-c session_replication_role=replica -c lock_timeout=30s");
         try (Connection connection = DriverManager.getConnection(administrator.jdbcUrl(), properties)) {
             connection.setAutoCommit(false);
