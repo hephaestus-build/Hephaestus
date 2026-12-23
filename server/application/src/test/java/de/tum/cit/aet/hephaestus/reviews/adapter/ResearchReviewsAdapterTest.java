@@ -38,7 +38,7 @@ class ResearchReviewsAdapterTest extends BaseUnitTest {
                         "EVIDENCE_TOO_LARGE",
                         "COPY_AUTHORITY_UNAVAILABLE",
                         "PERSON_DATA_ERASED",
-                        CandidateRefusal.values()[0].wireValue(),
+                        CandidateRefusal.MALFORMED_CANDIDATE.wireValue(),
                         "NO_RECORDED_RESULT",
                         null))
                 .containsExactly(
@@ -70,7 +70,7 @@ class ResearchReviewsAdapterTest extends BaseUnitTest {
         when(rows.reviewPractices(eq(7L), any())).thenReturn(practices);
         return new ResearchReviewsAdapter(rows)
                 .read(WINDOW, ResearchRows.NONE).reviewPractices().stream()
-                        .map(ReviewPracticeRow::reason)
+                        .<@Nullable String>map(ReviewPracticeRow::reason)
                         .toList();
     }
 
