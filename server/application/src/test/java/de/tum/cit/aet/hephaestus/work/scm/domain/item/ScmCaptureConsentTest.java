@@ -288,7 +288,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 users,
                 new ScmCaptureConsent(
                         identities, accounts, suppression, mock(PersonDataCopyRecorder.class), providers(provider)),
-                queries);
+                queries,
+                mock(ScmRangeAuthors.class));
         var repository = new Repository();
         repository.setId(123L);
         repository.setNameWithOwner("owner/repo");
@@ -346,7 +347,6 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 linked,
                 tree,
                 consent,
-                mock(ScmRangeAuthors.class),
                 preparer,
                 lookup,
                 mock(ScmRetainedOccasionEvidence.class),
@@ -402,7 +402,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 users,
                 new ScmCaptureConsent(
                         identities, accounts, suppression, mock(PersonDataCopyRecorder.class), providers(provider)),
-                queries);
+                queries,
+                mock(ScmRangeAuthors.class));
         var work = new PullRequest();
         work.setId(456L);
         work.setAuthor(author);
@@ -444,7 +445,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         mock(PersonProcessingSuppression.class),
                         mock(PersonDataCopyRecorder.class),
                         providers(provider)),
-                queries);
+                queries,
+                mock(ScmRangeAuthors.class));
         var work = new PullRequest();
         work.setId(456L);
         work.setAuthor(author);
@@ -484,7 +486,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         mock(PersonProcessingSuppression.class),
                         mock(PersonDataCopyRecorder.class),
                         providers(provider)),
-                mock(ScmContributorQueryRepository.class));
+                mock(ScmContributorQueryRepository.class),
+                mock(ScmRangeAuthors.class));
         var work = new PullRequest();
         work.setId(456L);
         work.setAuthor(author);
@@ -519,7 +522,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         mock(PersonProcessingSuppression.class),
                         mock(PersonDataCopyRecorder.class),
                         providers(provider)),
-                mock(ScmContributorQueryRepository.class));
+                mock(ScmContributorQueryRepository.class),
+                mock(ScmRangeAuthors.class));
         var work = new PullRequest();
         work.setId(456L);
         work.setAuthor(author);

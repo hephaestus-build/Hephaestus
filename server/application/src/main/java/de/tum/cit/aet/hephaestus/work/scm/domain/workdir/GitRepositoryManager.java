@@ -455,15 +455,6 @@ public class GitRepositoryManager {
         });
     }
 
-    /** The full message, subject and body, of every commit in {@code base..head}. */
-    public void forEachCommitMessage(RepositoryKey repository, String base, String head, Consumer<String> consumer) {
-        if (!isEnabled()) return;
-        read(repository, repo -> {
-            walks.forEachCommitMessage(repo, base, head, consumer);
-            return null;
-        });
-    }
-
     /** Every commit reachable from any ref; completion markers skip individual SHAs, never ancestor ranges. */
     public void forEachMissingCommit(
             RepositoryKey repository, Function<List<String>, Set<String>> captured, Consumer<CommitDetails> consumer) {

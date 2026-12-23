@@ -470,6 +470,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.fi
 de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.findCanonicalParentChunk(long, long, long, int)
 de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.moveToCanonicalPullRequest(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.withhold(long)
+de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmContributorQueryRepository.addressOwners(long, [Ljava.lang.String;)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.closingIssues(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.listReviews(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.listWork(long, java.lang.String)

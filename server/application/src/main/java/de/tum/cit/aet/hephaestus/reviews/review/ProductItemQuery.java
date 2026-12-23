@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemFingerprintReader;
+import de.tum.cit.aet.hephaestus.work.spi.ItemHoldSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -45,6 +46,7 @@ public class ProductItemQuery {
     private static final Set<String> WORK_KINDS = Set.of("scm.issue", "scm.pull_request");
     private final ProductItemRepository rows;
     private final List<ItemSource> sources;
+    private final List<ItemHoldSource> holds;
     private final List<ItemUrlResolver> urlResolvers;
     private final List<ItemChecksSource> checks;
     private final ObjectMapper mapper;
@@ -93,9 +95,11 @@ public class ProductItemQuery {
         return source(item).pinOccasion(item, version, eventId);
     }
 
-    /** {@link ItemSource#hold}, for the source of the item. */
+    /** {@link ItemHoldSource#hold}: the first reason that holds the item. */
     public Optional<ReviewRequestReason> hold(ItemSnapshot pinned, @Nullable UUID eventId) {
-        return source(pinned.item()).hold(pinned, eventId);
+        return holds.stream()
+                .flatMap(source -> source.hold(pinned, eventId).stream())
+                .findFirst();
     }
 
     /** {@link ItemSource#refusedForNow}, for the source of the item. */

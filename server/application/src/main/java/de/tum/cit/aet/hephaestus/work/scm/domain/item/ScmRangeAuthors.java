@@ -4,12 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAddressRules;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -31,23 +33,16 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ScmRangeAuthors {
-    /** The committer of a commit that somebody made on the website of the provider: the server, not a person. */
-    private static final Set<String> WEB_COMMITTERS = Set.of("noreply@github.com", "noreply@gitlab.com");
-
-    /** The addresses that coding tools and automations write. A tool has no choice that a review could ignore. */
+    /**
+     * The addresses that coding tools of no provider write. A tool has no choice that a review could ignore. The tools of
+     * a provider are in its {@link CommitAddressRules}.
+     */
     private static final Set<String> TOOLS = Set.of(
             "noreply@anthropic.com",
             "noreply@openai.com",
             "codex@openai.com",
             "cursoragent@cursor.com",
-            "copilot@github.com",
-            "noreply@coderabbit.ai",
-            "github-actions@github.com",
-            "198982749+copilot@users.noreply.github.com");
-
-    /** The address that GitHub gives to an app. Brackets are reserved for apps: no person can have such a login. */
-    private static final Pattern GITHUB_APP =
-            Pattern.compile("(?:\\d+\\+)?[a-z0-9-]+\\[bot]@users\\.noreply\\.github\\.com");
+            "noreply@coderabbit.ai");
 
     /** GitHub and GitLab read this trailer on any line of the message, in any case. */
     private static final Pattern CO_AUTHOR =
@@ -57,6 +52,7 @@ class ScmRangeAuthors {
     private final ScmContributorQueryRepository queries;
     private final CommitAuthorResolver resolver;
     private final IdentityProviderLookup providers;
+    private final List<CommitAddressRules> rules;
 
     /** Each source of a capture asks for the same range. */
     private final SnapshotMemo<PreparedReview, People> known = new SnapshotMemo<>(People.class);
@@ -124,18 +120,17 @@ class ScmRangeAuthors {
     }
 
     /** The addresses of the people that a commit names, in lower case. One without an address names nobody: "". */
-    private static Set<String> addresses(CommitSignature commit) {
+    private Set<String> addresses(CommitSignature commit) {
         Set<String> addresses = new HashSet<>();
         addresses.add(normalized(commit.authorEmail()));
         String committer = normalized(commit.committerEmail());
-        if (!WEB_COMMITTERS.contains(committer)) addresses.add(committer);
+        if (rules.stream().noneMatch(rule -> rule.isWebCommitter(committer))) addresses.add(committer);
         var trailer = CO_AUTHOR.matcher(commit.message());
         while (trailer.find()) {
             String coAuthor = normalized(Objects.requireNonNull(trailer.group(1)));
             if (coAuthor.contains("@")) addresses.add(coAuthor);
         }
-        addresses.removeIf(address ->
-                TOOLS.contains(address) || GITHUB_APP.matcher(address).matches());
+        addresses.removeIf(address -> TOOLS.contains(address) || rules.stream().anyMatch(rule -> rule.isTool(address)));
         return addresses;
     }
 

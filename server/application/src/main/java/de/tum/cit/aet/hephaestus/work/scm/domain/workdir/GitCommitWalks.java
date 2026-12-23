@@ -130,17 +130,6 @@ final class GitCommitWalks {
         return person == null || person.getEmailAddress() == null ? "" : person.getEmailAddress();
     }
 
-    void forEachCommitMessage(Repository repo, String base, String head, Consumer<String> consumer) throws IOException {
-        try (RevWalk walk = new RevWalk(repo)) {
-            walk.markStart(walk.parseCommit(repo.resolve(head)));
-            walk.markUninteresting(walk.parseCommit(repo.resolve(base)));
-            for (RevCommit commit : walk) {
-                checkInterrupted();
-                consumer.accept(commit.getFullMessage());
-            }
-        }
-    }
-
     void forEachMissingCommit(
             Repository repo, Function<List<String>, Set<String>> captured, Consumer<CommitDetails> consumer)
             throws IOException {

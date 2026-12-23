@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPrepare
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAddressRules;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
@@ -207,13 +208,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ScmFileVersions fileVersions;
 
     @Autowired
-    private ScmCaptureContributors contributors;
-
-    @Autowired
     private ScmContributorQueryRepository contributorQueries;
 
     @Autowired
     private CommitAuthorResolver authorResolver;
+
+    @Autowired
+    private List<CommitAddressRules> addressRules;
 
     @Autowired
     private AccountRepository accounts;
@@ -272,6 +273,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private ScmItemService sources;
     private ScmSourceFingerprints reader;
+    private ScmReviewHold hold;
 
     @BeforeEach
     void setUp() {
@@ -293,9 +295,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var built = pipeline(git);
         sources = built.sources();
         reader = built.reader();
+        hold = built.hold();
     }
 
-    private record Pipeline(ScmItemService sources, ScmSourceFingerprints reader) {}
+    private record Pipeline(ScmItemService sources, ScmSourceFingerprints reader, ScmReviewHold hold) {}
 
     /** The item source and its fingerprint reader on {@code git}, with this test's provider double. */
     private Pipeline pipeline(GitRepositoryManager git) {
@@ -322,6 +325,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 context.getBean(ErasedGitLabReviews.class),
                 List.of(discussion),
                 discussionMeters);
+        var rangeAuthors = new ScmRangeAuthors(git, contributorQueries, authorResolver, providerLookup, addressRules);
         var capture = new ScmWorkCapture(
                 pullContent,
                 issueContent,
@@ -329,8 +333,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 threads,
                 linked,
                 repositoryTree,
-                contributors,
-                new ScmRangeAuthors(git, contributorQueries, authorResolver, providerLookup),
+                new ScmCaptureContributors(users, consent, contributorQueries, rangeAuthors),
                 preparer,
                 workLookup,
                 occasionEvidence,
@@ -349,7 +352,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 occasionEvidence,
                 itemTransactions,
                 Clock.systemUTC());
-        return new Pipeline(service, new ScmSourceFingerprints(service, capture, itemTransactions));
+        return new Pipeline(
+                service,
+                new ScmSourceFingerprints(service, capture, itemTransactions),
+                new ScmReviewHold(capture, preparer, rangeAuthors, itemTransactions));
     }
 
     private void answer(
@@ -951,11 +957,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .when(git)
                 .ensureRepository(any(), anyString(), any());
         doAnswer(call -> {
-                    call.<Consumer<String>>getArgument(3).accept("Fixes #12");
+                    call.<Consumer<CommitSignature>>getArgument(3)
+                            .accept(new CommitSignature("a".repeat(40), "", "", "Fixes #12"));
                     return null;
                 })
                 .when(git)
-                .forEachCommitMessage(any(), anyString(), anyString(), any());
+                .forEachCommitSignature(any(), anyString(), anyString(), any());
         var pullRef = pullRequestItem(fixture());
         var kinds = Set.of(LinkedWorkItemContentSource.KIND);
         var captured = sources.capture(
@@ -1018,7 +1025,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         commitsNameTheirAuthor(address);
         var pinned = sources.pin(pullRef, null);
 
-        assertThat(sources.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
+        assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
 
         // Exactly the pinned base and head.
         verify(git).forEachCommitSignature(any(), eq("b".repeat(40)), eq("a".repeat(40)), any());
@@ -1028,7 +1035,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         author.setEmail(address);
         users.saveAndFlush(author);
 
-        assertThat(sources.hold(pinned, null)).isEmpty();
+        assertThat(hold.hold(pinned, null)).isEmpty();
     }
 
     @Test
@@ -1044,8 +1051,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
         var pinned = sources.pin(pullRequestItem(fixture()), null);
 
-        assertThat(sources.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
-        assertThat(sources.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
+        assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
+        assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
 
         // One credential mint and one fetch for both requests.
         assertThat(transactionAtProvider).containsExactly(false, false);
@@ -1070,8 +1077,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         }
         var pinned = sources.pin(pullRequestItem(fixture()), null);
 
-        try (var logs = new LogCapture(ScmWorkCapture.class)) {
-            assertThat(sources.hold(pinned, null)).contains(ReviewRequestReason.COMMITS_UNREADABLE);
+        try (var logs = new LogCapture(ScmReviewHold.class)) {
+            assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMITS_UNREADABLE);
 
             assertThat(logs.messagesAtLeast(Level.WARN))
                     .singleElement()
@@ -1085,7 +1092,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldHoldNothingWhenTheServerReadsNoClone() {
         when(git.isEnabled()).thenReturn(false);
 
-        assertThat(sources.hold(sources.pin(pullRequestItem(fixture()), null), null))
+        assertThat(hold.hold(sources.pin(pullRequestItem(fixture()), null), null))
                 .isEmpty();
 
         verify(git, never()).forEachCommitSignature(any(), anyString(), anyString(), any());
@@ -1093,7 +1100,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHoldNoIssue() {
-        assertThat(sources.hold(sources.pin(issueItem(fixture()), null), null)).isEmpty();
+        assertThat(hold.hold(sources.pin(issueItem(fixture()), null), null)).isEmpty();
 
         verify(git, never()).forEachCommitSignature(any(), anyString(), anyString(), any());
     }
@@ -1114,7 +1121,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         other = users.saveAndFlush(other);
         TestUserFactory.ensureAccountForUser(accounts, identities, other);
         var pinned = sources.pin(pullRef, null);
-        assertThat(sources.hold(pinned, null)).isEmpty();
+        assertThat(hold.hold(pinned, null)).isEmpty();
         jdbc.update(
                 "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id="
                         + "(SELECT account_id FROM identity WHERE provider_id=? AND provider_user_key=?)",

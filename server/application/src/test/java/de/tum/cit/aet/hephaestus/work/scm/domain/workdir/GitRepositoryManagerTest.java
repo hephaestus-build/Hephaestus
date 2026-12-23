@@ -251,7 +251,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             prepare();
             assertThat(manager.resolveBranchHead(KEY, "feature")).isNull();
             List<String> messages = new ArrayList<>();
-            manager.forEachCommitMessage(KEY, main, feature, messages::add);
+            manager.forEachCommitSignature(KEY, main, feature, commit -> messages.add(commit.message()));
             assertThat(messages).containsExactly("Feature");
         }
     }

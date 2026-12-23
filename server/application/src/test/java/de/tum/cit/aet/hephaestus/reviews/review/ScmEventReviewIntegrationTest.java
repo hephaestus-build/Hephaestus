@@ -2573,7 +2573,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             names = {"COMMIT_AUTHOR_UNKNOWN", "COMMITS_UNREADABLE"})
     void shouldKeepAnOccasionWaitingUntilThePeopleOfItsCommitsAreKnown(ReviewRequestReason reason) {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
-        doReturn(Optional.of(reason)).when(scmItems).hold(any(), any());
+        doReturn(Optional.of(reason)).when(reviewHold).hold(any(), any());
         publish(prepared);
 
         var waiting = event(prepared);
@@ -2583,7 +2583,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(itemReviews(prepared)).isEmpty();
         assertThat(incompletePublications(waiting)).isEmpty();
 
-        doReturn(Optional.empty()).when(scmItems).hold(any(), any());
+        doReturn(Optional.empty()).when(reviewHold).hold(any(), any());
         offerAgain(prepared, waiting);
 
         assertThat(events.findById(waiting.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
@@ -2594,7 +2594,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     void shouldTellThePersonWhoAsksWhyTheirReviewCannotStart() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         doReturn(Optional.of(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN))
-                .when(scmItems)
+                .when(reviewHold)
                 .hold(any(), any());
 
         var refusal = catchThrowableOfType(
@@ -5889,7 +5889,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 names = {"COMMIT_AUTHOR_UNKNOWN", "COMMITS_UNREADABLE"})
         void shouldKeepTheReasonOfAWaitForCommitPeopleWhenTheLedgerOffersItAgain(ReviewRequestReason reason) {
             var prepared = prepare(IdentityProviderType.GITHUB, false);
-            doReturn(Optional.of(reason)).when(scmItems).hold(any(), any());
+            doReturn(Optional.of(reason)).when(reviewHold).hold(any(), any());
             publish(prepared);
             var opened = event(prepared);
             assertWaitingUntil(opened, clock.instant().plus(Duration.ofMinutes(30)));
@@ -5905,7 +5905,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
             assertThat(waiting.getReason()).isEqualTo(reason);
 
-            doReturn(Optional.empty()).when(scmItems).hold(any(), any());
+            doReturn(Optional.empty()).when(reviewHold).hold(any(), any());
             offerAgain(prepared, opened);
 
             assertThat(events.findById(opened.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);

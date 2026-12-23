@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -72,6 +73,7 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
             @Param("ordinal") int ordinal);
 
     /** An address that no user is linked to, and one commit that names it as a co-author. */
+    @NamedInterface("spi")
     interface UnlinkedCoAuthor {
         String getEmail();
 

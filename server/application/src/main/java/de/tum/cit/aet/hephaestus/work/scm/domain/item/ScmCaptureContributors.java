@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentCon
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -31,7 +32,7 @@ import org.springframework.stereotype.Component;
  * tree the pull request's author and the authors, committers and co-authors of its commits. Anyone else who refuses has
  * their own words left out. An assignee, a merger or a thread resolver is only named: see
  * {@link ScmCaptureConsent#requireNamed}. An erased author is known no more, so the work that carries their mark is
- * refused as a whole (#6208). No source checks past committers. {@link ScmRangeAuthors} finds the people of the commits.
+ * refused as a whole (#6208). No source checks past committers.
  */
 @Component
 @ConditionalOnServerRole
@@ -40,9 +41,14 @@ public class ScmCaptureContributors {
     private final UserRepository users;
     private final ScmCaptureConsent consent;
     private final ScmContributorQueryRepository queries;
+    private final ScmRangeAuthors rangeAuthors;
 
     Function<User, ScmCaptureConsent.Contributor> contributorsFor(Collection<User> people) {
         return consent.contributorsFor(people);
+    }
+
+    ScmRangeAuthors.People commitPeople(PreparedReview range) {
+        return rangeAuthors.of(range);
     }
 
     /** Commit records are the messages of the diff's change authors, so one refusal keeps all of them out. */

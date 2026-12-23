@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ModelItemLabels;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.time.Clock;
@@ -474,16 +473,6 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                         repository.getNameWithOwner(),
                         null,
                         integration.kind()));
-    }
-
-    /**
-     * A pull request, or a review of one, waits while a commit of the pinned range names somebody who is not known. A
-     * server without Git mirrors reads no commit and no diff, so there is nobody to check.
-     */
-    @Override
-    public Optional<ReviewRequestReason> hold(ItemSnapshot pinned, @Nullable UUID eventId) {
-        if (!workCapture.readsCommits(pinned.item().kind())) return Optional.empty();
-        return workCapture.hold(transactions.read(() -> workCapture.reviewedRepository(pinned, eventId)));
     }
 
     /**

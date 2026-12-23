@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAddressRules;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -74,6 +75,9 @@ class ScmRangeAuthorsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private List<CommitAddressRules> rules;
+
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
 
     private ScmRangeAuthors authors;
@@ -85,7 +89,7 @@ class ScmRangeAuthorsIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        authors = new ScmRangeAuthors(git, queries, resolver, providerLookup);
+        authors = new ScmRangeAuthors(git, queries, resolver, providerLookup, rules);
         gitHub = provider(IdentityProviderType.GITHUB, "https://github.com");
         gitLab = provider(IdentityProviderType.GITLAB, "https://gitlab.com");
         repository = repository(gitHub);
