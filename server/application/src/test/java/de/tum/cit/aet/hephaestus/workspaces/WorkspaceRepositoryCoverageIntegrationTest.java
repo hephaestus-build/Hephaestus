@@ -94,6 +94,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
@@ -195,7 +196,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         // GitHub confirms the shared repository, at its mirror's id, to a token workspace.
         when(gitHubClients.forConnection(anyLong(), any(), any()))
                 .thenReturn(HttpGraphQlClient.builder(WebClient.builder()
-                                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                                .filter((_, _) -> Mono.just(ClientResponse.create(HttpStatus.OK)
                                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                                         .body("""
                                         {"data":{"repository":{"databaseId":9001,"nameWithOwner":"%s"}}}
@@ -440,7 +441,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         var tokens = mock(GitHubApp.class);
         when(tokens.isAppConfigured()).thenReturn(true);
         var requests = new ArrayList<String>();
-        var webClients = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             String url = request.url().toString();
             requests.add(url);
             var response = ClientResponse.create(HttpStatus.OK)
@@ -458,10 +459,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                 : response.body(secondPage).build());
             }
             throw new AssertionError("Unexpected installation repository request " + url);
-        });
+        };
         var enumerator = new InstallationRepositoryListing(
                 tokens,
-                GitHubCallsFixture.over(webClients, "synthetic-installation-token"),
+                GitHubCallsFixture.over(github, "synthetic-installation-token"),
                 new GitHubExceptionClassifier(new SimpleMeterRegistry()));
         repositoryEnumerator.answers(enumerator::enumerate);
         return requests;

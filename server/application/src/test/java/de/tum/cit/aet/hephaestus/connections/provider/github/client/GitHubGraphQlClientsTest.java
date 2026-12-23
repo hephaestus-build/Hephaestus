@@ -37,7 +37,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.client.reactive.ClientHttpRequest;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClientRequest;
@@ -395,10 +394,10 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
         var longest = Duration.ofSeconds(200);
         var sent = new ArrayList<ClientRequest>();
         var github = GitHubCallsFixture.over(
-                        WebClient.builder().exchangeFunction(request -> {
+                        (request, _) -> {
                             sent.add(request);
                             return Mono.never();
-                        }),
+                        },
                         "token")
                 .ofToken("token")
                 .graphQl(longest, operation -> {});

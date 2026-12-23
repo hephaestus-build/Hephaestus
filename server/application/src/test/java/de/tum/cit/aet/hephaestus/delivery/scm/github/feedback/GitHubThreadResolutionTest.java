@@ -41,7 +41,6 @@ import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /** The GitHub side of the thread resolution contract: read the thread, change it only when needed, confirm it. */
@@ -159,10 +158,10 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         var silentNow = EgressGuards.of(answers::next, () -> false);
         var sent = new AtomicInteger();
         var gitHub = GitHubCallsFixture.over(
-                        WebClient.builder().exchangeFunction(request -> {
+                        (request, _) -> {
                             sent.incrementAndGet();
                             return Mono.error(new AssertionError("The write must stay here"));
-                        }),
+                        },
                         "token")
                 .ofWorkspace(1L);
         when(provider.forWrites(eq(1L), any(), any()))

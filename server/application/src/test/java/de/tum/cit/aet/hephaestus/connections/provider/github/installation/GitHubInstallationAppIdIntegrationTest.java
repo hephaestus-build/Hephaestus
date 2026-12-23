@@ -43,7 +43,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 /** A connection without an App ID gets one only when GitHub lists its installation for the configured App. */
@@ -223,10 +223,9 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     }
 
     private void startWhileGitHubAnswers(HttpStatus status, String installations) {
-        var github = WebClient.builder()
-                .exchangeFunction(request -> request.url().getPath().endsWith("/installations")
-                        ? answer(status, installations)
-                        : answer(HttpStatus.OK, "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}"));
+        ExchangeFilterFunction github = (request, _) -> request.url().getPath().endsWith("/installations")
+                ? answer(status, installations)
+                : answer(HttpStatus.OK, "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}");
         new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
                 .reconcile();
     }

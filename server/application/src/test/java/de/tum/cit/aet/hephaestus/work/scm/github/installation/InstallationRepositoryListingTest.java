@@ -12,7 +12,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 class InstallationRepositoryListingTest extends BaseUnitTest {
@@ -22,10 +22,8 @@ class InstallationRepositoryListingTest extends BaseUnitTest {
         var tokens = mock(GitHubApp.class);
         when(tokens.isAppConfigured()).thenReturn(true);
         var metrics = new SimpleMeterRegistry();
-        var refused = WebClient.builder()
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.UNAUTHORIZED)
-                        .body("{}")
-                        .build()));
+        ExchangeFilterFunction refused = (request, _) -> Mono.just(
+                ClientResponse.create(HttpStatus.UNAUTHORIZED).body("{}").build());
         var enumerator = new InstallationRepositoryListing(
                 tokens, GitHubCallsFixture.over(refused, "token"), new GitHubExceptionClassifier(metrics));
 

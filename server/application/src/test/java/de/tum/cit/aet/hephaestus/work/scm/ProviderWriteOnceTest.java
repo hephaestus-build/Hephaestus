@@ -19,6 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 
 /**
@@ -109,9 +110,8 @@ class ProviderWriteOnceTest extends BaseUnitTest {
         return switch (kind) {
             case GITHUB -> {
                 var address = URI.create(origin + "/graphql");
-                var http = WebClient.builder()
-                        .filter((request, next) -> next.exchange(
-                                ClientRequest.from(request).url(address).build()));
+                ExchangeFilterFunction http = (request, next) ->
+                        next.exchange(ClientRequest.from(request).url(address).build());
                 yield GitHubCallsFixture.over(http, "token").ofWorkspace(1L).graphQl(PATIENCE, operation -> {});
             }
             case GITLAB ->

@@ -61,6 +61,7 @@ import org.springframework.http.codec.json.JacksonJsonEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
@@ -86,14 +87,14 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
     private GitHubRepositorySyncService service(HttpStatus status, String body) {
         var properties = mock(GitHubSyncProperties.class);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
-        var github = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             assertThat(request.url().getPath()).isEqualTo("/repositories/123");
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer test-token");
             return Mono.just(ClientResponse.create(status)
                     .header(HttpHeaders.CONTENT_TYPE, "application/json")
                     .body(body)
                     .build());
-        });
+        };
         return new GitHubRepositorySyncService(
                 mock(GitHubGraphQlClientProvider.class),
                 mock(RepositoryObservationStore.class),
@@ -391,7 +392,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
     @Test
     void shouldTreatAGitHubThatDoesNotAnswerInTimeAsUnavailable() {
         var clients = new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
-                WebClient.builder().exchangeFunction(request -> Mono.never()),
+                (request, _) -> Mono.never(),
                 "token",
                 new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()),
                 new SimpleMeterRegistry(),

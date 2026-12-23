@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
@@ -25,11 +26,17 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.support.DocumentSource;
 import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The client of the application over a GitHub that the test answers for. */
+/**
+ * The client of the application over a GitHub that the test answers for.
+ *
+ * <p>The test answers through a filter, not with a builder or an exchange function of its own. An exchange function
+ * replaces the codecs of the client, so the test would read an answer with another mapper than the application.
+ */
 public final class GitHubCallsFixture {
     /** For a test that sends whole documents and reads plain values. */
     static final GitHubGraphQlModel NO_MODEL = new GitHubGraphQlModel() {
@@ -40,56 +47,59 @@ public final class GitHubCallsFixture {
 
         @Override
         public JsonMapper mapper() {
-            return JsonMapper.builder().build();
+            return GitHubGraphQlTestMapper.create();
         }
     };
 
     private GitHubCallsFixture() {}
 
     /** The client knows only GitHub's own address, so this sends its requests to the server at {@code standIn}. */
-    public static WebClient.Builder answeredBy(String standIn) {
+    public static ExchangeFilterFunction answeredBy(String standIn) {
         return answeredBy(standIn, GitHubRestApi.BASE_URL);
     }
 
     /** The exchange of a code at GitHub's website, answered by the server at {@code standIn}. */
     public static GitHubUserTokens userTokens(GitHubProperties properties, String standIn) {
-        return new GitHubUserTokens(properties, answeredBy(standIn, "https://github.com"));
+        return new GitHubUserTokens(properties, client(answeredBy(standIn, "https://github.com")));
     }
 
-    private static WebClient.Builder answeredBy(String standIn, String address) {
-        return WebClient.builder()
-                .filter((request, next) -> next.exchange(ClientRequest.from(request)
-                        .url(URI.create(request.url().toString().replace(address + "/", standIn)))
-                        .build()));
+    private static ExchangeFilterFunction answeredBy(String standIn, String address) {
+        return (request, next) -> next.exchange(ClientRequest.from(request)
+                .url(URI.create(request.url().toString().replace(address + "/", standIn)))
+                .build());
+    }
+
+    static WebClient.Builder client(ExchangeFilterFunction github) {
+        return WebClient.builder().filter(github);
     }
 
     /** Each workspace has a connection with {@code token}, and so has each installation. */
-    public static GitHubCalls over(WebClient.Builder github, String token) {
+    public static GitHubCalls over(ExchangeFilterFunction github, String token) {
         return over(github, token, NO_MODEL, new SimpleMeterRegistry(), Clock.systemUTC());
     }
 
     /** No workspace asks. The configuration of the server names {@code token} for public data. */
-    public static GitHubCalls ofServerWith(@Nullable String token, WebClient.Builder github) {
+    public static GitHubCalls ofServerWith(@Nullable String token, ExchangeFilterFunction github) {
         var none = new GitHubCredentials(
                 mock(SourceCredentials.class), mock(InstallationTokens.class), mock(ConnectionProblemRecorder.class));
         return over(github, none, NO_MODEL, limits(Clock.systemUTC()), new PublicDataProperties(token));
     }
 
-    /** As {@link #over(WebClient.Builder, String)}, but {@code tokens} answers for each installation. */
-    public static GitHubCalls over(WebClient.Builder github, String token, InstallationTokens tokens) {
+    /** As {@link #over(ExchangeFilterFunction, String)}, but {@code tokens} answers for each installation. */
+    public static GitHubCalls over(ExchangeFilterFunction github, String token, InstallationTokens tokens) {
         return over(github, token, tokens, NO_MODEL, limits(Clock.systemUTC()));
     }
 
-    /** As {@link #over(WebClient.Builder, String)}, with the documents, the counts and the time of the test. */
+    /** As {@link #over(ExchangeFilterFunction, String)}, with the documents, the counts and the time of the test. */
     public static GitHubCalls over(
-            WebClient.Builder github, String token, GitHubGraphQlModel model, MeterRegistry metrics, Clock clock) {
+            ExchangeFilterFunction github, String token, GitHubGraphQlModel model, MeterRegistry metrics, Clock clock) {
         var tokens = mock(InstallationTokens.class);
         lenient().when(tokens.installationToken(anyLong(), any())).thenReturn(token);
         return over(github, token, tokens, model, new GitHubLimits(new ProviderLimits(clock), metrics, clock));
     }
 
     private static GitHubCalls over(
-            WebClient.Builder github,
+            ExchangeFilterFunction github,
             String token,
             InstallationTokens tokens,
             GitHubGraphQlModel model,
@@ -109,7 +119,7 @@ public final class GitHubCallsFixture {
 
     /** The credentials of the test, and who hears of a refusal. */
     public static GitHubCalls over(
-            WebClient.Builder github,
+            ExchangeFilterFunction github,
             SourceCredentials connections,
             InstallationTokens tokens,
             ConnectionProblemRecorder problems) {
@@ -117,21 +127,24 @@ public final class GitHubCallsFixture {
     }
 
     static GitHubCalls over(
-            WebClient.Builder github, GitHubCredentials credentials, GitHubGraphQlModel model, GitHubLimits limits) {
+            ExchangeFilterFunction github,
+            GitHubCredentials credentials,
+            GitHubGraphQlModel model,
+            GitHubLimits limits) {
         return over(github, credentials, model, limits, new PublicDataProperties(null));
     }
 
     private static GitHubCalls over(
-            WebClient.Builder github,
+            ExchangeFilterFunction github,
             GitHubCredentials credentials,
             GitHubGraphQlModel model,
             GitHubLimits limits,
             PublicDataProperties publicData) {
         var reads = ProviderReadsFixture.withoutWaits();
         var graphQl =
-                new GitHubGraphQlClients(credentials, limits, reads, new GraphQlMutations(), model, github.clone());
+                new GitHubGraphQlClients(credentials, limits, reads, new GraphQlMutations(), model, client(github));
         return new GitHubClient(
-                credentials, limits, new GitHubRest(limits, reads, github.clone()), graphQl, publicData);
+                credentials, limits, new GitHubRest(limits, reads, client(github)), graphQl, publicData);
     }
 
     static GitHubLimits limits(Clock clock) {

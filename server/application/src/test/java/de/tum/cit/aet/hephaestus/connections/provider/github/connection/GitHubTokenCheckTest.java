@@ -30,7 +30,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 class GitHubTokenCheckTest extends BaseUnitTest {
@@ -65,13 +65,13 @@ class GitHubTokenCheckTest extends BaseUnitTest {
     }
 
     private Answer check(String serverUrl, Duration limit, long... monitored) {
-        var github = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             assertThat(request.url().getHost()).isEqualTo("api.github.com");
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + TOKEN);
             String path = request.url().getPath();
             asked.add(path);
             return answers.getOrDefault(path, Mono.error(new AssertionError("Unexpected request to " + path)));
-        });
+        };
         return new GitHubTokenCheck(GitHubCallsFixture.over(github, "the token of a connection"), limit)
                 .check(new Question(
                         serverUrl, TOKEN, null, LongStream.of(monitored).boxed().toList()));
@@ -187,10 +187,10 @@ class GitHubTokenCheckTest extends BaseUnitTest {
 
     @Test
     void shouldSendNothingWhileGitHubLimitsTheToken() {
-        var github = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             asked.add(request.url().getPath());
             return answer(HttpStatus.TOO_MANY_REQUESTS, "{}", HttpHeaders.RETRY_AFTER, "90");
-        });
+        };
         var check = new GitHubTokenCheck(
                 GitHubCallsFixture.over(github, "the token of a connection"), Duration.ofSeconds(5));
         var question = new Question("https://github.com", TOKEN, null, List.of(1L));
@@ -284,11 +284,11 @@ class GitHubTokenCheckTest extends BaseUnitTest {
 
     private Answer checkAccount(HttpStatus status, String body, String... headers) {
         answers.put("/users/octo", answer(status, body, headers));
-        var github = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             asked.add(request.url().getPath());
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + TOKEN);
             return Objects.requireNonNull(answers.get(request.url().getPath()));
-        });
+        };
         return new GitHubTokenCheck(GitHubCallsFixture.over(github, "the token of a connection"), Duration.ofSeconds(5))
                 .check(new Question("https://github.com", TOKEN, null, "octo", List.of(), Set.of()));
     }

@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 class ContributorServiceTest extends BaseUnitTest {
@@ -29,10 +29,10 @@ class ContributorServiceTest extends BaseUnitTest {
     @NullAndEmptySource
     @ValueSource(strings = " ")
     void shouldNotRequestContributorsWithoutToken(@Nullable String token) {
-        var builder = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             throw new AssertionError("Contributor fetching must be disabled without a token");
-        });
-        var service = new ContributorService(GitHubCallsFixture.ofServerWith(token, builder), clock);
+        };
+        var service = new ContributorService(GitHubCallsFixture.ofServerWith(token, github), clock);
 
         assertThat(service.getGlobalContributors()).isEmpty();
     }
@@ -64,7 +64,7 @@ class ContributorServiceTest extends BaseUnitTest {
     @Test
     void shouldLeaveOutTheOtherNamesWhenTheTimeOfThePageEnds() {
         var asked = new ArrayList<String>();
-        var builder = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             clock.advance(Duration.ofSeconds(12));
             String path = request.url().getPath();
             if (path.startsWith("/users/")) asked.add(path);
@@ -75,8 +75,8 @@ class ContributorServiceTest extends BaseUnitTest {
                              {"id":3,"login":"linus","contributions":3},{"id":4,"login":"margaret","contributions":2}]
                             """)
                     .build());
-        });
-        var service = new ContributorService(GitHubCallsFixture.ofServerWith("test-token", builder), clock);
+        };
+        var service = new ContributorService(GitHubCallsFixture.ofServerWith("test-token", github), clock);
 
         assertThat(service.getGlobalContributors())
                 .extracting(ContributorDTO::name)
@@ -86,7 +86,7 @@ class ContributorServiceTest extends BaseUnitTest {
 
     /** Two people contributed. GitHub gives a name for each address that {@code failures} does not name. */
     private ContributorService service(List<String> asked, Map<String, HttpStatus> failures) {
-        var builder = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             String path = request.url().getPath();
             if (path.startsWith("/users/")) asked.add(path);
             var status = failures.getOrDefault(path, HttpStatus.OK);
@@ -97,22 +97,22 @@ class ContributorServiceTest extends BaseUnitTest {
                     .header("Content-Type", "application/json")
                     .body(body)
                     .build());
-        });
-        return new ContributorService(GitHubCallsFixture.ofServerWith("test-token", builder), clock);
+        };
+        return new ContributorService(GitHubCallsFixture.ofServerWith("test-token", github), clock);
     }
 
     @Test
     void shouldFetchContributorsFromCurrentRepositoryWhenTokenConfigured() {
         var requests = new ArrayList<URI>();
-        var builder = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             requests.add(request.url());
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer test-token");
             return Mono.just(ClientResponse.create(HttpStatus.OK)
                     .header("Content-Type", "application/json")
                     .body("[]")
                     .build());
-        });
-        var service = new ContributorService(GitHubCallsFixture.ofServerWith("test-token", builder), clock);
+        };
+        var service = new ContributorService(GitHubCallsFixture.ofServerWith("test-token", github), clock);
 
         assertThat(service.getGlobalContributors()).isEmpty();
         assertThat(requests)

@@ -74,7 +74,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.reactive.function.client.WebClient;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -556,7 +555,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     }
 
     private GitHubClosedWorkspaceErasure erasure() {
-        var asked = new GitHubAppInstallations(appTokens, GitHubAppCallsFixture.over(WebClient.builder()));
+        var asked = new GitHubAppInstallations(
+                appTokens, GitHubAppCallsFixture.over((request, next) -> next.exchange(request)));
         return new GitHubClosedWorkspaceErasure(
                 closedWorkspaces, connectionQueries, appTokens, asked, organizationService);
     }

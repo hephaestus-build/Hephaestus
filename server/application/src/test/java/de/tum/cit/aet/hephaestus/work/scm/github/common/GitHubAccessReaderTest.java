@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
@@ -40,7 +40,7 @@ class GitHubAccessReaderTest extends BaseUnitTest {
         known.putIfAbsent("/user/" + GRACE, new Answer(HttpStatus.OK, "{\"id\":12,\"login\":\"grace\"}"));
         var properties = mock(GitHubSyncProperties.class);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
-        var github = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer installation-token");
             Answer answer = known.get(request.url().getPath());
             if (answer == null
@@ -56,7 +56,7 @@ class GitHubAccessReaderTest extends BaseUnitTest {
                                     .header(HttpHeaders.CONTENT_TYPE, "application/json")
                                     .body(answer.body())
                                     .build());
-        });
+        };
         return new GitHubAccessReader(GitHubCallsFixture.over(github, "installation-token"), properties);
     }
 

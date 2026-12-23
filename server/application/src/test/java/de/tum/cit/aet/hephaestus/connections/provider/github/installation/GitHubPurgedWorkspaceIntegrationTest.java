@@ -36,7 +36,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -268,11 +268,10 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 [{"id": %d, "repository_selection": "all", "suspended_at": %s,
                   "account": {"id": 215361191, "login": "HephaestusTest", "type": "Organization",
                               "avatar_url": "https://avatars.githubusercontent.com/u/215361191?v=4"}}]""".formatted(installationId, suspended ? "\"2026-11-01T00:00:00Z\"" : "null");
-        var github = WebClient.builder()
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body(request.url().getPath().endsWith("/installations") ? installation : app)
-                        .build()));
+        ExchangeFilterFunction github = (request, _) -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body(request.url().getPath().endsWith("/installations") ? installation : app)
+                .build());
         return new GitHubInstallationReconciler(tokens, binding, workspaceService, GitHubAppCallsFixture.over(github));
     }
 

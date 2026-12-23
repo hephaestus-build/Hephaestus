@@ -75,7 +75,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 /**
@@ -610,14 +610,13 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 .collect(Collectors.joining(",", "[", "]"));
         var appTokens = mock(GitHubAppTokenService.class);
         when(appTokens.isAppConfigured()).thenReturn(true);
-        var github = WebClient.builder()
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body(
-                                request.url().getPath().endsWith("/installations")
-                                        ? listed
-                                        : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
-                        .build()));
+        ExchangeFilterFunction github = (request, _) -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body(
+                        request.url().getPath().endsWith("/installations")
+                                ? listed
+                                : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
+                .build());
         new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
                 .reconcile();
     }

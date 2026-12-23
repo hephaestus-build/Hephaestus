@@ -19,7 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
@@ -91,13 +91,13 @@ class GitHubFirstOwnerTest extends BaseUnitTest {
     }
 
     private GitHubFirstSourceRules answering(HttpStatus status, String body) {
-        var github = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             asked.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
             return Mono.just(ClientResponse.create(status)
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                     .body(body)
                     .build());
-        });
+        };
         return new GitHubFirstSourceRules(mock(CurrentAccountUsers.class), GitHubCallsFixture.over(github, "stored"));
     }
 }

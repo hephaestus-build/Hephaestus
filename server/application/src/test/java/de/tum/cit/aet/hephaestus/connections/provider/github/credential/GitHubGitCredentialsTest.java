@@ -45,7 +45,6 @@ import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
@@ -268,11 +267,10 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
 
     private GitHubGitCredentials source() {
         var github = GitHubCallsFixture.over(
-                WebClient.builder()
-                        .exchangeFunction(request -> Mono.fromSupplier(() -> {
-                            reads.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
-                            return ClientResponse.create(answer).build();
-                        })),
+                (request, _) -> Mono.fromSupplier(() -> {
+                    reads.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
+                    return ClientResponse.create(answer).build();
+                }),
                 credentials,
                 appTokens,
                 problems);

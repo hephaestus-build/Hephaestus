@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
@@ -55,7 +56,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientRequest;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -228,11 +229,10 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
 
     private GitHubGraphQlClientProvider clients() {
         var address = URI.create("http://127.0.0.1:" + server.getPort() + "/graphql");
-        var http = WebClient.builder()
-                .filter((request, next) ->
-                        next.exchange(ClientRequest.from(request).url(address).build()));
+        ExchangeFilterFunction http = (request, next) ->
+                next.exchange(ClientRequest.from(request).url(address).build());
         return new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
-                http, "token", new GitHubGraphQlConfig(JsonMapper.builder().build()), metrics, Clock.systemUTC()));
+                http, "token", new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()), metrics, Clock.systemUTC()));
     }
 
     /** The two ways in which GitHub refuses a GraphQL call for a limit. */
