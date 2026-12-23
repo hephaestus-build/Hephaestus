@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Authentication mode for SCM API access.
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
  * for the matching credential bundle.
  */
 @SourceControlContract
+@NamedInterface(name = "provider", propagate = false)
 public enum AuthMode {
     /**
      * Installation-based App authentication (e.g. GitHub App installation tokens).

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +28,6 @@ class StoredOutlineWebhookSubscriptions {
     Optional<WebhookSet> find(Grant grant) {
         return connections
                 .findReferenced(grant.ref())
-                .filter(connection -> connection.config() instanceof OutlineConfig)
                 .map(connection -> hooks.find(grant.workspaceId(), grant.connectionId()));
     }
 

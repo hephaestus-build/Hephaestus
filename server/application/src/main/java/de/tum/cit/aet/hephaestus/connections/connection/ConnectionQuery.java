@@ -40,9 +40,9 @@ public class ConnectionQuery
 
     @Override
     public List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind) {
-        return connections.findViewsByWorkspaceId(workspaceId).stream()
+        return connections.findSettingsRows(workspaceId).stream()
                 .filter(row -> row.kind() == kind && actsForAnInstallation(row.config()))
-                .map(ConnectionView::providerAccountId)
+                .map(ConnectionRepository.SettingsRow::providerAccountId)
                 .filter(Objects::nonNull)
                 .toList();
     }
@@ -96,7 +96,7 @@ public class ConnectionQuery
 
     @Override
     public Optional<Long> findActiveId(long workspaceId, IntegrationKind kind) {
-        return findActive(workspaceId, kind).map(ConnectionSnapshot::id);
+        return findActive(workspaceId, kind).map(ConnectionView::id);
     }
 
     @Override
@@ -106,7 +106,7 @@ public class ConnectionQuery
     }
 
     @Override
-    public Optional<ConnectionSnapshot> findActive(long workspaceId, IntegrationKind kind) {
+    public Optional<ConnectionView> findActive(long workspaceId, IntegrationKind kind) {
         return connections.findViewsInState(workspaceId, kind, ConnectionState.ACTIVE, Limit.of(1)).stream()
                 .findFirst();
     }

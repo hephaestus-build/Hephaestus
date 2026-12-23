@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Webhook;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -26,6 +27,10 @@ public record GitLabWebhookRoute(
         UUID registration,
         UUID hook,
         @Nullable Long projectId) {
+
+    public Webhook sender() {
+        return new Webhook(providerOrigin, workspaceId, connectionId, groupId, registration, hook, projectId);
+    }
 
     /** The headers a delivery verified for this route is published with. */
     public Map<String, String> headers() {

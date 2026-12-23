@@ -36,6 +36,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
@@ -320,9 +322,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(receiver.receive(
                         IntegrationKind.SLACK,
-                        "slack.TERASE.CERASE.message",
+                        fromSlack("slack.TERASE.CERASE.message", false),
                         "EvDuringPause",
-                        Map.of(),
                         "{}".getBytes(UTF_8)))
                 .isZero();
         assertThat(receiveRemoval("EvRemoved")).isOne();
@@ -547,13 +548,14 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 : "\"subtype\":\"message_changed\",\"message\":{\"ts\":\"" + TS
                         + "\",\"user\":\"U1\",\"text\":\"the corrected words\",\"edited\":{\"ts\":\"1700000100.000100\"}}";
         assertThat(receiver.receive(
-                        IntegrationKind.SLACK, "slack.TERASE.CERASE.message", "EvChange", Map.of(), """
+                        IntegrationKind.SLACK,
+                        fromSlack("slack.TERASE.CERASE.message", false),
+                        "EvChange",
+                        """
                         {"type":"event_callback","team_id":"TERASE","event_id":"EvChange",
                          "event":{"type":"message","channel_type":"channel","channel":"CERASE",
                                   "event_ts":"1700000100.000100",%s}}
-                        """.formatted(
-                                        change)
-                                .getBytes(UTF_8)))
+                        """.formatted(change).getBytes(UTF_8)))
                 .isOne();
         uninstall(TEAM, "app_uninstalled", "EvRemoved");
 
@@ -648,15 +650,20 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(facts()).isEmpty();
     }
 
+    private static VerifiedEvent fromSlack(String subject, boolean endsAccess) {
+        return new VerifiedEvent(subject, new Team("https://slack.com", TEAM), endsAccess, Map.of());
+    }
+
     /** @return how many events the receiver stored */
     private int receiveRemoval(String eventId) {
         return receiver.receive(
-                IntegrationKind.SLACK, "slack.TERASE.workspace.app_uninstalled", eventId, Map.of(), """
+                IntegrationKind.SLACK,
+                fromSlack("slack.TERASE.workspace.app_uninstalled", true),
+                eventId,
+                """
                 {"type":"event_callback","team_id":"TERASE","event_id":"%s",
                  "event":{"type":"app_uninstalled"}}
-                """.formatted(
-                                eventId)
-                        .getBytes(UTF_8));
+                """.formatted(eventId).getBytes(UTF_8));
     }
 
     /** The consumer runs each event in the scope of its workspace. */

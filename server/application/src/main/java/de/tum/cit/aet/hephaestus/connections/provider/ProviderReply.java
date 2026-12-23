@@ -16,6 +16,7 @@ import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
@@ -23,29 +24,37 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * body errors and quota. A caller decides by the class, never by a status code. A throttle is a wait until the
  * provider's own deadline, never a miss: GitHub and GitLab name it by status, by header, or only in the body.
  */
+@NamedInterface(name = "provider", propagate = false)
 public sealed interface ProviderReply {
     /** The provider answered. Errors under one aliased field, if any, leave only those fields unanswered. */
+    @NamedInterface(name = "provider", propagate = false)
     record Ok() implements ProviderReply {}
 
     /** The provider says that the read resource does not exist. */
+    @NamedInterface(name = "provider", propagate = false)
     record NotFound() implements ProviderReply {}
 
     /** The provider limits further reads with this credential until {@code until}. */
+    @NamedInterface(name = "provider", propagate = false)
     record Throttled(Instant until) implements ProviderReply {}
 
     /** The provider refuses the credential itself. This says nothing about the resource that the call names. */
+    @NamedInterface(name = "provider", propagate = false)
     record AuthLost() implements ProviderReply {}
 
     /** The provider accepts the credential and refuses this one read. This says nothing about the credential. */
+    @NamedInterface(name = "provider", propagate = false)
     record Forbidden() implements ProviderReply {}
 
     /** Any other failure. {@code reason} names its kind only, never provider text. */
+    @NamedInterface(name = "provider", propagate = false)
     record Failed(FailureKind kind, String reason) implements ProviderReply {
         public Failed(String reason) {
             this(FailureKind.UNKNOWN, reason);
         }
     }
 
+    @NamedInterface(name = "provider", propagate = false)
     enum FailureKind {
         CLIENT,
         SERVER,
@@ -55,6 +64,7 @@ public sealed interface ProviderReply {
     }
 
     /** Carries an observed deadline through a failed or deferred transport read. */
+    @NamedInterface(name = "provider", propagate = false)
     final class ThrottleException extends RuntimeException implements TransientFailure {
         private static final long serialVersionUID = 1L;
 
@@ -74,6 +84,7 @@ public sealed interface ProviderReply {
      * What the transport saw of one response. A filter of the provider's client fills it, so an answered request is
      * classified with its headers too.
      */
+    @NamedInterface(name = "provider", propagate = false)
     final class Exchange {
         private volatile int status;
         private volatile Map<String, String> headers = Map.of();
@@ -189,6 +200,7 @@ public sealed interface ProviderReply {
      * @param remaining the quota that the body reports left, or null
      * @param resetAt when the body says the quota resets, or null
      */
+    @NamedInterface(name = "provider", propagate = false)
     record Signal(
             int status,
             Map<String, String> headers,

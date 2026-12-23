@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
-import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelMessagePublishGate;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import org.junit.jupiter.api.Tag;
@@ -28,7 +27,6 @@ class SlackRoleContextTest {
                 .withBean(ConnectionActivationQuery.class, () -> mock(ConnectionActivationQuery.class))
                 .withBean(WorkspaceSummaryQuery.class, () -> mock(WorkspaceSummaryQuery.class))
                 .withUserConfiguration(
-                        SlackChannelMessagePublishGate.class,
                         SlackConnectionResolver.class,
                         SlackBotTokenRevocationService.class,
                         SlackChannelConsentService.class,
@@ -39,7 +37,6 @@ class SlackRoleContextTest {
                 .run(context -> {
                     assertThat(context)
                             .hasNotFailed()
-                            .doesNotHaveBean(SlackChannelMessagePublishGate.class)
                             .doesNotHaveBean(SlackBotTokenRevocationService.class)
                             .doesNotHaveBean(SlackChannelConsentService.class)
                             .doesNotHaveBean(SlackAppUninstalledEventHandler.class)

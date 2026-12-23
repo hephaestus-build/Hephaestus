@@ -28,8 +28,8 @@ import org.springframework.stereotype.Component;
  * recomputes the digest over the exact request bytes, compares constant-time, and enforces a
  * ±{@value #MAX_SKEW_SECONDS}s replay window on the timestamp.
  *
- * <p>The inbox stores the verified route in {@link OutlineDeliveryRoute#ROUTE} and drops a delivery for a subscription
- * that registered another route.
+ * <p>The verified route goes with the event, so a delivery for a subscription that registered another route reaches no
+ * connection.
  */
 @Component
 @ConditionalOnServerRole
@@ -96,10 +96,9 @@ public class OutlineWebhookSignatureVerifier implements WebhookSignatureVerifier
         if (!MessageDigest.isEqual(expected, provided)) {
             return new VerificationResult.Invalid("signature-mismatch");
         }
+        String route = address.group(1) + "/" + address.group(2);
         return new VerificationResult.Verified(
-                deriver::deriveSubject,
-                () -> deriver.deriveDedupKey(request.body()),
-                payload -> Map.of(OutlineDeliveryRoute.ROUTE, address.group(1) + "/" + address.group(2)));
+                () -> deriver.deriveDedupKey(request.body()), payload -> deriver.read(payload, route));
     }
 
     private static byte[] computeHmac(byte[] secret, String timestamp, byte[] body) {

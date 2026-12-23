@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionSnapshot;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiExceptio
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.StoredOutlineWebhookSubscriptions.Created;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
@@ -142,8 +141,8 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
         when(webhookSubscriptions.find(GRANT)).thenReturn(Optional.of(stored));
     }
 
-    private static ConnectionSnapshot snapshot(long connectionId) {
-        return new ConnectionSnapshot(connectionId, 0L, new OutlineConfig(SERVER_URL, null));
+    private static ConnectionView snapshot(long connectionId) {
+        return new ConnectionView(connectionId, IntegrationKind.OUTLINE, ConnectionState.ACTIVE, null, null);
     }
 
     private void stubCreateReturning(String subscriptionId) {

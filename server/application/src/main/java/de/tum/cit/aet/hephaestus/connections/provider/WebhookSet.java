@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The webhooks that a connection holds at its provider, all from one registration. The registration has its identity
@@ -16,6 +17,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param route the route that a subscription posts to
  */
+@NamedInterface(name = "provider", propagate = false)
 public record WebhookSet(
         @Nullable UUID registration,
         @Nullable Target target,

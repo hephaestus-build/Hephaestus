@@ -710,6 +710,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITLAB,
                 subjectKeyDeriver.deriveConnectionSubject(connectionId(connected), payload),
                 dedupKey(connected, payload, "late"),
+                false,
                 Map.of(
                         ProviderEvent.ROUTE_WORKSPACE,
                         Long.toString(connected.getId()),

@@ -31,10 +31,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * What each folder of Connections is for: one folder for each component. Other modules use {@code provider}, and in
- * {@code connection} and {@code inbox} only the types with a {@link NamedInterface} mark. The mark {@code spi} says that
- * another module implements the type. {@code provider.<name>} is for the code of one provider. A list holds what does not
- * fit yet, and it only gets shorter.
+ * What each folder of Connections is for: one folder for each component. Other modules use only the types with a
+ * {@link NamedInterface} mark. The mark {@code spi} says that another module implements the type.
+ * {@code provider.<name>} is for the code of one provider. A list holds what does not fit yet, and it only gets shorter.
  */
 class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static final String CONNECTIONS = BASE_PACKAGE + ".connections";
@@ -95,6 +94,22 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 "connection-ports",
                 found,
                 "Another module implements each type with the mark spi, and no other type of Connections");
+    }
+
+    @Test
+    void shouldPublishATypeOfProviderOnlyWhileAnotherModuleUsesIt() {
+        var usedOutside = classes.stream()
+                .filter(type -> !inConnections(type))
+                .flatMap(type -> used(type).stream())
+                .map(ConnectionFoldersArchTest::outermost)
+                .collect(Collectors.toSet());
+        assertThat(connections().stream()
+                        .filter(type -> type.getPackageName().equals(PROVIDER))
+                        .filter(type -> !marks(type).isEmpty())
+                        .filter(type -> !usedOutside.contains(outermost(type)))
+                        .map(JavaClass::getName))
+                .as("the marked types that only Connections uses. Remove the mark")
+                .isEmpty();
     }
 
     @Test
@@ -258,13 +273,11 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         return (type.getPackageName() + ".").startsWith(CONNECTIONS + ".");
     }
 
-    /** A type of the core that other modules may use: all of {@code provider}, and elsewhere what carries a mark. */
+    /** A type of the core that other modules may use: what carries a mark. */
     private static boolean isPublished(JavaClass type) {
         return !type.getSimpleName().equals("package-info")
                 && providerFolder(type).isEmpty()
-                && ((type.getPackageName().equals(PROVIDER)
-                                && type.getModifiers().contains(JavaModifier.PUBLIC))
-                        || !marks(type).isEmpty());
+                && !marks(type).isEmpty();
     }
 
     private static Set<String> marks(JavaClass type) {

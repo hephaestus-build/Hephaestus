@@ -327,26 +327,42 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      */
     Optional<Connection> findByIdAndWorkspaceId(Long id, long workspaceId);
 
+    /** A connection with its stored settings. They stay inside Connections. */
+    record SettingsRow(
+            long id,
+            IntegrationKind kind,
+            ConnectionState state,
+            ConnectionConfig config,
+            @Nullable String providerAccountId,
+            @Nullable String displayName) {}
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SettingsRow(
+                c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
+            FROM Connection c WHERE c.workspaceId = :workspaceId
+            """)
+    List<SettingsRow> findSettingsRows(long workspaceId);
+
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
-                c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
+                c.id, c.kind, c.state, c.providerAccountId, c.displayName)
             FROM Connection c WHERE c.workspaceId = :workspaceId
             """)
     List<ConnectionQueries.ConnectionView> findViewsByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionSnapshot(
-                c.id, c.version, c.config)
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
+                c.id, c.kind, c.state, c.providerAccountId, c.displayName)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.state = :state
             ORDER BY c.createdAt DESC
             """)
-    List<ConnectionQueries.ConnectionSnapshot> findViewsInState(
+    List<ConnectionQueries.ConnectionView> findViewsInState(
             long workspaceId, IntegrationKind kind, ConnectionState state, Limit limit);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
-                c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
+                c.id, c.kind, c.state, c.providerAccountId, c.displayName)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.id = :connectionId
             """)
@@ -355,22 +371,12 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     /** At most one row, except for a GitLab group. */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
-                c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
+                c.id, c.kind, c.state, c.providerAccountId, c.displayName)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.providerAccountId = :providerAccountId
             """)
     Optional<ConnectionQueries.ConnectionView> findViewByProviderAccountId(
             long workspaceId, IntegrationKind kind, String providerAccountId);
-
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
-                c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
-            FROM Connection c
-            WHERE c.workspaceId = :workspaceId AND c.kind = :kind
-              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
-            ORDER BY c.createdAt DESC
-            """)
-    List<ConnectionQueries.ConnectionView> findActiveViews(long workspaceId, IntegrationKind kind, Limit limit);
 
     @Query("SELECT c FROM Connection c WHERE c.workspaceId = :workspaceId")
     List<Connection> findByWorkspaceId(@Param("workspaceId") long workspaceId);
@@ -438,7 +444,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
-                c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
+                c.id, c.kind, c.state, c.providerAccountId, c.displayName)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.eraseAfter IS NOT NULL
               AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED

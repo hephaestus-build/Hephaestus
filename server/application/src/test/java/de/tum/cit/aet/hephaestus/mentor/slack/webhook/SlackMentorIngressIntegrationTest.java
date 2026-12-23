@@ -20,20 +20,26 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackPersonInDelivery;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
@@ -45,11 +51,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.sql.Timestamp;
@@ -62,7 +68,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
@@ -144,10 +152,19 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private EventIntake intake;
 
     @Autowired
-    private ProviderEventSubscriptions subscriptions;
+    private ConnectionLookup lookup;
 
     @Autowired
-    private List<DeliveryRoute> routes;
+    private SlackConnections slack;
+
+    @Autowired
+    private SlackMonitoredChannelRepository channels;
+
+    @Autowired
+    private SlackChannelConsentGate consent;
+
+    @Autowired
+    private SlackChannelErasure channelErasure;
 
     @Autowired
     private EventTraceContext traceContext;
@@ -157,9 +174,6 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private MeterRegistry meters;
-
-    @Autowired
-    private EntityManager entityManager;
 
     private final MentorIngress mentor = mock(MentorIngress.class);
     /** What the mentor answers to the question of an event id; the default answer refuses it. */
@@ -198,10 +212,25 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
             heldWhenAdmitted.put(eventId, String.valueOf(payload(eventId)));
             return answers.getOrDefault(eventId, new Admission.Admitted(UUID.randomUUID(), null));
         });
-        var handoff = new SlackMentorHandoff(intake, connectionMetadata, identityResolver, mentor, mapper);
-        receiver = new ProviderEventReceiver(
-                store, subscriptions, connections, meters, traceContext, transactions, List.of(handoff), routes);
-        ReflectionTestUtils.setField(receiver, "entityManager", entityManager);
+        receiver = receiver(true);
+    }
+
+    private ProviderEventReceiver receiver(boolean conversationIngestEnabled) {
+        return new ProviderEventReceiver(
+                store, lookup, meters, traceContext, transactions, List.of(handoff(conversationIngestEnabled)));
+    }
+
+    private SlackMentorHandoff handoff(boolean conversationIngestEnabled) {
+        return new SlackMentorHandoff(
+                intake,
+                slack,
+                connectionMetadata,
+                identityResolver,
+                mentor,
+                channels,
+                consent,
+                conversationIngestEnabled,
+                mapper);
     }
 
     @AfterEach
@@ -397,6 +426,116 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldStoreAChannelMessageOnlyWhileItsChannelHasConsent() throws Exception {
+        for (var state : ConsentState.values()) {
+            seedChannel("C" + state, state);
+            String eventId = "EvChannel" + state;
+            send(channelDelivery(eventId, "C" + state, message(SlackTs.ofInstant(Instant.now()))), SECRET)
+                    .expectStatus()
+                    .isAccepted()
+                    .expectBody(Void.class);
+            assertThat(deliveries(eventId)).as("%s", state).isEqualTo(state == ConsentState.ACTIVE ? 1 : 0);
+        }
+
+        accept(channelDelivery("EvUnlisted", "CUNLISTED", message(SlackTs.ofInstant(Instant.now()))));
+        assertThat(deliveries("EvUnlisted")).isZero();
+        // The channel can have consent in another Slack team only.
+        jdbc.update("UPDATE slack_monitored_channel SET slack_team_id = 'TOTHER' WHERE slack_channel_id = 'CACTIVE'");
+        accept(channelDelivery("EvOtherTeam", "CACTIVE", message(SlackTs.ofInstant(Instant.now()))));
+        assertThat(deliveries("EvOtherTeam")).isZero();
+    }
+
+    @Test
+    void shouldStoreNoChannelMessageWhenTheInstanceReadsNoConversations() throws Exception {
+        seedChannel("COFF", ConsentState.ACTIVE);
+        var off = receiver(false);
+        try {
+            var event = channelDelivery("EvOff", "COFF", message(SlackTs.ofInstant(Instant.now())));
+            var deleted = channelDelivery("EvOffDelete", "COFF", deletion(SlackTs.ofInstant(Instant.now())));
+            assertThat(receive(off, event)).isZero();
+            assertThat(receive(off, deleted)).isZero();
+        } finally {
+            ReflectionTestUtils.invokeMethod(off, "close");
+        }
+        assertThat(deliveries("EvOff")).isZero();
+        assertThat(deliveries("EvOffDelete")).isZero();
+    }
+
+    @Test
+    void shouldStoreNoChannelMessageWhenItsConsentEndsAtThatMoment() throws Exception {
+        seedChannel("CPAUSING", ConsentState.ACTIVE);
+        var event = channelDelivery("EvPausing", "CPAUSING", message(SlackTs.ofInstant(Instant.now())));
+        var pausing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.update("UPDATE slack_monitored_channel SET consent_state = 'PAUSED'"
+                        + " WHERE slack_channel_id = 'CPAUSING'"));
+
+        // The webhook answers 503 for a database failure, and Slack sends the delivery again.
+        var refused = CompletableFuture.runAsync(() -> accept(event));
+        pausing.commitAfter(
+                refused, () -> assertThatThrownBy(refused::join).hasCauseInstanceOf(DataAccessException.class));
+        accept(event);
+
+        assertThat(deliveries("EvPausing")).isZero();
+    }
+
+    @Test
+    void shouldEraseAChannelMessageThatIsStoredWhileItsConsentIsRevoked() throws Exception {
+        seedChannel("CREVOKING", ConsentState.ACTIVE);
+        var event = channelDelivery("EvRevoking", "CREVOKING", message(SlackTs.ofInstant(Instant.now())));
+        var storing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(handoff(true)
+                                .store(
+                                        connectionId,
+                                        new Arrival(
+                                                workspaceId,
+                                                IntegrationKind.SLACK,
+                                                "slack." + TEAM + ".CREVOKING.message",
+                                                "slack-EvRevoking",
+                                                false,
+                                                Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://slack.com"),
+                                                event)))
+                        .isOne());
+
+        var revoked = CompletableFuture.runAsync(() -> channelErasure.erase(workspaceId, "CREVOKING", Instant.now()));
+        storing.commitAfter(revoked, () -> assertThat(revoked).isNotDone());
+        revoked.get(20, TimeUnit.SECONDS);
+
+        assertThat(deliveries("EvRevoking")).isZero();
+    }
+
+    @Test
+    void shouldKeepOnlyWhichMessageWasDeletedInAChannelThatOnceHadConsent() throws Exception {
+        String ts = SlackTs.ofInstant(Instant.now());
+        seedChannel("CONCE", ConsentState.PAUSED);
+        jdbc.update("UPDATE slack_monitored_channel SET consent_announced_at = now() WHERE slack_channel_id = 'CONCE'");
+        seedChannel("CNEVER", ConsentState.PENDING);
+
+        accept(channelDelivery("EvOnceDelete", "CONCE", deletion(ts)));
+        accept(channelDelivery("EvNeverDelete", "CNEVER", deletion(ts)));
+
+        assertThat(mapper.readTree(Objects.requireNonNull(payload("EvOnceDelete"))))
+                .isEqualTo(mapper.readTree("""
+                        {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_deleted",
+                         "channel":"CONCE","deleted_ts":"%s"}}
+                        """.formatted(ts)));
+        assertThat(deliveries("EvNeverDelete")).isZero();
+    }
+
+    private void seedChannel(String channelId, ConsentState state) {
+        new SlackThreadTestSupport(jdbc).seedChannel(workspaceId, TEAM, channelId, state.name());
+    }
+
+    private byte[] channelDelivery(String eventId, String channelId, ObjectNode event) {
+        var envelope = (ObjectNode) mapper.readTree(delivery(eventId, event));
+        ((ObjectNode) envelope.path("event")).put("channel", channelId).put("channel_type", "channel");
+        return mapper.writeValueAsBytes(envelope);
+    }
+
+    @Test
     void shouldStoreNothingWhenHephaestusOrAnotherAppPostsOnAMentorRoute() throws Exception {
         String ts = SlackTs.ofInstant(Instant.now());
         accept(delivery("EvBotUser", message(ts).put("user", "UHEPHAESTUS")));
@@ -545,10 +684,12 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         accept(delivery("EvHeaderLinked", message(linked)));
         accept(delivery("EvHeaderUnlinked", message(unlinked).put("user", "UUNLINKED")));
 
-        assertThat(header("EvHeaderLinked", SlackDeliveryRoute.SOURCE)).isEqualTo(CHANNEL + "/" + linked);
-        assertThat(header("EvHeaderLinked", SlackDeliveryRoute.SOURCE_AUTHOR)).isEqualTo(ACTOR);
-        assertThat(header("EvHeaderUnlinked", SlackDeliveryRoute.SOURCE)).isNull();
-        assertThat(header("EvHeaderUnlinked", SlackDeliveryRoute.SOURCE_AUTHOR)).isNull();
+        assertThat(header("EvHeaderLinked", SlackPersonInDelivery.SOURCE)).isEqualTo(CHANNEL + "/" + linked);
+        assertThat(header("EvHeaderLinked", SlackPersonInDelivery.SOURCE_AUTHOR))
+                .isEqualTo(ACTOR);
+        assertThat(header("EvHeaderUnlinked", SlackPersonInDelivery.SOURCE)).isNull();
+        assertThat(header("EvHeaderUnlinked", SlackPersonInDelivery.SOURCE_AUTHOR))
+                .isNull();
     }
 
     private ObjectNode message(String ts) {
@@ -593,10 +734,13 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** The receiver as the webhook pipeline calls it after it verified the signature. */
     private void accept(byte[] body) {
+        receive(receiver, body);
+    }
+
+    private int receive(ProviderEventReceiver receiver, byte[] body) {
         var subjects = new SlackSubjectKeyDeriver();
         var payload = mapper.readTree(body);
-        receiver.receive(
-                IntegrationKind.SLACK, subjects.subjectFor(payload), subjects.deriveDedupKey(body), Map.of(), body);
+        return receiver.receive(IntegrationKind.SLACK, subjects.read(payload), subjects.deriveDedupKey(body), body);
     }
 
     private long deliveries(String eventId) {
@@ -634,8 +778,8 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private Map<String, String> receiptHeaders(String source, boolean producer) {
         var headers = new LinkedHashMap<String, String>();
         if (producer) headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
-        headers.put(SlackDeliveryRoute.SOURCE, CHANNEL + "/" + source);
-        headers.put(SlackDeliveryRoute.SOURCE_AUTHOR, ACTOR);
+        headers.put(SlackPersonInDelivery.SOURCE, CHANNEL + "/" + source);
+        headers.put(SlackPersonInDelivery.SOURCE_AUTHOR, ACTOR);
         return headers;
     }
 

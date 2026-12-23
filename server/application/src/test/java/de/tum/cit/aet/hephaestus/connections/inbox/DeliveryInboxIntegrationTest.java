@@ -163,6 +163,7 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 IntegrationKind.GITHUB,
                 "github.acme.repo-" + delivery + ".issues",
                 delivery,
+                false,
                 Map.of(),
                 "{}".getBytes(StandardCharsets.UTF_8))));
         long id = Objects.requireNonNull(

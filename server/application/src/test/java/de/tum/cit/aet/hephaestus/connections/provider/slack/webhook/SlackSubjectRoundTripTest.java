@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -36,20 +38,26 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldFilterTheSubjectsOfOneTeam() {
-        assertThat(EventSubject.teamFilter("slack", "T0ABC123")).isEqualTo("slack.T0ABC123.>");
+    void shouldNameTheTeamAsSlackWritesIt() {
+        var event = DERIVER.read(
+                MAPPER.readTree(
+                        "{\"team_id\":\"T.dotted\",\"event\":{\"type\":\"message\",\"channel_type\":\"channel\",\"channel\":\"C1\"}}"));
+
+        assertThat(event.subject()).isEqualTo("slack.T~dotted.C1.message");
+        assertThat(event.sender()).isEqualTo(new Team("https://slack.com", "T.dotted"));
+        assertThat(DERIVER.read(MAPPER.readTree("{\"event\":{\"type\":\"message\"}}"))
+                        .sender())
+                .as("nobody receives an event without a team")
+                .isNull();
     }
 
-    @Test
-    void slackTeamFilterMatchesPublishedSubjects() {
-        // The per-workspace filter must agree with the deriver's publish-side sanitisation (dots -> ~),
-        // so a filter built from the stored team id always matches the subjects the receiver publishes.
-        JsonNode payload = MAPPER.readTree(
-                "{\"type\":\"event_callback\",\"team_id\":\"T.dotted\",\"event\":{\"type\":\"message\",\"channel_type\":\"channel\",\"channel\":\"C1\"}}");
-        String subject = DERIVER.subjectFor(payload);
-        String filterPrefix = EventSubject.teamFilter("slack", "T.dotted");
-        assertThat(filterPrefix).isEqualTo("slack.T~dotted.>");
-        assertThat(subject).startsWith("slack.T~dotted.");
+    @ParameterizedTest
+    @CsvSource({"app_uninstalled, true", "tokens_revoked, true", "team_rename, false", "message, false"})
+    void shouldSayThatOnlyTheRemovalNoticesEndTheAccess(String type, boolean expected) {
+        var event = DERIVER.read(MAPPER.readTree(
+                "{\"team_id\":\"T1\",\"event\":{\"type\":\"%s\",\"channel\":\"app_uninstalled\"}}".formatted(type)));
+
+        assertThat(event.endsAccess()).isEqualTo(expected);
     }
 
     @Test

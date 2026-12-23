@@ -6,7 +6,6 @@ de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService call
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService calls setDisplayName | the write moves behind a service of connections.connection
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService uses the repository | it asks a service of connections.connection for the rows instead
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore uses the repository | it asks a service of connections.connection for the rows instead
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver uses the repository | it asks a service of connections.connection for the rows instead
 de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector calls setDisplayName | the write moves behind a service of connections.connection
 de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector uses the repository | it asks a service of connections.connection for the rows instead
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenLifecycleService calls setConfig | the write moves behind a service of connections.connection

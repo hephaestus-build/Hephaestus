@@ -2,16 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,7 +27,7 @@ class GitHubInstallationRecheck {
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationRecheck.class);
 
     private final GitHubAppTokenService appTokens;
-    private final ConnectionQueries connections;
+    private final InstallationConnector connector;
     private final GitHubInstallationBinding binding;
     private final InstallationListener work;
     private final TransactionTemplate transactions;
@@ -42,19 +36,9 @@ class GitHubInstallationRecheck {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void onActivated(ConnectionLifecycleEvent.Activated event) {
         if (event.kind() != IntegrationKind.GITHUB || !appTokens.isAppConfigured()) return;
-        activeInstallation(event).ifPresent(this::recheck);
-    }
-
-    private Optional<Long> activeInstallation(ConnectionLifecycleEvent.Activated event) {
-        return connections.findByWorkspaceId(event.workspaceId()).stream()
-                .filter(connection -> connection.id() == event.connectionId())
-                .filter(connection -> connection.state() == ConnectionState.ACTIVE)
-                .flatMap(connection ->
-                        connection.config() instanceof GitHubAppConfig app ? Stream.of(app) : Stream.empty())
-                // Another App does not know the installation, and its 404 does not mean that the installation is gone.
-                .filter(app -> Objects.equals(app.appId(), appTokens.appId()))
-                .flatMap(app -> Stream.ofNullable(app.installationId()))
-                .findFirst();
+        connector
+                .installationOfApp(event.workspaceId(), event.connectionId(), appTokens.appId())
+                .ifPresent(this::recheck);
     }
 
     private void recheck(long installationId) {
