@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { describe, test } from "node:test";
 
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
-import { minimatch } from "minimatch";
+import { Minimatch } from "minimatch";
 import { type Document, isMap } from "yaml";
 
 import {
@@ -20,6 +21,7 @@ import {
 	runStep,
 	step,
 } from "./ci-contract-support.ts";
+import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { asArray, asRecord, asString } from "./lib/json.ts";
 import { DRAFT_TIER_STEP, REUSED_DRAFT_STEP } from "./report-ci-latency.ts";
 import { REUSABLE_LEGS, draftRecord } from "./resolve-draft-run.ts";
@@ -56,22 +58,33 @@ const filters = asRecord(
 	"filters",
 );
 
+const compile = (pattern: string) => new Minimatch(pattern, { dot: true });
+
+/** Each filter's patterns, compiled once: one test matches every tracked file against them. */
+const matchers = Object.entries(filters).map(([name, value]) => {
+	const patterns = asArray(value, name).map((pattern) => asString(pattern, "path pattern"));
+	return {
+		name,
+		included: patterns.filter((pattern) => !pattern.startsWith("!")).map(compile),
+		excluded: patterns
+			.filter((pattern) => pattern.startsWith("!"))
+			.map((pattern) => compile(pattern.slice(1))),
+	};
+});
+
 /** The filter outputs for `files`, as `dorny/paths-filter` with `some-with-excludes` decides. */
 function filterOutputs(files: readonly string[]): Record<string, string> {
 	return Object.fromEntries(
-		Object.entries(filters).map(([name, value]) => {
-			const patterns = asArray(value, name).map((pattern) => asString(pattern, "path pattern"));
-			const matches = files.some(
-				(file) =>
-					patterns
-						.filter((pattern) => !pattern.startsWith("!"))
-						.some((pattern) => minimatch(file, pattern, { dot: true })) &&
-					patterns
-						.filter((pattern) => pattern.startsWith("!"))
-						.every((pattern) => !minimatch(file, pattern.slice(1), { dot: true })),
-			);
-			return [name, String(matches)];
-		}),
+		matchers.map(({ name, included, excluded }) => [
+			name,
+			String(
+				files.some(
+					(file) =>
+						included.some((pattern) => pattern.match(file)) &&
+						!excluded.some((pattern) => pattern.match(file)),
+				),
+			),
+		]),
 	);
 }
 
@@ -392,6 +405,10 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 				}
 			}
 		}
+		// GitHub skips a caller whose jobs all skip.
+		if (Object.values(inner).every(({ result }) => result === "skipped")) {
+			completions[name] = { result: "skipped" };
+		}
 	}
 	return {
 		legs: legs.toSorted(),
@@ -587,6 +604,35 @@ void describe("ci-contract: draft tier", () => {
 			),
 			[],
 		);
+	});
+
+	// The gate fails a merge group whose selected stage skipped, so its list must not name a stage that the
+	// stage's own condition skips for the same change.
+	void test("a merge group whose stages all pass is green for a change to any tracked file", async () => {
+		const verdict = runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results");
+		const gated = needsOf(cicd, "all-ci-passed");
+		// One tracked file for each distinct selection of filters. A sample path for each pattern would miss
+		// the files that several patterns match and those that a pattern excludes.
+		const changes = new Map(
+			execFileSync("git", ["ls-files", "-z"], {
+				encoding: "utf8",
+				env: environmentWithoutGitRepository(),
+				maxBuffer: 64 * 1024 * 1024,
+			})
+				.split("\0")
+				.filter(Boolean)
+				.map((file) => [JSON.stringify(filterOutputs([file])), file]),
+		);
+		assert.ok(changes.size > 10);
+		for (const file of changes.values()) {
+			const group = simulate({ draft: false, full: "false" }, filterOutputs([file]), "merge_group");
+			const results = Object.fromEntries(gated.map((name) => [name, group.results[name] ?? ""]));
+			const run = await runStep(render(verdict, results, group.outputs), {
+				NEEDS: JSON.stringify(jobsOf(results)),
+				MERGE_GROUP: "true",
+			});
+			assert.deepEqual(run.outputs, { status: "success" }, `${file}: ${run.diagnosis}`);
+		}
 	});
 
 	void test("a failed pull-request read leaves the draft tier for the fuller tier", () => {

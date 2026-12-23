@@ -714,6 +714,8 @@ Every cancel job is named `Stop the merge group early`.
 When it runs, its check is `Stop the merge group early / Cancel this run`.
 
 - The gate waits for every stage, and none of its prerequisite lists include cancel jobs.
+- In a merge group, the gate fails if a stage that the change selects was skipped.
+  The gate step names each of these stages with the `Changes` outputs that select it.
 - `Changesets` runs only in pull requests, so it has no cancel job.
 - A stage workflow has no cancel job.
 
