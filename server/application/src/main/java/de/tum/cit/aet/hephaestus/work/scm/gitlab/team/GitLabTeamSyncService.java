@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -203,6 +204,7 @@ public class GitLabTeamSyncService {
         // Phase C: Sync members per team
         int totalMembers = 0;
         boolean membersComplete = true;
+        var outage = new RepeatedOutage();
         for (Map.Entry<Long, Team> entry : syncedTeamsByNativeId.entrySet()) {
             String fullPath = teamFullPathsByNativeId.get(entry.getKey());
             if (fullPath != null) {
@@ -215,6 +217,7 @@ public class GitLabTeamSyncService {
                     }
                     totalMembers += members.synced();
                     membersComplete &= members.complete();
+                    outage.answered();
                 } catch (ConnectionEndedException e) {
                     throw e;
                 } catch (Exception e) {
@@ -223,6 +226,11 @@ public class GitLabTeamSyncService {
                             "Failed to sync members for team: teamSlug={}, error={}",
                             entry.getValue().getSlug(),
                             e.getClass().getSimpleName());
+                    outage.failed(e);
+                    if (outage.endsThePass()) {
+                        log.warn("Stopped team member sync: reason=twoFailedReadsInARow, groupPath={}", groupFullPath);
+                        break;
+                    }
                 }
             } else {
                 membersComplete = false;

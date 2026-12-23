@@ -155,6 +155,10 @@ total. Missing headers, duplicate IDs, a changed count, failed pages, cancellati
 leave that parent's notes untouched. GitLab can omit count headers for large listings. Those parents
 are not reconciled.
 
+A pass over notes, issue links or team members ends when two items in a row fail through an outage or a limit
+(`RepeatedOutage`). The client repeats each read during an outage, so a longer pass would wait for each item
+that is left. A single item that always fails does not end the pass. The next pass starts again.
+
 The reconciler captures candidates before listing, so notes inserted during the pass survive.
 Every missing candidate must also return 404 on a direct note read: offset pages can shift without changing their
 total. A successful read or any failed confirmation keeps that parent unchanged.

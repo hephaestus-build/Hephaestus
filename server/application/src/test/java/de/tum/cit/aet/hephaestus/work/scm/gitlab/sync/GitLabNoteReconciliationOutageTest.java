@@ -1,0 +1,163 @@
+package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.NoteIdProjection;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabNoteReconciliationService.Outcome;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
+import java.util.stream.LongStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import reactor.core.publisher.Mono;
+
+/** What a pass over the notes of a project asks while GitLab is down. */
+@Tag("unit")
+class GitLabNoteReconciliationOutageTest extends BaseUnitTest {
+    private static final long WORKSPACE = 1L;
+    private static final int PARENTS = 100;
+
+    @Mock
+    private IssueRepository issues;
+
+    @Mock
+    private IssueCommentRepository comments;
+
+    @Mock
+    private GitLabProjectAdmission admission;
+
+    @Mock
+    private GitLabOrganizationLinkService links;
+
+    private final AtomicInteger requests = new AtomicInteger();
+    private final Repository repository = TestEntities.repository(500L, "team/notes");
+
+    @BeforeEach
+    void setUp() {
+        repository.setNativeId(4001L);
+        GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 7L);
+        when(links.mayWriteRepository(WORKSPACE, repository)).thenReturn(true);
+        List<Issue> parents = LongStream.rangeClosed(1, PARENTS)
+                .mapToObj(number -> {
+                    var parent = new Issue();
+                    parent.setId(number);
+                    parent.setNumber((int) number);
+                    parent.setNativeId(100 + number);
+                    parent.setRepository(repository);
+                    return parent;
+                })
+                .toList();
+        when(issues.findLiveNoteParents(eq(500L), anyLong(), any()))
+                .thenReturn(parents)
+                .thenReturn(List.of());
+    }
+
+    @Test
+    void shouldStopAfterTheSecondParentWhenGitLabIsDown() {
+        haveOneNote(parent -> true);
+
+        var outcome = service(parent -> false).reconcileRepository(WORKSPACE, repository, null);
+
+        assertThat(outcome).isEqualTo(new Outcome(0, true, 2));
+        assertThat(requests).as("three attempts for each of the two reads").hasValue(2 * 3);
+    }
+
+    /** A parent without notes asks GitLab nothing, so it does not say that GitLab answers again. */
+    @Test
+    void shouldAlsoStopWhenParentsWithoutNotesStandBetween() {
+        haveOneNote(parent -> parent % 2 == 0);
+
+        service(parent -> false).reconcileRepository(WORKSPACE, repository, null);
+
+        assertThat(requests).hasValue(2 * 3);
+    }
+
+    @Test
+    void shouldCheckTheParentsBehindSingleOnesThatAlwaysFail() {
+        haveOneNote(parent -> true);
+
+        var outcome = service(parent -> parent != 3 && parent != 7).reconcileRepository(WORKSPACE, repository, null);
+
+        assertThat(outcome).isEqualTo(new Outcome(0, true, 2));
+        assertThat(requests).hasValue(PARENTS - 2 + 2 * 3);
+    }
+
+    private void haveOneNote(Predicate<Long> parents) {
+        when(comments.findNoteIdsByParentId(anyLong())).thenAnswer(call -> {
+            long parent = call.getArgument(0);
+            return parents.test(parent) ? List.of(new StoredNote(parent, 9000 + parent)) : List.of();
+        });
+    }
+
+    /** GitLab lists the stored note of each parent that it answers for. */
+    private GitLabNoteReconciliationService service(Predicate<Long> answers) {
+        var gitlab = GitLabCallsFixture.answeredBy(WORKSPACE, "https://gitlab.example", "token", request -> {
+            requests.incrementAndGet();
+            String path = request.url().getPath();
+            long parent = Long.parseLong(path.replaceFirst(".*/issues/(\\d+)/notes", "$1"));
+            if (!answers.test(parent))
+                return Mono.just(
+                        ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build());
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json")
+                    .header("X-Total", "1")
+                    .header("X-Page", "1")
+                    .header("X-Next-Page", "")
+                    .body("[{\"id\":" + (9000 + parent) + ",\"noteable_id\":" + (100 + parent) + "}]")
+                    .build());
+        });
+        var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
+        return new GitLabNoteReconciliationService(
+                issues,
+                comments,
+                mock(PullRequestReviewCommentRepository.class),
+                mock(PullRequestReviewThreadRepository.class),
+                new GitLabNoteClient(gitlab, properties, new GitLabItemIdentity(new SimpleMeterRegistry())),
+                mock(TransactionTemplate.class),
+                links,
+                mock(ApplicationEventPublisher.class),
+                Clock.systemUTC(),
+                admission);
+    }
+
+    private record StoredNote(Long id, Long nativeId) implements NoteIdProjection {
+        @Override
+        public Long getId() {
+            return id;
+        }
+
+        @Override
+        public Long getNativeId() {
+            return nativeId;
+        }
+    }
+}

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -19,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -143,6 +141,37 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
         assertThat(reads).hasValue(3);
     }
 
+    /** Each read asks three times during an outage, so a pass over every issue would wait for each of them. */
+    @Test
+    void shouldStopAfterTheSecondIssueWhenGitLabIsDown() {
+        AtomicInteger requests = new AtomicInteger();
+        GitLabIssueDependencySyncService reading = serviceAnswering(issues(1000), request -> {
+            requests.incrementAndGet();
+            return ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build();
+        });
+
+        SyncResult result = reading.syncDependenciesForRepository(SCOPE_ID, repository);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
+        assertThat(requests).hasValue(2 * 3);
+    }
+
+    @Test
+    void shouldReadTheOtherIssuesWhenSingleOnesAlwaysFail() {
+        AtomicInteger answered = new AtomicInteger();
+        GitLabIssueDependencySyncService reading = serviceAnswering(issues(10), request -> {
+            if (request.url().getPath().matches(".*/issues/[37]/links"))
+                return ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            answered.incrementAndGet();
+            return links("[]");
+        });
+
+        SyncResult result = reading.syncDependenciesForRepository(SCOPE_ID, repository);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
+        assertThat(answered).hasValue(8);
+    }
+
     private List<Issue> issues(int count) {
         return IntStream.rangeClosed(1, count)
                 .mapToObj(number -> {
@@ -159,7 +188,6 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
             List<Issue> issues, Function<ClientRequest, ClientResponse> answer) {
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         when(issueRepository.findAllIssuesByRepositoryId(REPO_ID)).thenReturn(issues);
-        when(issueRepository.findByIdWithBlockedBy(anyLong())).thenReturn(Optional.empty());
         return new GitLabIssueDependencySyncService(
                 issueRepository,
                 repositoryRepository,

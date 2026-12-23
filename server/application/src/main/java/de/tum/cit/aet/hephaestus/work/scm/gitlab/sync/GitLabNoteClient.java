@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
@@ -107,7 +108,7 @@ public class GitLabNoteClient {
         return null;
     }
 
-    /** Whether a direct read of each note returns 404. */
+    /** Whether a direct read of each note returns 404. An outage of GitLab goes on to the caller. */
     boolean confirmMissingNotes(
             GitLabProjectAdmission.ProjectRead read,
             String projectPath,
@@ -133,6 +134,7 @@ public class GitLabNoteClient {
                         nativeId);
                 return false;
             } catch (WebClientResponseException refusal) {
+                if (TransientFailures.isTransient(refusal)) throw refusal;
                 if (!(ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
                         instanceof ProviderReply.NotFound)) return false;
             }

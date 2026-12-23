@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -91,11 +92,13 @@ public class GitLabIssueDependencySyncService {
 
         int totalDeps = 0;
         int unread = 0;
+        var outage = new RepeatedOutage();
 
         for (Issue issue : issuesToProcess) {
             try {
                 int deps = processIssueDependencies(access, nativeId, issue, repository, read);
                 totalDeps += deps;
+                outage.answered();
             } catch (ProviderReply.ThrottleException limited) {
                 log.info(
                         "GitLab dependency sync stopped at the rate limit: project={}, until={}",
@@ -112,6 +115,12 @@ public class GitLabIssueDependencySyncService {
                         safeProjectPath,
                         issue.getNumber(),
                         e);
+                outage.failed(e);
+                if (outage.endsThePass()) {
+                    log.warn(
+                            "Stopped GitLab dependency sync: reason=twoFailedReadsInARow, project={}", safeProjectPath);
+                    return admission.current(read) ? SyncResult.abortedError(totalDeps) : SyncResult.completed(0);
+                }
             }
         }
 

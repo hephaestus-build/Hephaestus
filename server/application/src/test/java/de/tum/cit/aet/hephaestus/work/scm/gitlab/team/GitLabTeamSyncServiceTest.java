@@ -41,6 +41,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,8 +56,10 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.http.HttpHeaders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 class GitLabTeamSyncServiceTest extends BaseUnitTest {
@@ -165,7 +169,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     @ValueSource(booleans = {true, false})
     void shouldRemoveAnUnlistedTeamOnlyWhileThePathIsStillThatOfTheGroup(boolean stillThePath) {
         when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(7L));
-        when(graphQlClientProvider.forScope(anyLong())).thenReturn(client);
+        when(graphQlClientProvider.forScope(anyLong(), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
         ClientResponseField group = mock(ClientResponseField.class);
         when(group.toEntity(GitLabGroupResponse.class))
@@ -191,6 +195,52 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
 
         verify(teamProcessor, times(stillThePath ? 1 : 0)).delete(9L, PROVIDER_ID);
+    }
+
+    /** The client asks each read several times during an outage, so a pass over every team would wait for each of them. */
+    @Test
+    void shouldStopReadingMembersAfterTheSecondTeamWhenGitLabIsDown() {
+        when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(7L));
+        when(graphQlClientProvider.forScope(anyLong(), any())).thenReturn(client);
+        when(client.documentName(anyString())).thenReturn(request);
+        ClientResponseField group = mock(ClientResponseField.class);
+        when(group.toEntity(GitLabGroupResponse.class))
+                .thenReturn(new GitLabGroupResponse(
+                        "gid://gitlab/Group/7", ROOT, "Course", null, "https://gitlab.com/" + ROOT, null, null, null));
+        when(response.field("group")).thenReturn(group);
+        when(teamProcessor.processRoot(any(), anyString(), anyLong())).thenReturn(team);
+        ClientResponseField subgroups = mock(ClientResponseField.class);
+        when(subgroups.toEntityList(GitLabDescendantGroupResponse.class))
+                .thenReturn(LongStream.rangeClosed(101, 120)
+                        .mapToObj(id -> new GitLabDescendantGroupResponse(
+                                "gid://gitlab/Group/" + id,
+                                ROOT + "/team-" + id,
+                                "Team",
+                                null,
+                                null,
+                                "private",
+                                new GitLabDescendantGroupResponse.ParentRef("gid://gitlab/Group/7", ROOT)))
+                        .toList());
+        when(response.field("group.descendantGroups.nodes")).thenReturn(subgroups);
+        when(response.field("group.descendantGroups.pageInfo")).thenReturn(pageInfo);
+        var listed = new AtomicLong(100);
+        when(teamProcessor.process(any(), anyString(), anyLong())).thenAnswer(call -> {
+            var subteam = new Team();
+            subteam.setId(1000 + listed.incrementAndGet());
+            subteam.setNativeId(listed.get());
+            return subteam;
+        });
+        GraphQlClient.RequestSpec members = mock(GraphQlClient.RequestSpec.class);
+        when(members.variable(anyString(), any())).thenReturn(members);
+        when(client.documentName("GetGroupMembers")).thenReturn(members);
+        when(members.execute())
+                .thenReturn(
+                        Mono.error(WebClientResponseException.create(503, "", HttpHeaders.EMPTY, new byte[0], null)));
+
+        var result = service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
+
+        assertThat(result).isEqualTo(new GitLabTeamSyncService.Result(21, false));
+        verify(members, times(2)).execute();
     }
 
     @Test
