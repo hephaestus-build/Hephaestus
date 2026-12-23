@@ -274,7 +274,7 @@ Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
 ### Generated file drift
 
-`Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
+`Build → Generated API` regenerates `server/openapi.yaml`, `server/agent-gateway.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
 It also regenerates the configuration reference in `docs/admin/` and the diagrams in `docs/contributor/erd/`.
 If they differ from the commit, the job fails.
 

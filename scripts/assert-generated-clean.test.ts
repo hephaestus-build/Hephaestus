@@ -24,6 +24,7 @@ import { environmentForGitFixture } from "./lib/git-environment.ts";
 const checker = path.join(import.meta.dirname, "assert-generated-clean.ts");
 const apiPaths = [
 	"server/openapi.yaml",
+	"server/agent-gateway.yaml",
 	"webapp/src/api",
 	"extension/src/api",
 	"figma-plugin/src/api",
@@ -56,6 +57,7 @@ function fixture() {
 	git("config", "user.email", "test@example.invalid");
 	for (const file of [
 		"server/openapi.yaml",
+		"server/agent-gateway.yaml",
 		"webapp/src/api/client.ts",
 		"extension/src/api/client.ts",
 		"figma-plugin/src/api/client.ts",
@@ -88,6 +90,7 @@ function fixture() {
 
 for (const file of [
 	"server/openapi.yaml",
+	"server/agent-gateway.yaml",
 	"webapp/src/api/client.ts",
 	"extension/src/api/client.ts",
 	erdFile,
