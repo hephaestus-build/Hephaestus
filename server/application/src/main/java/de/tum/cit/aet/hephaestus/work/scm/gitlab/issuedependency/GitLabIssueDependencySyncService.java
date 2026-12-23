@@ -96,7 +96,7 @@ public class GitLabIssueDependencySyncService {
 
         for (Issue issue : issuesToProcess) {
             try {
-                int deps = processIssueDependencies(access, nativeId, issue, repository, read);
+                int deps = processIssueDependencies(access, nativeId, issue, repository, admission.renewed(read));
                 totalDeps += deps;
                 outage.answered();
             } catch (ProviderReply.ThrottleException limited) {

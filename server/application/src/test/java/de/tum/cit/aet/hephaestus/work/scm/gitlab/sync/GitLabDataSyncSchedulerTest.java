@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotF
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
@@ -85,6 +86,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -135,11 +137,13 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     private SyncJobHandle syncJobHandle;
 
     private final GitLabProjectSyncService projectSyncService = mock(GitLabProjectSyncService.class);
+    private final ActivityLedgerRepair activityLedgerRepair = mock(ActivityLedgerRepair.class);
 
     // The sync services a test sets; every other one is null, so its phase no-ops and the run reaches the sweep.
     private @Nullable GitLabGroupSyncService groupSyncService;
     private @Nullable GitLabLabelSyncService labelSyncService;
     private @Nullable GitLabIssueSyncService issueSyncService;
+    private @Nullable GitLabCommitBackfillService commitBackfillService;
     private @Nullable GitLabMergeRequestSyncService mergeRequestSyncService;
     private @Nullable GitLabCollaboratorSyncService collaboratorSyncService;
     private @Nullable GitLabGroupMemberSyncService groupMemberSyncService;
@@ -1017,6 +1021,45 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         verifyWarning(SyncPhase.ISSUES, "Issue type sync did not complete.");
     }
 
+    /** The merge requests go on with the renewed token. What follows them must write with it too. */
+    @Test
+    void shouldWriteWithTheRenewedTokenAfterItWasRenewedDuringTheMergeRequests() throws InterruptedException {
+        var mergeRequests = mock(GitLabMergeRequestSyncService.class);
+        var collaborators = mock(GitLabCollaboratorSyncService.class);
+        var backfill = mock(GitLabCommitBackfillService.class);
+        var subIssues = mock(GitLabSubIssueSyncService.class);
+        mergeRequestSyncService = mergeRequests;
+        collaboratorSyncService = collaborators;
+        commitBackfillService = backfill;
+        subIssueSyncService = subIssues;
+        Repository project = prepareProject();
+        project.setVisibility(Repository.Visibility.PRIVATE);
+        var start = projectAdmission.capture(WORKSPACE_ID, project).orElseThrow();
+        var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
+        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenAnswer(invocation -> {
+                    renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
+                    return new RecentSyncResult(SyncResult.completed(1), null);
+                });
+        when(collaborators.syncCollaboratorsForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenReturn(SyncResult.completed(1));
+        var refused = new ReaderListing.NotListable();
+        when(collaborators.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
+                .thenReturn(refused);
+        when(backfill.backfillCommits(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
+        when(subIssues.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenReturn(SyncResult.completed(1));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(collaborators).syncCollaboratorsForRepository(WORKSPACE_ID, project, renewed.get());
+        verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.COLLABORATORS), any());
+        verify(syncTargetProvider).recordRepositoryReaders(any(), eq(refused));
+        verify(backfill).backfillCommits(WORKSPACE_ID, project, renewed.get());
+        verify(activityLedgerRepair).reconcileRepository(WORKSPACE_ID, 99L);
+        verify(subIssues).syncSubIssuesForRepository(WORKSPACE_ID, project, renewed.get());
+    }
+
     /**
      * The readers follow the collaborators: a collaborator that the mirror drops moves every monitor's proof on, so a
      * listing that began before would be discarded.
@@ -1175,7 +1218,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
                 mock(GitLabGraphQlClientProvider.class),
                 mock(WorkspaceActorSelector.class),
                 projectSyncService,
-                mock(ActivityLedgerRepair.class),
+                activityLedgerRepair,
                 projectAdmission,
                 labelSyncService,
                 null,
@@ -1183,7 +1226,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
                 mergeRequestSyncService,
                 collaboratorSyncService,
                 null,
-                null,
+                commitBackfillService,
                 mergeRequestLinker,
                 subIssueSyncService,
                 null);

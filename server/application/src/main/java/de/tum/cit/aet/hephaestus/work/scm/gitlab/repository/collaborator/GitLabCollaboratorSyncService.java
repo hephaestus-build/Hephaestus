@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -113,7 +114,7 @@ public class GitLabCollaboratorSyncService {
      * transaction that also removes the collaborators it no longer lists and records the listing as proof of who may
      * read the project. Anything less changes no collaborator, because a collaborator is a team member through
      * {@code GitLabTeamSyncService} and a false removal here would revoke a student's workspace access. It only clears
-     * that proof.
+     * that proof. A complete listing during which the token was renewed changes nothing, and the next run repeats it.
      *
      * @param scopeId      the workspace scope ID
      * @param repository   the repository to sync collaborators for
@@ -168,9 +169,11 @@ public class GitLabCollaboratorSyncService {
             return incomplete(repositoryId);
         }
         Collection<ListedCollaborator> listed = listing.get().members();
+        var held = new AtomicBoolean();
         Integer synced = transactionTemplate.execute(status -> {
             // The monitor, the connection or the group link may have changed while GitLab was being read.
-            if (!admission.hold(read) || !organizationLinkService.mayWriteRepository(scopeId, repository)) {
+            held.set(admission.hold(read));
+            if (!held.get() || !organizationLinkService.mayWriteRepository(scopeId, repository)) {
                 return null;
             }
             // Claim the generation before writing any user or collaborator.
@@ -201,6 +204,11 @@ public class GitLabCollaboratorSyncService {
             removeStaleCollaborators(repositoryId, syncedUserIds);
             return syncedUserIds.size();
         });
+        if (!held.get() && admission.current(read)) {
+            // This listing proves nothing, and it says nothing against the last one either.
+            log.info("Skipped collaborator changes: reason=tokenRenewed, projectPath={}", safeProjectPath);
+            return SyncResult.abortedError(0);
+        }
         if (synced == null) {
             log.warn(
                     "Skipped collaborator changes: reason=userNotResolvedOrRepositoryNotThisScopes, projectPath={}",

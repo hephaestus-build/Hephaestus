@@ -131,6 +131,26 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         verifyNoInteractions(users, collaboratorRepository);
     }
 
+    /** A listing that a renewal overtook proves nothing, but it says nothing against the last proof. */
+    @Test
+    void shouldKeepTheLastProofWhenTheTokenIsRenewedDuringTheListing() {
+        Repository project = project();
+        List<RepositoryCollaborator> stored = stored(
+                project,
+                new RepositoryCollaborator(project, user(22L, "former"), RepositoryCollaborator.Permission.WRITE));
+        var users = mock(GitLabUserService.class);
+        var client = productionCodecClient(page(STUDENT));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+        var start = projectAdmission.capture(2L, project).orElseThrow();
+        GitLabAdmissionTestFixtures.renew(projectAdmission, start);
+
+        var result = service(users).syncCollaboratorsForRepository(2L, project, start);
+
+        assertThat(result.isCompleted()).isFalse();
+        assertThat(stored).hasSize(1);
+        verifyNoInteractions(users, observations);
+    }
+
     @Test
     void shouldGrantOnlyTheNamedMemberWhenTheProductionCodecsReadAPendingInvitationBesideThem() {
         Repository project = project();

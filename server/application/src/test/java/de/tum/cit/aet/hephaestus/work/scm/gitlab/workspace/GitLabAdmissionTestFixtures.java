@@ -96,6 +96,38 @@ public final class GitLabAdmissionTestFixtures {
                         any()))
                 .thenReturn(Optional.of(read));
         lenient().when(admission.renewed(read)).thenReturn(read);
+        grant(admission, read);
+        return read;
+    }
+
+    /** Renews the token of {@code start}: a job goes on with it, but only the returned read may write. */
+    public static GitLabProjectAdmission.ProjectRead renew(
+            GitLabProjectAdmission admission, GitLabProjectAdmission.ProjectRead start) {
+        var began = start.connection();
+        var token = began.fencingToken();
+        var renewed = new GitLabProjectAdmission.ProjectRead(
+                new GitLabProjectAdmission.ConnectionRead(
+                        new ConnectionFencingToken(
+                                token.connectionId(),
+                                token.kind(),
+                                token.lifecycleGeneration(),
+                                token.credentialGeneration() + 1),
+                        began.workspaceId(),
+                        began.providerId(),
+                        began.serverUrl(),
+                        began.groupPath(),
+                        began.originalMonitors()),
+                start.repositoryId(),
+                start.nativeId(),
+                start.monitorId());
+        grant(admission, renewed);
+        lenient().doReturn(renewed).when(admission).renewed(start);
+        lenient().doReturn(true).when(admission).current(start);
+        lenient().doReturn(false).when(admission).hold(start);
+        return renewed;
+    }
+
+    private static void grant(GitLabProjectAdmission admission, GitLabProjectAdmission.ProjectRead read) {
         lenient().doReturn(true).when(admission).hold(read);
         lenient().doAnswer(invocation -> admission.hold(read)).when(admission).current(read);
         lenient()
@@ -115,6 +147,5 @@ public final class GitLabAdmissionTestFixtures {
                 })
                 .when(admission)
                 .write(eq(read), ArgumentMatchers.<Supplier<@Nullable Object>>any());
-        return read;
     }
 }

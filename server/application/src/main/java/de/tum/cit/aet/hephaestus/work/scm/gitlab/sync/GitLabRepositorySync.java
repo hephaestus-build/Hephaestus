@@ -559,7 +559,10 @@ public class GitLabRepositorySync {
             // Collaborators
             if (collaboratorSync != null) {
                 try {
-                    SyncResult r = collaboratorSync.syncCollaboratorsForRepository(session.scopeId(), repo, read);
+                    // The token may be renewed since the sync of the project began. This listing starts with the token
+                    // of now, so its proof is written with it.
+                    var listing = admission.renewed(read);
+                    SyncResult r = collaboratorSync.syncCollaboratorsForRepository(session.scopeId(), repo, listing);
                     if (!admission.current(read)) continue;
                     totalCollaborators += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
@@ -575,7 +578,7 @@ public class GitLabRepositorySync {
                     }
                     if (rtmId != null && r.isCompleted()) {
                         admission.runWrite(
-                                read,
+                                listing,
                                 () -> syncTargetProvider.updateSyncTimestamp(
                                         rtmId, SyncType.COLLABORATORS, Instant.now()));
                     }
@@ -608,7 +611,7 @@ public class GitLabRepositorySync {
             // runs only when no backfill bean exists.
             if (commitBackfill != null) {
                 try {
-                    SyncResult r = commitBackfill.backfillCommits(session.scopeId(), repo, read);
+                    SyncResult r = commitBackfill.backfillCommits(session.scopeId(), repo, admission.renewed(read));
                     if (!admission.current(read)) continue;
                     totalCommits += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
@@ -776,7 +779,8 @@ public class GitLabRepositorySync {
             if (read == null || !admission.current(read)) continue;
             try {
                 admission.runWrite(
-                        read, () -> activityLedgerRepair.reconcileRepository(session.scopeId(), repo.getId()));
+                        admission.renewed(read),
+                        () -> activityLedgerRepair.reconcileRepository(session.scopeId(), repo.getId()));
             } catch (RuntimeException e) {
                 if (!admission.current(read)) continue;
                 log.warn(
@@ -813,9 +817,10 @@ public class GitLabRepositorySync {
      * the project's sync goes on.
      */
     private void listReaders(
-            Long scopeId, Long monitorId, Repository project, GitLabProjectAdmission.ProjectRead read) {
+            Long scopeId, Long monitorId, Repository project, GitLabProjectAdmission.ProjectRead start) {
         if (collaboratorSync == null) return;
         try {
+            var read = admission.renewed(start);
             var readersRead = syncTargetProvider.beginReadersProof(
                     scopeId, monitorId, read.nativeId(), read.connection().providerId());
             ReaderListing listing = collaboratorSync.listReaders(scopeId, project.getNameWithOwner(), read.nativeId());
@@ -862,7 +867,8 @@ public class GitLabRepositorySync {
             }
             if (subIssueSync != null) {
                 try {
-                    SyncResult r = subIssueSync.syncSubIssuesForRepository(session.scopeId(), repo, read);
+                    SyncResult r =
+                            subIssueSync.syncSubIssuesForRepository(session.scopeId(), repo, admission.renewed(read));
                     if (!admission.current(read)) continue;
                     totalSubIssues += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {

@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmissio
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -170,6 +173,24 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
         assertThat(answered).hasValue(8);
+    }
+
+    @Test
+    void shouldStoreTheLinksOfEachIssueWithTheTokenOfItsOwnRead() {
+        var issues = issues(2);
+        var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
+        GitLabIssueDependencySyncService reading = serviceAnswering(issues, request -> {
+            if (renewed.get() == null) {
+                var start = projectAdmission.capture(SCOPE_ID, repository).orElseThrow();
+                renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
+            }
+            return links("[]");
+        });
+
+        reading.syncDependenciesForRepository(SCOPE_ID, repository);
+
+        verify(issueRepository, never()).findByIdWithBlockedBy(1001L);
+        verify(issueRepository).findByIdWithBlockedBy(1002L);
     }
 
     private List<Issue> issues(int count) {
