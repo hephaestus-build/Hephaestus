@@ -76,6 +76,7 @@ class GitHubReadbackLiveTest {
                 String.valueOf(head.get("baseRefOid")),
                 String.valueOf(head.get("headRefOid")));
         var provider = mock(GitHubGraphQlClientProvider.class);
+        when(provider.getRateLimitRemaining(anyLong())).thenReturn(5000);
         when(provider.forScope(anyLong())).thenReturn(client);
         when(provider.forWrites(anyLong(), any())).thenReturn(client);
         var nodeIds = mock(GitHubPrNodeIdResolver.class);

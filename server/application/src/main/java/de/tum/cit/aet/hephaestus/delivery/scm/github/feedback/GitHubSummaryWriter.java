@@ -92,10 +92,6 @@ public class GitHubSummaryWriter implements SummaryWriter {
             throw new FeedbackDeliveryException(
                     "Cannot edit a GitHub comment in place. The external comment id is missing.");
         }
-        if (gitHubProvider.isRateLimitCritical(scopeId)) {
-            return CopyUpdateReceipt.transientFailure(
-                    content.copyId(), "The GitHub rate limit is critical for scope " + scopeId);
-        }
 
         ClientGraphQlResponse response;
         // A pull request summary is the body of its feedback review; any other summary is an issue comment.

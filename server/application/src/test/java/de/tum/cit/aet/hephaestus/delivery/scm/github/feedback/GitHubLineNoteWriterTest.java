@@ -2,13 +2,10 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -54,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.graphql.GraphQlRequest;
+import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
@@ -91,8 +89,11 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     private final List<Map<String, Object>> threads = new ArrayList<>();
     private boolean loseSubmit;
     private @Nullable String providerHead = COMMIT;
-    private @Nullable RuntimeException headFailure;
     private boolean failDelete;
+
+    /** GitHub answers no call while this is set. */
+    private boolean limited;
+
     private int failThread;
     private int createdThreads;
     private int createdReviews;
@@ -103,6 +104,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         writer = new GitHubLineNoteWriter(
                 provider, resolver, guard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
         var client = mock(HttpGraphQlClient.class);
+        lenient().when(provider.getRateLimitRemaining(1L)).thenReturn(5000);
         lenient().when(provider.forScope(1L)).thenReturn(client);
         lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
         lenient().when(resolver.resolve(1L, "owner", "repo", 42)).thenReturn("PR_42");
@@ -415,7 +417,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     void shouldRecoverAfterTheRateLimitStopsPrivateDraftCreation() {
         failThread = 2;
         writer.postPackage(TARGET, publication(), (ids, done) -> true);
-        when(provider.isRateLimitCritical(1L)).thenReturn(true);
+        limited = true;
         var before = List.copyOf(writes);
         var publication = publication();
         try (var logs = new LogCapture(GitHubLineNoteWriter.class)) {
@@ -432,7 +434,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
         }
         assertThat(writes).isEqualTo(before);
-        when(provider.isRateLimitCritical(1L)).thenReturn(false);
+        limited = false;
         failThread = 0;
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
                         .receipts())
@@ -509,28 +511,22 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @Test
-    void shouldNotReadTheHeadWhileTheRateLimitIsCritical() {
-        when(provider.isRateLimitCritical(1L)).thenReturn(true);
-        providerHead = "c".repeat(40);
+    void shouldSayThatALimitStopsTheHeadReadAndTheReadback() {
+        limited = true;
+
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
-        verify(provider, never()).forWrites(anyLong(), any());
+        assertThat(writer.findPosted(TARGET, publication())).isNull();
     }
 
     @Test
-    void shouldLetTheSendWaitWhenTheHeadReadSpendsTheLastOfTheBudget() {
-        when(provider.isRateLimitCritical(1L)).thenReturn(false, true);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
-    }
+    void shouldSendFeedbackWhileGitHubStillAnswersAlsoWithFewCallsLeft() {
+        when(provider.getRateLimitRemaining(1L))
+                .thenReturn(publication().notes().size() + 6);
 
-    @Test
-    void shouldWaitForTheHeadWhenGitHubLimitsItsRead() {
-        headFailure = new GraphQlTransportException(
-                "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class));
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
-
-        headFailure = new GraphQlTransportException(
-                "unreachable", new IllegalStateException("no answer"), mock(GraphQlRequest.class));
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.CURRENT);
+        assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
+                        .receipts())
+                .allMatch(CopyReceipt::acknowledged);
     }
 
     @Test
@@ -550,8 +546,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
     @Test
     void shouldWaitWithoutAWriteWhenTheReadsBeforeItSpendTheLastOfTheBudget() {
-        when(provider.isRateLimitCritical(1L)).thenReturn(false, true);
         var publication = publication();
+        when(provider.getRateLimitRemaining(1L)).thenReturn(publication.notes().size() + 5);
         var fenced = new AtomicInteger();
 
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> fenced.incrementAndGet() > 0))
@@ -635,6 +631,10 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     private ClientGraphQlResponse answer(String document, Map<String, Object> variables) {
+        if (limited)
+            throw new GraphQlTransportException(
+                    new ProviderReply.ThrottleException(Instant.now().plusSeconds(60)),
+                    mock(ClientGraphQlRequest.class));
         var fields = new HashMap<String, Object>();
         switch (document) {
             case "GetFeedbackReviews" -> {
@@ -654,7 +654,6 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                         Map.of("nodes", reviews, "pageInfo", Map.of("hasNextPage", false)));
             }
             case "GetFeedbackPullRequestHead" -> {
-                if (headFailure != null) throw headFailure;
                 if (providerHead == null) throw new IllegalStateException("GitHub did not answer");
                 fields.put("repository.pullRequest.headRefOid", providerHead);
             }

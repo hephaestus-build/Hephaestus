@@ -63,6 +63,9 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
 
     private static final int MAX_THREAD_PAGES = 20;
 
+    /** To create the review, read it back with its threads, submit it, and read both again. */
+    private static final int CALLS_BESIDE_THE_NOTES = 6;
+
     private final GitHubGraphQlClientProvider gitHubProvider;
 
     private final GitHubPrNodeIdResolver prNodeIdResolver;
@@ -93,7 +96,6 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         long workspace = target.item().workspaceId();
         String reviewed = commitOid(target);
         if (reviewed == null) return LiveHead.READ_FAILED;
-        if (gitHubProvider.isRateLimitCritical(workspace)) return LiveHead.RATE_LIMITED;
         try {
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
             String head = execute(
@@ -103,9 +105,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                     .field("repository.pullRequest.headRefOid")
                     .getValue();
             if (head == null || head.isBlank()) return LiveHead.READ_FAILED;
-            if (!head.equalsIgnoreCase(reviewed)) return LiveHead.MOVED;
-            // The package needs the rest of the budget: a read that spent it lets the send wait, not fail.
-            return gitHubProvider.isRateLimitCritical(workspace) ? LiveHead.RATE_LIMITED : LiveHead.CURRENT;
+            return head.equalsIgnoreCase(reviewed) ? LiveHead.CURRENT : LiveHead.MOVED;
         } catch (RuntimeException unknown) {
             return ProviderReply.causeOf(unknown, ProviderReply.ThrottleException.class) == null
                     ? LiveHead.READ_FAILED
@@ -121,8 +121,6 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         boolean submitting = false;
         String staged = null;
         try {
-            if (gitHubProvider.isRateLimitCritical(workspace))
-                return notSent(target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
             String commit = commitOid(target);
             if (commit == null)
                 return notSent(target, publication, CopyNotSentReason.REVIEWED_VERSION_UNREADABLE, Level.WARN);
@@ -156,8 +154,9 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                             commit,
                             "threads",
                             List.of());
-            // The reads above can have spent the budget that the review needs.
-            if (gitHubProvider.isRateLimitCritical(workspace))
+            // The reads above can have spent the calls that the package needs. After the write start it cannot wait.
+            if (gitHubProvider.getRateLimitRemaining(workspace)
+                    < publication.notes().size() + CALLS_BESIDE_THE_NOTES)
                 return notSent(target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
             egressGuard.requireDeliveryAllowed("github.publish-feedback-package");
             // A refused fence started nothing: the copies stay as they were.
@@ -181,7 +180,6 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                     if (!copy.verified()) return publication.attempted();
                     continue;
                 }
-                if (gitHubProvider.isRateLimitCritical(workspace)) return publication.attempted();
                 if (!fence.beforeCreate(List.of(), List.of()))
                     return discarded(target, pending, publication, Level.INFO);
                 var input = buildThread(note.anchor(), postedBody(footer, note));
@@ -212,8 +210,14 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             throw suppressed;
         } catch (RuntimeException unknown) {
             // A timeout can follow submission; only readback may establish success on the next attempt.
-            if (!fenced)
-                return notSent(target, publication, FeedbackDeliveryException.beforeWrite(unknown), Level.WARN);
+            if (!fenced) {
+                var reason = FeedbackDeliveryException.beforeWrite(unknown);
+                return notSent(
+                        target,
+                        publication,
+                        reason,
+                        reason == CopyNotSentReason.RATE_LIMITED ? Level.INFO : Level.WARN);
+            }
             return submitting || staged == null
                     ? publication.attempted()
                     : discarded(target, staged, publication, Level.WARN);
@@ -244,7 +248,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     @Override
     public @Nullable List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication) {
         long workspace = target.item().workspaceId();
-        if (gitHubProvider.isRateLimitCritical(workspace) || commitOid(target) == null) return null;
+        if (commitOid(target) == null) return null;
         try {
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
             String commit = Objects.requireNonNull(commitOid(target));

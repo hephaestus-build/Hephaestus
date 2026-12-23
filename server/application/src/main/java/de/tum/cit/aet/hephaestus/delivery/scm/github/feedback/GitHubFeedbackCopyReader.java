@@ -30,6 +30,10 @@ import tools.jackson.databind.json.JsonMapper;
 public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
     // Explicit nulls carry provider facts, such as an absent editor. API output inclusion cannot remove them.
     private static final JsonMapper PROVIDER_JSON = new JsonMapper();
+
+    /** To read the copy and change it, and then to find its pull request and read the copy again. */
+    private static final int CALLS_OF_AN_EDIT = 4;
+
     private final GitHubGraphQlClientProvider provider;
     private final GitHubPrNodeIdResolver subjects;
     private final ScmFeedbackTargetResolver targets;
@@ -40,14 +44,19 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     @Override
+    public void checkEditLimit(FeedbackTarget target) {
+        long workspace = target.item().workspaceId();
+        if (provider.getRateLimitRemaining(workspace) < CALLS_OF_AN_EDIT)
+            throw new ProviderReply.ThrottleException(
+                    Objects.requireNonNullElseGet(provider.getRateLimitResetAt(workspace), Instant::now));
+    }
+
+    @Override
     public List<CopyReadback> read(FeedbackTarget target, List<CopyReadRequest> copies) {
         if (copies.isEmpty()) return List.of();
         if (copies.size() > 31) throw new IllegalArgumentException("A package has at most 31 copies");
         long workspace = target.item().workspaceId();
         try {
-            if (provider.isRateLimitCritical(workspace))
-                throw new ProviderReply.ThrottleException(
-                        Objects.requireNonNullElseGet(provider.getRateLimitResetAt(workspace), Instant::now));
             String subject = subjects.resolveSubject(workspace, targets.subject(target, kind()));
             var ids = copies.stream()
                     .map(GitHubFeedbackCopyReader::nodeId)

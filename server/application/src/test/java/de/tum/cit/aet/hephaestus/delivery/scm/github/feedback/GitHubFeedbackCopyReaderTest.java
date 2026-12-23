@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -21,6 +22,8 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.GraphQlRequest;
+import org.springframework.graphql.client.GraphQlTransportException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -59,16 +62,30 @@ class GitHubFeedbackCopyReaderTest {
     @Test
     void shouldTellTheCallerUntilWhenGitHubLimitsTheRead() {
         var reset = Instant.parse("2026-01-01T10:00:00Z");
+        var limited = new GraphQlTransportException(
+                "limited", new ProviderReply.ThrottleException(reset), mock(GraphQlRequest.class));
+        var subjects = mock(GitHubPrNodeIdResolver.class);
+        when(subjects.resolveSubject(1, "group/repo#3")).thenThrow(limited);
+        var reader = new GitHubFeedbackCopyReader(
+                mock(GitHubGraphQlClientProvider.class), subjects, ScmFeedbackFixtures.resolver());
+
+        assertThatThrownBy(() -> reader.read(target(), List.of(request(true)))).isSameAs(limited);
+    }
+
+    @Test
+    void shouldSayUntilWhenAnEditWaitsForGitHub() {
+        var reset = Instant.parse("2026-01-01T10:00:00Z");
         var provider = mock(GitHubGraphQlClientProvider.class);
-        when(provider.isRateLimitCritical(1L)).thenReturn(true);
+        when(provider.getRateLimitRemaining(1L)).thenReturn(3, 4);
         when(provider.getRateLimitResetAt(1L)).thenReturn(reset);
         var reader = new GitHubFeedbackCopyReader(
                 provider, mock(GitHubPrNodeIdResolver.class), ScmFeedbackFixtures.resolver());
 
-        assertThatThrownBy(() -> reader.read(target(), List.of(request(true))))
+        assertThatThrownBy(() -> reader.checkEditLimit(target()))
                 .isInstanceOfSatisfying(
                         ProviderReply.ThrottleException.class,
                         limit -> assertThat(limit.until()).isEqualTo(reset));
+        assertThatCode(() -> reader.checkEditLimit(target())).doesNotThrowAnyException();
     }
 
     @Test
