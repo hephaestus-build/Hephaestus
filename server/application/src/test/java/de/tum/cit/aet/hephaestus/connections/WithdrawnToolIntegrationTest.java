@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Objects;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +54,12 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void clean() {
+        databaseTestUtils.cleanDatabase();
+    }
+
+    /** The database is shared, and a server without this tool cannot read the settings of a connection of it. */
+    @AfterEach
+    void removeTheConnectionsOfTheTool() {
         databaseTestUtils.cleanDatabase();
     }
 

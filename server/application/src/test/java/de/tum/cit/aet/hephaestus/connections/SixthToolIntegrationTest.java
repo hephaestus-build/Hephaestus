@@ -64,6 +64,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -132,6 +133,12 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         received.erased().clear();
         received.removed().clear();
         received.answers().clear();
+    }
+
+    /** The database is shared, and a server without this tool cannot read the settings of a connection of it. */
+    @AfterEach
+    void removeTheConnectionsOfTheTool() {
+        databaseTestUtils.cleanDatabase();
     }
 
     @Test
