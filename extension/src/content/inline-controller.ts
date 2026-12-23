@@ -5,16 +5,12 @@ import {
 	type ShadowRootContentScriptUi,
 } from "wxt/utils/content-script-ui/shadow-root";
 
-import { alignToTitle } from "~/content/align";
 import {
-	findListRows,
 	findReportSlot,
 	gitLabPageAllowed,
-	INSPECT_TAG,
 	REPORT_HOST_TAG,
 	type ReportSlot,
 } from "~/content/anchors";
-import { createInspectButton, setInspectExpanded, WORK_NUMBER } from "~/content/inspect-button";
 import { type ReportFrame, renderReport } from "~/content/report-host";
 import { DARK_SCHEME_QUERY, providerTheme, THEME_ATTRIBUTES } from "~/content/theme";
 import {
@@ -26,15 +22,8 @@ import {
 	type PageToFrame,
 	PROVIDER_PARAMETER,
 	THEME_PARAMETER,
-	WORK_PARAMETER,
 } from "~/shared/frame-messages";
-import {
-	type ListPage,
-	parseListPage,
-	parseWorkPage,
-	type WorkPage,
-	type WorkPageProvider,
-} from "~/shared/work-url";
+import { parseWorkPage, type WorkPageProvider } from "~/shared/work-url";
 import reportCss from "~/content/report.css?inline";
 
 /**
@@ -57,12 +46,6 @@ function frameProvider(provider: WorkPageProvider): FrameProvider {
 	return provider === "GITHUB" ? "github" : "gitlab";
 }
 
-function withoutFragment(href: string): string {
-	const url = new URL(href);
-	url.hash = "";
-	return url.href;
-}
-
 function sendTheme(iframe: HTMLIFrameElement, theme: FramePalette): void {
 	const message: PageToFrame = { type: "hephaestus:theme", theme };
 	iframe.contentWindow?.postMessage(message, frameOrigin());
@@ -83,20 +66,6 @@ function markHost(
 	host.dataset.theme = isDarkPalette(theme) ? "dark" : "light";
 }
 
-/** Lines a list row's preview up with its title now and whenever the row is laid out again. */
-function alignedPreview(host: HTMLElement, slot: ReportSlot): ResizeObserver | undefined {
-	const title = slot.alignWith;
-	if (title === undefined) {
-		return undefined;
-	}
-	alignToTitle(host, title);
-	const observer = new ResizeObserver(() => {
-		alignToTitle(host, title);
-	});
-	observer.observe(slot.parent);
-	return observer;
-}
-
 /** Whether two slots put the report in the same place: same parent and neighbour. */
 function sameSlot(a: ReportSlot, b: ReportSlot): boolean {
 	return a.parent === b.parent && a.before === b.before;
@@ -111,8 +80,6 @@ interface Mounted {
 	open: string;
 	ready: boolean;
 	timer: number;
-	/** Keeps a list row's preview lined up with its title while the row's layout changes. */
-	aligned: ResizeObserver | undefined;
 }
 
 /**
@@ -125,10 +92,6 @@ interface Mounted {
  * both call it: other work replaces the report, a replaced or moved slot (the conversation and the
  * diff each have one) re-mounts it, and a page without a slot has none. What the reader had open is
  * the frame's to remember, with the worker, never the page's.
- *
- * On a repository's list, each recognised row gets the same inspect button, and nothing is looked up
- * until the reader presses one. Then a single preview — the same report, about that row's work — opens
- * inside the row; pressing it again, pressing another row's, or moving through the list closes it.
  */
 export class InlineController {
 	readonly #ctx: ContentScriptContext;
@@ -140,10 +103,6 @@ export class InlineController {
 	#pending: { key: string; slot: ReportSlot } | undefined;
 	/** The address the last sync judged, which may be ahead of a `location` not yet committed. */
 	#href = "";
-	/** The address of the list the tab shows, filters and page included, when it shows one. */
-	#list: string | undefined;
-	/** The canonical address of the list row whose preview is open. */
-	#open: string | undefined;
 
 	constructor(ctx: ContentScriptContext) {
 		this.#ctx = ctx;
@@ -167,7 +126,6 @@ export class InlineController {
 		});
 		ctx.onInvalidated(() => {
 			theme.disconnect();
-			this.#leaveList();
 			this.#unmount();
 		});
 	}
@@ -191,95 +149,17 @@ export class InlineController {
 	 */
 	sync(href: string = location.href): void {
 		this.#href = href;
-		const projectPage = gitLabPageAllowed(document.body);
 		const page = parseWorkPage(href);
-		if (page !== undefined && (page.provider === "GITHUB" || projectPage)) {
-			this.#leaveList();
+		if (page !== undefined && (page.provider === "GITHUB" || gitLabPageAllowed(document.body))) {
 			const slot = findReportSlot(document, page.provider);
 			this.#show(page.canonicalUrl, page.provider, slot);
 			return;
 		}
-		const list = parseListPage(href);
-		if (list !== undefined && (list.provider === "GITHUB" || projectPage)) {
-			this.#syncList(list, href);
-			return;
-		}
-		this.#leaveList();
 		this.#unmount();
 	}
 
-	/**
-	 * Keeps exactly one inspect control on each row, for the work the row names now, and the one open
-	 * preview inside its row. A provider may reuse a row for other work, so a control for anything else
-	 * goes, and a preview whose work no row names any longer closes.
-	 */
-	#syncList(page: ListPage, href: string): void {
-		const address = withoutFragment(href);
-		if (this.#list !== address) {
-			// Another list, or the same list filtered or paged: a preview was about a row of the list as
-			// it was, and the worker refuses it from here on.
-			this.#open = undefined;
-		}
-		this.#list = address;
-		const provider = frameProvider(page.provider);
-		const rows = findListRows(document, page);
-		const kept = new Set<Element>();
-		for (const { after, work } of rows) {
-			const next = after.nextElementSibling;
-			let control =
-				next?.localName === INSPECT_TAG && next.getAttribute(WORK_NUMBER) === String(work.number)
-					? next
-					: undefined;
-			if (control === undefined) {
-				control = createInspectButton(work, provider, (target) => {
-					this.#toggle(target);
-				});
-				after.after(control);
-			}
-			setInspectExpanded(control, work.canonicalUrl === this.#open);
-			kept.add(control);
-		}
-		for (const control of document.querySelectorAll(INSPECT_TAG)) {
-			if (!kept.has(control)) {
-				control.remove();
-			}
-		}
-		const open = rows.find(({ work }) => work.canonicalUrl === this.#open);
-		if (open === undefined) {
-			this.#open = undefined;
-			this.#unmount();
-			return;
-		}
-		this.#show(open.work.canonicalUrl, page.provider, open.preview, open.work);
-	}
-
-	#toggle(work: WorkPage): void {
-		this.#open = this.#open === work.canonicalUrl ? undefined : work.canonicalUrl;
-		this.sync(this.#href);
-	}
-
-	/** Leaves list mode: its buttons go, and so does any preview. */
-	#leaveList(): void {
-		if (this.#list === undefined) {
-			return;
-		}
-		this.#list = undefined;
-		this.#open = undefined;
-		for (const button of document.querySelectorAll(INSPECT_TAG)) {
-			button.remove();
-		}
-	}
-
-	/**
-	 * Keeps the report for `key` in `slot`, or none without a slot. `row` is the list row a preview is
-	 * about; without it the report is about the tab's own page.
-	 */
-	#show(
-		key: string,
-		provider: WorkPageProvider,
-		slot: ReportSlot | undefined,
-		row?: WorkPage,
-	): void {
+	/** Keeps the report for `key` in `slot`, or none without a slot. */
+	#show(key: string, provider: WorkPageProvider, slot: ReportSlot | undefined): void {
 		if (slot === undefined) {
 			this.#unmount();
 			return;
@@ -298,7 +178,7 @@ export class InlineController {
 			return;
 		}
 		this.#unmount();
-		void this.#mount(key, provider, slot, row);
+		void this.#mount(key, provider, slot);
 	}
 
 	/**
@@ -306,12 +186,7 @@ export class InlineController {
 	 * mount superseded by then is dropped rather than attached to the old slot, and the page is judged
 	 * afresh.
 	 */
-	async #mount(
-		key: string,
-		provider: WorkPageProvider,
-		slot: ReportSlot,
-		row: WorkPage | undefined,
-	): Promise<void> {
+	async #mount(key: string, provider: WorkPageProvider, slot: ReportSlot): Promise<void> {
 		const generation = this.#generation;
 		this.#pending = { key, slot };
 		const theme = this.#pageTheme(provider);
@@ -321,9 +196,6 @@ export class InlineController {
 		// The look to paint first; later theme changes arrive as messages.
 		source.searchParams.set(PROVIDER_PARAMETER, frameProvider(provider));
 		source.searchParams.set(THEME_PARAMETER, theme);
-		if (row !== undefined) {
-			source.searchParams.set(WORK_PARAMETER, row.canonicalUrl);
-		}
 		const ui = await createShadowRootUi<ReportFrame>(this.#ctx, {
 			name: REPORT_HOST_TAG,
 			position: "inline",
@@ -352,13 +224,12 @@ export class InlineController {
 			return;
 		}
 		ui.mount();
-		const aligned = alignedPreview(ui.shadowHost, slot);
 		const timer = this.#ctx.setTimeout(() => {
 			if (this.#mounted?.open === open && !this.#mounted.ready) {
 				ui.mounted?.fail();
 			}
 		}, FRAME_READY_BUDGET_MS);
-		this.#mounted = { key, provider, slot, ui, open, ready: false, timer, aligned };
+		this.#mounted = { key, provider, slot, ui, open, ready: false, timer };
 		markHost(ui.shadowHost, this.#mounted, theme);
 	}
 
@@ -414,7 +285,6 @@ export class InlineController {
 		const mounted = this.#mounted;
 		if (mounted !== undefined) {
 			clearTimeout(mounted.timer);
-			mounted.aligned?.disconnect();
 			mounted.ui.remove();
 		}
 		this.#mounted = undefined;

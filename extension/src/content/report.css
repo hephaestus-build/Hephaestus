@@ -59,49 +59,6 @@
 	margin-block: 0 16px !important;
 }
 
-/* Inside the row: across all of GitHub's row grid, or GitLab's main info column, after the row's own
-   content. */
-/* A list row's preview is a line of the row, not a card: no border, no background, directly under
-   its meta line and lined up with its title — in the title's grid column where the row is a grid,
-   otherwise moved to the title's left edge (`content/align.ts` sets both properties). */
-:host([data-layout="list-preview"]) {
-	grid-column: var(--hephaestus-column, 1) / -1 !important;
-	margin: 0 !important;
-	margin-inline-start: var(--hephaestus-inset, 0px) !important;
-}
-
-/* GitLab's work-item row has a full-row link at z-index 1. The preview's links must sit above it. */
-:host([data-provider="gitlab"][data-layout="list-preview"]) {
-	position: relative !important;
-	z-index: 2 !important;
-}
-
-:host([data-layout="list-preview"]) .report {
-	border: 0;
-	border-radius: 0;
-	background: transparent;
-}
-
-:host([data-layout="list-preview"]) .bar {
-	min-block-size: 32px;
-	padding: 0;
-	font-size: 12px;
-}
-
-:host([data-layout="list-preview"]) .bar .name {
-	display: none;
-}
-
-:host([data-layout="list-preview"]) .mark {
-	inline-size: 14px;
-	block-size: 14px;
-}
-
-/* The preview's one line, until the frame reports the height the reader's font size gives it. */
-:host([data-layout="list-preview"]) .frame {
-	block-size: 32px;
-}
-
 /* Dark fallbacks, for a provider without tokens. */
 :host([data-theme="dark"]) {
 	--hephaestus-bg: var(--bgColor-default, #0d1117);

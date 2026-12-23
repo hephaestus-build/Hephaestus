@@ -40,19 +40,10 @@ export interface ReadyContext {
 	links: { trace: string; reviewDetails?: string };
 	/** The page this answers for, canonical: a view shows it only while its tab shows the same. */
 	pageUrl: string;
-	/** Which view of the work the tab shows, from the tab's own address; a list row is its overview. */
+	/** Which view of the work the tab shows, from the tab's own address. */
 	view: WorkPageView;
 	fetchedAt: string;
 }
-
-/**
- * What a report is about. `page`: the work the tab shows. `list-row`: one row of the list the tab
- * shows, named by its canonical address — only a selector, which the worker accepts solely when the
- * tab really shows that repository's list of that kind, and which the server then resolves.
- */
-export type WorkSubject = { kind: "page" } | { kind: "list-row"; url: string };
-
-export const THE_PAGE: WorkSubject = { kind: "page" };
 
 /**
  * The comments Hephaestus recorded posting for the reader on one work. A recorded comment may since
