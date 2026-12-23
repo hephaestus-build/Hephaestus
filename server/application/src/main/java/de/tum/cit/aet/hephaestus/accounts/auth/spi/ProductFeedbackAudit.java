@@ -11,11 +11,16 @@ import org.jspecify.annotations.Nullable;
  * rolls back instead of going unaudited.
  */
 public interface ProductFeedbackAudit {
-    /** @return whether the event was staged in the caller's transaction */
+    /**
+     * @param privateRepositoryNativeId its ID at GitHub, which alone shows that an admin accepted another repository
+     *     under the same name
+     * @return whether the event was staged in the caller's transaction
+     */
     boolean recordDestinationsChanged(
             long actingAccountId,
             @Nullable String publicRepository,
             @Nullable String privateRepository,
+            @Nullable Long privateRepositoryNativeId,
             boolean paused,
             int noticeVersion);
 

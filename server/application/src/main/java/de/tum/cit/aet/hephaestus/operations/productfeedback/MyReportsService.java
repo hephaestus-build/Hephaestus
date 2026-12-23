@@ -252,19 +252,20 @@ class MyReportsService {
                     filings.findById(id).orElseThrow(() -> conflict("This report has no filing."));
             if (filing.getState() != FilingState.FILED || filing.getRoute() != FilingRoute.PUBLIC)
                 throw conflict("Only a public issue can be made private.");
-            String privateRepository = destinations.current().getPrivateRepository();
-            if (privateRepository == null) throw conflict("This instance has no private repository to move it to.");
+            if (destinations.current().getPrivateRepository() == null)
+                throw conflict("This instance has no private repository to move it to.");
             return new MoveTarget(
                     Objects.requireNonNull(filing.getRepository()),
                     Objects.requireNonNull(filing.getIssueNumber()),
                     Objects.requireNonNull(filing.getIssueNodeId()),
                     Objects.requireNonNull(filing.getIssueUrl()),
-                    privateRepository,
                     filing.issueMarker().toString());
         }));
         var from =
                 issues.repository(target.from()).orElseThrow(() -> conflict("The public repository is unreachable."));
-        var to = issues.repository(target.to())
+        var to = destinations
+                .current()
+                .reachPrivateRepository(issues)
                 .filter(ProductFeedbackIssues.Repository::isPrivate)
                 .orElseThrow(() -> conflict("The private repository is unreachable or not private."));
         if (from.id() == to.id()) throw conflict("The public and private repositories are the same.");
@@ -300,7 +301,7 @@ class MyReportsService {
                 status -> dto(owned(accountId, id), filings.findById(id).orElseThrow())));
     }
 
-    private record MoveTarget(String from, long number, String nodeId, String url, String to, String marker) {}
+    private record MoveTarget(String from, long number, String nodeId, String url, String marker) {}
 
     private ProductFeedback owned(long accountId, UUID id) {
         return feedback.findById(id)

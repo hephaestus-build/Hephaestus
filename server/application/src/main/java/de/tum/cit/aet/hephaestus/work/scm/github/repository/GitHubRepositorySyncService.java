@@ -270,11 +270,12 @@ public class GitHubRepositorySyncService {
                 throw new RepositoryIdentityMismatchException(nameWithOwner, expectedNativeId, githubDatabaseId);
             }
 
-            // GitHub answers with the current name, which a rename may have turned into a repository no workspace may
-            // hold. It is checked here, before anything of it is stored.
+            // GitHub answers with the current name, which a rename may have moved outside the allow-lists. That name
+            // and the ID are checked here, before anything of the repository is stored.
             String answeredName = repoData.getNameWithOwner();
             if (answeredName != null
-                    && scopeFilters.stream().anyMatch(filter -> !filter.isRepositoryAllowed(answeredName))) {
+                    && scopeFilters.stream()
+                            .anyMatch(filter -> !filter.isRepositoryAllowed(answeredName, githubDatabaseId))) {
                 syncTargets.forEach(targets ->
                         targets.reconcileSyncTargetsForRepository(providerId, githubDatabaseId, answeredName));
                 log.info(

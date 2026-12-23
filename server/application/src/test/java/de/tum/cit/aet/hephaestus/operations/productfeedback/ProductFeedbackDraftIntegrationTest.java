@@ -157,7 +157,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         previousPaused = destination.isPaused();
         previousDailyLimit = destination.getDailyDraftLimit();
         destination.setPublicRepository(null);
-        destination.setPrivateRepository(PRIVATE_REPOSITORY);
+        destination.setPrivateRepository(PRIVATE_REPOSITORY, null);
         destination.setLlmModelId(model.getId());
         destination.setPaused(false);
         destination.setDailyDraftLimit(50);
@@ -192,7 +192,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         });
         ProductFeedbackDestination destination = destination();
         destination.setPublicRepository(previousPublic);
-        destination.setPrivateRepository(previousPrivate);
+        destination.setPrivateRepository(previousPrivate, null);
         destination.setLlmModelId(previousModel);
         destination.setPaused(previousPaused);
         destination.setDailyDraftLimit(previousDailyLimit);

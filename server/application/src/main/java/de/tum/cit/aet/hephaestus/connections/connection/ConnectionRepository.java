@@ -58,7 +58,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                 c.providerAccountId, c.problems)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
-            ORDER BY c.id
+            ORDER BY c.activatedAt DESC NULLS LAST, c.id DESC
             """)
     List<SourceConnectionRow> findSourceConnectionsInAnyState(long workspaceId, Collection<IntegrationKind> kinds);
 

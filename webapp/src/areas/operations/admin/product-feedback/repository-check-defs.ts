@@ -24,6 +24,13 @@ export const REPOSITORY_CHECK_DEFS: StatusDefs<ProductFeedbackDestinations["publ
 		description:
 			"The GitHub App cannot reach the repository. It is not installed or suspended, or the repository is gone.",
 	},
+	ANOTHER_REPOSITORY: {
+		label: "Different repository",
+		icon: CircleX,
+		badgeVariant: "destructive",
+		description:
+			"The name now leads to a different repository than the one you saved. Hephaestus files nothing there. Enter the new name of your repository, or accept this one.",
+	},
 	NOT_PRIVATE: {
 		label: "Not private",
 		icon: Eye,

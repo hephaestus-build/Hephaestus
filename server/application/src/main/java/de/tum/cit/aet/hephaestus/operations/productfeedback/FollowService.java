@@ -350,9 +350,10 @@ class FollowService {
                             since));
             if (published.isPresent()) return new Promotion(recipient, published.get(), false);
         }
-        String privateName = destinations.current().getPrivateRepository();
-        if (privateName == null) return null;
-        var privateRepository = issues.repository(privateName).orElseThrow(PrivateDestinationUnreachable::new);
+        var destination = destinations.current();
+        if (destination.getPrivateRepository() == null) return null;
+        var privateRepository =
+                destination.reachPrivateRepository(issues).orElseThrow(PrivateDestinationUnreachable::new);
         return issues.findByMarker(privateRepository, marker, since)
                 .map(moved -> new Promotion(privateRepository, moved, true))
                 .orElse(null);

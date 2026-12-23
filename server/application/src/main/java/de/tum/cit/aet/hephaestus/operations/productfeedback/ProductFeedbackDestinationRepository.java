@@ -20,6 +20,21 @@ interface ProductFeedbackDestinationRepository extends JpaRepository<ProductFeed
     Optional<ProductFeedbackDestination> findForUpdate(@Param("id") short id);
 
     /**
+     * Fills in the ID of a row from before the ID was stored, and only while the row still names that repository. A
+     * stored ID stays: what the name leads to later can be another repository, and only an admin may choose that one.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE ProductFeedbackDestination d SET d.privateRepositoryNativeId = :nativeId
+             WHERE d.id = :id AND d.privateRepositoryNativeId IS NULL
+               AND LOWER(d.privateRepository) = LOWER(:privateRepository)
+            """)
+    int fillPrivateRepositoryNativeId(
+            @Param("id") short id,
+            @Param("privateRepository") String privateRepository,
+            @Param("nativeId") long nativeId);
+
+    /**
      * Writes only the snapshot, and only while {@code publicRepository} is still the public destination: a refresh
      * must not write back an admin's concurrent change to the other columns.
      */

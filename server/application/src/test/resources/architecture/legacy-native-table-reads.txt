@@ -67,7 +67,6 @@ work de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentReposito
 work de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository reads identity_provider of accounts x4
 work de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository reads repository_to_monitor of workspaces x3
 work de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery reads repository_to_monitor of workspaces x1
-work de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository reads identity_provider of accounts x1
 work de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO reads workspace of workspaces x1
 work de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamSummaryDTO reads workspace of workspaces x1
 work de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository reads identity of accounts x1

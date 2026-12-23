@@ -171,8 +171,18 @@ When you add a state or an event, change both tests on purpose.
 
 The private repository stays out of every workspace.
 `PrivateRepositoryExclusion` implements the `WorkspaceRepositoryExclusion` SPI.
-It also says which tool has the repository, because the same path in another tool is another repository.
-`WorkspaceScopeFilter` asks it. A workspace without a source gives up the repository by its name alone.
+It names the repository by its tool, its server and its ID there, because another repository can have or take the same path.
+`WorkspaceScopeFilter` asks it. Two rules differ on purpose:
+
+- **To refuse a new repository**, its name or its ID is enough. A refusal takes nothing from a workspace.
+- **To take a repository out**, only the ID counts.
+  The workspace must have it from the same tool and server.
+  For a disconnected workspace, the connection activated last tells the tool and the server.
+
+A row from before the ID was stored has no ID. The repair run asks GitHub and fills it in, but it never changes a stored ID.
+Until then nothing is taken out, and `HephaestusPrivateRepositoryNotWithdrawn` fires.
+If the saved name leads to another ID, no private report goes there, and `HephaestusPrivateRepositoryNameTaken` fires.
+Only an admin changes the ID, with another name or with `acceptAnotherRepository`. A save of another field keeps it.
 
 Saving the destination, and a repair run every 15 minutes, publish `RepositoryExcludedFromWorkspacesEvent`.
 Each workspace then gives up the repository in its own transaction, with its issue items and Activity.

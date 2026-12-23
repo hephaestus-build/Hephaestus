@@ -28,6 +28,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.BootstrapOwnerLookup;
+import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
@@ -49,6 +51,7 @@ import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRepositoryMonitorsA
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
@@ -60,6 +63,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -231,8 +235,9 @@ class WorkspaceProvisioningServiceTest {
         assertThat(workspace.getId()).isEqualTo(1L);
     }
 
-    @Test
-    void bootstrapLeavesOutARepositoryThatNoWorkspaceMayHold() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void bootstrapLeavesOutARepositoryThatNoWorkspaceMayHold(boolean renamed) {
         gitHubConfirms();
         workspaceProperties = new WorkspaceProperties(
                 true,
@@ -240,8 +245,17 @@ class WorkspaceProvisioningServiceTest {
                 false,
                 null,
                 WorkspaceProperties.CreationPolicy.SELF_SERVICE);
-        WorkspaceRepositoryExclusion reports = mock(WorkspaceRepositoryExclusion.class);
-        when(reports.excludes("aet-org/reports")).thenReturn(true);
+        // A renamed repository is known by its ID only, which GitHub answers with.
+        WorkspaceRepositoryExclusion reports = () -> Optional.of(new ExcludedRepository(
+                IntegrationKind.GITHUB,
+                "https://github.com",
+                renamed ? "aet-org/old-reports" : "aet-org/reports",
+                renamed ? 55L : null));
+        BootstrapRepositoryLookup lookup = mock(BootstrapRepositoryLookup.class);
+        lenient().when(lookup.kind()).thenReturn(IntegrationKind.GITHUB);
+        lenient()
+                .when(lookup.resolve("pat-token", "aet-org/reports"))
+                .thenReturn(Optional.of(new RepositoryIdentity(55L, "aet-org/reports")));
         provisioningService = new WorkspaceProvisioningService(
                 workspaceProperties,
                 roots(),
@@ -259,7 +273,7 @@ class WorkspaceProvisioningServiceTest {
                 firstSource,
                 sources,
                 List.of(),
-                List.of(),
+                List.of(lookup),
                 new Transactions(),
                 List.of(reports));
         Workspace workspace = new Workspace();

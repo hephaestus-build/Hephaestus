@@ -50,7 +50,7 @@ public class ManualRepositoryMonitorService {
             return gitLab.add(workspace, nameWithOwner);
         }
 
-        if (scopeFilter.isExcluded(nameWithOwner)) {
+        if (scopeFilter.refusesNew(nameWithOwner, null)) {
             throw new RepositoryExcludedFromWorkspacesException(nameWithOwner);
         }
 
@@ -70,7 +70,8 @@ public class ManualRepositoryMonitorService {
             SourceConnection currentSource = sources.findActive(workspaceId, IntegrationKind.GITHUB)
                     .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
             requireToken(currentSource, slug);
-            if (scopeFilter.isExcluded(nameWithOwner) || scopeFilter.isExcluded(reported.fullPath())) {
+            if (scopeFilter.refusesNew(nameWithOwner, null)
+                    || scopeFilter.refusesNew(reported.fullPath(), reported.nativeId())) {
                 throw new RepositoryExcludedFromWorkspacesException(nameWithOwner);
             }
             // A new token or a reconnect keeps the row; only its version shows that GitHub answered an earlier one.

@@ -8,8 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -28,49 +29,60 @@ class WorkspaceScopeFilterTest {
         return new WorkspaceScopeFilter(properties, List.of());
     }
 
-    private static WorkspaceScopeFilter excluding(String repository) {
+    private static WorkspaceScopeFilter excluding(String repository, @Nullable Long nativeId) {
         SyncSchedulerProperties properties = mock(SyncSchedulerProperties.class);
         when(properties.filters()).thenReturn(new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
-        return new WorkspaceScopeFilter(properties, List.of(gitHubExclusion(repository)));
-    }
-
-    private static WorkspaceRepositoryExclusion gitHubExclusion(String repository) {
-        return new WorkspaceRepositoryExclusion() {
-            @Override
-            public IntegrationKind kind() {
-                return IntegrationKind.GITHUB;
-            }
-
-            @Override
-            public boolean excludes(String nameWithOwner) {
-                return repository.equalsIgnoreCase(nameWithOwner);
-            }
-        };
+        var excluded = new ExcludedRepository(IntegrationKind.GITHUB, "https://github.com", repository, nativeId);
+        return new WorkspaceScopeFilter(properties, List.of(() -> Optional.of(excluded)));
     }
 
     @Test
-    void shouldRefuseAnExcludedRepositoryInAnyCaseWhileEveryOtherRepositoryStaysAllowed() {
-        WorkspaceScopeFilter filter = excluding("acme/reports");
+    void shouldKeepAnExcludedRepositoryOutByItsIdUnderAnyName() {
+        WorkspaceScopeFilter filter = excluding("acme/reports", 5L);
 
         assertThat(filter.isActive()).isFalse();
-        assertThat(filter.isGitHubRepositoryAllowed("Acme/Reports")).isFalse();
-        assertThat(filter.isExcluded("acme/reports")).isTrue();
-        assertThat(filter.isGitHubRepositoryAllowed("acme/product")).isTrue();
+        assertThat(filter.isGitHubRepositoryAllowed("Acme/Reports", 5L)).isFalse();
+        assertThat(filter.isGitHubRepositoryAllowed("acme/renamed", 5L)).isFalse();
+        assertThat(filter.isGitHubRepositoryAllowed("acme/product", 6L)).isTrue();
+        assertThat(filter.exclusionsOf(5L)).hasSize(1);
+        assertThat(filter.exclusionsOf(6L)).isEmpty();
         // A GitLab project on the same path is another repository, so the allow-lists alone decide.
         assertThat(filter.isRepositoryAllowed("acme/reports")).isTrue();
     }
 
     @Test
+    void shouldLeaveAnotherRepositoryUnderTheExcludedNameAloneButLetNoNewOneIn() {
+        WorkspaceScopeFilter filter = excluding("acme/reports", 5L);
+
+        assertThat(filter.isGitHubRepositoryAllowed("acme/reports", 6L)).isTrue();
+        assertThat(filter.refusesNew("Acme/Reports", 6L)).isTrue();
+        assertThat(filter.refusesNew("acme/renamed", 5L)).isTrue();
+        assertThat(filter.refusesNew("acme/product", 6L)).isFalse();
+    }
+
+    @Test
+    void shouldGoByTheNameWhileOneIdIsNotKnownButTakeNothingAway() {
+        WorkspaceScopeFilter withoutId = excluding("acme/reports", null);
+
+        assertThat(withoutId.isGitHubRepositoryAllowed("Acme/Reports", 5L)).isFalse();
+        assertThat(withoutId.isGitHubRepositoryAllowed("acme/product", 5L)).isTrue();
+        assertThat(withoutId.exclusionsOf(5L)).isEmpty();
+        assertThat(excluding("acme/reports", 5L).isGitHubRepositoryAllowed("Acme/Reports", null))
+                .isFalse();
+    }
+
+    @Test
     void shouldKeepAnExcludedRepositoryOutUnlessTheSourceIsAnotherTool() {
-        WorkspaceScopeFilter filter = excluding("acme/reports");
+        WorkspaceScopeFilter filter = excluding("acme/reports", 5L);
         Workspace workspace = workspace("acme");
 
-        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITHUB, "Acme/Reports"))
+        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITHUB, monitor("acme/renamed", 5L)))
                 .isFalse();
-        assertThat(filter.mayMonitor(workspace, null, "Acme/Reports")).isFalse();
-        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITLAB, "Acme/Reports"))
+        assertThat(filter.mayMonitor(workspace, null, monitor("Acme/Reports", 5L)))
+                .isFalse();
+        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITLAB, monitor("Acme/Reports", 5L)))
                 .isTrue();
-        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITHUB, "acme/product"))
+        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITHUB, monitor("acme/product", 6L)))
                 .isTrue();
     }
 
@@ -79,14 +91,21 @@ class WorkspaceScopeFilterTest {
         WorkspaceScopeFilter filter = filter(Set.of("Acme/Platform", "partner"), Set.of());
         Workspace platform = workspace("acme/platform");
 
-        assertThat(filter.mayMonitor(platform, IntegrationKind.GITLAB, "Acme/platform/team/api"))
+        assertThat(filter.mayMonitor(platform, IntegrationKind.GITLAB, monitor("Acme/platform/team/api", 6L)))
                 .isTrue();
-        assertThat(filter.mayMonitor(platform, IntegrationKind.GITHUB, "partner/moved"))
+        assertThat(filter.mayMonitor(platform, IntegrationKind.GITHUB, monitor("partner/moved", 6L)))
                 .isTrue();
-        assertThat(filter.mayMonitor(platform, IntegrationKind.GITHUB, "acme/platform-two"))
+        assertThat(filter.mayMonitor(platform, IntegrationKind.GITHUB, monitor("acme/platform-two", 6L)))
                 .isFalse();
-        assertThat(filter.mayMonitor(workspace("acme"), IntegrationKind.GITLAB, "acme/platform/api"))
+        assertThat(filter.mayMonitor(workspace("acme"), IntegrationKind.GITLAB, monitor("acme/platform/api", 6L)))
                 .isFalse();
+    }
+
+    private static RepositoryToMonitor monitor(String nameWithOwner, long nativeId) {
+        RepositoryToMonitor monitor = new RepositoryToMonitor();
+        monitor.setNameWithOwner(nameWithOwner);
+        monitor.setNativeId(nativeId);
+        return monitor;
     }
 
     private static Workspace workspace(String accountLogin) {

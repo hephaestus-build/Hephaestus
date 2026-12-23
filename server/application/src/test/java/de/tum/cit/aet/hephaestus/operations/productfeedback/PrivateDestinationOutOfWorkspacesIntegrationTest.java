@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.RepositoryCheck;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -56,10 +58,14 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,6 +102,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     private static final long PUBLIC_ID = 8101L;
     private static final long PRIVATE_ID = 8102L;
     private static final long NEXT_PRIVATE_ID = 8103L;
+
+    /** What each name leads to at GitHub, in lower case. A name that is not here leads nowhere. */
+    private final Map<String, Long> gitHub = new HashMap<>();
 
     @MockitoBean
     private ProductFeedbackIssues issues;
@@ -189,8 +198,10 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         when(issues.repository(anyString())).thenAnswer(call -> {
             String name = call.getArgument(0);
             boolean isPrivate = !PUBLIC.equals(name);
-            return Optional.of(new ProductFeedbackIssues.Repository(1L, "node", name, INSTALLATION, isPrivate));
+            return Optional.ofNullable(gitHub.get(name.toLowerCase(Locale.ROOT)))
+                    .map(id -> new ProductFeedbackIssues.Repository(id, "node", name, INSTALLATION, isPrivate));
         });
+        gitHub.putAll(Map.of(PUBLIC, PUBLIC_ID, PRIVATE, PRIVATE_ID, NEXT_PRIVATE, NEXT_PRIVATE_ID));
         workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces,
                 connections,
@@ -281,8 +292,35 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     }
 
     private void save(String privateRepository) {
+        save(privateRepository, false);
+    }
+
+    private void save(String privateRepository, boolean acceptAnotherRepository) {
         destinations.update(
-                new UpdateProductFeedbackDestinationsDTO(PUBLIC, privateRepository, null, 50, false, false), admin);
+                new UpdateProductFeedbackDestinationsDTO(
+                        PUBLIC, privateRepository, null, 50, false, false, acceptAnotherRepository),
+                admin);
+    }
+
+    /** A destination that no withdrawal followed yet. Without an ID it is a row from before the ID was stored. */
+    private void stored(@Nullable Long privateNativeId) {
+        var destination = new ProductFeedbackDestination();
+        destination.setPublicRepository(PUBLIC);
+        destination.setPrivateRepository(PRIVATE, privateNativeId);
+        destinationRows.save(destination);
+    }
+
+    private ProductFeedbackDestination destination() {
+        return destinationRows.findById(ProductFeedbackDestination.SINGLETON).orElseThrow();
+    }
+
+    private void repair() {
+        ScheduledLocks.free(jdbc, DestinationService.class, "keepPrivateRepositoryOutOfWorkspaces");
+        destinations.keepPrivateRepositoryOutOfWorkspaces();
+    }
+
+    private static RepositoryExcludedFromWorkspacesEvent excluded(long nativeId) {
+        return new RepositoryExcludedFromWorkspacesEvent(IntegrationKind.GITHUB, "https://github.com", nativeId);
     }
 
     @Test
@@ -344,11 +382,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         "SELECT EXISTS (SELECT 1 FROM item_event WHERE item_id = ? AND evidence::text LIKE '%The words%')",
                         Boolean.class, otherItem))
                 .isFalse();
-        assertThat(destinationRows
-                        .findById(ProductFeedbackDestination.SINGLETON)
-                        .orElseThrow()
-                        .getPrivateRepository())
-                .isEqualTo(PRIVATE);
+        assertThat(destination().getPrivateRepository()).isEqualTo(PRIVATE);
     }
 
     private long monitorOf(Workspace holder, String name) {
@@ -358,32 +392,129 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 name);
     }
 
-    /** The one counter the not-withdrawn alert reads, found by its exact tags. */
     private double notWithdrawn() {
+        return alertCount("not_withdrawn");
+    }
+
+    /** The one counter that an alert on the private repository reads, found by its exact tags. */
+    private double alertCount(String outcome) {
         return meterRegistry
                 .get(ProductFeedbackMetrics.STEPS)
-                .tags("step", "private_repository", "outcome", "not_withdrawn")
+                .tags("step", "private_repository", "outcome", outcome)
                 .counter()
                 .count();
     }
 
     @Test
-    void aMonitorFromBeforeTheSettingIsRemovedByTheRepairAndEveryRunAfterItChangesNothing() {
+    void theRepairFillsInAMissingIdAndTakesTheRepositoryOut() {
         heldIn(workspace, PRIVATE_ID, 91L);
-        var destination = new ProductFeedbackDestination();
-        destination.setPublicRepository(PUBLIC);
-        destination.setPrivateRepository(PRIVATE);
-        destinationRows.save(destination);
-        assertThat(monitorsOf(PRIVATE)).isEqualTo(2);
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", otherWorkspace.getId());
+        stored(null);
+        double before = notWithdrawn();
 
-        ScheduledLocks.free(jdbc, DestinationService.class, "keepPrivateRepositoryOutOfWorkspaces");
-        destinations.keepPrivateRepositoryOutOfWorkspaces();
-        ScheduledLocks.free(jdbc, DestinationService.class, "keepPrivateRepositoryOutOfWorkspaces");
-        destinations.keepPrivateRepositoryOutOfWorkspaces();
+        repair();
+        repair();
 
+        assertThat(destination().getPrivateRepositoryNativeId()).isEqualTo(PRIVATE_ID);
+        assertThat(notWithdrawn()).isEqualTo(before);
         assertThat(monitorsOf(PRIVATE)).isZero();
         assertThat(activityOf(workspace)).isZero();
         assertThat(monitorsOf(PUBLIC)).isEqualTo(2);
+    }
+
+    @Test
+    void theRepairTakesNothingOutAndIsCountedWhileTheIdIsNotKnown() {
+        heldIn(workspace, PRIVATE_ID, 91L);
+        stored(null);
+        gitHub.remove(PRIVATE);
+        double before = notWithdrawn();
+
+        repair();
+
+        assertThat(notWithdrawn()).isEqualTo(before + 1);
+        assertThat(destination().getPrivateRepositoryNativeId()).isNull();
+        assertThat(monitorsOf(PRIVATE)).isEqualTo(2);
+        assertThat(activityOf(workspace)).isOne();
+        // It stays closed under its name until then.
+        assertThat(scopeFilter.isRepositoryAllowed(PRIVATE, PRIVATE_ID)).isFalse();
+    }
+
+    @Test
+    void aStoredIdStaysUntilAnAdminAcceptsTheRepositoryThatTookTheName() {
+        stored(PRIVATE_ID);
+        gitHub.put(PRIVATE, 8199L);
+        double before = alertCount("another_repository");
+
+        repair();
+
+        assertThat(alertCount("another_repository")).isEqualTo(before + 1);
+        assertThat(destination().getPrivateRepositoryNativeId()).isEqualTo(PRIVATE_ID);
+        assertThat(destinations.get().privateCheck()).isEqualTo(RepositoryCheck.ANOTHER_REPOSITORY);
+        assertThat(monitorsOf(PRIVATE)).isZero();
+
+        // A save of another field, such as the pause, sends the same name.
+        save(PRIVATE);
+
+        assertThat(destination().getPrivateRepositoryNativeId()).isEqualTo(PRIVATE_ID);
+        assertThat(destinations.get().privateCheck()).isEqualTo(RepositoryCheck.ANOTHER_REPOSITORY);
+        assertThat(scopeFilter.isRepositoryAllowed("acme/renamed", PRIVATE_ID)).isFalse();
+
+        save(PRIVATE, true);
+
+        assertThat(destination().getPrivateRepositoryNativeId()).isEqualTo(8199L);
+        assertThat(destinations.get().privateCheck()).isEqualTo(RepositoryCheck.INSTALLED);
+        // The name did not change, so only the ID shows in the audit what the admin accepted.
+        assertThat(jdbc.queryForList(
+                        "SELECT details::jsonb ->> 'privateRepositoryNativeId' FROM auth_event WHERE acting_account_id = ?"
+                                + " AND event_type = 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED' ORDER BY occurred_at",
+                        String.class,
+                        admin))
+                .containsExactly(String.valueOf(PRIVATE_ID), "8199");
+    }
+
+    @Test
+    void aDisconnectedGitHubWorkspaceGivesItUpToo() {
+        heldIn(workspace, PRIVATE_ID, 91L);
+        assertThat(jdbc.update(
+                        "UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ?", workspace.getId()))
+                .isOne();
+
+        save(PRIVATE);
+
+        assertThat(monitorsOf(PRIVATE)).isZero();
+        assertThat(activityOf(workspace)).isZero();
+    }
+
+    @Test
+    void aRenamedPrivateRepositoryStaysOutAndAnotherOneUnderItsOldNameStaysIn() {
+        save(PRIVATE);
+        jdbc.update("UPDATE repository_to_monitor SET name_with_owner = ? WHERE native_id = ?", PRIVATE, PUBLIC_ID);
+        enumerator.returns(
+                List.of(repository(PRIVATE_ID, "acme/renamed", true), repository(PUBLIC_ID, PRIVATE, false)));
+
+        monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, null, true);
+        repair();
+
+        assertThat(monitorsOf("acme/renamed")).isZero();
+        assertThat(number(
+                        "SELECT COUNT(*) FROM repository_to_monitor WHERE native_id = ? AND name_with_owner = ?",
+                        PUBLIC_ID,
+                        PRIVATE))
+                .isEqualTo(2);
+        assertThat(scopeFilter.isRepositoryAllowed("acme/renamed", PRIVATE_ID)).isFalse();
+        assertThat(scopeFilter.isRepositoryAllowed(PRIVATE, PUBLIC_ID)).isTrue();
+    }
+
+    @Test
+    void enumerationAddsNoNewRepositoryUnderTheNameOfThePrivateOne() {
+        save(PRIVATE);
+        long another = 8198L;
+        enumerator.returns(List.of(repository(PUBLIC_ID, PUBLIC, false), repository(another, PRIVATE, true)));
+
+        monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, null, true);
+
+        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE native_id = ?", another))
+                .isZero();
     }
 
     /** Every number that a repair must leave alone once the repository is out. */
@@ -406,10 +537,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         save(PRIVATE);
         var after = rowCounts();
 
-        ScheduledLocks.free(jdbc, DestinationService.class, "keepPrivateRepositoryOutOfWorkspaces");
-        destinations.keepPrivateRepositoryOutOfWorkspaces();
-        ScheduledLocks.free(jdbc, DestinationService.class, "keepPrivateRepositoryOutOfWorkspaces");
-        destinations.keepPrivateRepositoryOutOfWorkspaces();
+        repair();
+        repair();
 
         assertThat(rowCounts()).isEqualTo(after);
     }
@@ -441,7 +570,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThat(monitorsOf(PRIVATE)).isZero();
         // The repair's scheduler lock would skip a run in the next test, so the event is published directly.
         var after = rowCounts();
-        events.publishEvent(new RepositoryExcludedFromWorkspacesEvent(PRIVATE));
+        events.publishEvent(excluded(PRIVATE_ID));
         assertThat(rowCounts()).isEqualTo(after);
     }
 
@@ -526,9 +655,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void aMonitorThatEnumerationFindsFirstLeavesWithItsHistory() {
         heldIn(workspace, PRIVATE_ID, 91L);
-        var destination = new ProductFeedbackDestination();
-        destination.setPrivateRepository(PRIVATE);
-        destinationRows.save(destination);
+        stored(PRIVATE_ID);
 
         monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, null, true);
 
@@ -550,16 +677,13 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         + " WHERE workspace_id = ? AND native_id = ?",
                 workspace.getId(),
                 PRIVATE_ID);
-        save(PRIVATE);
-        assertThat(monitorsOf("acme/old-reports")).isEqualTo(1);
+        stored(PRIVATE_ID);
 
         monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, List.of("acme/old-reports"), true);
 
         assertThat(monitorsOf("acme/old-reports")).isZero();
         assertThat(number("SELECT COUNT(*) FROM item WHERE id=? AND removed_at IS NOT NULL", parent))
                 .isOne();
-        assertThat(number("SELECT COUNT(*) FROM repository WHERE id=?", repository))
-                .isZero();
         assertThat(activityOf(workspace)).isZero();
         assertThat(number("SELECT COUNT(*) FROM item WHERE id = ? AND removed_at IS NOT NULL", item))
                 .isEqualTo(1);
@@ -567,10 +691,17 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         "SELECT COUNT(*) FROM item_event WHERE item_id = ? AND evidence::text LIKE '%The words%'",
                         item))
                 .isZero();
+
+        // The mirror stays while another workspace monitors the repository, and goes with the last one.
+        assertThat(number("SELECT COUNT(*) FROM repository WHERE id=?", repository))
+                .isOne();
+        monitors.ensureAllInstallationRepositoriesCovered(OTHER_INSTALLATION, null, true);
+        assertThat(number("SELECT COUNT(*) FROM repository WHERE id=?", repository))
+                .isZero();
     }
 
     @Test
-    void repositorySyncWithdrawsARenamedPrivateRepositoryWithItsHistory() {
+    void repositorySyncStoresNothingOfARenamedPrivateRepositoryAndTheRepairTakesItOut() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
         jdbc.update("UPDATE repository SET name_with_owner = 'acme/old-reports' WHERE native_id = ?", PRIVATE_ID);
         jdbc.update(
@@ -578,7 +709,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         + " WHERE workspace_id = ? AND native_id = ?",
                 workspace.getId(),
                 PRIVATE_ID);
-        save(PRIVATE);
+        stored(PRIVATE_ID);
         var clients = mock(GitHubGraphQlClientProvider.class);
         var webClient = WebClient.builder()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
@@ -620,6 +751,12 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 syncTargets.beginRepositoryReads(workspace.getId(), providerId).forRepository(PRIVATE_ID);
         assertThat(service.syncRepository(workspace.getId(), "acme/old-reports", providerId, PRIVATE_ID, read))
                 .isEmpty();
+        assertThat(number(
+                        "SELECT COUNT(*) FROM repository WHERE native_id = ? AND name_with_owner = 'acme/old-reports'",
+                        PRIVATE_ID))
+                .isOne();
+
+        repair();
 
         assertThat(monitorsOf("acme/old-reports")).isZero();
         assertThat(monitorsOf(PRIVATE)).isZero();
@@ -636,8 +773,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void theWebhookFilterRefusesIt() {
         save(PRIVATE);
 
-        assertThat(scopeFilter.isRepositoryAllowed(PRIVATE)).isFalse();
-        assertThat(scopeFilter.isRepositoryAllowed(PUBLIC)).isTrue();
+        assertThat(scopeFilter.isRepositoryAllowed(PRIVATE, PRIVATE_ID)).isFalse();
+        assertThat(scopeFilter.isRepositoryAllowed(PUBLIC, PUBLIC_ID)).isTrue();
     }
 
     @Test
@@ -653,12 +790,31 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     }
 
     @Test
-    void shouldRefuseAManualAddWhenTheDestinationChangesDuringItsLookup() {
+    void aManualAddUnderANewNameIsRefusedByTheId() {
+        save(PRIVATE);
+        Workspace manual = manualWorkspace();
+        doReturn(Optional.of(new RepositoryIdentity(PRIVATE_ID, "acme/renamed")))
+                .when(githubIdentities)
+                .resolve(Objects.requireNonNull(manual.getId()), "acme/renamed");
+
+        assertThatThrownBy(() -> manualMonitors.add(manual, "acme/renamed"))
+                .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
+        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.getId()))
+                .isZero();
+    }
+
+    private Workspace manualWorkspace() {
         Workspace manual = workspaces.save(WorkspaceTestFixtures.activeWorkspace("manual-private"));
-        long manualId = Objects.requireNonNull(manual.getId());
         var connection = new Connection(manual.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.save(connection);
+        return manual;
+    }
+
+    @Test
+    void shouldRefuseAManualAddWhenTheDestinationChangesDuringItsLookup() {
+        Workspace manual = manualWorkspace();
+        long manualId = Objects.requireNonNull(manual.getId());
         doAnswer(call -> {
                     save(PRIVATE);
                     return Optional.of(new RepositoryIdentity(PRIVATE_ID, PRIVATE));
@@ -670,22 +826,15 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
         assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.getId()))
                 .isZero();
-        assertThat(destinationRows
-                        .findById(ProductFeedbackDestination.SINGLETON)
-                        .orElseThrow()
-                        .getPrivateRepository())
-                .isEqualTo(PRIVATE);
+        assertThat(destination().getPrivateRepository()).isEqualTo(PRIVATE);
     }
 
     @Test
     void shouldWithdrawOnlyAfterTheExclusionEventCommits() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
-        var destination = new ProductFeedbackDestination();
-        destination.setPublicRepository(PUBLIC);
-        destination.setPrivateRepository(PRIVATE);
-        destinationRows.save(destination);
+        stored(PRIVATE_ID);
         transactions.executeWithoutResult(status -> {
-            events.publishEvent(new RepositoryExcludedFromWorkspacesEvent(PRIVATE));
+            events.publishEvent(excluded(PRIVATE_ID));
             assertThat(monitorsOf(PRIVATE)).isEqualTo(2);
             status.setRollbackOnly();
         });
@@ -695,7 +844,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .isOne();
 
         transactions.executeWithoutResult(status -> {
-            events.publishEvent(new RepositoryExcludedFromWorkspacesEvent(PRIVATE));
+            events.publishEvent(excluded(PRIVATE_ID));
             assertThat(monitorsOf(PRIVATE)).isEqualTo(2);
         });
 
@@ -712,7 +861,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         save(NEXT_PRIVATE);
         monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, null, true);
 
-        assertThat(scopeFilter.isRepositoryAllowed(PRIVATE)).isTrue();
+        assertThat(destination().getPrivateRepository()).isEqualTo(NEXT_PRIVATE);
+        assertThat(destination().getPrivateRepositoryNativeId()).isEqualTo(NEXT_PRIVATE_ID);
+        assertThat(scopeFilter.isRepositoryAllowed(PRIVATE, PRIVATE_ID)).isTrue();
         assertThat(monitorsOf(PRIVATE)).isEqualTo(1);
         assertThat(monitorsOf(NEXT_PRIVATE)).isZero();
     }
@@ -741,40 +892,33 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThat(monitorsOf(PRIVATE)).isEqualTo(1);
 
         // A repair that read the old destination before the replacement, and runs after it.
-        events.publishEvent(new RepositoryExcludedFromWorkspacesEvent(PRIVATE));
+        events.publishEvent(excluded(PRIVATE_ID));
 
         assertThat(monitorsOf(PRIVATE)).isEqualTo(1);
     }
 
     @Test
-    void aRenameThatResolvesToThePrivateRepositoryTakesItOut() {
-        // A monitor stored under the name the repository had before a rename that no event reported.
+    void aMonitorUnderAnEarlierNameLeavesByItsId() {
+        // The name the repository had before a rename that no event reported.
         jdbc.update(
                 "UPDATE repository_to_monitor SET name_with_owner = 'acme/old-reports' WHERE workspace_id = ?"
                         + " AND name_with_owner = ?",
                 workspace.getId(),
                 PRIVATE);
-        save(PRIVATE);
-        assertThat(monitorsOf("acme/old-reports")).isEqualTo(1);
-        long provider = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseThrow()
-                .getId());
 
-        syncTargets.reconcileSyncTargetsForRepository(provider, PRIVATE_ID, PRIVATE);
+        save(PRIVATE);
 
         assertThat(monitorsOf("acme/old-reports")).isZero();
-        assertThat(monitorsOf(PRIVATE)).isZero();
     }
 
     @Test
-    void aGitLabProjectOnTheSamePathStaysWithItsWorkspace() {
+    void aGitLabProjectWithTheSamePathAndIdStaysWithItsWorkspace() {
         var gitLab = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,
                 connections,
                 WorkspaceTestFixtures.gitLabPatWorkspace("acme"),
                 "https://gitlab.example.org");
-        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(gitLab, PRIVATE, 5L));
+        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(gitLab, PRIVATE, PRIVATE_ID));
 
         save(PRIVATE);
 
@@ -782,5 +926,22 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ?", gitLab.getId()))
                 .isEqualTo(1);
         assertThat(monitorsOf(PRIVATE)).isEqualTo(1);
+    }
+
+    @Test
+    void aGitLabProjectWithTheSamePathAndIdStaysWhenItsWorkspaceIsDisconnected() {
+        var gitLab = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace("acme"),
+                "https://gitlab.example.org");
+        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(gitLab, PRIVATE, PRIVATE_ID));
+        assertThat(jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ?", gitLab.getId()))
+                .isOne();
+
+        save(PRIVATE);
+
+        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ?", gitLab.getId()))
+                .isEqualTo(1);
     }
 }

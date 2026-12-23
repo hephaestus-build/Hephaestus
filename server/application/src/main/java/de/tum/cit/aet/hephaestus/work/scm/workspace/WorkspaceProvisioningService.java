@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
 import java.util.Objects;
@@ -138,10 +139,13 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         FirstSource.Confirmed confirmed = firstSource.confirm(
                 new FirstSource.Request(IntegrationKind.GITHUB, accountLogin, null, null, token, null));
         Supplier<Long> owner = prepareGitHubUserForPAT(token, accountLogin);
+        List<ExcludedRepository> excluded = exclusions.stream()
+                .flatMap(exclusion -> exclusion.current().stream())
+                .toList();
         List<RepositoryIdentity> repositories = config.repositoriesToMonitor().stream()
                 .map(repo -> repo == null ? null : repo.trim())
                 .filter(name -> !isBlank(name))
-                .filter(name -> exclusions.stream().noneMatch(exclusion -> exclusion.excludes(name)))
+                .filter(name -> excluded.stream().noneMatch(repository -> repository.hasName(name)))
                 .map(
                         name -> identityLookups.stream()
                                 .filter(lookup -> lookup.kind() == IntegrationKind.GITHUB)
@@ -152,6 +156,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                                 .orElseThrow(
                                         () -> new IllegalStateException(
                                                 "We could not verify the GitHub repository ID. Check the repository name and token access.")))
+                .filter(identity -> excluded.stream().noneMatch(repository -> repository.hasId(identity.nativeId())))
                 .toList();
         writes.executeWithoutResult(status -> {
             holdCopiesBeforeOwner();

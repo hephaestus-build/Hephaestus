@@ -25,6 +25,19 @@ public interface SourceConnections {
     /** The named connection of the workspace in any state. Sync status shows a disconnected one too. */
     Optional<SourceConnection> find(long workspaceId, long connectionId);
 
-    /** Every connection of the workspace in any state. The erasure of a workspace also covers what an ended one left. */
+    /**
+     * Every connection of the workspace in any state, the last activated one first. The erasure of a workspace also
+     * covers what an ended one left.
+     */
     List<SourceConnection> findAll(long workspaceId);
+
+    /**
+     * The active connection of the workspace, or the one activated last when all are disconnected: what a disconnected
+     * workspace still monitors comes from it.
+     *
+     * @throws IllegalStateException when two are active, which the database refuses
+     */
+    default Optional<SourceConnection> findLastActive(long workspaceId) {
+        return findActive(workspaceId).or(() -> findAll(workspaceId).stream().findFirst());
+    }
 }

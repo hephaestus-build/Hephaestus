@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,14 +14,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class RepositoryMonitorQueryAdapter implements RepositoryMonitorQuery {
     private final RepositoryToMonitorRepository monitors;
+    private final WorkspaceRepository workspaces;
 
     @Override
     @WorkspaceAgnostic(
             "Instance-wide repository exclusion finds monitor identities; withdrawal locks and rechecks each workspace")
-    public List<MonitorRef> findByNameIgnoringCase(String nameWithOwner) {
-        return monitors.findAllWithWorkspaceByNameIgnoringCase(nameWithOwner).stream()
-                .map(monitor -> new MonitorRef(
-                        Objects.requireNonNull(monitor.getWorkspace()).getId(), monitor.getId()))
+    public List<Long> workspacesMonitoring(long nativeId) {
+        // Asked per workspace: an ID means something only with a provider, and each workspace has one source.
+        return workspaces.findIds().stream()
+                .filter(workspaceId -> monitors.findOneByWorkspaceIdAndNativeId(workspaceId, nativeId)
+                        .isPresent())
+                .sorted()
                 .toList();
     }
 

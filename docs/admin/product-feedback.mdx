@@ -63,7 +63,16 @@ Those workspaces lose its issues, their Activity, and the text of its work items
 
 A repository you replace is free again. If an installation covers it, its issues can reach that workspace.
 Thus, replace or clear the private repository only after its removal finishes. A removal that has not finished stops at the change, and the workspaces keep their copies.
-After you rename or transfer the private repository, update it here at once. Until you do, a workspace can monitor it under its new name.
+
+Hephaestus stores the ID that GitHub gives the private repository when you save it. The repository stays out of every workspace under a new name too.
+After you rename or transfer it, save its new name here, so that reports can reach it.
+If the saved name leads to a repository with another ID, the card shows **Different repository** and the alert `HephaestusPrivateRepositoryNameTaken` fires.
+Hephaestus files no private report in that other repository. Save the new name of your repository.
+
+If the other repository is the right one, select **Use this different repository** and save.
+A workspace can then monitor the earlier one again.
+
+A repository that only has the same name, at GitHub or in a GitLab workspace, keeps its place in a workspace. GitHub workspaces cannot add a new one with that name.
 
 Hephaestus refuses to remove the private repository while a public issue can still be made private.
 It also refuses while erasure cleanup can still find a public issue to move there.

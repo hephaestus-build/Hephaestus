@@ -4,12 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import jakarta.annotation.PostConstruct;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -94,34 +96,56 @@ public class WorkspaceScopeFilter {
     }
 
     /**
-     * Whether an exclusion of any tool names this repository, which the allow-lists cannot override. The rule lives
-     * here because monitor enumeration, added repositories, subscriptions, sync and webhook handling all ask this
-     * filter, so one check covers them. The same path in another tool is a different repository, so a caller that
-     * knows the source asks {@link #isExcluded(String, IntegrationKind)}.
+     * Whether a repository that no workspace monitors yet must stay out. Its name or its ID is enough: a refusal takes
+     * nothing away, and the name also protects while the ID of the excluded repository is not known.
+     *
+     * @param nativeId the provider's own ID, or null for a caller that has only the name
      */
-    public boolean isExcluded(String nameWithOwner) {
-        return isExcluded(nameWithOwner, null);
+    public boolean refusesNew(String nameWithOwner, @Nullable Long nativeId) {
+        return excluded()
+                .anyMatch(
+                        excluded -> excluded.hasName(nameWithOwner) || (nativeId != null && excluded.hasId(nativeId)));
     }
 
     /**
-     * Whether a workspace whose source is {@code source} may not hold this repository. Without a known source every
-     * exclusion of that name counts, so a workspace that lost its source does not keep the repository.
+     * Whether nothing of this repository may be read, which the allow-lists cannot override. The ID decides, so another
+     * repository that took the old name stays. The name decides only while one of the two IDs is not known.
      */
-    public boolean isExcluded(String nameWithOwner, @Nullable IntegrationKind source) {
-        return exclusions.stream()
-                .filter(exclusion -> source == null || exclusion.kind() == source)
-                .anyMatch(exclusion -> exclusion.excludes(nameWithOwner));
+    private boolean isExcluded(String nameWithOwner, @Nullable Long nativeId) {
+        return isExcluded(nameWithOwner, nativeId, null);
+    }
+
+    /** The same question for a workspace whose source is {@code source}. Without a source, every exclusion counts. */
+    private boolean isExcluded(String nameWithOwner, @Nullable Long nativeId, @Nullable IntegrationKind source) {
+        return excluded()
+                .filter(excluded -> source == null || excluded.kind() == source)
+                .anyMatch(excluded -> (nativeId == null || excluded.nativeId() == null)
+                        ? excluded.hasName(nameWithOwner)
+                        : excluded.hasId(nativeId));
+    }
+
+    /**
+     * The exclusions that name this repository by its ID. Only these may take a repository away from a workspace. The
+     * caller must know that the ID is from the tool and the server of the exclusion.
+     */
+    public List<ExcludedRepository> exclusionsOf(long nativeId) {
+        return excluded().filter(excluded -> excluded.hasId(nativeId)).toList();
+    }
+
+    private Stream<ExcludedRepository> excluded() {
+        return exclusions.stream().flatMap(exclusion -> exclusion.current().stream());
     }
 
     /**
      * Whether {@code workspace} may monitor this repository. The organization filter applies to the workspace's own
      * account for a repository inside it, which may be a nested group, and to the repository's first segment otherwise.
      */
-    public boolean mayMonitor(Workspace workspace, @Nullable IntegrationKind source, String nameWithOwner) {
+    public boolean mayMonitor(Workspace workspace, @Nullable IntegrationKind source, RepositoryToMonitor monitor) {
+        String nameWithOwner = monitor.getNameWithOwner();
         boolean allowed = isInside(workspace.getAccountLogin(), nameWithOwner)
                 ? isRepositoryAllowed(workspace, nameWithOwner)
                 : isRepositoryAllowed(nameWithOwner);
-        return allowed && !isExcluded(nameWithOwner, source);
+        return allowed && !isExcluded(nameWithOwner, monitor.getNativeId(), source);
     }
 
     private boolean isInside(@Nullable String account, String nameWithOwner) {
@@ -130,8 +154,8 @@ public class WorkspaceScopeFilter {
     }
 
     /** The allow-lists, and then whether no workspace may hold this GitHub repository. */
-    public boolean isGitHubRepositoryAllowed(@Nullable String nameWithOwner) {
-        return isRepositoryAllowed(nameWithOwner) && nameWithOwner != null && !isExcluded(nameWithOwner);
+    public boolean isGitHubRepositoryAllowed(@Nullable String nameWithOwner, @Nullable Long nativeId) {
+        return nameWithOwner != null && isRepositoryAllowed(nameWithOwner) && !isExcluded(nameWithOwner, nativeId);
     }
 
     public boolean isRepositoryAllowed(@Nullable String nameWithOwner) {

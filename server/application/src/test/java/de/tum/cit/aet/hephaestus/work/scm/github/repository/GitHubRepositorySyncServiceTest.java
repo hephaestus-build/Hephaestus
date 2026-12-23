@@ -282,12 +282,12 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithdrawRenamedExcludedRepositoryBeforeStoringItsMetadata() {
+    void shouldStoreNothingOfARenamedRepositoryThatAScopeRefusesByItsId() {
         var repositories = mock(RepositoryObservationStore.class);
         var organizations = mock(OrganizationRepository.class);
         var targets = mock(SyncTargetProvider.class);
         var filter = mock(RepositoryScopeFilter.class);
-        when(filter.isRepositoryAllowed("course/reports")).thenReturn(false);
+        when(filter.isRepositoryAllowed("course/reports", 123L)).thenReturn(false);
         var service =
                 graphQlService(HttpStatus.OK, """
                 {"data":{"repository":{"databaseId":123,"name":"reports","nameWithOwner":"course/reports",

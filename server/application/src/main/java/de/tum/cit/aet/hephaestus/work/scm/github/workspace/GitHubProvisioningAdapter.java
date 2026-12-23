@@ -78,7 +78,8 @@ public class GitHubProvisioningAdapter implements InstallationListener {
     @Override
     public void onRepositoriesAdded(long installationId, List<RepositorySnapshot> repositories) {
         List<RepositorySnapshot> allowedRepos = repositories.stream()
-                .filter(r -> workspaceScopeFilter.isGitHubRepositoryAllowed(r.nameWithOwner()))
+                .filter(r -> workspaceScopeFilter.isRepositoryAllowed(r.nameWithOwner())
+                        && !workspaceScopeFilter.refusesNew(r.nameWithOwner(), r.id()))
                 .toList();
 
         if (allowedRepos.size() < repositories.size()) {
