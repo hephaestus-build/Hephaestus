@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;

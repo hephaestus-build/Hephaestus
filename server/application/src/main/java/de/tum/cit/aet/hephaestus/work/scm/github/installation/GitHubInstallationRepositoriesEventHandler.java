@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.RepositorySnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
@@ -95,7 +95,7 @@ public class GitHubInstallationRepositoriesEventHandler
                     .map(ref -> new RepositorySnapshot(
                             Objects.requireNonNull(ref.id()), ref.fullName(), ref.name(), ref.isPrivate(), arrivedAt))
                     .toList();
-            provisioning.onRepositoriesAdded(installationId, addedSnapshots);
+            provisioning.addRepositories(installationId, addedSnapshots);
             log.info(
                     "Added repositories to installation: installationId={}, repoCount={}",
                     installationId,

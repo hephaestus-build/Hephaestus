@@ -11,8 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding.Reported;

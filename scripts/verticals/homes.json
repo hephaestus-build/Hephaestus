@@ -1426,7 +1426,7 @@
 		"connections.provider.ProviderNames": "IntegrationCatalog",
 		"connections.provider.ReplacementTokenCheck": "ReplacementCredentialCheck",
 		"connections.provider.github.InstallationTokenProvider": "GitHubInstallationTokens",
-		"connections.provider.github.ProvisioningListener": "InstallationListener",
+		"connections.provider.github.ProvisioningListener": "WorkspaceSetup",
 		"connections.provider.github.client.GitHubConnectionMetrics": "GitHubConnectionMetricNames",
 		"connections.provider.github.connection.GitHubWorkspaceProviderAvailability": "GitHubProviderAvailability",
 		"connections.provider.github.installation.GitHubInstallationMessageHandler": "GitHubInstallationEventHandler",

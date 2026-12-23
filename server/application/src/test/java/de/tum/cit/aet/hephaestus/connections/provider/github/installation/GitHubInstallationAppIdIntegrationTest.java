@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
@@ -80,7 +80,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private ConnectionProblemRecorder recorder;
 
     @Autowired
-    private InstallationListener installationListener;
+    private WorkspaceSetup workspaceSetup;
 
     @Autowired
     private WorkspaceService workspaceService;
@@ -119,7 +119,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
                 storedConnections,
                 uninstalls,
                 recorder,
-                installationListener);
+                workspaceSetup);
         doReturn(false).when(appTokens).isInstallationSuspended(INSTALLATION);
         receiveCreated("acme");
         assertThat(storedApp()).isEqualTo(APP);
@@ -195,7 +195,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
         var account = new GitHubAccountDTO(99L, login, "Organization", "https://avatars.test/99");
         var installation =
                 new GitHubInstallationDTO(INSTALLATION, APP, "Organization", "all", Map.of(), List.of(), account);
-        new GitHubInstallationEventHandler(binding, installationListener, appTokens, deserializer, transactions)
+        new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens, deserializer, transactions)
                 .handleEvent(new GitHubInstallationEventDTO("created", installation, List.of()));
     }
 

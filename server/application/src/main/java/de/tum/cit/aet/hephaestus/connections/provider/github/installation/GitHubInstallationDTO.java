@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;

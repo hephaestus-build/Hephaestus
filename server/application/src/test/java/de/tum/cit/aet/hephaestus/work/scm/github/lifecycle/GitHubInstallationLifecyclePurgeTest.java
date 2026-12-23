@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.OrganizationWorkspace;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.OrganizationWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;

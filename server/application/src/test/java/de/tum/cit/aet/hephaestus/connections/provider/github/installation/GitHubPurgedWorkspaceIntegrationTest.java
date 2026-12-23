@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -58,7 +58,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallationTargetEventHandler targets;
 
     @Autowired
-    private InstallationListener installationListener;
+    private WorkspaceSetup workspaceSetup;
 
     @Autowired
     private GitHubInstallationBinding binding;
@@ -99,7 +99,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
             identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
         installations = new GitHubInstallationEventHandler(
-                binding, installationListener, appTokens, deserializer, transactionTemplate);
+                binding, workspaceSetup, appTokens, deserializer, transactionTemplate);
     }
 
     @Test

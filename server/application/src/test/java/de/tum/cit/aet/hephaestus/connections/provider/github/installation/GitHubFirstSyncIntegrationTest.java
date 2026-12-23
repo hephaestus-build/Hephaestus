@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -195,8 +195,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldSyncOnceWhenAnInstanceAdminAdoptsTheInstallation() throws Exception {
-        transactions.executeWithoutResult(status -> installations.recordPending(
-                installationId, accountId, login, InstallationListener.AccountType.ORGANIZATION));
+        transactions.executeWithoutResult(status ->
+                installations.recordPending(installationId, accountId, login, WorkspaceSetup.AccountType.ORGANIZATION));
         gitHubHasTheInstallation();
         Account admin = persistInstanceAdmin("Adopting admin");
 
@@ -392,7 +392,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void connectedByAPerson(Workspace workspace) {
         var installation = new InstallationData(
-                installationId, accountId, login, InstallationListener.AccountType.ORGANIZATION, null, List.of());
+                installationId, accountId, login, WorkspaceSetup.AccountType.ORGANIZATION, null, List.of());
         callbacks.completeFirstConnection(
                 new ConnectAttempt(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace)),
                 new VerifiedInstallation(installation, RepositorySelection.ALL).completed(appTokens.appId()));

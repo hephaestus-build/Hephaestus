@@ -30,8 +30,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppInstallations;
@@ -92,7 +92,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private IdentityProviderRepository identityProviders;
 
     @Autowired
-    private InstallationListener installationListener;
+    private WorkspaceSetup workspaceSetup;
 
     @Autowired
     private OrganizationService organizationService;
@@ -176,7 +176,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
             identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
         installations = new GitHubInstallationEventHandler(
-                binding, installationListener, appTokens, deserializer, transactionTemplate);
+                binding, workspaceSetup, appTokens, deserializer, transactionTemplate);
         when(outlineWebhookClient.listWebhookSubscriptions(anyString(), anyString()))
                 .thenAnswer(call -> outline.entrySet().stream()
                         .map(subscription -> new OutlineWebhookSubscription()

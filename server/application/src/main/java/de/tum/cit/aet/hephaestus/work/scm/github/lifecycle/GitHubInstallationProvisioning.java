@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.OrganizationWorkspace;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.OrganizationWorkspace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -75,7 +75,7 @@ public class GitHubInstallationProvisioning {
         this.organizationService = organizationService;
     }
 
-    /** {@link InstallationListener#lockForOrganization}. */
+    /** {@link WorkspaceSetup#lockForOrganization}. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<OrganizationWorkspace> lockForOrganization(long accountId) {
         return organizationService
@@ -85,7 +85,7 @@ public class GitHubInstallationProvisioning {
                         workspace.getId(), workspace.getStatus() == Workspace.WorkspaceStatus.PURGED));
     }
 
-    /** {@link InstallationListener#provision}. */
+    /** {@link WorkspaceSetup#provision}. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Long> provision(
             InstallationData installation,
@@ -105,7 +105,7 @@ public class GitHubInstallationProvisioning {
 
         // Organization must exist before repositories are created so they get organization_id set.
         Long accountId = installation.accountId();
-        if (installation.accountType() == InstallationListener.AccountType.ORGANIZATION && accountId != null) {
+        if (installation.accountType() == WorkspaceSetup.AccountType.ORGANIZATION && accountId != null) {
             Organization org =
                     organizationService.upsertIdentity(accountId, Objects.requireNonNull(login), githubProviderId());
             link(workspaceId, org.getId());
@@ -130,7 +130,7 @@ public class GitHubInstallationProvisioning {
     /** Stores the organization that GitHub reported, also for an installation without a workspace. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordOrganization(InstallationData installation) {
-        if (installation.accountType() != InstallationListener.AccountType.ORGANIZATION) return;
+        if (installation.accountType() != WorkspaceSetup.AccountType.ORGANIZATION) return;
         organizationService.upsertIdentity(
                 Objects.requireNonNull(installation.accountId()),
                 Objects.requireNonNull(installation.accountLogin()),
@@ -161,7 +161,7 @@ public class GitHubInstallationProvisioning {
             ownerAccountId = humanAccountOf(ownerUserId);
         }
 
-        AccountType accountType = installation.accountType() == InstallationListener.AccountType.ORGANIZATION
+        AccountType accountType = installation.accountType() == WorkspaceSetup.AccountType.ORGANIZATION
                 ? AccountType.ORG
                 : AccountType.USER;
         // The desired slug may belong to another workspace. A redirect from it to the allocated slug would leak or
@@ -208,13 +208,13 @@ public class GitHubInstallationProvisioning {
             long installationId,
             @Nullable Long accountId,
             String accountLogin,
-            InstallationListener.AccountType accountType,
+            WorkspaceSetup.AccountType accountType,
             @Nullable String avatarUrl) {
         // Three-step upsert (lock, free conflicts, insert) avoids uk_user_login_lower
         // violations under concurrent installs.
         if (accountId != null) {
             String htmlUrl = "https://github.com/" + accountLogin;
-            String typeStr = accountType == InstallationListener.AccountType.ORGANIZATION
+            String typeStr = accountType == WorkspaceSetup.AccountType.ORGANIZATION
                     ? User.Type.ORGANIZATION.name()
                     : User.Type.USER.name();
 

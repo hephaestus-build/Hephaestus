@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -293,7 +293,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repositoryEnumerator.answers(id -> {
             workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                     INSTALLATION_ID,
-                    new InstallationListener.RepositorySnapshot(
+                    new WorkspaceSetup.RepositorySnapshot(
                             100L, "HephaestusTest/added-during-read", "added-during-read", true, databaseTime()));
             return List.of(snapshot(99L, retained.getNameWithOwner(), retained.getName(), true));
         });
@@ -679,7 +679,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         var captured = workspaceSyncTargetProvider
                 .beginRepositoryReads(workspace.getId(), mirror.getProviderId())
                 .forRepository(mirror.getNativeId());
-        var queued = new InstallationListener.RepositorySnapshot(
+        var queued = new WorkspaceSetup.RepositorySnapshot(
                 mirror.getNativeId(), "HephaestusTest/old-path", "old-path", true, captured.requestedAt());
 
         workspaceSyncTargetProvider.recordRepositoryLoss(captured);
@@ -861,10 +861,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                 INSTALLATION_ID,
-                new InstallationListener.RepositorySnapshot(9001L, SHARED_NAME, "shared", true, databaseTime()));
+                new WorkspaceSetup.RepositorySnapshot(9001L, SHARED_NAME, "shared", true, databaseTime()));
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                 INSTALLATION_ID,
-                new InstallationListener.RepositorySnapshot(9002L, "shared-org/other", "other", true, databaseTime()));
+                new WorkspaceSetup.RepositorySnapshot(9002L, "shared-org/other", "other", true, databaseTime()));
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNativeId)
@@ -883,8 +883,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                 INSTALLATION_ID,
-                new InstallationListener.RepositorySnapshot(
-                        4L, "HephaestusTest/replayed", "replayed", true, databaseTime()));
+                new WorkspaceSetup.RepositorySnapshot(4L, "HephaestusTest/replayed", "replayed", true, databaseTime()));
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();

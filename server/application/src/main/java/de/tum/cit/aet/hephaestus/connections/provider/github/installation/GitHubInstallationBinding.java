@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -50,7 +50,7 @@ public class GitHubInstallationBinding {
     private final StoredConnectionQuery connections;
     private final ProviderUninstalls uninstalls;
     private final ConnectionProblemRecorder recorder;
-    private final InstallationListener work;
+    private final WorkspaceSetup work;
 
     /** What a report led to. An installation that the organization filter excludes is not looked at further. */
     public record Reported(boolean filtered, @Nullable Long workspaceId) {
@@ -219,8 +219,7 @@ public class GitHubInstallationBinding {
                 "install-bind-" + installationId);
         if (recordable) gitHubInstallations.recordBound(installationId, accountId, accountType, bound);
         // The repositories need the active connection.
-        if (!installation.repositories().isEmpty())
-            work.onRepositoriesAdded(installationId, installation.repositories());
+        if (!installation.repositories().isEmpty()) work.addRepositories(installationId, installation.repositories());
         return new Reported(false, bound);
     }
 

@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -358,7 +358,7 @@ public class WorkspaceRepositoryMonitorService {
 
     @Transactional
     public void ensureRepositoryAndMonitorFromSnapshot(
-            long installationId, InstallationListener.RepositorySnapshot snapshot) {
+            long installationId, WorkspaceSetup.RepositorySnapshot snapshot) {
         if (snapshot == null || StringUtils.isBlank(snapshot.nameWithOwner())) {
             return;
         }

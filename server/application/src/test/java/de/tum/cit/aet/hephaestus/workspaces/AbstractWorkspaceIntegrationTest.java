@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
@@ -102,9 +102,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             long installationId,
             long accountId,
             String login,
-            InstallationListener.AccountType accountType,
+            WorkspaceSetup.AccountType accountType,
             @Nullable String avatarUrl) {
-        var installation = new InstallationListener.InstallationData(
+        var installation = new WorkspaceSetup.InstallationData(
                 installationId, accountId, login, accountType, avatarUrl, List.of());
         var reported = installations.report(installation, RepositorySelection.ALL);
         return installedWorkspaces

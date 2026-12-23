@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * is bound to, binds it, and ends it. This interface answers which workspace has an organization, and creates and
  * shapes the workspace. How the workspace follows a suspension or an uninstall is not here: Connections publishes both.
  */
-public interface InstallationListener {
+public interface WorkspaceSetup {
     /**
      * The workspace that has the organization, locked in the caller's transaction. One that an earlier uninstall closed
      * reopens, because a new installation asks for it.
@@ -38,10 +38,10 @@ public interface InstallationListener {
      * The provider reported the installation's account and repository selection. The organization is stored also when
      * no workspace uses the installation. Only an active workspace takes the selection.
      */
-    void onInstallationReported(InstallationData installation, String repositorySelection);
+    void update(InstallationData installation, String repositorySelection);
 
     /** Adds the repositories to the installation's workspace. It adds none before the installation is bound. */
-    void onRepositoriesAdded(long installationId, List<RepositorySnapshot> repositories);
+    void addRepositories(long installationId, List<RepositorySnapshot> repositories);
 
     record OrganizationWorkspace(long id, boolean purged) {}
 

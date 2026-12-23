@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 /** Changes the workspace and the repositories of an installation, for Connections and for the GitHub events of Work. */
 @Component
 @ConditionalOnServerRole
-public class GitHubProvisioningAdapter implements InstallationListener {
+public class GitHubProvisioningAdapter implements WorkspaceSetup {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubProvisioningAdapter.class);
 
@@ -54,7 +54,7 @@ public class GitHubProvisioningAdapter implements InstallationListener {
     }
 
     @Override
-    public void onInstallationReported(InstallationData installation, String repositorySelection) {
+    public void update(InstallationData installation, String repositorySelection) {
         RepositorySelection selection = parseRepositorySelection(repositorySelection);
         installationLifecycle.updateRepositorySelection(installation.installationId(), selection);
         installationProvisioning.recordOrganization(installation);
@@ -65,7 +65,7 @@ public class GitHubProvisioningAdapter implements InstallationListener {
     }
 
     @Override
-    public void onRepositoriesAdded(long installationId, List<RepositorySnapshot> repositories) {
+    public void addRepositories(long installationId, List<RepositorySnapshot> repositories) {
         List<RepositorySnapshot> allowedRepos = repositories.stream()
                 .filter(r -> workspaceScopeFilter.isRepositoryAllowed(r.nameWithOwner())
                         && !workspaceScopeFilter.refusesNew(r.nameWithOwner(), r.id()))

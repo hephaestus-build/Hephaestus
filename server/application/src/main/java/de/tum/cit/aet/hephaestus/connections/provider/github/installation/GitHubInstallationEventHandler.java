@@ -5,11 +5,11 @@ import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -31,12 +31,12 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationEventHandler.class);
 
     private final GitHubInstallationBinding binding;
-    private final InstallationListener installationListener;
+    private final WorkspaceSetup workspaceSetup;
     private final GitHubAppTokenService gitHubAppTokenService;
 
     GitHubInstallationEventHandler(
             GitHubInstallationBinding binding,
-            InstallationListener installationListener,
+            WorkspaceSetup workspaceSetup,
             GitHubAppTokenService gitHubAppTokenService,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
@@ -47,7 +47,7 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
                 deserializer,
                 transactionTemplate);
         this.binding = binding;
-        this.installationListener = installationListener;
+        this.workspaceSetup = workspaceSetup;
         this.gitHubAppTokenService = gitHubAppTokenService;
     }
 
@@ -185,13 +185,13 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
             gitHubAppTokenService.markInstallationSuspended(installationId);
             // The mark keeps the installation from a workspace. The workspace that it already has pauses.
             binding.report(installationData, RepositorySelection.SELECTED);
-            installationListener.onInstallationReported(installationData, repositorySelection);
+            workspaceSetup.update(installationData, repositorySelection);
             binding.reportSuspension(installationId, true);
             return;
         }
 
         binding.report(installationData, RepositorySelection.SELECTED);
-        installationListener.onInstallationReported(installationData, repositorySelection);
+        workspaceSetup.update(installationData, repositorySelection);
 
         // A failed status read must not release a pause.
         if (action == GitHubInstallationAction.Installation.CREATED && status == ProviderStatus.ACTIVE) {
@@ -210,7 +210,7 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
         // The report holds the installation before the workspace, and only a resumed workspace takes the selection.
         binding.report(installation, null);
         binding.reportSuspension(installationId, false);
-        installationListener.onInstallationReported(installation, repositorySelection);
+        workspaceSetup.update(installation, repositorySelection);
     }
 
     /** Updates the workspace to GitHub's verified status; a status that could not be read changes nothing. */

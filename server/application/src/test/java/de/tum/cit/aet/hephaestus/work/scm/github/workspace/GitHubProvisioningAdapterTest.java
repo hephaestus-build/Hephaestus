@@ -4,9 +4,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.RepositorySnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
@@ -52,7 +52,7 @@ class GitHubProvisioningAdapterTest extends BaseUnitTest {
         when(workspaceScopeFilter.isRepositoryAllowed("acme/course")).thenReturn(true);
         when(workspaceScopeFilter.refusesNew("acme/renamed", 8L)).thenReturn(true);
 
-        adapter.onRepositoriesAdded(INSTALLATION_ID, List.of(refused, added));
+        adapter.addRepositories(INSTALLATION_ID, List.of(refused, added));
 
         verify(repositoryMonitorService).ensureRepositoryAndMonitorFromSnapshot(INSTALLATION_ID, added);
         verify(repositoryMonitorService, never()).ensureRepositoryAndMonitorFromSnapshot(INSTALLATION_ID, refused);
@@ -65,7 +65,7 @@ class GitHubProvisioningAdapterTest extends BaseUnitTest {
         when(installationLifecycle.updateRepositorySelection(INSTALLATION_ID, RepositorySelection.ALL))
                 .thenReturn(Optional.empty());
 
-        adapter.onInstallationReported(installation, "all");
+        adapter.update(installation, "all");
 
         verify(installationProvisioning).recordOrganization(installation);
     }
