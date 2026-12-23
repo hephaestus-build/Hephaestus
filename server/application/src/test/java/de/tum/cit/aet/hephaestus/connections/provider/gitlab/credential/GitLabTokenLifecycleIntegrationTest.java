@@ -616,7 +616,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .orElseThrow()
                         .token())
                 .isEqualTo("reconnected");
-        assertThat(ConnectionFixtures.problemsOf(after)).isEmpty();
+        // The start and the new token also check the webhook, and nobody answers here.
+        assertThat(ConnectionFixtures.problemsOf(after))
+                .doesNotContain(ConnectionProblemType.CREDENTIAL_EXPIRING, ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(uncertainties(connection)).isEqualTo(1L);
         verify(rotation, times(1)).rotateToken(forWorkspace(workspace), any());
     }
@@ -912,7 +914,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     private Connection connection(String token) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("token-" + UUID.randomUUID()));
         var connection = new Connection(
-                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", 42L, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = repository.save(connection);
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace.getId(), IntegrationKind.GITLAB, token);
