@@ -185,7 +185,7 @@ public class PracticeService {
             throw new StalePracticeVersionException(
                     Objects.requireNonNull(practice.getCurrentVersion().getId()).toString());
         }
-        var definition = request.definition().toDefinition();
+        var definition = versions.asEdit(practice, request.definition().toDefinition());
         var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
         if (fromClient && definition.changesCriteriaOf(versions.definitionOf(practice.getCurrentVersion()))) {
             var proposal = versions.tryOut(practice, definition, actor);

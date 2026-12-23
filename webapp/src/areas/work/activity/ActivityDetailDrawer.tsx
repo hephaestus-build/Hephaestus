@@ -26,6 +26,8 @@ export interface ActivityLevelReads {
 export interface ActivityDetailDrawerProps {
 	stack: ActivityStackEntry[];
 	onClose: (depth: number) => void;
+	/** The heading that takes focus when the row that opened the stack has left the page. */
+	removedFocusId?: string;
 	/** The page under the stack, as the first crumb: "Activity" or "Workspace activity". */
 	pageLabel: string;
 	providerType: ProviderType;
@@ -48,6 +50,7 @@ export interface ActivityDetailDrawerProps {
 export function ActivityDetailDrawer({
 	stack,
 	onClose,
+	removedFocusId,
 	pageLabel,
 	providerType,
 	period,
@@ -62,7 +65,7 @@ export function ActivityDetailDrawer({
 	const pathAt = levelPathAt(stack, { pageLabel, labelOf, onClose });
 
 	return (
-		<DetailDrawerStack stack={stack} onClose={onClose}>
+		<DetailDrawerStack stack={stack} onClose={onClose} removedFocusId={removedFocusId}>
 			{(_entry, level): ReactNode => {
 				const target = stack[level.depth]?.target;
 				switch (target?.kind) {

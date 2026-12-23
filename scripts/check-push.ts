@@ -19,6 +19,7 @@ import {
 	violations,
 } from "./check-changelog-immutability.ts";
 import { isFormattedJava, NOT_CHECKED } from "./check-java-format.ts";
+import { matchesAny } from "./find-unnamed-paths.ts";
 import { CHANGELOG_DIRECTORY, NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
@@ -144,12 +145,6 @@ export function textChecks(paths: string[] | undefined): PushCheck[] {
 		args: name.split(" "),
 	}));
 }
-
-const undotted = (value: string) => value.replaceAll(/(?<=^|\/)\./gu, "");
-
-/** Whether a glob selects the file. As for the formatter and CI's path filters, `*` also matches a leading dot. */
-export const matchesAny = (file: string, globs: readonly string[]): boolean =>
-	globs.some((glob) => path.posix.matchesGlob(undotted(file), undotted(glob)));
 
 const script = /\.[cm]?[jt]sx?$/u;
 // Ignored files are no error: the configuration of each tool decides, as it does in CI.

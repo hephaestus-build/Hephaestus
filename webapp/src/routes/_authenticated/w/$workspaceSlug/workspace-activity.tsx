@@ -71,6 +71,8 @@ interface VisibilityChange {
 	subject: { login: string; name: string };
 }
 
+const HEADING_ID = "workspace-activity-heading";
+
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/workspace-activity")({
 	component: WorkspaceActivity,
 	head: pageHead("Workspace activity"),
@@ -299,6 +301,7 @@ function WorkspaceActivity() {
 	return (
 		<>
 			<WorkspaceActivityPage
+				headingId={HEADING_ID}
 				syncing={syncing}
 				view={search.view}
 				onViewChange={(view) => setView({ view })}
@@ -321,6 +324,7 @@ function WorkspaceActivity() {
 			<ActivityDetailDrawer
 				stack={detailStack}
 				onClose={stackControls.close}
+				removedFocusId={HEADING_ID}
 				pageLabel="Workspace activity"
 				providerType={providerType}
 				period={period}

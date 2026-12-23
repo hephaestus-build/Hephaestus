@@ -14,7 +14,10 @@ class PracticeDefinitionMergeTest extends BaseUnitTest {
         var local = DefinitionTestFixtures.rename(base, "Local description");
         var offered = DefinitionTestFixtures.definition(base.name(), "Use the updated criteria.");
         var merged = PracticeDefinitionMerge.apply(
-                base, local, offered, Map.of(PracticeDefinitionField.CRITERIA, PracticeReleaseChoice.OFFERED));
+                PracticeDefinitionMerge.changes(base, local, offered),
+                local,
+                offered,
+                Map.of(PracticeDefinitionField.CRITERIA, PracticeReleaseChoice.OFFERED));
         assertThat(merged.name()).isEqualTo(local.name());
         assertThat(merged.criteria()).isEqualTo(offered.criteria());
         assertThat(merged.guidance()).isEqualTo(base.guidance());
@@ -41,7 +44,8 @@ class PracticeDefinitionMergeTest extends BaseUnitTest {
     void shouldRequireAnExplicitChoiceForEveryOfferedField() {
         var base = DefinitionTestFixtures.definition();
         var offered = DefinitionTestFixtures.rename(base, "New name");
-        assertThatThrownBy(() -> PracticeDefinitionMerge.apply(base, base, offered, Map.of()))
+        assertThatThrownBy(() -> PracticeDefinitionMerge.apply(
+                        PracticeDefinitionMerge.changes(base, base, offered), base, offered, Map.of()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

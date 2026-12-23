@@ -1,0 +1,76 @@
+{
+	"outcome": "MET",
+	"summary": "The new call checks the input",
+	"explanation": "The changed method checks its argument before it uses it.",
+	"citations": [
+		{
+			"sourceKind": "scm.pull-request.diff",
+			"sourcePath": "context/change.json",
+			"path": "src/Auth.java",
+			"side": "NEW",
+			"startLine": 10,
+			"endLine": 10,
+			"quote": "check(input);"
+		}
+	],
+	"evidence": {},
+	"coverage": {
+		"source": "host",
+		"reads": 3,
+		"truncatedReads": 0,
+		"failedReads": 0,
+		"complete": true,
+		"receipts": [
+			{
+				"sourceKind": "scm.pull-request.diff",
+				"sourcePath": "work/change/diff.patch",
+				"path": "work/change/diff.patch",
+				"version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"status": "COMPLETE",
+				"startLine": 4,
+				"endLine": 4
+			},
+			{
+				"sourceKind": "scm.pull-request.diff",
+				"sourcePath": "work/change/diff.patch",
+				"path": "work/change/diff.patch",
+				"version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"status": "COMPLETE",
+				"startLine": 5,
+				"endLine": 5
+			},
+			{
+				"sourceKind": "scm.pull-request.diff",
+				"sourcePath": "work/change/diff.patch",
+				"path": "work/change/diff.patch",
+				"version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"status": "COMPLETE",
+				"startLine": 9,
+				"endLine": 10
+			}
+		],
+		"scopeRequired": true,
+		"scope": {
+			"chosenBy": "session",
+			"filesIn": 1,
+			"filesOut": 1,
+			"linesIn": 4,
+			"linesOut": 12,
+			"leftOut": "Only generated files are outside the review scope.",
+			"excludedPaths": [
+				"generated.java"
+			],
+			"version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"ranges": [
+				{
+					"start": 4,
+					"end": 5
+				},
+				{
+					"start": 9,
+					"end": 10
+				}
+			]
+		}
+	}
+}

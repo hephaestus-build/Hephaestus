@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -71,7 +70,6 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     }
 
     private final Map<UUID, List<ReviewAssignmentQuery.Retained>> attribution = new HashMap<>();
-    private final Set<UUID> teamJobs = new HashSet<>();
 
     private void listed(ReviewJob... retained) {
         when(jobs.recent(eq(1L), any(), any()))
@@ -87,7 +85,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
             for (ReviewAssignmentQuery.RetainedRun run :
                     call.<Collection<ReviewAssignmentQuery.RetainedRun>>getArgument(1))
                 if (attribution.containsKey(run.jobId())) answered.put(run.jobId(), attribution.get(run.jobId()));
-            return new ReviewAssignmentQuery.RetainedRuns(answered, Set.copyOf(teamJobs));
+            return answered;
         });
     }
 
@@ -295,44 +293,6 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                 .as("a run with no readable or only partly readable attribution is left out, and coverage says so")
                 .isFalse();
         assertThat(payload.path("coverage").path("attributionNote").asString()).contains("left out");
-    }
-
-    @Test
-    void shouldLeaveOutATeamReviewsRunWithoutCallingTheDevelopersListIncomplete() {
-        var own = RuntimeReviewTestData.job();
-        var team = RuntimeReviewTestData.job();
-        listed(team, own);
-        teamJobs.add(team.getId());
-        attributed(own, List.of(about(5L)));
-        when(labels.labels(eq(1L), any())).thenReturn(Map.of());
-
-        var payload = attempts().overview(1, 5);
-
-        assertThat(payload.path("attempts"))
-                .singleElement()
-                .satisfies(row -> assertThat(row.path("jobId").asString())
-                        .isEqualTo(own.getId().toString()));
-        assertThat(payload.path("coverage").path("attributionComplete").asBoolean())
-                .as("no run about this developer is missing")
-                .isTrue();
-        assertThat(payload.path("coverage").has("attributionNote")).isFalse();
-        assertThat(payload.toString()).doesNotContain(team.getId().toString());
-    }
-
-    @Test
-    void shouldStillSayTheListIsIncompleteForAnUnattributableRunBesideATeamReviewsRun() {
-        var unknown = RuntimeReviewTestData.job();
-        var team = RuntimeReviewTestData.job();
-        listed(team, unknown);
-        teamJobs.add(team.getId());
-        attributed(unknown, List.of());
-
-        var payload = new ReviewAttemptsContentSource(
-                        jobs, assignments, assessments, List.of(source), labels, new JsonMapper())
-                .overview(1, 5);
-
-        assertThat(payload.path("coverage").path("attributionComplete").asBoolean())
-                .isFalse();
     }
 
     @Test

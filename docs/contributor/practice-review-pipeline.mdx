@@ -935,7 +935,38 @@ Thus, a session that uses only these tools reads and cites only its declared sou
 Admission refuses an undeclared citation. Freshness records only the sources that decide the practice's result.
 [ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-11-17-freshness-reads-a-practices-own-sources) accepts this gap and names its residual risk.
 
-An omitted source requires continuous reads from line 1 through EOF.
+For a practice that reads the diff, the runner estimates how many model calls a full read needs.
+It reserves five calls for the opening and recording, then adds one call per 200 lines or part thereof.
+The estimate allows 256 bytes per annotated line under the read tool's 50 KiB and 2,000-line limits.
+If the estimate fits the configured limit, Met requires the whole diff.
+
+If the full diff does not fit, the first tool call must be `scope_review`.
+The session uses the criteria and the diff index to select the [review scope for a practice](./practice-review-glossary.mdx).
+The host refuses an empty selection, unknown paths and unknown hunk numbers.
+It records the selected ranges, file and line counts inside and outside the scope, and the session's explanation.
+It also records up to 50 excluded paths.
+
+Every practice keeps its full `PI_PRACTICE_MODEL_CALLS` budget.
+The runner also estimates how many calls the selected lines need.
+If the estimate exceeds the limit, the runner tells the session once how many lines fit.
+The session can still submit confirmed problems.
+
+If the remaining calls cannot cover the unread ranges and submission, a Met attempt ends the practice.
+A second Met attempt with unread ranges has the same effect.
+The session must submit or retract drafted problems before it can end without a result.
+
+The coverage ledger records `NOT_REACHED`.
+The script report records the stop reason `too-large`.
+The server records `EVIDENCE_TOO_LARGE` on the assignment.
+If this is the only reason for missing results, the completed run closes the review as Partial with the same reason.
+
+If the host required a scope, admission refuses Met without the stored scope.
+A Met applies only to the selected changes.
+The scope stays in the evidence and does not appear in feedback.
+
+Admission checks that complete read receipts cover every selected range of the same patch.
+A citation outside the scope also requires a read of the cited file.
+Every other omitted source requires continuous reads from line 1 through EOF.
 A failed read or an unread range of a required or cited source prevents complete coverage.
 A later complete read can close the gap.
 
@@ -950,18 +981,22 @@ A result that names a source as consulted for an absence needs that source captu
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
 
 In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
-Its `criterionQuote` holds verbatim in the pinned criteria, or it is the exact text of one of the pinned version's questions.
+Its `criterionQuote` holds the words of the pinned criteria in their order, or it is the whole text of one of the pinned version's questions.
 A practice that asks questions names the question that was not answered yes this way ([Practice script runner](./practice-script-runner.mdx#ask-a-practices-questions)).
 It speaks for each source it cites.
 It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
 It always speaks for the record, which is part of every item.
+
+The quote can lack or add the marks of emphasis and code, break its lines elsewhere, and leave out a link target.
+A mark that belongs to the text stays part of it, such as in `snake_case`, in a glob or inside a code span.
+The `prerequisite` of a practice that asks questions follows the same rule for its criteria.
 
 The runner checks the `criterionQuote` by the same rule first, at `submit_result` and at `upsert_problem`.
 It refuses the quote as `duty_quote_unverified` and names each problem, so that the session can quote the exact words.
 Such a refusal of a result counts toward the practice's limit of eight refusals.
 After eight refusals, the practice ends without a result.
 A wrong quote that still reaches admission is withheld there, and with it the whole result of the practice.
-`duty-quote-cases.json` holds the cases that both sides must decide alike.
+`duty-quote-cases.json` and `prerequisite-quote-cases.json` hold the cases that both sides must decide alike.
 
 Every session can read the diff and the repository tree through Git.
 For other sources, admission refuses a citation or a search if the practice does not declare the source.
@@ -990,7 +1025,7 @@ When these are a source's only limitations, the capture holds the whole text of 
 A search over that text can then back an absence, if the result names each unread kind as its limit.
 
 The search `boundary` must name each kind.
-The summary, the explanation or a problem must name each kind too, for example "among the text on the board (images were not read)".
+The summary, the explanation or a problem must name each kind too, for example "among the text on the board, without its images".
 Otherwise admission withholds the result as `absence_unbounded`, and a correction can add the names.
 Admission checks only that a whole word for each kind is present (`UnreadBoundary`).
 It does not parse what the text says about the kind.
@@ -1031,11 +1066,43 @@ Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-i
 
 The Met rule leaves a Met about only the cited elements, a Not met and any result on a whole capture unchanged.
 A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
+This order also applies to the problem rule that follows.
+
+A problem is a defect that the review read and confirmed.
+A part of the work that the review did not read is a limit of the review, not a defect.
+Thus, admission withholds a result as `problem_unconfirmed` when one of its problems states such a part.
+What the review did not read goes in the open questions of the result.
+
+A problem states such a part only when it has two signals.
+First, its summary says that a part is unverified, unconfirmed or not settled.
+The summary also says how much of the work the part covers, such as "unverified for 38 of 40 connectors".
+Instead, the summary can qualify a claim, such as "the claim is unverified".
+It can also speak as the reviewer, such as "I did not read the other transports".
+
+Second, its explanation says that the review did not read that part.
+Examples are "the other 38 transports were not read" and "we did not open the session module".
+
+A word such as "unverified" or "unchecked" can also describe a defect in the work.
+Examples are "TLS certificates are not verified for 2 of 3 HTTP clients" and "the issue was closed with 3 of 5 task boxes unchecked".
+The explanation of such a defect says what the code or the record does, not what the review did not read.
+Thus, the summary alone never decides.
+The read phrase is in the past tense and names no actor other than the review.
+Thus, "is not read by the client" and "was not read by the parser" describe code, and they are no signals.
+
+`UnconfirmedProblems` and `pi-session-reads.ts` hold the same two marker lists.
+`unconfirmed-problem-vectors.json` holds the test cases of both.
+
+The runner refuses such a problem at `upsert_problem` and at `submit_result`.
+The session then reads the part and confirms a defect, or it retracts the problem.
+A review that must record its result and confirmed no other problem submits `NOT_REACHED`.
+The practice then ends without a result, with the reason `BUDGET`.
+A question session cannot read and cannot end without an answer.
+Thus, the runner asks it to answer no only for a defect that the brief shows, and otherwise to answer open.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded` and `met_on_incomplete_capture`.
+These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 When a check gets no answer, the runner sends it once more.
@@ -2064,6 +2131,11 @@ Preparation applies `FeedbackTextPolicy` in `mentor.practices.feedback.text` to 
 A text contains no link that a cited quote of the work did not supply.
 It contains no GitHub, GitLab or Slack mention, no raw HTML, no image and no hidden or bidirectional control character.
 Code spans and code blocks can quote code, but not Slack syntax.
+
+Preparation also removes each sentence that uses an internal review term, such as a severity.
+If nothing of a line note in a new package would stay, the review composer gets a refusal and writes the note again.
+An edit of an accepted package does not have this check.
+On the work-place path of the mentor, preparation leaves out that note and keeps the others.
 
 If one text breaks the policy, preparation refuses the package and stores nothing.
 The refusal names the rule and the field, never the text.

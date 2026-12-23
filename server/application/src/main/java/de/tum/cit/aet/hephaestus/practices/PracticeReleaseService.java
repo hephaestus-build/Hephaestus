@@ -38,6 +38,7 @@ public class PracticeReleaseService {
     private final PracticeGroupRepository groupRepository;
     private final PracticeGroupService groups;
     private final PracticeVersionService versions;
+    private final SourceContractPins pins;
     private final WorkspaceQueries workspaces;
     private final JsonMapper mapper;
     private final ConfigAuditPort audit;
@@ -48,7 +49,7 @@ public class PracticeReleaseService {
                 .filter(practice -> practice.getCatalogSlug() != null)
                 .filter(practice -> effective
                         .practice(Objects.requireNonNull(practice.getCatalogSlug()))
-                        .map(offer -> !Objects.equals(practice.getCatalogBase(), offer.effective()))
+                        .map(offer -> !pins.same(practice.getCatalogBase(), offer.effective()))
                         .orElse(false))
                 .map(practice -> proposal(practice, effective))
                 .toList();
@@ -69,20 +70,18 @@ public class PracticeReleaseService {
                 effective.practice(source).orElseThrow(() -> new EntityNotFoundException("Catalog practice", source));
         var base = practice.getCatalogBase();
         var current = versions.definitionOf(practice.getCurrentVersion());
+        // The preview shows what a reset saves, so a pin that the reset keeps is no difference.
+        var offered = pins.forCatalog(current, offer.effective().definition());
         String tag = tag(practice, offer.etag());
         return new PracticeReleaseProposalDTO(
                 practice.getSlug(),
                 Objects.requireNonNull(practice.getCurrentVersion().getId()).toString(),
                 current,
                 base == null ? null : base.definition(),
-                offer.effective().definition(),
-                digest.of(offer.effective().definition()),
+                offered,
+                digest.of(offered),
                 tag,
-                PracticeDefinitionMerge.changes(
-                                base == null ? null : base.definition(),
-                                current,
-                                offer.effective().definition())
-                        .stream()
+                pins.changes(base == null ? null : base.definition(), current, offered).stream()
                         .map(change -> new PracticeReleaseFieldDTO(
                                 change.field(), change.changedLocally(), change.offeredChanged(), change.conflict()))
                         .toList());
@@ -100,7 +99,11 @@ public class PracticeReleaseService {
         var proposal = proposal(practice);
         EntityTagPrecondition.requireExact(precondition, proposal.etag());
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
-        var merged = PracticeDefinitionMerge.apply(proposal.base(), proposal.current(), proposal.offered(), choices);
+        var merged = PracticeDefinitionMerge.apply(
+                pins.changes(proposal.base(), proposal.current(), proposal.offered()),
+                proposal.current(),
+                proposal.offered(),
+                choices);
         versions.appendFromCatalog(
                 practice, merged, SecurityUtils.getCurrentAccountId().orElseThrow());
         practice.setCatalogBase(catalog.practice(Objects.requireNonNull(practice.getCatalogSlug()))

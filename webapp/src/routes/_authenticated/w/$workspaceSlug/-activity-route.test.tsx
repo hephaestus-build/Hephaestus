@@ -111,6 +111,20 @@ function peopleWithBobVisibility(hidden: boolean): Wire<ActivityPeople> {
 	};
 }
 
+/** Bob between Ada and Cem by name, until he is hidden and Cem moves up. */
+function peopleAroundBob(hidden: boolean): Wire<ActivityPeople> {
+	const shown = peopleWithBobVisibility(hidden);
+	const [template] = people.people;
+	assert(template);
+	const cem = { ...template, person: { ...template.person, id: 9, login: "cem", name: "Cem" } };
+	return { ...shown, people: [...shown.people, cem] };
+}
+
+/** The same people, with Bob's first contribution in the range: the server names him only while it lists him. */
+function peopleAroundNewBob(hidden: boolean): Wire<ActivityPeople> {
+	return { ...peopleAroundBob(hidden), highlights: { firstContributors: hidden ? [] : [8] } };
+}
+
 function bobContributionCell() {
 	return within(screen.getByRole("row", { name: /Bob/u })).getByRole("cell", { name: "5" });
 }
@@ -1760,7 +1774,7 @@ describe("Workspace activity", () => {
 		]);
 	});
 
-	it("writes each repository as its own key, and Reset clears them", async () => {
+	it("writes each repository as its own key, and Reset clears them and keeps focus in the filters", async () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/workspace-activity");
 
@@ -1780,8 +1794,13 @@ describe("Workspace activity", () => {
 			]),
 		);
 		await user.keyboard("{Escape}");
-		await user.click(screen.getByRole("button", { name: "Reset" }));
+		const reset = screen.getByRole("button", { name: "Reset" });
+		act(() => reset.focus());
+		await user.keyboard("{Enter}");
 		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/workspace-activity"));
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole("group", { name: "Filters" })),
+		);
 	});
 
 	it("keeps a repository the server does not know clearable", async () => {
@@ -2297,6 +2316,91 @@ describe("Workspace activity", () => {
 			expect(visibility.map((url) => url.search)).toStrictEqual(["?hidden=true", "?hidden=false"]),
 		);
 		await screen.findByText("Bob is shown in activity again");
+	});
+
+	it("gives focus to the heading once the hidden person's row has left the list", async () => {
+		role = "ADMIN";
+		const user = userEvent.setup();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/activity/people", ({ request }) => {
+				record(request);
+				return HttpResponse.json(peopleAroundBob(visibility.length > 0));
+			}),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/workspace-activity");
+		const table = await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
+		await user.click(await within(table).findByRole("link", { name: "Bob" }));
+		await confirmHide(user);
+
+		await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole("heading", { name: "Workspace activity", level: 1 }),
+			),
+		);
+		within(screen.getByRole("table", { name: "People" })).getByRole("link", { name: "Ada" });
+		expect(screen.queryByRole("link", { name: "Bob" })).toBeNull();
+	});
+
+	/** Opens Bob from his row, hides him, and closes his level before the server answers. */
+	async function closeDuringHide(served = peopleAroundBob) {
+		role = "ADMIN";
+		const user = userEvent.setup();
+		const response = deferred();
+		let hidden = false;
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/activity/people", () =>
+				HttpResponse.json(served(hidden)),
+			),
+			http.patch("*/workspaces/acme/activity/people/8/public-visibility", async () => {
+				await response.promise;
+				hidden = true;
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/workspace-activity");
+		const table = within(await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT));
+		const bob = await table.findByRole("link", { name: "Bob" });
+		await user.click(bob);
+		await confirmHide(user);
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(bob));
+		const finish = async () => {
+			await act(async () => response.resolve());
+			await waitFor(() => expect(table.queryByRole("link", { name: "Bob" })).toBeNull());
+		};
+		return { table, finish };
+	}
+
+	it("gives focus to the heading when the hidden person's row leaves after their level closed", async () => {
+		const { finish } = await closeDuringHide();
+		await finish();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole("heading", { name: "Workspace activity", level: 1 }),
+			),
+		);
+	});
+
+	it("keeps focus on the next person's link when the list reloads without the hidden person", async () => {
+		const { table, finish } = await closeDuringHide();
+		const cem = table.getByRole("link", { name: "Cem" });
+		act(() => cem.focus());
+		await finish();
+		expect(table.getByRole("link", { name: "Cem" })).toBe(cem);
+		expect(document.activeElement).toBe(cem);
+	});
+
+	it("keeps focus on another person's link when the hidden person was the first contributor", async () => {
+		const { table, finish } = await closeDuringHide(peopleAroundNewBob);
+		table.getByRole("img", { name: "First contribution in this range" });
+		const cem = table.getByRole("link", { name: "Cem" });
+		act(() => cem.focus());
+		await finish();
+		expect(table.queryByRole("img", { name: "First contribution in this range" })).toBeNull();
+		expect(table.getByRole("link", { name: "Cem" })).toBe(cem);
+		expect(document.activeElement).toBe(cem);
 	});
 
 	async function startHeldUndo() {

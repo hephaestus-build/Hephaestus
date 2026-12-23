@@ -148,7 +148,7 @@ public final class DefinitionTestFixtures {
                 new PracticeReads(contract, scan.reads().sources()));
     }
 
-    /** The definition as an edit saves it: the same sources, the current contract pin. */
+    /** The same sources, with the pins of the item and of the scan at the current contract. */
     public static PracticeDefinition onCurrentContract(PracticeDefinition original) {
         return new PracticeDefinition(
                 original.name(),

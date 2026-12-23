@@ -60,15 +60,15 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @Transactional
-    void grantingAndThenChangingARoleIsRecorded() {
+    void changingARoleIsRecorded() {
         Workspace workspace = workspace("audit-producer-role");
         User member = persistUser("audit-producer-role-member");
 
-        membershipService.assignRole(workspace.getId(), accountId(member), Membership.WorkspaceRole.MEMBER);
+        ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         membershipService.assignRole(workspace.getId(), accountId(member), Membership.WorkspaceRole.ADMIN);
 
         assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE))
-                .containsExactly(ConfigAuditAction.CREATED, ConfigAuditAction.UPDATED);
+                .containsExactly(ConfigAuditAction.UPDATED);
     }
 
     @Test
@@ -76,12 +76,12 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void revokingAMembershipIsRecorded() {
         Workspace workspace = workspace("audit-producer-revoke");
         User member = persistUser("audit-producer-revoke-member");
-        membershipService.assignRole(workspace.getId(), accountId(member), Membership.WorkspaceRole.ADMIN);
+        ensureMembership(workspace, member, Membership.WorkspaceRole.ADMIN);
 
         membershipService.removeMembership(workspace.getId(), accountId(member));
 
         assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE))
-                .containsExactly(ConfigAuditAction.CREATED, ConfigAuditAction.DELETED);
+                .containsExactly(ConfigAuditAction.DELETED);
     }
 
     @Test
@@ -89,7 +89,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void hidingAMemberIsRecordedBecauseItOutlivesOrgRemoval() {
         Workspace workspace = workspace("audit-producer-hidden");
         User member = persistUser("audit-producer-hidden-member");
-        membershipService.assignRole(workspace.getId(), accountId(member), Membership.WorkspaceRole.MEMBER);
+        ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
 
         membershipService.updateMemberVisibility(workspace.getId(), accountId(member), true);
 

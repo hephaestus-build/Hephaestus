@@ -111,7 +111,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Swift format and iOS | Swift format on Linux and the app build and Swift Testing on the iOS simulator on macOS | [iOS app commands](https://github.com/hephaestus-build/Hephaestus/blob/main/ios/AGENTS.md) |
 | Quality → Clean install                                                 | `vp install --frozen-lockfile` on a runner with Node and the launcher and nothing else, then `gate:toolchain` and the hooks path                                                                          | `vp install`                                                             |
 | Build → Server package                                             | `./gradlew :application:bootJar :application:testClasses`. Uploads the classes and JARs once                                                                                                              | —                                                                        |
-| Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated API drift](#generated-api-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
+| Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
 | Build → Database migrations                                            | Gradle `databaseTest` task against PostgreSQL                                                                                                                                                             | —                                                                        |
 | Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
@@ -272,9 +272,10 @@ To widen a pattern, keep the old pattern in an `anyOf` branch beside the new one
 A change that moves one of these files updates the list in `scripts/check-public-contract.ts`.
 Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
-### Generated API drift
+### Generated file drift
 
 `Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
+It also regenerates the configuration reference in `docs/admin/` and the diagrams in `docs/contributor/erd/`.
 If they differ from the commit, the job fails.
 
 The diff shows that the clients match the spec, not that they compile.
@@ -282,14 +283,16 @@ The lint configurations ignore the generated clients, so `gate:webapp-api-typech
 These gates run in the Webapp and Extension legs.
 The Figma plugin's `tsc` gate already includes its client.
 
-The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
+The job keeps one Git patch for all these files in the `generated-files` artifact for seven days.
+The artifact also names the changed paths and records their original state.
+If `db:check-drift` also fails, first run `vp run db:draft-changelog`, which writes the diagrams again.
 
 1. From the repository root, download the artifact from the failed run to an empty scratch directory.
    `gh run download` does not replace a file that exists, so remove the files of an earlier download first.
 
    ```sh
-   rm -rf .context/openapi-generated
-   gh run download <run-id> --name openapi-generated --dir .context/openapi-generated
+   rm -rf .context/generated-files
+   gh run download <run-id> --name generated-files --dir .context/generated-files
    ```
 
 2. After the download succeeds, check the generated paths and apply the patch.
@@ -298,11 +301,11 @@ The job keeps a Git patch and a record of the original generated paths in the `o
    The third check verifies that Git can apply the patch.
 
    ```sh
-   node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api &&
-     git ls-tree HEAD -- server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api |
-       diff -u .context/openapi-generated/openapi-base.txt - &&
-     git apply --check .context/openapi-generated/openapi.patch &&
-     git apply .context/openapi-generated/openapi.patch
+   node scripts/assert-generated-clean.ts $(cat .context/generated-files/paths.txt) &&
+     git ls-tree HEAD -- $(cat .context/generated-files/paths.txt) |
+       diff -u .context/generated-files/base.txt - &&
+     git apply --check .context/generated-files/generated.patch &&
+     git apply .context/generated-files/generated.patch
    ```
 
 3. If the patch applies, review the diff. Commit the changes. Push the commit.
@@ -310,7 +313,7 @@ The job keeps a Git patch and a record of the original generated paths in the `o
 If the checks find local changes in the generated paths, save them before you retry.
 For a pull request, CI builds the merge of the branch with `main`.
 If the generated paths differ from the CI commit, rebase onto `main` and use the artifact from the next run if drift remains.
-You can also run `vp run generate:api` where you can build the server.
+You can also run the generator where you can build the server: `vp run generate:api`, `generate:configuration-reference` or `db:generate-erd-docs`.
 
 ### API compatibility
 
@@ -949,7 +952,7 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 | `setup-caches`                 | Sets up the JDK from `.java-version`, validates the wrapper and uses the official Gradle action for dependency and build caches. The trusted package job publishes caches. Consumers are read-only                                                                                                                                                                                                                                                     |
 | `restore-server-build`         | Downloads and validates the packaged JARs, compiled tests and resources. Outputs the executable JAR path without recompiling or installing local artifacts                                                                                                                                                                                                                                                                                             |
 | `download-artifact-retry` | Downloads one artifact by name or ID in up to three attempts, with a minimum speed and a time limit for each. Checks the digest that GitHub recorded |
-| `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit, or builds `docker/postgres` when the run changed it or no image is published. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
+| `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit. In a merge group, that is the commit where the group leaves `main`. It builds `docker/postgres` when the run changed it or no image is published. The PostgreSQL drills job also builds it when the run changed this action or another input of the drills. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
 | `setup-browsers`               | Pulls the digest-pinned Playwright image that matches the package version                                                                                                                                                                                                                                                                                                                                                                |
 | `setup-release-security-tools` | Installs Cosign, Trivy, and optionally Syft and Grype with its newest database or the one in the [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot)                                                                                                                                                                                                                                                                                                                                                                                  |
 | `download-trivy-db`            | Downloads the newest database with retries and mirror fallback, or the committed [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot), or restores the CI run's immutable advisory artifact. Checks freshness at consumption and records metadata as requested — [database identity](./vulnerability-remediation.mdx#advisory-database-identity) owns the rerun contract                                                                                                                                                                          |
@@ -1211,8 +1214,12 @@ Most of its own defects then fail before the queue.
 These are the classes in the package of each changed Java file, in main or test code.
 The selector includes classes named `*IntegrationTest`, classes that extend them and classes tagged `integration`.
 It leaves out abstract base classes, live tests and classes tagged `database`.
-The job does not run when these classes take more than 15 minutes of recorded time.
-Such a wide change is usually a move, and its merge group runs every class.
+
+When these classes take more than 15 minutes of recorded time, the job runs only those that the pull request adds or changes.
+When these alone take more than 15 minutes, the job does not run.
+In both cases, a warning in the checks of the pull request says how many classes the job leaves out.
+The log of the Changes job names them.
+The merge group runs every class.
 
 **Database migrations** runs when the pull request changes a Spring Data repository.
 The Spring Data type in the source decides, not the file name.
@@ -1508,6 +1515,10 @@ GitHub's `merge_group.base_sha` is the group's parent commit. Behind another gro
 The queue merges every pull request of a group that passes, so the group's checks must cover all of them.
 
 A push to `main` and a dispatch set the `unfiltered` selection flag for the core CI jobs.
+A pull request and a merge group set it too when they change a path that no quality leg names.
+A new top-level folder is such a path. The `Changes` job prints it.
+Add the path to a filter, and its next change runs only that leg.
+
 The seeded upgrade still reads the push diff. It runs when that diff changes an upgrade input, such as a migration, seed, or fixture.
 The CI gate requires the upgrade to succeed when selected. [The failure reporter](#scheduled-failures) alerts maintainers if the job fails or times out.
 
@@ -1599,7 +1610,7 @@ A pull request from a fork has no secret, so a login of our own cannot fix this 
 CI therefore reads Docker Hub anonymously, and asks it as little as possible.
 `setup-toolchain` and the image build run the `docker-hub-mirror` action first, which runs `docker logout`.
 Only that bare form removes the runner's `https://index.docker.io/v1/` entry.
-CI then reads Docker Hub images in three ways:
+CI then reads Docker Hub images in these ways:
 
 1. The `pinned-images` action loads the digest-pinned images that a job runs from the Actions cache.
    Only a run on `main` writes that cache.
@@ -1617,6 +1628,9 @@ CI then reads Docker Hub images in three ways:
 4. Each CI `k3d cluster create` passes the action's `k3s-registries.yaml` with `--registry-config`.
    The cluster's containerd then reads Docker Hub images through `mirror.gcr.io` first and Docker Hub second.
    This covers the k3s system images and the images that the legs run in the cluster.
+5. A database job pulls the PostgreSQL image that a commit on `main` published, from GHCR.
+   Only when there is none, or when the run changed the image, does the `postgres-image` action build it.
+   It then pulls the base image from `mirror.gcr.io` and gives the build that copy. Without that copy, the build reads Docker Hub.
 
 | Image | Job | Path |
 | --- | --- | --- |
@@ -1630,6 +1644,7 @@ CI then reads Docker Hub images in three ways:
 | `rancher/k3s` | The k3d legs and the chart upgrade | Cache. An arm64 leg pulls with backoff: the warm job runs on amd64 |
 | Images in a k3d cluster | The k3d legs and the chart upgrade | containerd: mirror, then Docker Hub |
 | The Dockerfiles' base images | Images | BuildKit: mirror, then Docker Hub |
+| The PostgreSQL image's base | The database jobs, when no published image fits | Mirror, then Docker Hub |
 | Any other Docker Hub image that dockerd pulls | Every job after `setup-toolchain` | Docker Hub |
 
 The integration jobs set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers starts no Ryuk and pulls no `testcontainers/ryuk` image.
@@ -2445,7 +2460,7 @@ vp run typecheck:agents      # Agent + practice script TypeScript
 | Formatting errors                                         | Run `vp run format`, or `vp run format:java` for Java outside your change |
 | Lint errors (agent runtime, practice scripts, `scripts/`) | Run `vp run fix:agents`, then fix what remains |
 | TypeScript errors                                         | Run `vp run typecheck` to see details          |
-| OpenAPI out of sync                                       | See [Generated API drift](#generated-api-drift) |
+| OpenAPI, configuration reference or ERD out of sync       | See [Generated file drift](#generated-file-drift) |
 | Breaking API change                                       | See [API compatibility](#api-compatibility)    |
 | Database schema drift                                     | Run `vp run db:draft-changelog`                |
 

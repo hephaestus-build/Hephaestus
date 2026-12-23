@@ -40,11 +40,13 @@ import org.hibernate.SessionFactory;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -515,24 +517,49 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(404);
     }
 
-    @Test
-    @WithAdminUser
-    void shouldReturnNotFoundWhenAssigningAnUnknownAccount() {
-        var owner = persistUser("missing-account-owner");
-        var workspace = createWorkspace("missing-account-space", "Members", "members", AccountType.ORG, owner);
-        ensureAdminMembership(workspace);
-        webTestClient
+    @ParameterizedTest
+    @CsvSource({"OWNER,MEMBER", "OWNER,ADMIN", "OWNER,OWNER", "ADMIN,MEMBER", "ADMIN,ADMIN", "ADMIN,OWNER"})
+    void shouldGiveOneAnswerForEveryAccountWithoutAMembershipRecord(WorkspaceRole callerRole, WorkspaceRole role) {
+        User caller = persistUser("role-scope-caller");
+        TestUserFactory.ensureAccountForUser(accounts, identities, caller);
+        Workspace workspace = createWorkspace(
+                "role-scope", "Role scope", "role-scope", AccountType.ORG, persistUser("role-scope-owner"));
+        ensureMembership(workspace, caller, callerRole);
+        User elsewhere = persistUser("role-scope-elsewhere");
+        createWorkspace("role-scope-other", "Other", "role-scope-other", AccountType.ORG, elsewhere);
+        long existing = accountId(elsewhere);
+
+        ProblemDetail unknown = refusedRole(workspace, caller, Long.MAX_VALUE, role);
+        ProblemDetail known = refusedRole(workspace, caller, existing, role);
+
+        assertThat(unknown.getStatus()).isEqualTo(404);
+        assertThat(known)
+                .usingRecursiveComparison()
+                .ignoringFields("properties.requestId")
+                .isEqualTo(unknown);
+        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), existing))
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM config_audit_event WHERE workspace_id = ? AND entity_id = ?",
+                        Long.class,
+                        workspace.getId(),
+                        Long.toString(existing)))
+                .isZero();
+    }
+
+    private ProblemDetail refusedRole(Workspace workspace, User caller, long accountId, WorkspaceRole role) {
+        return Objects.requireNonNull(webTestClient
                 .post()
                 .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(caller)))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AssignRoleRequestDTO(Long.toString(Long.MAX_VALUE), WorkspaceRole.MEMBER))
+                .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId), role))
                 .exchange()
                 .expectStatus()
                 .isNotFound()
-                .expectBody()
-                .jsonPath("$.status")
-                .isEqualTo(404);
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     @ParameterizedTest

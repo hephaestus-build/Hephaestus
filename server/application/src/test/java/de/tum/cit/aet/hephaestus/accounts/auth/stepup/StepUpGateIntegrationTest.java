@@ -558,6 +558,30 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void aStaleOwnerIsNotAskedToConfirmAccessForAnAccountWithoutAMembershipRecord() {
+        Workspace workspace = workspace("stale-owner-no-member");
+        Account owner = persistUser("Stale Owner Oda");
+        Account elsewhere = persistUser("Elsewhere Eli");
+        join(workspace, owner, Membership.WorkspaceRole.OWNER);
+
+        for (long account : List.of(persistedId(elsewhere.getId()), Long.MAX_VALUE)) {
+            webTestClient
+                    .post()
+                    .uri("/workspaces/stale-owner-no-member/members/assign")
+                    .headers(h -> h.setBearerAuth(tokenFor(owner, staleSignIn())))
+                    .bodyValue(Map.of("accountId", String.valueOf(account), "role", "OWNER"))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+
+        assertThat(authEventRepository.findByAccountSince(
+                        persistedId(owner.getId()), Instant.now().minusSeconds(60)))
+                .noneMatch(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_OWNER_CHANGE);
+    }
+
+    @Test
     void aFreshOwnerGrantsOwner() {
         Workspace workspace = workspace("fresh-owner-grant");
         Account owner = persistUser("Fresh Owner Flora");

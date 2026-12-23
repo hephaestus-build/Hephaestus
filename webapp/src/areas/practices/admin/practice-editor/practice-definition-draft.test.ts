@@ -35,6 +35,27 @@ describe("definitionOfDraft", () => {
 		);
 	});
 
+	it("keeps every character that the review reads during an unrelated edit", () => {
+		const loaded = practiceValueOf({
+			name: "Keep the change reviewable\n",
+			appliesWhen: { anyOf: [{ merged: true }], otherwise: "The change has not merged.\n" },
+			reviewedBy: {
+				by: "HEPHAESTUS",
+				humanReason: null,
+				limits: [{ code: "RUNTIME_NOT_OBSERVED", description: "Runtime not observed.\n" }],
+			},
+			script: "export default 1;\n",
+			criteria: "Each change states its purpose.\n",
+			guidance: {
+				...practiceValueOf().definition.guidance,
+				whyItMatters: "It helps the next reader.\n",
+			},
+		});
+		expect(
+			saved({ ...draftOf(loaded), lineNotes: !loaded.definition.lineNotes }).definition,
+		).toStrictEqual({ ...loaded.definition, lineNotes: !loaded.definition.lineNotes });
+	});
+
 	it("saves a blank script as the built-in review", () => {
 		expect(saved(draft({ script: "  \n" })).definition.script).toBeNull();
 		expect(saved(draft({ script: "export default 1;" })).definition.script).toBe(

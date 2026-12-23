@@ -55,10 +55,12 @@ import tools.jackson.databind.node.ObjectNode;
 public class Review {
     public static final String COMMENT_ANSWER = "commentAnswer";
 
+    @RawObservationAccess.Metadata
     @Id
     @Column(name = "id", nullable = false)
     private UUID id;
 
+    @RawObservationAccess.Metadata
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
@@ -182,6 +184,7 @@ public class Review {
     private ReviewVersionKind versionKind;
 
     /** Who reads the review, set once at creation (ADR 0167 decision 3). The database requires it. */
+    @RawObservationAccess.Metadata
     @Enumerated(EnumType.STRING)
     @Column(name = "audience", length = 16, updatable = false)
     private ReviewAudience audience;

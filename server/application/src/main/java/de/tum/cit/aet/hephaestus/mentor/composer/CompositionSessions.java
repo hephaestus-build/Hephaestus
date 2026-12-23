@@ -812,6 +812,8 @@ public class CompositionSessions {
             case "HTML" -> "has raw HTML. Put code such as `List<String>` in backticks";
             case "IMAGE" -> "has an image. Write no images";
             case "HIDDEN_CHARACTER" -> "has a hidden or direction-changing character. Remove it";
+            case "ONLY_REVIEW_TERMS" ->
+                "has only sentences with internal review terms, such as a severity or a threshold, which Hephaestus removes. Say what to change in the work";
             default -> "breaks the feedback text rules";
         };
         String field = refused.field();
