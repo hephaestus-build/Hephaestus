@@ -6,8 +6,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * What Git signs in with at the server of a connection. Only Git can use it: no method gives the token, and no text of
- * it shows one.
+ * What Git signs in with at the server of a connection. No text of it shows the token. Give {@link #signIn} to JGit,
+ * which alone reads the token from it.
  */
 @SourceControlContract
 @NamedInterface(name = "provider", propagate = false)

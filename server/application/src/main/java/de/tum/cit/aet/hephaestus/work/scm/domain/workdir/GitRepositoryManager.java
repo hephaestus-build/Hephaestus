@@ -489,7 +489,6 @@ public class GitRepositoryManager {
     }
 
     /** The authorized upstream could not supply Git objects. Local storage failures stay distinct. */
-    @NamedInterface("spi")
     public static final class RepositoryFetchException extends GitOperationException {
         @Serial
         private static final long serialVersionUID = 1L;

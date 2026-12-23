@@ -227,7 +227,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFetchNothingWhenTheConnectedServerChangesDuringACheckout() {
+    void shouldFetchNothingWhenTheConnectionGivesNoCredential() {
         when(credentials.find(anyLong(), any(), anyString())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> checkouts.checkout(workspace.getId(), "owner/repo", "main", null))

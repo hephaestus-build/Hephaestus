@@ -14,12 +14,17 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.eclipse.jgit.transport.CredentialItem;
 import org.eclipse.jgit.transport.CredentialsProvider;
+import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -41,7 +46,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * the refusals of a connection, so a call beside it would go out without them. No other class builds or holds a client
  * of an HTTP library or of an SDK, or names a header that carries a token. The rule also holds inside Connections, for
  * the removal of a webhook, the check of a new token and the sign-in of an app. Work runs Git, and only {@code
- * connections.provider.calls} signs it in.
+ * connections.provider.calls} signs it in. No class of ours reads the token back from that sign-in: only JGit does.
  *
  * <p>The rule names no tool, so it holds for a new tool from its first class. The typed clients that a client hands
  * out, {@link HttpGraphQlClient} and {@link MethodsClient}, already have the token. A caller may use them.
@@ -103,6 +108,15 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldLeaveTheSignInOfGitUnread() {
+        assertThat(classes.stream()
+                        .filter(ProviderClientsArchTest::readsAGitSignIn)
+                        .map(JavaClass::getName))
+                .as("give the sign-in to JGit: no class of ours reads the token from it")
+                .isEmpty();
+    }
+
+    @Test
     void shouldNameNoPackageThatMakesNoCallOfItsOwn() {
         assertThat(BESIDE.keySet().stream()
                         .filter(name -> classes.stream()
@@ -130,6 +144,12 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldSeeAnOwnSignInOfGit() {
         assertThat(gitSignIns(imported(SignsGitIn.class))).isNotEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {ReadsAGitSignIn.class, ReadsAListFromAGitSignIn.class, RefersToAGitSignIn.class})
+    void shouldSeeEachFormOfAReadSignInOfGit(Class<?> form) {
+        assertThat(readsAGitSignIn(imported(form))).isTrue();
     }
 
     @ParameterizedTest
@@ -176,6 +196,12 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
                 .filter(owner -> owner.isAssignableTo(CredentialsProvider.class))
                 .map(owner -> "signs Git in with " + owner.getName())
                 .collect(Collectors.toSet());
+    }
+
+    private static boolean readsAGitSignIn(JavaClass type) {
+        return Stream.concat(type.getMethodCallsFromSelf().stream(), type.getMethodReferencesFromSelf().stream())
+                .anyMatch(access -> access.getName().equals("get")
+                        && access.getTargetOwner().isAssignableTo(CredentialsProvider.class));
     }
 
     /** The compiler copies a constant such as {@code HttpHeaders.AUTHORIZATION}, so only its text shows the use. */
@@ -240,6 +266,24 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
     static final class SignsGitIn {
         static CredentialsProvider signIn(String token) {
             return new UsernamePasswordCredentialsProvider("oauth2", token);
+        }
+    }
+
+    static final class ReadsAGitSignIn {
+        static boolean read(UsernamePasswordCredentialsProvider signIn, CredentialItem.Password token) {
+            return signIn.get(new URIish(), token);
+        }
+    }
+
+    static final class ReadsAListFromAGitSignIn {
+        static boolean read(CredentialsProvider signIn, CredentialItem.Password token) {
+            return signIn.get(new URIish(), List.of(token));
+        }
+    }
+
+    static final class RefersToAGitSignIn {
+        static BiPredicate<URIish, List<CredentialItem>> read(CredentialsProvider signIn) {
+            return signIn::get;
         }
     }
 

@@ -83,6 +83,7 @@ class GitLabGitCredentialsTest extends BaseUnitTest {
         return Stream.of(
                 Arguments.of(HttpStatus.OK, GitRefusal.Reason.GIT_PERMISSION),
                 Arguments.of(HttpStatus.UNAUTHORIZED, GitRefusal.Reason.CREDENTIAL),
+                Arguments.of(HttpStatus.FORBIDDEN, GitRefusal.Reason.REPOSITORY),
                 Arguments.of(HttpStatus.NOT_FOUND, GitRefusal.Reason.REPOSITORY),
                 Arguments.of(HttpStatus.TOO_MANY_REQUESTS, GitRefusal.Reason.UNKNOWN));
     }
