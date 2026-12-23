@@ -68,6 +68,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                     + "))",
             Pattern.CASE_INSENSITIVE);
     private static final Map<JavaClass, List<String>> LITERAL_QUERIES = new ConcurrentHashMap<>();
+    private static final Map<String, Boolean> ANNOTATED_TEXTS = new ConcurrentHashMap<>();
 
     private static final Map<String, ObservationColumns> OBSERVATION_RELATIONS = classes.stream()
             .filter(type -> type.isAnnotatedWith(RawObservationAccess.class) && type.isAnnotatedWith(Entity.class))
@@ -258,7 +259,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
 
     private static boolean includesObservationSql(Object value) {
         return switch (value) {
-            case String sql -> readsObservations(sql);
+            case String sql -> ANNOTATED_TEXTS.computeIfAbsent(sql, AssessmentQueryArchitectureTest::readsObservations);
             case JavaAnnotation<?> nested ->
                 nested.getProperties().values().stream()
                         .anyMatch(AssessmentQueryArchitectureTest::includesObservationSql);
