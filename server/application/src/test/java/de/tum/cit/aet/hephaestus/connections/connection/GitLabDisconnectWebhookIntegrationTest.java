@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -101,12 +102,14 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> gitlab.getOrDefault((long) call.getArgument(2), Map.of()).entrySet().stream()
                         .map(hook -> new WebhookInfo(hook.getKey(), hook.getValue()))
                         .toList());
-        when(provider.deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any()))
-                .thenAnswer(call -> {
+        // With when(...), a second call of this method would run the first answer without its arguments.
+        doAnswer(call -> {
                     call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
                     Map<Long, String> webhooks = gitlab.get((long) call.getArgument(2));
                     return webhooks != null && webhooks.remove((long) call.getArgument(3)) != null;
-                });
+                })
+                .when(provider)
+                .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
     }
 
     @AfterEach
