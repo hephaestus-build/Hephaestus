@@ -44,6 +44,9 @@ public class GitHubAccessReader {
     record Account(@Nullable String login) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    record OrganizationIdentity(@Nullable Long id, @Nullable String login) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record TeamIdentity(@Nullable Long id, @Nullable String slug) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -70,6 +73,14 @@ public class GitHubAccessReader {
                 .filter(membership -> "active".equals(membership.state()))
                 .flatMap(membership -> Optional.ofNullable(membership.role()))
                 .filter(ORGANIZATION_ROLES::contains);
+    }
+
+    /** A login can pass to another organization before its webhook arrives. */
+    public boolean organizationMatches(long scopeId, String organization, long nativeId) {
+        return get(calls.ofWorkspace(scopeId), OrganizationIdentity.class, "/orgs/{org}", organization)
+                .filter(answered ->
+                        Objects.equals(answered.id(), nativeId) && organization.equalsIgnoreCase(answered.login()))
+                .isPresent();
     }
 
     /** A slug can be reassigned before its webhook arrives. A redirect to a renamed team is not a match. */

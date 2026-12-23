@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganization;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganizationMemberConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganizationMemberEdge;
@@ -189,7 +190,12 @@ public class GitHubOrganizationSyncService {
 
             if (organization != null) {
                 // Sync organization memberships with full pagination
-                int membersSynced = syncOrganizationMemberships(client, organization, graphQlOrg, grant);
+                int membersSynced = syncOrganizationMemberships(
+                        client,
+                        organization,
+                        graphQlOrg,
+                        GitHubListedPage.statesItsEnd(graphQlResponse, "organization.membersWithRole"),
+                        grant);
 
                 // Mark sync timestamp - organization is managed entity, will be persisted at commit
                 organization.setLastSyncAt(Instant.now());
@@ -225,11 +231,16 @@ public class GitHubOrganizationSyncService {
      * @param client       the GraphQL client for pagination requests
      * @param organization the Organization entity
      * @param graphQlOrg   the GraphQL organization object containing initial members
+     * @param firstPageStatesItsEnd whether the initial members say if more pages follow
      * @param grant        the connection that authorized the read
      * @return the number of members synced
      */
     private int syncOrganizationMemberships(
-            HttpGraphQlClient client, Organization organization, GHOrganization graphQlOrg, SourceGrant grant) {
+            HttpGraphQlClient client,
+            Organization organization,
+            GHOrganization graphQlOrg,
+            boolean firstPageStatesItsEnd,
+            SourceGrant grant) {
         long scopeId = grant.workspaceId();
         var membersConnection = graphQlOrg.getMembersWithRole();
         if (membersConnection == null || membersConnection.getEdges() == null) {
@@ -253,6 +264,7 @@ public class GitHubOrganizationSyncService {
         }
 
         GHPageInfo pageInfo = membersConnection.getPageInfo();
+        boolean endStated = firstPageStatesItsEnd;
         String cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
         int pageCount = 0;
         int latestTotalCount = membersConnection.getTotalCount();
@@ -342,6 +354,14 @@ public class GitHubOrganizationSyncService {
                 }
             }
 
+            if (!GitHubListedPage.belongsTo(graphQlResponse, "organization.databaseId", organization.getNativeId())) {
+                log.warn(
+                        "Stopped organization member listing: reason=organizationIdNotConfirmed, organizationId={}, page={}",
+                        organization.getId(),
+                        pageCount);
+                break;
+            }
+
             GHOrganizationMemberConnection nextPage = graphQlResponse
                     .field("organization.membersWithRole")
                     .toEntity(GHOrganizationMemberConnection.class);
@@ -366,12 +386,14 @@ public class GitHubOrganizationSyncService {
             latestTotalCount = nextPage.getTotalCount();
 
             pageInfo = nextPage.getPageInfo();
+            endStated = GitHubListedPage.statesItsEnd(graphQlResponse, "organization.membersWithRole");
             cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
             retryAttempt = 0;
         }
 
-        // Mark sync as completed normally if we exhausted all pages (pageInfo.hasNextPage is false)
-        boolean syncCompletedNormally = pageInfo == null || !Boolean.TRUE.equals(pageInfo.getHasNextPage());
+        // Only a page that says it is the last one ends a complete list.
+        boolean syncCompletedNormally =
+                endStated && pageInfo != null && !Boolean.TRUE.equals(pageInfo.getHasNextPage());
 
         // Raw edges received vs members.totalCount (allMembers is post-dedup).
         if (latestTotalCount >= 0) {

@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHMilestone;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHMilestoneConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.dto.GitHubMilestoneDTO;
@@ -200,6 +201,14 @@ public class GitHubMilestoneSyncService {
                     }
                 }
 
+                if (!GitHubListedPage.belongsTo(graphQlResponse, "repository.databaseId", repository.getNativeId())) {
+                    log.warn(
+                            "Stopped milestone listing: reason=repositoryIdNotConfirmed, repoName={}, page={}",
+                            safeNameWithOwner,
+                            pageCount);
+                    break;
+                }
+
                 GHMilestoneConnection response =
                         graphQlResponse.field("repository.milestones").toEntity(GHMilestoneConnection.class);
 
@@ -218,8 +227,12 @@ public class GitHubMilestoneSyncService {
                 }
 
                 var pageInfo = response.getPageInfo();
-                hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-                cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
+                if (pageInfo == null || !GitHubListedPage.statesItsEnd(graphQlResponse, "repository.milestones")) {
+                    // The page does not say that it is the last one, so the list is not known to be whole.
+                    break;
+                }
+                hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
+                cursor = pageInfo.getEndCursor();
                 retryAttempt = 0;
             }
 
@@ -251,7 +264,7 @@ public class GitHubMilestoneSyncService {
         }
 
         // Stale milestones are removed only after a complete listing: an aborted one (rate limit, error,
-        // pagination limit) would delete milestones that still exist.
+        // pagination limit, another repository on the name) would delete milestones that still exist.
         if (!complete) {
             log.warn(
                     "Skipped stale milestone removal: reason=incompleteSync, repoName={}, pagesProcessed={}",

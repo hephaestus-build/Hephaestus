@@ -139,6 +139,7 @@
       "body": {
         "data": {
           "repository": {
+            "databaseId": 702,
             "milestones": {
               "totalCount": 0,
               "nodes": []
@@ -153,6 +154,7 @@
       "body": {
         "data": {
           "repository": {
+            "databaseId": 702,
             "milestones": {
               "totalCount": 2,
               "pageInfo": {
@@ -184,6 +186,7 @@
       "body": {
         "data": {
           "repository": {
+            "databaseId": 702,
             "milestones": {
               "totalCount": 2,
               "pageInfo": {

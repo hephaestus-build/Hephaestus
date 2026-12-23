@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
@@ -574,9 +575,7 @@ public class GitHubDeletionSweepService {
 
             graphQlClientProvider.trackRateLimit(scopeId, response);
 
-            // Checked on every page: the name can pass to another repository between two of them.
-            Long answeredId = readLongField(response, "repository.databaseId");
-            if (!nativeId.equals(answeredId)) {
+            if (!GitHubListedPage.belongsTo(response, "repository.databaseId", nativeId)) {
                 return UpstreamListing.incomplete("repositoryIdNotConfirmed");
             }
 
@@ -681,14 +680,6 @@ public class GitHubDeletionSweepService {
             ClientResponseField field = response.field(path);
             Object value = field == null ? null : field.getValue();
             return value instanceof Boolean bool ? bool : null;
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    private static @Nullable Long readLongField(ClientGraphQlResponse response, String path) {
-        try {
-            return response.field(path).getValue() instanceof Number number ? number.longValue() : null;
         } catch (RuntimeException e) {
             return null;
         }

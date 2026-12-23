@@ -148,14 +148,16 @@ public class GitHubOrganizationEventHandler extends AbstractProviderEventHandler
     /**
      * Reads the membership without a transaction. Empty when no active workspace reads the organization, so there is
      * no token to read with and nothing to grant. A removal that cannot be read is applied, because removing access is
-     * the safe direction; an addition that cannot be read fails, and the delivery is retried.
+     * the safe direction; an addition that cannot be read fails, and the delivery is retried. An answer from another
+     * organization on the login settles no addition: the next full sync stores the person.
      */
     private Optional<CurrentMembership> currentMembership(GitHubOrganizationEventDTO event) {
         String organization = event.organization().login();
+        Long nativeOrganizationId = event.organization().id();
         Long userId = event.membership().user().id();
         Optional<Long> scopeId = scopeIdResolver.findScopeIdByOrgLogin(organization);
-        if (userId == null || scopeId.isEmpty()) {
-            log.debug("Skipped organization member event: reason=noWorkspace, action={}", event.action());
+        if (userId == null || nativeOrganizationId == null || scopeId.isEmpty()) {
+            log.debug("Skipped organization member event: reason=missingIdOrWorkspace, action={}", event.action());
             return Optional.empty();
         }
         boolean removed = event.actionType() == GitHubEventAction.Organization.MEMBER_REMOVED;
@@ -166,10 +168,16 @@ public class GitHubOrganizationEventHandler extends AbstractProviderEventHandler
             return removed ? Optional.of(CurrentMembership.NONE) : Optional.empty();
         }
         try {
-            return Optional.of(accessReader
-                    .organizationRole(scopeId.get(), organization, userId)
-                    .map(role -> new CurrentMembership(role, grant))
-                    .orElse(CurrentMembership.NONE));
+            Optional<String> current = accessReader.organizationRole(scopeId.get(), organization, userId);
+            if ((!removed || current.isPresent())
+                    && !accessReader.organizationMatches(scopeId.get(), organization, nativeOrganizationId)) {
+                log.info(
+                        "Organization member event without an answer for its organization: reason=idNotConfirmed, action={}",
+                        event.action());
+                return removed ? Optional.of(CurrentMembership.NONE) : Optional.empty();
+            }
+            return Optional.of(
+                    current.map(role -> new CurrentMembership(role, grant)).orElse(CurrentMembership.NONE));
         } catch (RuntimeException readFailed) {
             if (!removed) throw readFailed;
             log.warn(

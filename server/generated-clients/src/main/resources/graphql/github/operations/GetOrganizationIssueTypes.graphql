@@ -3,6 +3,8 @@
 #
 # Issue types are defined at the organization level and provide categorization
 # for issues (e.g., Bug, Feature, Task).
+#
+# `databaseId` is the organization that answered: GitHub gives a free login to another organization.
 
 query GetOrganizationIssueTypes($login: String!, $first: Int!, $after: String) {
     rateLimit {
@@ -12,6 +14,7 @@ query GetOrganizationIssueTypes($login: String!, $first: Int!, $after: String) {
         resetAt
     }
     organization(login: $login) {
+        databaseId
         issueTypes(first: $first, after: $after) {
             pageInfo {
                 hasNextPage

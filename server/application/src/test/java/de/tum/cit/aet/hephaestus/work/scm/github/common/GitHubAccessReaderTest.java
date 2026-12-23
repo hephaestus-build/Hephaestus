@@ -93,6 +93,18 @@ class GitHubAccessReaderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldConfirmBothTheCurrentOrganizationIdAndLogin() {
+        var reader = reader(Map.of(
+                "/orgs/acme", new Answer(HttpStatus.OK, "{\"id\":9,\"login\":\"Acme\"}"),
+                "/orgs/old", new Answer(HttpStatus.OK, "{\"id\":9,\"login\":\"Acme\"}")));
+
+        assertThat(reader.organizationMatches(7L, "acme", 9L)).isTrue();
+        assertThat(reader.organizationMatches(7L, "acme", 10L)).isFalse();
+        assertThat(reader.organizationMatches(7L, "old", 9L)).isFalse();
+        assertThat(reader.organizationMatches(7L, "gone", 9L)).isFalse();
+    }
+
+    @Test
     void shouldConfirmBothTheCurrentTeamIdAndSlug() {
         var reader = reader(Map.of(
                 "/orgs/acme/teams/core", new Answer(HttpStatus.OK, "{\"id\":42,\"slug\":\"core\"}"),
