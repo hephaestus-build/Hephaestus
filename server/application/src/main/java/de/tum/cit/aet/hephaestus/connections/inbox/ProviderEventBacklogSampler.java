@@ -38,7 +38,7 @@ public class ProviderEventBacklogSampler {
             Tags tags = Tags.of("provider", provider);
             read.gauge(
                     ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS,
-                    "Age in seconds of the oldest due event outside a lock wait, or zero",
+                    "Age in seconds of the oldest due event that waits for no lock, or zero",
                     tags,
                     rows -> max(rows, provider, BacklogRow::getOldestDueSeconds));
             read.gauge(

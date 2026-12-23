@@ -26,6 +26,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
      */
     String ENDS_ACCESS = "e.scope_key = e.workspace_id || ':' || regexp_replace(e.subject, '[^.]*$', 'removal')";
 
+    /** True for an event {@code e} that waits for the resume of its workspace, row {@code w} of workspace_standing. */
+    String WAITS_FOR_RESUME = "(w.paused AND NOT (" + ENDS_ACCESS + "))";
+
     /** A claimed event as the claim returns it. */
     interface ClaimedRow {
         String getProvider();
@@ -98,15 +101,17 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
         long getNewestDeadEpochSeconds();
     }
 
-    /** An event of a paused workspace waits for the resume, so it counts as due and never as an event behind a lock. */
+    /** An event that waits for the resume of its workspace counts as due and never as an event behind a lock. */
     @WorkspaceAgnostic("The inbox backlog of the whole instance; its gauges name no workspace")
     @Query(value = """
             SELECT provider, state, count(*) AS events,
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(received_at)
                        FILTER (WHERE state = 'QUEUED' AND available_at <= clock_timestamp()
-                                  AND (lock_wait_started_at IS NULL OR w.paused))) AS bigint), 0) AS "oldestDueSeconds",
+                                  AND (lock_wait_started_at IS NULL OR\s""" + WAITS_FOR_RESUME + """
+                       ))) AS bigint), 0) AS "oldestDueSeconds",
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(lock_wait_started_at)
-                       FILTER (WHERE state IN ('QUEUED', 'LEASED') AND w.paused IS NOT TRUE)) AS bigint), 0)
+                       FILTER (WHERE state IN ('QUEUED', 'LEASED') AND\s""" + WAITS_FOR_RESUME + """
+                        IS NOT TRUE)) AS bigint), 0)
                        AS "oldestLockWaitSeconds",
                    COALESCE(CAST(EXTRACT(EPOCH FROM max(ended_at) FILTER (WHERE state = 'DEAD')) AS bigint), 0)
                        AS "newestDeadEpochSeconds"
@@ -326,7 +331,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @Query(value = """
             UPDATE provider_event e SET state = 'QUEUED', leased_until = NULL, attempt = attempt - 1,
                    lock_wait_started_at = CASE WHEN NOT EXISTS (SELECT 1 FROM workspace_standing w
-                                                                WHERE w.workspace_id = e.workspace_id AND w.paused)
+                                                                WHERE w.workspace_id = e.workspace_id AND\s""" + WAITS_FOR_RESUME + """
+                       )
                        THEN lock_wait_started_at END
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)

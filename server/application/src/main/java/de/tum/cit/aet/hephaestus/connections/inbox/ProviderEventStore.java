@@ -307,8 +307,8 @@ public class ProviderEventStore implements StoredEvents {
     }
 
     /**
-     * Gives back a lease without an outcome; the attempt does not count. An event of a paused workspace waits for the
-     * resume from now on and for no lock, so its lock wait ends.
+     * Gives back a lease without an outcome; the attempt does not count. An event that now waits for the resume of its
+     * workspace waits for no lock, so its lock wait ends.
      */
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
