@@ -159,7 +159,7 @@ public class WebhookRegistrar {
         Outcome outcome;
         try {
             outcome = switch (plan(setup, binding, readAll)) {
-                case Plan.Keep keep -> keep(connection, keep.reason());
+                case Plan.Keep keep -> keep(connection, binding, keep.reason());
                 case Plan.Change change -> new Check(setup, connection, binding, change).run();
             };
         } catch (ObjectOptimisticLockingFailureException changed) {
@@ -204,7 +204,7 @@ public class WebhookRegistrar {
                 registrations.hooks(ref.workspaceId(), ref.connectionId()));
     }
 
-    private Outcome keep(Connection connection, WebhookSetup.Reason reason) {
+    private Outcome keep(Connection connection, Binding binding, WebhookSetup.Reason reason) {
         return switch (reason) {
             case OTHER_PUBLIC_ADDRESS -> {
                 report(connection, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, true);
@@ -213,12 +213,17 @@ public class WebhookRegistrar {
             }
             case NEWER_KEY -> Outcome.LEFT_ALONE;
             case REFUSED -> {
+                remember(connection, binding.monitoredProjects());
                 refuse(connection, Set.of());
                 yield Outcome.REFUSED;
             }
             case NO_ANSWER -> Outcome.NO_ANSWER;
             case NOT_USABLE -> Outcome.NOT_USABLE;
         };
+    }
+
+    private void remember(Connection connection, Set<Long> projectIds) {
+        refusals.put(connection.getId(), new Refusals(connection.getCredentialsGeneration(), Set.copyOf(projectIds)));
     }
 
     /** @param projectIds the projects without a webhook, or none if the connection has no webhook at all */
@@ -431,18 +436,14 @@ public class WebhookRegistrar {
         }
 
         private Outcome refusedForAll() {
-            remember(binding.monitoredProjects());
+            remember(connection, binding.monitoredProjects());
             // The earlier webhook can still deliver.
             if (stored.hooks().isEmpty()) refuse(connection, Set.of());
             return Outcome.REFUSED;
         }
 
-        private void remember(Set<Long> projectIds) {
-            refusals.put(connectionId, new Refusals(connection.getCredentialsGeneration(), Set.copyOf(projectIds)));
-        }
-
         private Outcome finish() {
-            if (change.target() == Target.PROJECT) remember(refused);
+            if (change.target() == Target.PROJECT) remember(connection, refused);
             else refusals.remove(connectionId);
             Set<Long> without = new HashSet<>(refused);
             without.removeAll(change.delivering());

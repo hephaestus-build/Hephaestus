@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRegistrationResult;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.NewWebhook;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Plan;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Reason;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -15,7 +17,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The address and the token of each webhook of a connection, and what the address of a webhook at GitLab says about it. The
- * token never leaves this class except in a {@link Draft}.
+ * token leaves this class only in a {@link NewWebhook}.
  */
 @Component
 class GitLabWebhookAddresses {
@@ -30,22 +32,6 @@ class GitLabWebhookAddresses {
         this.publicApiUrls = publicApiUrls;
         this.webhookSecretToken = webhookSecretToken;
         this.instanceWebhooks = instanceWebhooks;
-    }
-
-    /** A webhook that GitLab does not have yet: its identity, and the URL and token that name it. */
-    record Draft(UUID registration, UUID id, @Nullable Long projectId, String url, String token) {
-        String ownershipHash() {
-            return ProviderResourceAdapter.fingerprint(url);
-        }
-
-        Hook created(long nativeId) {
-            return new Hook(id, projectId, Long.toString(nativeId), ownershipHash());
-        }
-
-        @Override
-        public String toString() {
-            return "Draft[hook=" + id + "]";
-        }
     }
 
     enum HookState {
@@ -64,15 +50,11 @@ class GitLabWebhookAddresses {
         /** It posts to another public address, and no confirmed move makes it this instance's. */
         ELSEWHERE;
 
-        /** The result for a stored webhook that another server can be using. This server leaves it, and its set, alone. */
-        Optional<GitLabWebhookRegistrationResult> leftAlone() {
+        /** Why a stored webhook that another server can be using stays, with its whole set. */
+        Optional<Plan.Keep> leftAlone() {
             return switch (this) {
-                case UNKNOWN_KEY ->
-                    Optional.of(GitLabWebhookRegistrationResult.skipped(
-                            GitLabWebhookRegistrationResult.Reason.ROUTING_KEY_UNKNOWN));
-                case ELSEWHERE ->
-                    Optional.of(GitLabWebhookRegistrationResult.skipped(
-                            GitLabWebhookRegistrationResult.Reason.OTHER_PUBLIC_ADDRESS));
+                case UNKNOWN_KEY -> Optional.of(new Plan.Keep(Reason.NEWER_KEY));
+                case ELSEWHERE -> Optional.of(new Plan.Keep(Reason.OTHER_PUBLIC_ADDRESS));
                 case CURRENT, OUTDATED, BROKEN -> Optional.empty();
             };
         }
@@ -83,10 +65,10 @@ class GitLabWebhookAddresses {
         return webhookSecretToken.isConfigured();
     }
 
-    Draft draft(GitLabWebhookTarget target, UUID registration, @Nullable Long projectId) {
+    NewWebhook draft(GitLabWebhookTarget target, UUID registration, @Nullable Long projectId) {
         UUID id = UUID.randomUUID();
         GitLabWebhookSecretToken.Issued issued = webhookSecretToken.issue(target.route(registration, id, projectId));
-        return new Draft(registration, id, projectId, hookUrl(target, issued), issued.token());
+        return new NewWebhook(id, projectId, hookUrl(target, issued), issued.token(), null);
     }
 
     private String hookUrl(GitLabWebhookTarget target, GitLabWebhookSecretToken.Issued issued) {

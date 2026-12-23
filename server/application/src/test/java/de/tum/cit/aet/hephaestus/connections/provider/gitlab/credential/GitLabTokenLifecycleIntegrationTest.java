@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -125,9 +124,6 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private SourceCredentials sourceCredentials;
-
-    @Autowired
-    private GitLabWebhookService webhooks;
 
     // The GitLab client publishes a change on the thread that observes the answer, before the call returns
     // (testing.mdx § Flaky tests).
@@ -628,7 +624,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             // The second entry point cannot rotate the same credential while the first request is in flight.
-            webhooks.rotateTokenIfNeeded(workspace);
+            lifecycle.rotateTokenIfNeeded(workspace);
             return new GitLabTokenRotationClient.TokenInfo(1, 93L, null);
         });
         lifecycle.check(workspace);
@@ -886,7 +882,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private GitLabTokenRotationScheduler scheduler() {
-        return new GitLabTokenRotationScheduler(queries, activeWorkspaces, webhooks, sharedTokens);
+        return new GitLabTokenRotationScheduler(queries, activeWorkspaces, lifecycle, sharedTokens);
     }
 
     private Connection connection(String token) {

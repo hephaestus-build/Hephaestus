@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +21,7 @@ import org.springframework.stereotype.Component;
 public class GitLabTokenRotationScheduler {
     private final ConnectionQueries connections;
     private final ActiveWorkspaceIds activeWorkspaces;
-    private final GitLabWebhookService webhooks;
+    private final GitLabTokenLifecycleService tokens;
     private final SharedTokens sharedTokens;
 
     @Scheduled(cron = "0 0 3 * * *", zone = "UTC")
@@ -40,7 +39,7 @@ public class GitLabTokenRotationScheduler {
                 connections.findWorkspaceIdsByKindAndState(IntegrationKind.GITLAB, ConnectionState.ACTIVE)) {
             if (!activeWorkspaces.isActiveTeam(workspaceId)) continue;
             try {
-                webhooks.rotateTokenIfNeeded(workspaceId);
+                tokens.check(workspaceId);
             } catch (RuntimeException e) {
                 log.warn("Scheduled GitLab token check failed: workspaceId={}", workspaceId);
             }

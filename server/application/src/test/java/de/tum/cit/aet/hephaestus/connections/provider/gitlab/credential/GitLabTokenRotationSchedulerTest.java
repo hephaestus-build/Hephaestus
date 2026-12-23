@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import java.util.List;
@@ -31,7 +30,7 @@ class GitLabTokenRotationSchedulerTest extends BaseUnitTest {
     private ActiveWorkspaceIds activeWorkspaces;
 
     @Mock
-    private GitLabWebhookService webhooks;
+    private GitLabTokenLifecycleService tokens;
 
     @Mock
     private SharedTokens sharedTokens;
@@ -40,7 +39,7 @@ class GitLabTokenRotationSchedulerTest extends BaseUnitTest {
 
     @BeforeEach
     void connectBothWorkspaces() {
-        scheduler = new GitLabTokenRotationScheduler(connections, activeWorkspaces, webhooks, sharedTokens);
+        scheduler = new GitLabTokenRotationScheduler(connections, activeWorkspaces, tokens, sharedTokens);
         when(connections.findWorkspaceIdsByKindAndState(IntegrationKind.GITLAB, ConnectionState.ACTIVE))
                 .thenReturn(List.of(FIRST, SECOND));
         when(activeWorkspaces.isActiveTeam(SECOND)).thenReturn(true);
@@ -52,20 +51,18 @@ class GitLabTokenRotationSchedulerTest extends BaseUnitTest {
 
         scheduler.rotateTokens();
 
-        verify(webhooks, never()).rotateTokenIfNeeded(FIRST);
-        verify(webhooks).rotateTokenIfNeeded(SECOND);
+        verify(tokens, never()).check(FIRST);
+        verify(tokens).check(SECOND);
     }
 
     @Test
     void shouldCheckTheNextWorkspaceWhenOneCheckFails() {
         when(activeWorkspaces.isActiveTeam(FIRST)).thenReturn(true);
-        doThrow(new IllegalStateException("provider unavailable"))
-                .when(webhooks)
-                .rotateTokenIfNeeded(FIRST);
+        doThrow(new IllegalStateException("provider unavailable")).when(tokens).check(FIRST);
 
         scheduler.rotateTokens();
 
-        verify(webhooks).rotateTokenIfNeeded(SECOND);
+        verify(tokens).check(SECOND);
     }
 
     @Test
@@ -74,10 +71,10 @@ class GitLabTokenRotationSchedulerTest extends BaseUnitTest {
 
         scheduler.rotateTokens();
 
-        var order = inOrder(sharedTokens, webhooks);
+        var order = inOrder(sharedTokens, tokens);
         order.verify(sharedTokens).compare(IntegrationKind.GITLAB);
-        order.verify(webhooks).rotateTokenIfNeeded(FIRST);
-        order.verify(webhooks).rotateTokenIfNeeded(SECOND);
+        order.verify(tokens).check(FIRST);
+        order.verify(tokens).check(SECOND);
     }
 
     @Test
@@ -87,6 +84,6 @@ class GitLabTokenRotationSchedulerTest extends BaseUnitTest {
 
         scheduler.rotateTokens();
 
-        verify(webhooks).rotateTokenIfNeeded(SECOND);
+        verify(tokens).check(SECOND);
     }
 }

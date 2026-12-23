@@ -159,13 +159,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "connections.connection.WebhookSchedule.registerMissing",
                             true)),
             Map.entry(
-                    "connections.provider.gitlab.webhook.GitLabWebhookScheduler.onActivated",
-                    new Repair(
-                            RepairKind.POLL,
-                            "GitLabWebhookScheduler.registerMissing registers the webhooks of each active connection that has none.",
-                            "connections.provider.gitlab.webhook.GitLabWebhookScheduler.registerMissing",
-                            true)),
-            Map.entry(
                     "work.outline.lifecycle.OutlineConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,

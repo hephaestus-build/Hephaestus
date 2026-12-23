@@ -483,7 +483,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "OutlinePersonSourceIdentityContributor", // Permission reads suppression, whose registry includes
                     // this source.
                     "GitLabInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
-                    "GitLabWebhookService", // Optional GitLab beans gated by @ConditionalOnProperty
                     "GitLabUserService", // Always present for the GitLab processors; its GraphQL client beans exist
                     // only
                     // when GitLab is enabled (@ConditionalOnProperty)

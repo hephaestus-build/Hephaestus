@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMeta
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabSyncSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.Credentials;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.RotatedToken;
@@ -46,7 +47,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 @Slf4j
-public class GitLabTokenLifecycleService implements CapabilityImplementation {
+public class GitLabTokenLifecycleService implements CapabilityImplementation, GitLabSyncSetup {
     private final ConnectionService connections;
     private final ReplaceToken replaceToken;
     private final ConnectionChangeLogWriter changeLogWriter;
@@ -103,6 +104,11 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
     @Override
     public Capability capability() {
         return Capability.TOKEN_REFRESH;
+    }
+
+    @Override
+    public void rotateTokenIfNeeded(long workspaceId) {
+        check(workspaceId);
     }
 
     public void check(long workspaceId) {

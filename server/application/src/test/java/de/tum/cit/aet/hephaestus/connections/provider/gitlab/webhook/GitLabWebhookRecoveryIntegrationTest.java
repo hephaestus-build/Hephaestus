@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
@@ -100,7 +101,10 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     private ReplaceToken tokens;
 
     @Autowired
-    private GitLabWebhookService webhooks;
+    private WebhookRegistrar registrar;
+
+    @Autowired
+    private GitLabWebhookSetup setup;
 
     @Autowired
     private ProviderResourceCleanupDispatcher dispatcher;
@@ -406,8 +410,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void check() {
-        ScheduledLocks.free(jdbc, GitLabWebhookService.class, "checkWebhookHealth");
-        webhooks.checkWebhookHealth();
+        registrar.check(workspaceId, setup, true, Duration.ofMinutes(1));
     }
 
     private void sweep() {

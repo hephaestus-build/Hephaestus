@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Not gated on the runtime role: every role builds {@code ProviderResourceRegistrations} and {@code GitLabWebhookService}
+ * Not gated on the runtime role: every role builds {@code ProviderResourceRegistrations} and {@code GitLabWebhookSetup}
  * of Connections, and both ask this.
  */
 @Component
