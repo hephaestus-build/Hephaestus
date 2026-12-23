@@ -2642,6 +2642,25 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 		asArray(filters.kubernetes, "Kubernetes paths").includes("scripts/kubernetes-memory-drill.ts"),
 		"an eviction-drill change must select its blocking cluster jobs",
 	);
+	// The deletion of a question, and the model request after it. The removal drill proves both on a cluster.
+	const clusterPaths = asArray(filters.kubernetes, "Kubernetes paths").map((entry) =>
+		asString(entry, "path"),
+	);
+	const sources = await posixGlob("server/application/src/main/**/*.{java,ts}");
+	for (const name of [
+		"mentor/conversation/ConversationDeletions.java",
+		"mentor/runtime/MentorEffectErasure.java",
+		"agentruns/run/AgentRuns.java",
+		"agentruns/run/AgentRunRepository.java",
+		"resources/agent/turn.ts",
+	]) {
+		const source = sources.find((file) => file.endsWith(`/${name}`));
+		assert.ok(source !== undefined, name);
+		assert.ok(
+			clusterPaths.some((pattern) => minimatch(source, pattern)),
+			name,
+		);
+	}
 	assert.equal(cicd.getIn(["jobs", "Release-preflight", "permissions", "actions"]), "read");
 	const preflight = cicd.getIn(["jobs", "Release-preflight", "steps"]);
 	assert.ok(isSeq(preflight));
@@ -2652,7 +2671,7 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	);
 });
 
-void test("replacement-storage recovery runs nightly and on relevant pull requests, never in the merge queue", async () => {
+void test("replacement-storage recovery runs nightly and in each cluster run of a relevant pull request or merge group", async () => {
 	const source = await readFile(".github/workflows/cicd.yml", "utf8");
 	const cicd = parseDocument(source);
 	const nightly = parseDocument(await readFile(".github/workflows/kubernetes-nightly.yml", "utf8"));
@@ -2691,7 +2710,11 @@ void test("replacement-storage recovery runs nightly and on relevant pull reques
 			const enabled = expandExpressions(input, {
 				needs: { "detect-changes": { outputs: { "kubernetes-recovery": selected } } },
 			});
-			assert.equal(enabled, String(relevant && event === "pull_request"), `${event}: ${file}`);
+			assert.equal(
+				enabled,
+				String(relevant && ["pull_request", "merge_group"].includes(event)),
+				`${event}: ${file}`,
+			);
 			assert.equal(
 				evaluateLeg(drill.get("if"), event === "merge_group", {
 					minor: "1.37",
@@ -2719,7 +2742,7 @@ void test("replacement-storage recovery runs nightly and on relevant pull reques
 	);
 });
 
-void test("the release history drill runs nightly and on relevant pull requests, never in the merge queue", async () => {
+void test("the release history drill runs nightly and in each cluster run of a relevant pull request or merge group", async () => {
 	const source = await readFile(".github/workflows/cicd.yml", "utf8");
 	const cicd = parseDocument(source);
 	const nightly = parseDocument(await readFile(".github/workflows/kubernetes-nightly.yml", "utf8"));
@@ -2769,7 +2792,11 @@ void test("the release history drill runs nightly and on relevant pull requests,
 			const enabled = expandExpressions(input, {
 				needs: { "detect-changes": { outputs: { "release-history": selected } } },
 			});
-			assert.equal(enabled, String(relevant && event === "pull_request"), `${event}: ${file}`);
+			assert.equal(
+				enabled,
+				String(relevant && ["pull_request", "merge_group"].includes(event)),
+				`${event}: ${file}`,
+			);
 			assert.equal(
 				evaluateLeg(drill.get("if"), event === "merge_group", {
 					minor: "1.37",

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
@@ -107,6 +108,25 @@ void test("Windows inputs and unknown paths also select the PR leg in a mixed ch
 	]) {
 		assert.equal(windows(["docs/contributor/ci-cd.mdx", path]), "true", path);
 	}
+});
+
+// The Windows leg uses the tooling scope, so a file of an app must match that filter to start it.
+void test("a file of an app that Node runs starts the Windows leg, and its page code does not", () => {
+	const toolingFilter = filters.get("tooling", true);
+	assert.ok(isSeq(toolingFilter));
+	const tooling = asArray(toolingFilter.toJSON(), "tooling paths").map((pattern) =>
+		asString(pattern, "tooling path"),
+	);
+	const starts = (file: string) =>
+		tooling.some((pattern) => minimatch(file, pattern, { dot: true }));
+	for (const app of ["webapp", "extension"]) {
+		for (const file of ["package.json", "tsconfig.json", "vite.config.ts", ".storybook/main.ts"]) {
+			assert.ok(existsSync(`${app}/${file}`), `${app}/${file}`);
+			assert.ok(starts(`${app}/${file}`), `${app}/${file}`);
+		}
+		assert.ok(!starts(`${app}/src/component.tsx`), app);
+	}
+	assert.ok(starts("webapp/scripts/export-assets.ts"));
 });
 
 function generators(event: string, outputs: Record<string, string>) {
