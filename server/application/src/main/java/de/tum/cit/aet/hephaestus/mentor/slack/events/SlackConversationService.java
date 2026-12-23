@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
@@ -115,7 +116,7 @@ public class SlackConversationService {
         }
         Source source = connected.get();
         long workspaceId = source.workspaceId();
-        if (writes.predatesConnection(workspaceId, messageTs)) return;
+        if (isForEarlierConnection(source, messageTs)) return;
         String replyTs = threadTs.equals(messageTs) ? null : threadTs;
         SlackConversationInputGuard.Verdict verdict = inputGuard.decide(text);
         if (!verdict.allowsConversationTurn()) {
@@ -226,11 +227,22 @@ public class SlackConversationService {
     public void supportAfterEdit(String teamId, String channelId, String slackUserId, String editedTs, String text) {
         if (slackUserId.isBlank() || text.isBlank()) return;
         writes.source(teamId)
-                .filter(source -> !writes.predatesConnection(source.workspaceId(), editedTs))
                 .ifPresent(source -> inputGuard
                         .supportReply(text)
+                        .filter(support -> !isForEarlierConnection(source, editedTs))
                         .ifPresent(support ->
                                 reply(source, teamId, slackUserId, channelId, null, editedTs, support, false, null)));
+    }
+
+    /** The developer sees no reason, so the log tells the operator why this message gets no answer. */
+    private boolean isForEarlierConnection(Source source, String ts) {
+        if (!writes.predatesConnection(source.workspaceId(), ts)) return false;
+        log.atInfo()
+                .addKeyValue("event.name", "slack.message_not_answered")
+                .addKeyValue(StructuredLogKeys.WORKSPACE_ID, source.workspaceId())
+                .addKeyValue("slack.message.reason", "EARLIER_CONNECTION")
+                .log("A Slack message arrived for an earlier connection; not answered");
+        return true;
     }
 
     /** The developer edited a DM: the ledger keeps the new text and marks it edited. */
