@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;

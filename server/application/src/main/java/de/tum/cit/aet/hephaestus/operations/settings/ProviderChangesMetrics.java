@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.operations.metrics.OperationsMetrics;
+import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;

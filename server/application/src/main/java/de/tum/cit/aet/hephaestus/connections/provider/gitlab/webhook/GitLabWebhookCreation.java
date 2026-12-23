@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabHe
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookAddresses.Draft;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;

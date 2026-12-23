@@ -1,11 +1,9 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.platform.egress;
 
 import java.time.Instant;
 import java.util.Optional;
-import org.springframework.modulith.NamedInterface;
 
 /** Read port for the last hold of the restore barrier. */
-@NamedInterface(name = "spi", propagate = false)
 public interface RestoreBarrierHistory {
     /**
      * When a restore, or an admin after it, last held the sends, also after that hold ended. What was stored before

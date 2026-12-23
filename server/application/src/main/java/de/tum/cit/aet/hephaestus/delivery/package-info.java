@@ -14,7 +14,7 @@
             "connections::github",
             "connections::gitlab",
             "connections::provider",
-            "connections::spi",
+            "platform::egress",
             "platform::errors",
             "platform::evaluation",
             "platform::events",
