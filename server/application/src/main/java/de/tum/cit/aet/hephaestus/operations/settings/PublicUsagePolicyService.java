@@ -96,16 +96,22 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
         return Optional.ofNullable(row.getPublicUsageAllowed()).orElse(configuredDefault);
     }
 
+    /** Saves the admin's choice; null removes it, and the configured default applies again. */
     @Transactional
-    public PublicUsageState update(boolean allowed) {
+    public PublicUsageState update(@Nullable Boolean choice) {
         lockActingAdmin();
         var row = lockedRow();
-        row.setPublicUsageAllowed(allowed);
+        row.setPublicUsageAllowed(choice);
         settings.saveAndFlush(row);
+        var state = read(Optional.of(row));
         record(
                 AuthEvent.EventType.PUBLIC_USAGE_CHANGED,
-                JsonMapper.shared().createObjectNode().put("allowed", allowed).toString());
-        return read(Optional.of(row));
+                JsonMapper.shared()
+                        .createObjectNode()
+                        .put("allowed", state.allowed())
+                        .put("usesDefault", state.usesDefault())
+                        .toString());
+        return state;
     }
 
     @Override
@@ -130,9 +136,8 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
 
     private PublicUsageState read(Optional<InstanceSettings> row) {
         return row.map(found -> PublicUsageState.of(
-                        Optional.ofNullable(found.getPublicUsageAllowed()).orElse(configuredDefault),
-                        found.getPublicUsageWithdrawn()))
-                .orElseGet(() -> PublicUsageState.of(configuredDefault, List.of()));
+                        found.getPublicUsageAllowed(), configuredDefault, found.getPublicUsageWithdrawn()))
+                .orElseGet(() -> PublicUsageState.of(null, configuredDefault, List.of()));
     }
 
     /**

@@ -88,6 +88,7 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
     void shouldHideAWithdrawnPeriodOrFigureAndNothingElse() {
         var state = PublicUsageState.of(
                 true,
+                false,
                 List.of(
                         PublicUsageState.entry(SUMMER, null),
                         PublicUsageState.entry(WINTER, UsageFigure.REVIEWED_PEOPLE)));
@@ -101,7 +102,7 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
 
     @Test
     void shouldHideEverythingWhenAStoredWithdrawalCannotBeRead() {
-        var state = PublicUsageState.of(true, List.of("2026-04/DEVELOPER", "2026-05"));
+        var state = PublicUsageState.of(true, false, List.of("2026-04/DEVELOPER", "2026-05"));
 
         assertThat(state.unreadable()).isTrue();
         assertThat(state.hides(WINTER)).isTrue();
@@ -110,7 +111,7 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheReadableWithdrawalsWhenAStoredEntryIsNoText() {
-        var state = PublicUsageState.of(true, Arrays.asList("2026-04", null));
+        var state = PublicUsageState.of(true, false, Arrays.asList("2026-04", null));
 
         assertThat(state.unreadable()).isTrue();
         assertThat(state.withdrawn()).containsExactly("2026-04");
@@ -119,7 +120,7 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
 
     @Test
     void shouldFindAWithdrawalWhateverTheLocaleOfTheServer() {
-        var state = PublicUsageState.of(true, List.of("2026-04/REVIEWED_PEOPLE"));
+        var state = PublicUsageState.of(true, false, List.of("2026-04/REVIEWED_PEOPLE"));
         var previous = Locale.getDefault();
         try {
             Locale.setDefault(Locale.forLanguageTag("ar-EG"));
