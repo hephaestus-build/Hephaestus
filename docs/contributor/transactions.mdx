@@ -285,10 +285,12 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Two handoffs that shared the row and then updated it would deadlock.
 
   An eraser that only needs the order takes the fence without a revocation.
-  `DerivedResultEraser` refuses to run without it, except for a retention.
+  `DerivedResultEraser` refuses to erase without it, except for a retention.
   It locks every review of the erased work in id order and cancels the open ones before it selects the results.
   So a result that commits first is selected, and an attempt that comes later finds its review cancelled.
   It also stops the resumed composition of a review that has ended.
+  When the access of a connection ends, before its data is erased, the same reviews stop in the same order, without the fence (`DerivedResultEraser.stop`).
+  It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
   A new review tries to share the fence in the transaction that records it, after its workspace row (`ReviewServiceImpl.request`).
   It never waits there, because two erasures use that row in the opposite order.
   A code host disconnect writes the workspace row under the fence.

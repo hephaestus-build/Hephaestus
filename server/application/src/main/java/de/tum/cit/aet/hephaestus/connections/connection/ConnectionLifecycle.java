@@ -138,8 +138,8 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     }
 
     /**
-     * An admin's disconnect. A running sync never refuses it. The end waits only for a write that the sync has begun, stops
-     * the job, and refuses every later write of it.
+     * An admin's disconnect. A running sync or review never refuses it. The end waits for a write that either has
+     * begun and stops both. It refuses every later write of the sync and every later result of the reviews.
      *
      * <p>This is the first of two steps, and no erasure of another module can fail it. It ends the access, prepares the
      * removal at a provider from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then erases

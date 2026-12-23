@@ -206,7 +206,8 @@ public class ReviewServiceImpl implements ReviewService {
     /**
      * The first pin ran without the fence, so an erasure may have removed the source since. The item of a thread or a
      * document stays then, so the pin reads the source again. It reads only stored rows. A scan pins a repository, which
-     * fetches its mirror, but the erasure removes that item, so the admission under the fence refused it.
+     * fetches its mirror. Its plan, also under the lock, asks for the active connection of the repository instead
+     * ({@link PracticeReviewCoverageService#admitsRepositoryItem}).
      *
      * <p>A delivery stores a newer version without the workspace lock, so it can still arrive after
      * {@link #requirePinnedVersion}. The listener settles that for an event review.
