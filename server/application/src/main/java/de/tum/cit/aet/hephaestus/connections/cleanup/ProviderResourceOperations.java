@@ -97,6 +97,15 @@ public class ProviderResourceOperations {
                 .toList();
     }
 
+    /**
+     * What the unfinished removals and registrations of a connection name. It loads no operation, so a caller that then
+     * waits for the identity locks reads the state of each operation as it is after the wait.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Resource> resourcesOf(long workspaceId, long connectionId) {
+        return references.readResources(workspaceId, connectionId);
+    }
+
     /** The registration as this connection requested it, or empty when it did not or when it was closed. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<ProviderResourceOperationOwner> registration(long workspaceId, long connectionId, UUID id) {

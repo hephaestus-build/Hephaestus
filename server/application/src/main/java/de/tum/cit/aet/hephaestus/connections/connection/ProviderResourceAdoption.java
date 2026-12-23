@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
@@ -85,9 +84,7 @@ public class ProviderResourceAdoption {
     public void requireAdoptableChange(Connection owner, ConnectionConfig next, @Nullable CredentialBundle credential) {
         var targets = new ArrayList<>(resources.held(owner));
         targets.addAll(resources.namedBy(owner.toRef(), next, credential));
-        operations.forConnection(owner.getWorkspaceId(), owner.getId()).stream()
-                .map(ProviderResourceOperation::resource)
-                .forEach(targets::add);
+        targets.addAll(operations.resourcesOf(owner.getWorkspaceId(), owner.getId()));
         operations.coordinate(resources.withLessExact(targets));
         requireNoRemoval(resources.withLessExact(resources.namedBy(owner.toRef(), next, credential)));
     }

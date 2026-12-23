@@ -687,6 +687,41 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(reconnect.get(20, TimeUnit.SECONDS).connection().getState()).isEqualTo(ConnectionState.ACTIVE);
     }
 
+    /** Only the old address and its key can end the attempt, so a new address must wait for it. */
+    @Test
+    void shouldRefuseANewAddressWhenAnAttemptAtTheOldOneBeginsWhileTheReconnectWaits() throws Exception {
+        Wire provider = new Wire(IntegrationKind.OUTLINE);
+        Context context = context(provider);
+        Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
+        UUID removal = request(context, old).getFirst();
+        // An earlier attempt ended without an answer, so a new address is free until the next attempt begins.
+        jdbc.update(
+                "UPDATE provider_resource_operation SET state='AWAITING_CONFIRMATION', attempt_epoch=1, removal_attempts=1, next_attempt_at=clock_timestamp()+interval '1 hour' WHERE id=?",
+                removal);
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
+        HeldTransaction claim = HeldTransaction.holdIn(context.transactions(), jdbc, () -> {
+            var operation = rows.findById(removal).orElseThrow();
+            context.services().operations.coordinate(List.of(operation.resource()));
+            operation.transition(
+                    ProviderResourceOperation.State.CHECKING, context.clock().instant());
+            rows.saveAndFlush(operation);
+        });
+        long admin = admin();
+        var moved = new CheckedConnect.Install(
+                new BearerToken("moved-credential-" + old.getId(), null),
+                new OutlineConfig("https://moved.example.test", old.getProviderAccountId()));
+
+        var reconnect = CompletableFuture.supplyAsync(() ->
+                connectionAdmin.createInlineConnection(old.getWorkspaceId(), IntegrationKind.OUTLINE, moved, admin));
+        claim.commitAfter(reconnect, () -> assertThat(reconnect.isDone()).isFalse());
+
+        assertThatThrownBy(() -> reconnect.get(20, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("still removing its webhook from the previous Outline address");
+        assertThat(current(old).getConfig()).isEqualTo(old.getConfig());
+        assertThat(state(removal)).isEqualTo(ProviderResourceOperation.State.CHECKING);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldResolveAuthenticatedAppAbsenceOnlyBeforeAnyPossibleDispatch(boolean previouslyDispatched) {
