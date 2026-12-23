@@ -101,10 +101,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>The cost of both guards is bounded and known: a project whose issues really were all deleted keeps
  * its phantom rows until a human notices. That is the cheaper failure.
  *
- * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}. Because
+ * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}.
  * {@code IssueRepository.upsertCore} / {@code PullRequestRepository.upsertCore} clear the tombstone
- * ({@code deleted_at = NULL}), a project wrongly swept heals itself on the next ordinary sync — the
- * property that makes acting on inference tolerable at all.
+ * ({@code deleted_at = NULL}) when a sync writes the item again. An incremental sync reads only changed items, so an
+ * item of a wrongly swept project that nobody touches can stay hidden.
  */
 @Service
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)

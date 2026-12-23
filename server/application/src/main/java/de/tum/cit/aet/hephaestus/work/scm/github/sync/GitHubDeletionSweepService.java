@@ -104,9 +104,9 @@ import org.springframework.stereotype.Service;
  * The query asks by name, and GitHub gives a free name to another repository. Such an answer is whole and says nothing
  * about the mirrored items, so every page must carry the id of the mirrored repository.
  *
- * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}. Because
- * {@code IssueRepository.upsertCore} clears the tombstone, a repository wrongly swept heals itself on
- * the next ordinary sync — which is the property that makes acting on inference tolerable at all.
+ * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}.
+ * {@code IssueRepository.upsertCore} clears the tombstone when a sync writes the item again. An incremental sync reads
+ * only changed items, so an item of a wrongly swept repository that nobody touches can stay hidden.
  */
 @Service
 public class GitHubDeletionSweepService {

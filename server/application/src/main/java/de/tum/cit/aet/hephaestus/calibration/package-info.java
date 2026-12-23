@@ -1,4 +1,4 @@
-/** The comparison of candidates and its report. */
+/** Trials of practice versions on real work. */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Calibration",
         allowedDependencies = {

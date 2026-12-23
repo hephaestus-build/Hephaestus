@@ -32,8 +32,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Workspace-admin management of "your AI provider" — a workspace's own, tenant-scoped LLM connection.
- * Mutations are gated on the instance-wide {@code allow_workspace_connections} switch inside
- * {@link WorkspaceLlmConnectionService}.
+ * Creating a connection needs the instance-wide {@code allow_workspace_connections} switch, which
+ * {@link WorkspaceLlmConnectionService} checks. Existing connections stay manageable while it is off.
  *
  * <p>Create and update store the provider key and decide where the workspace's code and questions go, so they ask
  * for a recent sign-in, as the instance console does.
