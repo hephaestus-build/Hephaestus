@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -11,7 +12,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Held;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Refused;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Unknown;
-import java.net.URI;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,9 +19,9 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -46,29 +46,34 @@ final class GitHubProductFeedbackApi {
 
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
+    private static final Duration LONGEST = Duration.ofSeconds(20);
+    private static final String WITHOUT_ANSWER =
+            "GitHub request outcome is unknown after a transport or response error.";
+
+    private final GitHubCalls calls;
     private final GitHubInstallationTokens tokens;
     private final InstallationSuspensionTracker suspensions;
     private final AppInstallations installations;
     private final OutboundEgressGuard egress;
-    private final RestClient api;
-    private final URI apiBase;
+    private final RestClient graphQl;
 
     GitHubProductFeedbackApi(
+            GitHubCalls calls,
             GitHubInstallationTokens tokens,
             InstallationSuspensionTracker suspensions,
             AppInstallations installations,
             OutboundEgressGuard egress,
             RestClient.Builder restClients,
             String apiBaseUrl) {
+        this.calls = calls;
         this.tokens = tokens;
         this.suspensions = suspensions;
         this.installations = installations;
         this.egress = egress;
-        this.apiBase = URI.create(apiBaseUrl);
-        this.api = restClients
+        this.graphQl = restClients
                 .requestFactory(ClientHttpRequestFactoryBuilder.jdk()
                         .build(HttpClientSettings.defaults()
-                                .withTimeouts(Duration.ofSeconds(10), Duration.ofSeconds(20))
+                                .withTimeouts(Duration.ofSeconds(10), LONGEST)
                                 .withRedirects(HttpRedirects.DONT_FOLLOW)))
                 .baseUrl(apiBaseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
@@ -111,47 +116,83 @@ final class GitHubProductFeedbackApi {
         if (!egress.deliveryAllowed(operation)) throw new Held("Silent Mode holds product feedback writes.");
     }
 
-    Optional<String> reachableInstallationToken(long installationId) {
+    String installationToken(long installationId) {
+        return in(installationId, github -> tokens.installationToken(installationId));
+    }
+
+    /** Empty when the App cannot reach the installation, and when the installation has no such resource. */
+    Optional<JsonNode> getIfReachable(long installationId, String uri, Object... variables) {
         if (suspensions.isInstallationMarkedSuspended(installationId)) return Optional.empty();
+        Optional<ResponseEntity<JsonNode>> response;
         try {
-            return Optional.of(tokens.installationToken(installationId));
+            response = find(calls.ofInstallation(installationId), uri, variables);
         } catch (InstallationNotFoundException failure) {
             return Optional.empty();
         } catch (RuntimeException failure) {
-            throw providerFailure(failure, "GitHub installation authentication is unavailable.");
+            throw providerFailure(failure, WITHOUT_ANSWER);
+        }
+        return response.map(GitHubProductFeedbackApi::body);
+    }
+
+    /** Empty when the installation has no such resource. */
+    Optional<JsonNode> getOptional(long installationId, String uri, Object... variables) {
+        return in(installationId, github -> find(github, uri, variables)).map(GitHubProductFeedbackApi::body);
+    }
+
+    ResponseEntity<JsonNode> get(long installationId, String uri, Object... variables) {
+        return in(installationId, github -> github.read(LONGEST, JsonNode.class, uri, variables));
+    }
+
+    ResponseEntity<JsonNode> send(
+            long installationId, String operation, HttpMethod method, String uri, Map<String, Object> payload) {
+        allowWrite(operation);
+        return in(
+                installationId,
+                github -> github.send(LONGEST, this::allowWrite, operation, method, payload, JsonNode.class, uri));
+    }
+
+    private static Optional<ResponseEntity<JsonNode>> find(GitHubCalls.Access github, String uri, Object... variables) {
+        try {
+            return Optional.of(github.read(LONGEST, JsonNode.class, uri, variables));
+        } catch (WebClientResponseException.NotFound failure) {
+            return Optional.empty();
         }
     }
 
-    String installationToken(long installationId) {
-        return reachableInstallationToken(installationId)
-                .orElseThrow(() -> new Refused("The frozen GitHub installation is unavailable."));
-    }
-
-    Optional<JsonNode> getOptional(String path, String token) {
-        var response = request(HttpMethod.GET, path, token, null, true);
-        if (response.getStatusCode().value() == 404) return Optional.empty();
-        return Optional.of(body(response));
-    }
-
-    ResponseEntity<JsonNode> request(HttpMethod method, String path, String token, @Nullable Object payload) {
-        return request(method, path, token, payload, false);
-    }
-
-    ResponseEntity<JsonNode> request(
-            HttpMethod method, String path, String token, @Nullable Object payload, boolean allowMissing) {
+    private <T> T in(long installationId, Function<GitHubCalls.Access, T> call) {
+        if (suspensions.isInstallationMarkedSuspended(installationId)) throw unavailable();
         try {
-            var request = api.method(method).uri(checkedUri(path)).headers(headers -> headers.setBearerAuth(token));
-            if (payload != null) request.contentType(MediaType.APPLICATION_JSON).body(payload);
-            return request.exchange((outgoing, response) -> {
-                int status = response.getStatusCode().value();
-                if (allowMissing && status == 404)
-                    return ResponseEntity.status(404).build();
-                HttpHeaders headers = response.getHeaders();
-                if (status < 200 || status >= 300) throw httpFailure(status, headers, null);
-                return ResponseEntity.status(status).headers(headers).body(response.bodyTo(JsonNode.class));
-            });
+            return call.apply(calls.ofInstallation(installationId));
+        } catch (InstallationNotFoundException failure) {
+            var refused = unavailable();
+            refused.initCause(failure);
+            throw refused;
+        } catch (Held held) {
+            throw held;
+        } catch (RuntimeException failure) {
+            throw providerFailure(failure, WITHOUT_ANSWER);
+        }
+    }
+
+    private static Refused unavailable() {
+        return new Refused("The frozen GitHub installation is unavailable.");
+    }
+
+    private ResponseEntity<JsonNode> postGraphQl(String token, Map<String, Object> payload) {
+        try {
+            return graphQl.post()
+                    .uri("/graphql")
+                    .headers(headers -> headers.setBearerAuth(token))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .exchange((outgoing, response) -> {
+                        int status = response.getStatusCode().value();
+                        HttpHeaders headers = response.getHeaders();
+                        if (status < 200 || status >= 300) throw httpFailure(status, headers, null);
+                        return ResponseEntity.status(status).headers(headers).body(response.bodyTo(JsonNode.class));
+                    });
         } catch (RestClientException failure) {
-            throw new Unknown("GitHub request outcome is unknown after a transport or response error.", failure);
+            throw new Unknown(WITHOUT_ANSWER, failure);
         }
     }
 
@@ -175,7 +216,7 @@ final class GitHubProductFeedbackApi {
     }
 
     JsonNode graphQl(String token, String query, Map<String, Object> variables, boolean allowMissingNodes) {
-        var httpResponse = request(HttpMethod.POST, "/graphql", token, Map.of("query", query, "variables", variables));
+        var httpResponse = postGraphQl(token, Map.of("query", query, "variables", variables));
         JsonNode response = body(httpResponse);
         JsonNode errors = response.path("errors");
         if (!errors.isMissingNode()) {
@@ -197,30 +238,19 @@ final class GitHubProductFeedbackApi {
         return data;
     }
 
-    private URI checkedUri(String path) {
-        URI uri;
-        try {
-            uri = apiBase.resolve(path);
-        } catch (IllegalArgumentException failure) {
-            throw new Unknown("GitHub returned an invalid API link.", failure);
-        }
-        if (!Objects.equals(uri.getScheme(), apiBase.getScheme())
-                || !Objects.equals(uri.getAuthority(), apiBase.getAuthority())
-                || uri.getUserInfo() != null) {
-            throw new Unknown("GitHub returned a pagination link outside its API.", null);
-        }
-        return uri;
-    }
-
-    @Nullable
-    String nextPage(HttpHeaders headers, String currentPath) {
+    /**
+     * GitHub's link for the next page, but below {@code path}: its own path names the repository that has the name now.
+     */
+    static @Nullable String nextPage(HttpHeaders headers, String path) {
         for (String link : headers.getOrEmpty(HttpHeaders.LINK)) {
             var matcher = NEXT_LINK.matcher(link);
             if (matcher.find()) {
-                URI next = checkedUri(matcher.group(1));
-                String query = next.getRawQuery();
-                if (query == null) throw incomplete();
-                return checkedUri(currentPath).getRawPath() + "?" + query;
+                if (!matcher.group(1).startsWith(GitHubRestApi.BASE_URL + "/")) {
+                    throw new Unknown("GitHub returned a pagination link outside its API.", null);
+                }
+                int query = matcher.group(1).indexOf('?');
+                if (query < 0) throw incomplete();
+                return GitHubRestApi.BASE_URL + path + matcher.group(1).substring(query);
             }
             if (link.contains("rel=\"next\"")) throw incomplete();
         }

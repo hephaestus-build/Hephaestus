@@ -25,14 +25,19 @@ public final class GitHubCallsFixture {
 
     /** Each workspace has a connection with {@code token}, and so has each installation. */
     public static GitHubCalls over(WebClient.Builder github, String token) {
+        var tokens = mock(GitHubAppTokenService.class);
+        lenient().when(tokens.installationToken(anyLong())).thenReturn(token);
+        return over(github, token, tokens);
+    }
+
+    /** As {@link #over(WebClient.Builder, String)}, but {@code tokens} answers for each installation. */
+    public static GitHubCalls over(WebClient.Builder github, String token, GitHubAppTokenService tokens) {
         var connections = mock(SourceCredentials.class);
         lenient()
                 .when(connections.withToken(anyLong()))
                 .thenReturn(Optional.of(new SourceAccess(
                         SourceConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com"),
                         new BearerToken(token, null))));
-        var tokens = mock(GitHubAppTokenService.class);
-        lenient().when(tokens.installationToken(anyLong())).thenReturn(token);
         return new GitHubRestCalls(
                 connections,
                 tokens,
