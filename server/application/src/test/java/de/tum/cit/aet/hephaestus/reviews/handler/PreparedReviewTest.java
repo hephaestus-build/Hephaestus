@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,14 +72,17 @@ class PreparedReviewTest extends BaseUnitTest {
     @Test
     void shouldRestoreTheFirstSupportedCitationAtThePlacedLine() {
         var anchor = new ComposedFeedback.Anchor(problemId, 1);
-        when(projection.anchors(job, List.of()))
-                .thenReturn(Map.of(
-                        new ComposedFeedback.Anchor(UUID.randomUUID(), 0),
-                        location,
-                        new ComposedFeedback.Anchor(problemId, 2),
-                        location,
-                        anchor,
-                        location));
+        when(projection.admitted(job, List.of(), false))
+                .thenReturn(new AdmittedResultProjectionService.Admitted(
+                        List.of(),
+                        Set.of(),
+                        Map.of(
+                                new ComposedFeedback.Anchor(UUID.randomUUID(), 0),
+                                location,
+                                new ComposedFeedback.Anchor(problemId, 2),
+                                location,
+                                anchor,
+                                location)));
         var trace = new FeedbackCompositionTrace(
                 List.of(new CopySupport(FeedbackCopyKind.LINE_NOTE, 1, List.of(support))), List.of(), null, null);
         stored(new PreparedReviewOnWork(

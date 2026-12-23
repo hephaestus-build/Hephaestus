@@ -1038,7 +1038,7 @@ class CompositionClosedDestinationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"check_package", "publish_package"})
-    void shouldStopThePrivateSessionWithUnexpectedWhenThePrivateReadFailsDuringATool(String tool) throws Exception {
+    void shouldAnswerAPrivateToolWithUnexpectedWhenThePrivateReadFails(String tool) throws Exception {
         var server = new ComposerReplay.Server(ComposerReplay.basis(ComposerReplay.load("resumed-private")));
         var sessions = server.sessions();
         var session = (CompositionSessions.Session)

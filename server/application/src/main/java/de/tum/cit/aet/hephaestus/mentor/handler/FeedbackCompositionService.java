@@ -3,11 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.handler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.DeveloperTextSanitizer;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.ConversationEligibilityDTO;
@@ -77,12 +75,10 @@ public class FeedbackCompositionService {
     public PreparedPackage prepare(
             ReviewJob job,
             FeedbackPackage request,
-            List<AdmittedResultSnapshot> rows,
-            Set<UUID> publicResults,
+            AdmittedResultProjectionService.Admitted admitted,
             Read context,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
-        var drafts = checkedDrafts(job, request, rows, publicResults, context, anchors, publicAlreadyAccepted).stream()
+        var drafts = checkedDrafts(job, request, admitted, context, publicAlreadyAccepted).stream()
                 .map(draft -> draft.withCopiedPeople(context.copiedPeople()))
                 .toList();
         long workspaceId = job.getWorkspaceId();
@@ -119,12 +115,10 @@ public class FeedbackCompositionService {
     public void check(
             ReviewJob job,
             FeedbackPackage request,
-            List<AdmittedResultSnapshot> rows,
-            Set<UUID> publicResults,
+            AdmittedResultProjectionService.Admitted admitted,
             Read context,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
-        checkedDrafts(job, request, rows, publicResults, context, anchors, publicAlreadyAccepted);
+        checkedDrafts(job, request, admitted, context, publicAlreadyAccepted);
     }
 
     public boolean ownCopy(ReviewJob job, UUID target) {
@@ -135,13 +129,11 @@ public class FeedbackCompositionService {
     public @Nullable PreparedPackage repair(
             ReviewJob job,
             FeedbackPackage request,
-            List<AdmittedResultSnapshot> rows,
-            Set<UUID> publicResults,
+            AdmittedResultProjectionService.Admitted admitted,
             Read context,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publish) {
         if (!request.publicComposition() || request.editOf() == null) throw new AdmissionConflictException();
-        var drafts = FeedbackDraftBuilder.build(job, request, rows, publicResults, context.support(), anchors);
+        var drafts = drafts(job, request, admitted, context);
         if (drafts.size() != 1) throw new AdmissionConflictException();
         var draft = drafts.getFirst().withCopiedPeople(context.copiedPeople());
         Long itemId = draft.itemId();
@@ -167,15 +159,19 @@ public class FeedbackCompositionService {
         return receipt;
     }
 
+    private static List<FeedbackDraft> drafts(
+            ReviewJob job, FeedbackPackage request, AdmittedResultProjectionService.Admitted admitted, Read context) {
+        return FeedbackDraftBuilder.build(
+                job, request, admitted.rows(), admitted.publicResults(), context.support(), admitted.anchors());
+    }
+
     private List<FeedbackDraft> checkedDrafts(
             ReviewJob job,
             FeedbackPackage request,
-            List<AdmittedResultSnapshot> rows,
-            Set<UUID> publicResults,
+            AdmittedResultProjectionService.Admitted admitted,
             Read context,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
-        var drafts = FeedbackDraftBuilder.build(job, request, rows, publicResults, context.support(), anchors);
+        var drafts = drafts(job, request, admitted, context);
         boolean hasPublic = drafts.stream().anyMatch(draft -> draft.destination() == FeedbackDestination.ON_WORK);
         if (hasPublic && !request.publicComposition()) throw new AdmissionConflictException();
         if (request.publicComposition()

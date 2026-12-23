@@ -64,6 +64,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
@@ -863,8 +864,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     owned,
                     new FeedbackPackage(
                             Arrays.stream(admitted).map(Result::getId).toList(), List.of(piece), false, null),
-                    rows,
-                    Set.of(),
+                    new AdmittedResultProjectionService.Admitted(rows, Set.of(), Map.of()),
                     new FeedbackCompositionService.Read(
                             new FeedbackCompositionContext(null, null),
                             List.of(),
@@ -873,7 +873,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                             Map.of(),
                             null,
                             null),
-                    Map.of(),
                     false);
             jobRepository.saveAndFlush(owned);
             return receipt;

@@ -328,30 +328,21 @@ public class CompositionAdmissions {
             var allowed = new HashSet<>(resultIds);
             context.support().stream().map(row -> row.resultId()).forEach(allowed::add);
             if (!allowed.containsAll(request.basisResultIds())) throw new AdmissionConflictException();
-            var anchors = projection.anchors(job, rows);
-            var publicResults = onWork ? projection.publicResultIds(job, rows) : Set.<UUID>of();
+            var admitted = projection.admitted(job, rows, onWork);
             if (request.editOf() != null) {
-                return composition.repair(job, request, rows, publicResults, context, anchors, publish);
+                return composition.repair(job, request, admitted, context, publish);
             }
             if (!publish) {
                 composition.check(
                         job,
                         request,
-                        rows,
-                        publicResults,
+                        admitted,
                         context,
-                        anchors,
                         request.publicComposition() && composition.publicReviewed(job));
                 return null;
             }
             return composition.prepare(
-                    job,
-                    request,
-                    rows,
-                    publicResults,
-                    context,
-                    anchors,
-                    request.publicComposition() && composition.publicReviewed(job));
+                    job, request, admitted, context, request.publicComposition() && composition.publicReviewed(job));
         });
     }
 
@@ -379,7 +370,8 @@ public class CompositionAdmissions {
             var rows = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
             var anchorsAt = new HashMap<FeedbackAnchor, List<ComposedFeedback.Anchor>>();
             projection
-                    .anchors(job, rows)
+                    .admitted(job, rows, false)
+                    .anchors()
                     .forEach((anchor, location) -> anchorsAt
                             .computeIfAbsent(location, ignored -> new ArrayList<>())
                             .add(anchor));

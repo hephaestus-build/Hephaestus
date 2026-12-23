@@ -418,7 +418,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
         var job = RuntimeReviewTestData.job();
         UUID spoken = UUID.randomUUID(), quoting = UUID.randomUUID();
         var silent = mock(ResultCandidate.class);
-        when(silent.developerId()).thenReturn(5L);
+        lenient().when(silent.developerId()).thenReturn(5L);
         lenient().when(silent.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
         var citation = mock(EvidenceCitation.class);
         lenient().when(citation.quote()).thenReturn("See https://internal.example/run/7");

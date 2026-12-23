@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
+import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
@@ -176,8 +177,8 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
                 true,
                 null);
 
-        assertThatThrownBy(() -> composition.check(
-                        job, request.apply("The severity is MAJOR."), rows, Set.of(), read, anchors, false))
+        var admitted = new AdmittedResultProjectionService.Admitted(rows, Set.of(), anchors);
+        assertThatThrownBy(() -> composition.check(job, request.apply("The severity is MAJOR."), admitted, read, false))
                 .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
                     assertThat(refused.rule()).isEqualTo("ONLY_REVIEW_TERMS");
                     assertThat(refused.field()).isEqualTo("notes[1]");
@@ -185,7 +186,7 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
         verify(feedback, never()).checkPackage(anyLong(), any(), any(), any());
 
         var kept = request.apply("The severity is MAJOR. Keep the failure cause.");
-        composition.check(job, kept, rows, Set.of(), read, anchors, false);
+        composition.check(job, kept, admitted, read, false);
         verify(feedback).checkPackage(anyLong(), any(), any(), any());
     }
 

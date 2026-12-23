@@ -128,11 +128,6 @@ public class AdmittedResultProjectionService {
                 .toList();
     }
 
-    /** See {@link PublicReviewEligibility#publicResultIds}. */
-    public Set<UUID> publicResultIds(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return publicEligibility.publicResultIds(job, admitted);
-    }
-
     /** See {@link PublicReviewEligibility#unlinkedAuthorResultIds}. */
     public Set<UUID> unlinkedAuthorResultIds(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
         return publicEligibility.unlinkedAuthorResultIds(job, admitted);
@@ -143,8 +138,22 @@ public class AdmittedResultProjectionService {
         return publicEligibility.placeWithheldResultIds(job, admitted);
     }
 
-    public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(ReviewJob job, List<AdmittedResultSnapshot> rows) {
-        return anchors(rows, inlineAnchors.placement(job));
+    /**
+     * The admitted results that a package is checked against.
+     *
+     * @param publicResults the results that may speak on the work; empty when the package has nothing for the work
+     */
+    public record Admitted(
+            List<AdmittedResultSnapshot> rows,
+            Set<UUID> publicResults,
+            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {}
+
+    /** The rows with the anchors that the job's placement permits and, {@code onWork}, those that may speak there. */
+    public Admitted admitted(ReviewJob job, List<AdmittedResultSnapshot> rows, boolean onWork) {
+        return new Admitted(
+                rows,
+                onWork ? publicEligibility.publicResultIds(job, rows) : Set.of(),
+                anchors(rows, inlineAnchors.placement(job)));
     }
 
     /** The anchors that the retained composition basis of the job {@code jobId} permits. */
