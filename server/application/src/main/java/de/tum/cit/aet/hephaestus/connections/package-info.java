@@ -18,6 +18,7 @@
             "platform::locks",
             "platform::logging",
             "platform::metrics",
+            "platform::openapi",
             "platform::persistence",
             "platform::provider",
             "platform::runtime",
