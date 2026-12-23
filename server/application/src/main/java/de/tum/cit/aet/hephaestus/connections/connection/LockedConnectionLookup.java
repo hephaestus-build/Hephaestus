@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -67,7 +68,7 @@ class LockedConnectionLookup implements ConnectionLookup {
 
     private Recipients compared(IntegrationKind kind, Sender sender, boolean whilePaused) {
         var refusals = new ArrayList<String>();
-        var candidates = candidates(kind, sender).stream()
+        var candidates = candidates(kind, sender, whilePaused).stream()
                 .filter(candidate -> admitted(candidate.workspaceId(), whilePaused))
                 .sorted(Comparator.comparingLong(Candidate::workspaceId).thenComparingLong(Candidate::connectionId))
                 .toList();
@@ -110,7 +111,7 @@ class LockedConnectionLookup implements ConnectionLookup {
         return new Recipients.Connections(List.of(), List.of(reason));
     }
 
-    private List<Candidate> candidates(IntegrationKind kind, Sender sender) {
+    private List<Candidate> candidates(IntegrationKind kind, Sender sender, boolean whilePaused) {
         return switch (sender) {
             case Webhook webhook -> List.of(new Candidate(webhook.workspaceId(), webhook.connectionId()));
             case Subscription subscription ->
@@ -119,19 +120,18 @@ class LockedConnectionLookup implements ConnectionLookup {
                         .map(holder -> new Candidate(holder.workspaceId(), holder.connectionId()))
                         .toList();
             case Team team -> withProviderAccount(kind, team.id());
-            case Installation installation -> reading(kind, Objects.requireNonNull(installation.work()));
+            case Installation installation -> reading(kind, Objects.requireNonNull(installation.work()), whilePaused);
         };
     }
 
     /** The connections of the workspaces that monitor the repository, or that belong to the account. */
-    private List<Candidate> reading(IntegrationKind kind, Work work) {
+    private List<Candidate> reading(IntegrationKind kind, Work work, boolean whilePaused) {
         String repository = work.repository() == null ? null : work.owner() + "/" + work.repository();
         var named = repository == null ? workspaces.ofAccount(work.owner()) : workspaces.monitoring(repository);
         return named.stream()
                 .distinct()
                 .filter(workspaceId -> repository == null
-                        ? workspaces
-                                .admitted(workspaceId)
+                        ? standing(workspaceId, whilePaused)
                                 .map(Admitted::accountLogin)
                                 .filter(work.owner()::equals)
                                 .isPresent()
@@ -153,8 +153,11 @@ class LockedConnectionLookup implements ConnectionLookup {
     }
 
     private boolean admitted(long workspaceId, boolean whilePaused) {
-        return (whilePaused ? workspaces.admittedWhilePaused(workspaceId) : workspaces.admitted(workspaceId))
-                .isPresent();
+        return standing(workspaceId, whilePaused).isPresent();
+    }
+
+    private Optional<Admitted> standing(long workspaceId, boolean whilePaused) {
+        return whilePaused ? workspaces.admittedWhilePaused(workspaceId) : workspaces.admitted(workspaceId);
     }
 
     /** The connections that still exist, by id. The order of the ids is one order for all workspaces. */
