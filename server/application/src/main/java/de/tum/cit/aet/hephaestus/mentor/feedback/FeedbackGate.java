@@ -284,10 +284,21 @@ public class FeedbackGate {
     }
 
     public boolean off(Feedback feedback) {
-        return modes(feedback).contains(FeedbackMode.OFF);
+        return modes(practiceIds(feedback), feedback.getWorkspaceId()).contains(FeedbackMode.OFF);
     }
 
-    private List<FeedbackMode> modes(Feedback feedback) {
+    /**
+     * Whether an admin stopped one of the feedback's practices after its review was asked for, also when it was
+     * resumed since. {@link #evaluate} lets feedback with a posted copy through after the resume, so that this copy
+     * can be corrected. A copy that was never posted asks here before its write.
+     */
+    @Transactional(readOnly = true)
+    public boolean stoppedSinceReview(Feedback feedback) {
+        var stopped = stoppedPractices.ofReview(feedback.getWorkspaceId(), feedback.getReviewId());
+        return !stopped.isEmpty() && practiceIds(feedback).stream().anyMatch(stopped::contains);
+    }
+
+    private List<Long> practiceIds(Feedback feedback) {
         var support = results.findByWorkspaceIdAndIdIn(
                 feedback.getWorkspaceId(),
                 basis
@@ -297,18 +308,17 @@ public class FeedbackGate {
                         .map(FeedbackBasis::getResultId)
                         .distinct()
                         .toList());
-        return modes(support, feedback.getWorkspaceId());
+        return support.stream().map(Result::getPracticeId).toList();
     }
 
     public FeedbackMode mode(Result result) {
-        return modes(List.of(result), result.getWorkspaceId()).getFirst();
+        return modes(List.of(result.getPracticeId()), result.getWorkspaceId()).getFirst();
     }
 
-    private List<FeedbackMode> modes(List<Result> support, long workspaceId) {
-        var modes = feedbackModes.effectiveModes(
-                workspaceId, support.stream().map(Result::getPracticeId).toList());
-        return support.stream()
-                .map(result -> modes.getOrDefault(result.getPracticeId(), FeedbackMode.OFF))
+    private List<FeedbackMode> modes(List<Long> practiceIds, long workspaceId) {
+        var modes = feedbackModes.effectiveModes(workspaceId, practiceIds);
+        return practiceIds.stream()
+                .map(practiceId -> modes.getOrDefault(practiceId, FeedbackMode.OFF))
                 .toList();
     }
 

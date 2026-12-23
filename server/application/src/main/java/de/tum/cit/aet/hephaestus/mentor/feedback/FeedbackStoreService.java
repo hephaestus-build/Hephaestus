@@ -139,7 +139,8 @@ public class FeedbackStoreService implements FeedbackStore {
                                         && c.getReadback() != FeedbackCopyReadback.ABSENT)))
             throw conflict("This feedback cannot be retried safely.");
         var check = check(row);
-        if (!check.allowed()) throw conflict("Current delivery policy does not permit this retry.");
+        if (!check.allowed() || stoppedSinceReview(row))
+            throw conflict("Current delivery policy does not permit this retry.");
         if (copies.retryAbsent(workspaceId, feedbackId) == 0) throw conflict("No absent copy can be retried.");
         boolean exposed = row.getDeliveredAt() != null;
         outcomes.update(
@@ -190,6 +191,11 @@ public class FeedbackStoreService implements FeedbackStore {
 
     public FeedbackCheck check(Feedback row) {
         return policy.check(row, FeedbackCheckStage.EGRESS);
+    }
+
+    /** Whether a copy of the feedback that was never posted stays unsent, see {@link FeedbackGate#stoppedSinceReview}. */
+    public boolean stoppedSinceReview(Feedback row) {
+        return policy.stoppedSinceReview(row);
     }
 
     /** Records the developer's first read of ready practice-page feedback, which delivers it. */

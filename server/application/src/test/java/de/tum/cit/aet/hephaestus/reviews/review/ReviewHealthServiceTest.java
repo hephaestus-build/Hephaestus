@@ -188,6 +188,22 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldLeaveAStoppedPracticeOutOfTheFeedbackOffProblem() {
+        when(practices.inUse(WORKSPACE))
+                .thenReturn(List.of(
+                        ReviewTestData.practice(WORKSPACE, 1, "off"),
+                        ReviewTestData.stopped(ReviewTestData.practice(WORKSPACE, 2, "stopped"))));
+        lenient()
+                .when(modes.effectiveModes(WORKSPACE, List.of(1L, 2L)))
+                .thenReturn(Map.of(1L, FeedbackMode.OFF, 2L, FeedbackMode.AUTOMATIC));
+        when(modes.effectiveModes(WORKSPACE, List.of(1L))).thenReturn(Map.of(1L, FeedbackMode.OFF));
+
+        assertThat(health.health(CONTEXT, READER))
+                .containsExactly(new Problem(
+                        Code.FEEDBACK_OFF, Severity.WARNING, new FeedbackModeEvidenceDTO(1, 1), "list_practices"));
+    }
+
+    @Test
     void shouldReportNothingInScopeWhenEitherSelectionIsEmpty() {
         assertThat(health.health(CONTEXT, READER)).isEmpty();
         settings(PracticeDeliveryStatus.ACTIVE, 0, 2);

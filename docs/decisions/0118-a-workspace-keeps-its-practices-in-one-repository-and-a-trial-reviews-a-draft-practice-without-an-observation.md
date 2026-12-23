@@ -362,11 +362,15 @@ This amends decision 7.
 - The feedback gate refuses feedback of a stopped practice with `PRACTICE_STOPPED`, when it is composed and when it is sent. Delivered feedback stays readable.
 - A resume replays nothing. `practice.stopped_at` keeps the time of the last stop. A review that was asked for by then starts without the practice, and its undelivered feedback stays unsent.
   Without that time, a card that waits for the person's next visit, or a review that waits in the queue, would come back after a stop and a resume.
+  Feedback on the work can be posted in part. After a stop, the copies that were not posted stay unsent too. A posted copy can still be withdrawn and restored after the resume.
+- A question of a team member is a new request. After a resume, its answer can use the results of a review from before the stop, also when the team's post left them out. Each team member can already read those results.
 - Reviewed by Nobody stays for a practice that offers guidance only.
 
 `ReviewGateTest` fails when a request selects a stopped practice, `ScmEventReviewIntegrationTest` when an event does, and `ScanEndToEndIntegrationTest` when a scan does.
 `ReviewEndToEndIntegrationTest` fails when a queued review measures a stopped practice, also after a resume, or when a stop ends a review that already runs.
-`FeedbackGateIntegrationTest` fails when the gate permits waiting feedback of a stopped practice, also after a resume.
+`FeedbackGateIntegrationTest` fails when the gate permits waiting feedback of a stopped practice, also after a resume, or when it refuses feedback that has a posted copy after a resume.
+`FeedbackCopyDeliveryIntegrationTest` fails when a send or a retry posts the rest of feedback that was posted in part.
+`TeamQuestionAnswerIntegrationTest` fails when an answer uses the results of a stopped practice, or cannot use them after a resume.
 `PracticeRepositorySyncIntegrationTest` fails when a sync resumes a stopped practice.
 `PracticeCatalogControllerIntegrationTest` fails when a stop changes the version, digest or feedback mode, or when a member or an admin of another workspace can stop a practice.
 

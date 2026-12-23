@@ -153,8 +153,10 @@ public class TeamQuestionRead {
     /**
      * What a question may read. A member asks, so this review's results from an {@code ON_REQUEST} practice may answer
      * it, as those of a practice that Hephaestus shows unasked; an {@code OFF} or stopped practice shows nothing. The
-     * earlier review's results, the decisions and the guidance stay as the seal post reads them: only what Hephaestus
-     * shows unasked. A practice without places is off.
+     * earlier review's results, the decisions and the guidance come only from practices that Hephaestus shows unasked.
+     * After a resume the practice answers again, also about a review from before the stop: the member asks now, and
+     * every member can read the result. A seal post that is made after the stop leaves it out. A practice without
+     * places is off.
      */
     static TeamSealRead.Postable askable(TeamSealRead.Postable read, Map<Long, FeedbackPlaces> places) {
         var unasked = TeamSealRead.postable(read, places, Set.of());

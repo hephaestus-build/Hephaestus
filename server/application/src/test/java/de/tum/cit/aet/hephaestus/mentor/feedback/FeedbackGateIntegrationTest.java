@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -18,8 +19,10 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -191,6 +194,40 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         prepare(Objects.requireNonNull(supportedFeedback));
         assertThat(deliveryOf(supportedFeedback)).isEqualTo("WITHHELD:PRACTICE_STOPPED");
         assertThat(sendsOf(supportedFeedback)).isEmpty();
+    }
+
+    /** A posted copy can still be corrected after the resume, and a copy that was never posted stays unsent. */
+    @Test
+    void shouldTellAPostedCopyFromTheRestOfItsFeedbackAfterItsPracticeWasStoppedAndResumed() {
+        var result = resultWithStateFilter("state", "open");
+        supportOnWorkFeedback(result);
+        var partly = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        bind(partly, result);
+        summary(partly, FeedbackCopyState.POSTED);
+        UUID note = FeedbackIds.copy(partly.getId(), FeedbackCopyKind.LINE_NOTE, 1);
+        copies.saveAndFlush(FeedbackCopy.builder()
+                .id(note)
+                .workspaceId(workspace.getId())
+                .feedbackId(partly.getId())
+                .kind(FeedbackCopyKind.LINE_NOTE)
+                .position(1)
+                .body("Cover the failure case.")
+                .path("src/A.java")
+                .startLine(10)
+                .endLine(12)
+                .side(CitationSide.NEW)
+                .state(FeedbackCopyState.PLANNED)
+                .writeKey(note.toString())
+                .writeMarker(FeedbackTestMarkers.copyMarker(note))
+                .createdAt(AT)
+                .build());
+        assertThat(gate.stoppedSinceReview(partly)).isFalse();
+
+        jdbc.update("UPDATE practice SET state='STOPPED',stopped_at=now() WHERE id=?", supportedPracticeId);
+        jdbc.update("UPDATE practice SET state='ACTIVE' WHERE id=?", supportedPracticeId);
+
+        assertThat(reasonOf(partly)).isNull();
+        assertThat(gate.stoppedSinceReview(partly)).isTrue();
     }
 
     /** A review that was asked for after the stop belongs to the resumed practice, so its feedback is sent. */

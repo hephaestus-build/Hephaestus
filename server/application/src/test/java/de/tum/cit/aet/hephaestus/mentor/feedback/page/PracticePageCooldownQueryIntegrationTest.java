@@ -28,6 +28,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +59,47 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                 .hasSize(1);
         assertThat(feedback.findById(a.getId())).isPresent();
         assertThat(feedback.findById(b.getId())).isPresent();
+    }
+
+    /** A card that waited at the stop is never sent, so it must not hold back the next card after the resume. */
+    @Test
+    void shouldSkipACardThatWaitedWhenItsPracticeWasStopped() {
+        var read = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        var result = result();
+        bind(read, result);
+        // The one that waits is the newer one, so only the time of the stop can leave it out.
+        var waiting = feedback.saveAndFlush(Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .reviewId(reviewId)
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.PRACTICE_PAGE)
+                .state(FeedbackState.READY)
+                .body("Add a focused regression test.")
+                .createdAt(AT.plusSeconds(60))
+                .build());
+        bind(waiting, result);
+        String slug = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT slug FROM practice WHERE id=?", String.class, result.getPracticeId()));
+        assertThat(feedback.findLatestPracticePage(workspace.getId(), developerId, slug))
+                .extracting(Feedback::getId)
+                .containsExactly(waiting.getId());
+
+        stoppedAt(result.getPracticeId(), AT.plusSeconds(120));
+        assertThat(feedback.findLatestPracticePage(workspace.getId(), developerId, slug))
+                .extracting(Feedback::getId)
+                .containsExactly(read.getId());
+
+        stoppedAt(result.getPracticeId(), AT.plusSeconds(30));
+        assertThat(feedback.findLatestPracticePage(workspace.getId(), developerId, slug))
+                .as("a card from after the stop counts")
+                .extracting(Feedback::getId)
+                .containsExactly(waiting.getId());
+    }
+
+    private void stoppedAt(long practiceId, Instant at) {
+        jdbc.update("UPDATE practice SET stopped_at=? WHERE id=?", Timestamp.from(at), practiceId);
     }
 
     @Test

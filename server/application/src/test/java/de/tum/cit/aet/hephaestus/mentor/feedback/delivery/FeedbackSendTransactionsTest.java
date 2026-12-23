@@ -182,6 +182,36 @@ class FeedbackSendTransactionsTest {
         verify(parents).updateDelivery(1, id, FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED, null);
     }
 
+    /** The write that publishes staged copies names none of them. */
+    @Test
+    void shouldNotPublishStagedCopiesWhenThePracticeWasStoppedAndResumed() {
+        when(store.check(row)).thenReturn(allowed());
+        when(store.stoppedSinceReview(row)).thenReturn(true);
+
+        assertThat(transactions.fencePackage(1, id, owner, List.of(), List.of()))
+                .isFalse();
+
+        verify(store).withhold(row, FeedbackStopReason.PRACTICE_STOPPED);
+        verify(copies, never()).recordWriteSent(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldWithholdAnAbsentCopyWhenThePracticeWasStoppedAndResumed() {
+        when(copies.findByIdAndWorkspaceId(copyId, 1))
+                .thenReturn(Optional.of(FeedbackCopy.builder()
+                        .id(copyId)
+                        .feedbackId(id)
+                        .state(FeedbackCopyState.WRITE_STARTED)
+                        .build()));
+        when(store.check(row)).thenReturn(allowed());
+        when(store.stoppedSinceReview(row)).thenReturn(true);
+
+        transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, CopyNotSentReason.DRAFTS_DISCARDED)));
+
+        verify(copies).withholdAbsent(1, id, copyId, FeedbackStopReason.PRACTICE_STOPPED.name());
+        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+    }
+
     @ParameterizedTest
     @EnumSource(value = CopyNotSentReason.class, mode = EnumSource.Mode.EXCLUDE, names = "DRAFTS_DISCARDED")
     void shouldKeepTheWriterReasonOnThePlannedCopyUntilSettlement(CopyNotSentReason reason) {

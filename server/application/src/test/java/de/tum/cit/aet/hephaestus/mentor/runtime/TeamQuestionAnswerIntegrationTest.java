@@ -287,6 +287,34 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
         assertThat(counted("CANNOT_SAY")).isEqualTo(1);
     }
 
+    /** While the practice is stopped, a question reads none of its results. */
+    @Test
+    void shouldReadNoResultOfAStoppedPractice() {
+        practiceState("STOPPED");
+        ask(QUESTION);
+        gateway.reply(() -> reply("The review does not say why.", true));
+
+        assertThat(run())
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(gateway.inputs).singleElement().asString().doesNotContain(result.toString());
+        assertThat(sourcesOfTheAnswer()).noneMatch(source -> source.startsWith("RESULT:"));
+    }
+
+    /** The member asks after the resume, so the answer may use the review from before the stop (ADR 0118). */
+    @Test
+    void shouldAnswerFromAReviewFromBeforeTheStopOnceThePracticeIsResumed() {
+        practiceState("STOPPED");
+        practiceState("ACTIVE");
+        ask(QUESTION);
+        gateway.reply(() -> reply(ANSWER, false, result));
+
+        assertThat(run())
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(sourcesOfTheAnswer()).contains("RESULT:" + result + ":true");
+    }
+
     /**
      * Condition (a): a result of the practice that answers on request is read only while every current member reads
      * it. One that a member cannot read does not reach the call.
@@ -623,6 +651,14 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
     private void feedbackMode(String mode) {
         owner.update(
                 "UPDATE practice SET feedback_mode = ? WHERE workspace_id = ? AND id = ?", mode, workspace, practice);
+    }
+
+    private void practiceState(String state) {
+        owner.update(
+                "UPDATE practice SET state = ?, stopped_at = now() WHERE workspace_id = ? AND id = ?",
+                state,
+                workspace,
+                practice);
     }
 
     private void expireTheVersion() {
