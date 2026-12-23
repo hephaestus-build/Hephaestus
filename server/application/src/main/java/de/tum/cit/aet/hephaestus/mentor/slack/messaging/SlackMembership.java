@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics.MembershipStatus;
 import java.util.List;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClientResponseException;
@@ -23,6 +24,10 @@ final class SlackMembership {
             "is_connector_bot",
             "is_workflow_bot");
 
+    // The errors that SlackTokenAnswer reads as REFUSED or ENDED. Its package is not published to this module.
+    private static final Set<String> REFUSED_TOKEN =
+            Set.of("invalid_auth", "token_expired", "token_revoked", "account_inactive");
+
     private SlackMembership() {}
 
     static RestClientResponseException httpFailure(HttpStatusCode status) {
@@ -36,6 +41,7 @@ final class SlackMembership {
             if (SlackSendException.isProviderUnavailable(error)) {
                 throw httpFailure(HttpStatus.SERVICE_UNAVAILABLE);
             }
+            if (REFUSED_TOKEN.contains(error)) return MembershipStatus.CREDENTIAL;
             return "user_not_found".equals(error) ? MembershipStatus.INELIGIBLE : MembershipStatus.PROVIDER;
         }
         var user = response.path("user");

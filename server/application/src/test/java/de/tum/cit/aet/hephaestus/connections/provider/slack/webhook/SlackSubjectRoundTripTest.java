@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -58,6 +60,36 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
                 "{\"team_id\":\"T1\",\"event\":{\"type\":\"%s\",\"channel\":\"app_uninstalled\"}}".formatted(type)));
 
         assertThat(event.endsAccess()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "'\"ts\":\"100.1\"' | D9/100.1",
+                "'\"subtype\":\"message_changed\",\"ts\":\"200.1\",\"message\":{\"ts\":\"100.1\"}' | D9/100.1",
+                "'\"subtype\":\"message_deleted\",\"ts\":\"200.1\",\"deleted_ts\":\"100.1\"' | D9/100.1",
+                "'\"subtype\":\"message_deleted\",\"ts\":\"200.1\",\"previous_message\":{\"ts\":\"100.1\"}' | D9/100.1",
+                "'\"subtype\":\"message_deleted\",\"ts\":\"200.1\"' | "
+            })
+    void shouldNameTheMessageThatAnEventBringsEditsOrDeletes(String fields, @Nullable String source) {
+        var event = DERIVER.read(MAPPER.readTree(
+                "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D9\",%s}}"
+                        .formatted(fields)));
+
+        assertThat(event.headers().get(SlackEventHeaders.SOURCE)).isEqualTo(source);
+    }
+
+    @Test
+    void shouldGiveAnEditedDirectMessageTheScopeOfItsMessage() {
+        String message =
+                "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D9\",\"user\":\"U1\",\"ts\":\"100.1\"}}";
+        String edit =
+                "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D9\",\"message\":{\"ts\":\"100.1\",\"user\":\"U1\"}}}";
+
+        assertThat(DERIVER.subjectFor(MAPPER.readTree(edit)))
+                .isEqualTo(DERIVER.subjectFor(MAPPER.readTree(message)))
+                .isEqualTo("slack.T1.U1.message_im");
     }
 
     @Test

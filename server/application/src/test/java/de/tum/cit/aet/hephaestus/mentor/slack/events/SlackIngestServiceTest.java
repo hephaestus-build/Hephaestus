@@ -20,7 +20,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -103,7 +103,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 identityResolver,
                 new SlackChannelErasure(
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
-                        mock(ProviderEventStore.class),
+                        mock(StoredEvents.class),
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment;
 
 import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handleTooLate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -90,6 +91,14 @@ class GitHubReviewCommandTest extends BaseUnitTest {
                         231938035L,
                         3477004001L,
                         "HephaestusTest/TestRepository#1"));
+    }
+
+    @Test
+    void shouldStoreTheCommentButNotAskWhenTheDeliveryWaitedTooLong() throws IOException {
+        handleTooLate(handler, event("created", "/hephaestus review", "User"));
+
+        verify(comments).processWithParentCreation(any(), any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test

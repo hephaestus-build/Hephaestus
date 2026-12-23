@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackAppUninstalledEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackTokensRevokedEventHandler;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class SlackManifestTemplateTest extends BaseUnitTest {
 
@@ -96,7 +98,10 @@ class SlackManifestTemplateTest extends BaseUnitTest {
         var channels = new SlackChannelEventsConfiguration();
         List<ProviderEventHandler<?>> handlers = List.of(
                 new SlackChannelMessageHandler(mock(SlackIngestService.class)),
-                new SlackConversationDmMessageHandler(mock(SlackConversationService.class)),
+                new SlackConversationDmMessageHandler(
+                        mock(SlackConversationService.class),
+                        mock(StoredEvents.class),
+                        JsonMapper.builder().build()),
                 new SlackAppHomeOpenedEventHandler(mock(SlackAppHomeService.class)),
                 new SlackMemberJoinedChannelEventHandler(mock(SlackChannelJoinNoticeHandler.class)),
                 new SlackAppUninstalledEventHandler(botTokenRevocation),

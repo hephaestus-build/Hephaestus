@@ -90,8 +90,9 @@ Within that order, `ProviderEventRepository.claim` leases the oldest due QUEUED 
 
 - of an ACTIVE workspace, or of the installation, or a removal notice of a SUSPENDED workspace;
 - with a handler key that this server has enabled, or an older row with no key;
+- that does not [wait for a credential](#an-event-that-waits-for-a-credential);
 - whose scope has no LEASED row;
-- whose scope has no older QUEUED row.
+- whose scope has no older QUEUED row, except one that waits for a credential.
 
 The claim reads the state of the workspace from `workspace_standing`, a view that Workspaces owns.
 It takes no lock on the workspace, so it can lease an event of a workspace that is suspended at the same time.
@@ -150,9 +151,49 @@ Inside the window, contention has outcome `retried` and increments `integration_
 The inbox logs it at DEBUG. A provider fallback must not catch it: see [The database inbox](#the-database-inbox).
 A missing row or a changed lease still drops the work through the erasure or epoch fence.
 Unknown exceptions retry up to `hephaestus.connections.inbox.retry.max-attempts` (default 10), then the row becomes DEAD.
+A refused credential is the exception: see [An event that waits for a credential](#an-event-that-waits-for-a-credential).
 Only a `PayloadParsingException` in the cause chain proves a permanent failure and makes the row DEAD on its first attempt.
 Stack overflows use the unknown-failure budget.
 Sanitized cause types and stack frames are logged on the first attempt and when a row becomes DEAD.
+
+### An event that waits for a credential
+
+A handler can fail because the provider refuses the credential of the connection. No later attempt can succeed until the provider accepts a credential.
+`ProviderEventErrorHandler` therefore asks `ProviderEventRepository.waitForCredential` after each unknown failure.
+If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED`, the row returns to the queue without a spent attempt, and `credential_wait_started_at` is set.
+[A refused credential pauses the sync](./sync-lifecycle.mdx#a-refused-credential-pauses-the-sync) defines which answers of a provider set that problem.
+
+- The claim passes over the row while the connection has the problem. It takes the row again when the problem or the ACTIVE connection is gone.
+- The row does not hold the later events of its scope. An event that needs no credential is handled at once, and another one waits after its own first attempt. The stored work only moves forward, so a late event does not undo a newer one.
+- A removal notice never waits. A payload that does not parse, or a delivery without a proof of its registration, becomes DEAD as usual.
+- The row does not count in `integration.inbox.oldest.due.seconds`. The connection shows the problem, and its alert covers it.
+- The hourly retention pass deletes a row that still waits after `dead-letter-retention`, counted from its arrival or its last replay.
+
+### A late event starts nothing
+
+`EventAttempt.isTooLateToRespond` is true when the event arrived, or was replayed, longer ago than `retry.transient-window`.
+A handler then updates what is stored and starts nothing that a person sees:
+
+- `ItemEventService` stores the event of the item as `EXPIRED`, so it starts no review. A sync calls it too, so it asks `StoredEvents` and not an attempt.
+- The GitHub and GitLab comment handlers skip the command `/hephaestus review`.
+- `SlackConversationService` neither answers nor stores a direct message.
+
+Two things have no such limit. A direct message or an edit whose newest text asks for human help still gets the fixed support reply.
+Before it, `SlackConversationService` asks Slack for the person. A refused token then shows while the event can still wait, because the outbox does not repeat a reply that Slack refused.
+The other is the review of a Slack thread. No event starts it: `SlackThreadEventScheduler` offers each settled thread as it is stored, also when its messages came late or from the history of the channel.
+
+A Slack deletion ends the events of its message that no server handled yet, through `StoredEvents.endByHeader`.
+Such a row becomes DONE with an empty payload, so Slack cannot deliver the message again.
+If a later deletion is stored but still waits, a direct message or its edit changes nothing and gets no answer.
+
+An edit of a Slack direct message has the scope of its message. If the message waits, the edit fails and waits too.
+The message is then stored with the text of the edit that arrived last. An edit with a later open edit behind it changes nothing.
+An edit that arrives after its message was handled changes the stored text and starts no new answer.
+
+If the new text asks for human help, the fixed support reply is still sent.
+An edit repeats that reply only if Slack did not get the first one, or if the outbox deleted its row.
+
+### Dead letters
 
 A DEAD row keeps its payload, headers, subject and arrival time, and records its error class and end time.
 It stores no exception message or routing credential.

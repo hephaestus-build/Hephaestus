@@ -1012,7 +1012,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
         deliver(connected, onProject(fixture("gitlab/issue.open.json"), "othergroup/project", 555L), "outside");
 
-        awaitAcknowledged();
+        // The event waits for a token that GitLab accepts.
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> Objects.equals(
+                        eventJdbc.queryForObject(
+                                "SELECT count(*) FROM provider_event WHERE credential_wait_started_at IS NOT NULL",
+                                Long.class),
+                        1L));
         verify(teamSyncService, times(1)).fetchGroup(connected.getId(), GROUP_ID);
         assertThat(eventJdbc.queryForObject("SELECT count(*) FROM provider_event WHERE state = 'DEAD'", Long.class))
                 .isZero();

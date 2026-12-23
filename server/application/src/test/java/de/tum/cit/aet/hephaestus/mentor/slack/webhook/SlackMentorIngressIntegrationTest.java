@@ -681,7 +681,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldNameTheSourceAndAuthorOnlyOnTheReceiptOfALinkedAskersMessage() throws Exception {
+    void shouldNameTheSourceOfEachMessageAndTheAuthorOnlyOnTheReceiptOfALinkedAsker() throws Exception {
         String linked = SlackTs.ofInstant(Instant.now());
         String unlinked = SlackTs.ofInstant(Instant.now());
         accept(delivery("EvHeaderLinked", message(linked)));
@@ -689,7 +689,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(header("EvHeaderLinked", SlackEventHeaders.SOURCE)).isEqualTo(CHANNEL + "/" + linked);
         assertThat(header("EvHeaderLinked", SlackEventHeaders.SOURCE_AUTHOR)).isEqualTo(ACTOR);
-        assertThat(header("EvHeaderUnlinked", SlackEventHeaders.SOURCE)).isNull();
+        assertThat(header("EvHeaderUnlinked", SlackEventHeaders.SOURCE)).isEqualTo(CHANNEL + "/" + unlinked);
         assertThat(header("EvHeaderUnlinked", SlackEventHeaders.SOURCE_AUTHOR)).isNull();
     }
 

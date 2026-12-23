@@ -28,6 +28,24 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     /** True for an event {@code e} that waits for the resume of its workspace, row {@code w} of workspace_standing. */
     String WAITS_FOR_RESUME = "(w.paused AND NOT (" + ENDS_ACCESS + "))";
 
+    /** Each workspace and provider with an active connection whose credential the provider refuses. */
+    String REFUSED_CREDENTIALS = """
+            SELECT c.workspace_id || ':' || lower(c.kind) FROM connection c
+            WHERE c.state = 'ACTIVE' AND c.problems -> 'CREDENTIAL_REFUSED' IS NOT NULL""";
+
+    /**
+     * True for an event {@code e} that failed under a refused credential and still waits for a credential that works. It
+     * never holds a later event of its scope. The claim ends the wait.
+     */
+    String WAITS_FOR_CREDENTIAL =
+            "(e.credential_wait_started_at IS NOT NULL AND e.workspace_id || ':' || e.provider IN ("
+                    + REFUSED_CREDENTIALS + "))";
+
+    /** {@link #WAITS_FOR_CREDENTIAL} for an older event {@code o} of the scope. */
+    String OLDER_WAITS_FOR_CREDENTIAL =
+            "(o.credential_wait_started_at IS NOT NULL AND o.workspace_id || ':' || o.provider IN ("
+                    + REFUSED_CREDENTIALS + "))";
+
     /** A claimed event as the claim returns it. */
     interface ClaimedRow {
         String getProvider();
@@ -100,12 +118,17 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
         long getNewestDeadEpochSeconds();
     }
 
-    /** An event that waits for the resume of its workspace counts as due and never as an event behind a lock. */
+    /**
+     * An event that waits for the resume of its workspace counts as due and never as an event behind a lock. One that
+     * waits for a credential is not due: the connection shows that problem.
+     */
     @WorkspaceAgnostic("The inbox backlog of the whole instance; its gauges name no workspace")
-    @Query(value = """
+    @Query(
+            value = """
             SELECT provider, state, count(*) AS events,
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(received_at)
                        FILTER (WHERE state = 'QUEUED' AND available_at <= clock_timestamp()
+                                  AND NOT\s""" + WAITS_FOR_CREDENTIAL + """
                                   AND (lock_wait_started_at IS NULL OR\s""" + WAITS_FOR_RESUME + """
                        ))) AS bigint), 0) AS "oldestDueSeconds",
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(lock_wait_started_at)
@@ -117,7 +140,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             FROM provider_event e LEFT JOIN workspace_standing w ON w.workspace_id = e.workspace_id
             WHERE state IN ('QUEUED', 'LEASED', 'DEAD')
             GROUP BY provider, state
-            """, nativeQuery = true)
+            """,
+            nativeQuery = true)
     List<BacklogRow> backlog();
 
     /** One row as the receiver stores it. {@code headers} is a JSON object. */
@@ -241,7 +265,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
      */
     @WorkspaceAgnostic(
             "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. Only supported routes or rows without a key qualify. The reservation checks only whether another provider is connected.")
-    @Query(value = """
+    @Query(
+            value = """
             WITH picked AS (
               SELECT e.id FROM provider_event e
               WHERE e.state = 'QUEUED' AND e.available_at <= (SELECT clock_timestamp())
@@ -263,19 +288,24 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                                                        WHERE w.workspace_id = e.workspace_id
                                                          AND (NOT w.paused OR\s""" + ENDS_ACCESS + """
                 )))
+                AND NOT\s""" + WAITS_FOR_CREDENTIAL + """
                 AND NOT EXISTS (SELECT 1 FROM provider_event o
                                 WHERE o.scope_key = e.scope_key AND o.state IN ('QUEUED', 'LEASED')
-                                  AND (o.state = 'LEASED' OR o.id < e.id))
+                                  AND (o.state = 'LEASED' OR (o.id < e.id AND NOT\s"""
+                    + OLDER_WAITS_FOR_CREDENTIAL + """
+                )))
               ORDER BY e.available_at, e.id
               LIMIT 1 FOR UPDATE OF e SKIP LOCKED)
             UPDATE provider_event e SET state = 'LEASED', attempt = e.attempt + 1, lease_epoch = e.lease_epoch + 1,
+                   credential_wait_started_at = NULL,
                    leased_until = clock_timestamp() + make_interval(secs => :#{#search.leaseSeconds()})
               FROM picked WHERE e.id = picked.id
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider, e.handler_key AS "handlerKey", e.subject AS subject,
                       e.available_at AS "availableAt",
                       CAST(e.headers AS text) AS headers, e.payload AS payload, e.received_at AS "receivedAt",
                       e.transient_since AS "transientSince", e.attempt AS attempt, e.failures AS failures, e.lease_epoch AS "leaseEpoch"
-            """, nativeQuery = true)
+            """,
+            nativeQuery = true)
     Optional<ClaimedRow> claim(@Param("search") ClaimSearch search);
 
     @WorkspaceAgnostic("Only the event locked by this claim, at its lease epoch and without a handler key")
@@ -360,6 +390,17 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)
     int release(@Param("id") long id, @Param("epoch") int epoch);
+
+    /** Changes nothing when the provider accepts the credential, or when the event only ends our access. */
+    @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
+    @Modifying
+    @Query(value = """
+            UPDATE provider_event e SET state = 'QUEUED', leased_until = NULL, attempt = attempt - 1,
+                   transient_since = NULL, lock_wait_started_at = NULL, credential_wait_started_at = clock_timestamp()
+            WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
+              AND e.workspace_id || ':' || e.provider IN (""" + REFUSED_CREDENTIALS + """
+              ) AND NOT\s""" + ENDS_ACCESS, nativeQuery = true)
+    int waitForCredential(@Param("id") long id, @Param("epoch") int epoch);
 
     interface ReapedRow {
         long getId();
@@ -464,6 +505,34 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             """, nativeQuery = true)
     boolean hasStep(@Param("eventId") long eventId, @Param("step") String step);
 
+    /** Whether the event arrived, or was replayed, more than {@code seconds} ago. */
+    @WorkspaceAgnostic("The event id identifies the claimed row")
+    @Query(value = """
+            SELECT EXISTS(SELECT 1 FROM provider_event WHERE id = :eventId
+              AND GREATEST(received_at, COALESCE(replayed_at, received_at)) < clock_timestamp() - make_interval(secs => :seconds))
+            """, nativeQuery = true)
+    boolean isOlderThan(@Param("eventId") long eventId, @Param("seconds") long seconds);
+
+    /** Whether an earlier open event of the same workspace and provider has the event's value of the header. */
+    @WorkspaceAgnostic("The event id identifies the claimed row; only rows of its own workspace match")
+    @Query(value = """
+            SELECT EXISTS(SELECT 1 FROM provider_event e JOIN provider_event o
+              ON o.workspace_id = e.workspace_id AND o.provider = e.provider
+             AND o.headers ->> :header = e.headers ->> :header
+            WHERE e.id = :eventId AND o.id < e.id AND o.state IN ('QUEUED', 'LEASED'))
+            """, nativeQuery = true)
+    boolean hasEarlierOpen(@Param("eventId") long eventId, @Param("header") String header);
+
+    @WorkspaceAgnostic("The event id identifies the claimed row; only rows of its own workspace match")
+    @Query(value = """
+            SELECT o.payload FROM provider_event e JOIN provider_event o
+              ON o.workspace_id = e.workspace_id AND o.provider = e.provider
+             AND o.headers ->> :header = e.headers ->> :header
+            WHERE e.id = :eventId AND o.id > e.id AND o.state IN ('QUEUED', 'LEASED')
+            ORDER BY o.id
+            """, nativeQuery = true)
+    List<byte[]> laterOpenPayloads(@Param("eventId") long eventId, @Param("header") String header);
+
     @WorkspaceAgnostic("Retention removes the ended events of every workspace")
     @Modifying
     @Query(value = """
@@ -471,6 +540,32 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             WHERE (state = 'DONE' AND ended_at < :doneBefore) OR (state = 'DEAD' AND ended_at < :deadBefore)
             """, nativeQuery = true)
     int deleteEnded(@Param("doneBefore") Instant doneBefore, @Param("deadBefore") Instant deadBefore);
+
+    @WorkspaceAgnostic("Retention removes the waiting events of every workspace")
+    @Modifying
+    @Query(value = """
+            DELETE FROM provider_event e
+            WHERE state = 'QUEUED' AND GREATEST(received_at, COALESCE(replayed_at, received_at)) < :before
+              AND\s""" + WAITS_FOR_CREDENTIAL, nativeQuery = true)
+    int deleteWaitingForCredential(@Param("before") Instant before);
+
+    /**
+     * Ends each other event that no server handled yet and that carries the header, without its payload. The row stays, so
+     * the provider cannot deliver the event again. A handler that holds the event loses its lease before its next write.
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE provider_event SET state = 'DONE', payload = ''::bytea, leased_until = NULL, lock_wait_started_at = NULL,
+                   credential_wait_started_at = NULL, error_class = NULL, ended_at = clock_timestamp()
+            WHERE workspace_id = :workspaceId AND provider = :provider AND state <> 'DONE' AND headers ->> :key = :value
+              AND id <> :handledEvent
+            """, nativeQuery = true)
+    int endByHeader(
+            @Param("workspaceId") long workspaceId,
+            @Param("provider") String provider,
+            @Param("key") String key,
+            @Param("value") String value,
+            @Param("handledEvent") long handledEvent);
 
     @Query(value = """
             DELETE FROM provider_event WHERE workspace_id = :workspaceId

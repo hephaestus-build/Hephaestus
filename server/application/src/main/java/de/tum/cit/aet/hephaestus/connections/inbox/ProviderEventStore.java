@@ -15,7 +15,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -29,7 +28,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnServerRole
-public class ProviderEventStore implements StoredEvents {
+public class ProviderEventStore {
 
     private static final TypeReference<Map<String, String>> HEADERS = new TypeReference<>() {};
 
@@ -322,6 +321,17 @@ public class ProviderEventStore implements StoredEvents {
         return changed(events.release(id, leaseEpoch));
     }
 
+    /**
+     * Gives back a leased event that failed while the provider refuses the credential of its connection; the attempt does
+     * not count. The claim passes over it until the provider accepts a credential or the connection ends. False when the
+     * credential is not refused.
+     */
+    @Transactional
+    @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
+    public boolean waitForCredential(long id, int leaseEpoch) {
+        return changed(events.waitForCredential(id, leaseEpoch));
+    }
+
     private boolean changed(int rows) {
         if (rows != 0) notifications.outcomeAfterCommit();
         return rows == 1;
@@ -354,7 +364,7 @@ public class ProviderEventStore implements StoredEvents {
     @Transactional
     @WorkspaceAgnostic("The event id identifies the claimed row")
     public boolean claimStep(long eventId, int leaseEpoch, String step) {
-        holdCopyFence();
+        hold(copyFence);
         var event = events.origin(eventId);
         if (event.isPresent()) {
             // A sync saves the workspace row often, and a stronger lock would send the event back each time.
@@ -374,11 +384,11 @@ public class ProviderEventStore implements StoredEvents {
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     public void fenceStep(long eventId, int leaseEpoch) {
-        holdCopyFence();
+        hold(copyFence);
         checkLease(events.lockLease(eventId), leaseEpoch);
     }
 
-    private void holdCopyFence() {
+    static void hold(PersonDataCopyFence copyFence) {
         // A caller can already hold a domain lock. Never wait on erasure while holding that lock: roll back,
         // then the consumer checks the lease in a fresh transaction after erasure releases its copy fence.
         if (!copyFence.tryHoldForCapture()) {
@@ -410,6 +420,19 @@ public class ProviderEventStore implements StoredEvents {
         return events.hasStep(eventId, step);
     }
 
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("The event id identifies the claimed row")
+    public boolean isOlderThan(long eventId, Duration age) {
+        return events.isOlderThan(eventId, age.toSeconds());
+    }
+
+    /** Deletes the events that arrived or were replayed before {@code before} and still wait for a working credential. */
+    @Transactional
+    @WorkspaceAgnostic("Retention removes the waiting events of every workspace")
+    public int deleteWaitingForCredential(Instant before) {
+        return events.deleteWaitingForCredential(before);
+    }
+
     /** Deletes the handled events that ended before {@code doneBefore}, and the dead ones before {@code deadBefore}. */
     @Transactional
     @WorkspaceAgnostic("Retention removes the ended events of every workspace")
@@ -420,25 +443,10 @@ public class ProviderEventStore implements StoredEvents {
     /** Deletes the events of one workspace, in the caller's transaction; their steps go with them. */
     @Transactional
     public int deleteWorkspace(long workspaceId) {
-        if (ProviderEventDispatch.isHandling()) holdCopyFence();
+        if (ProviderEventDispatch.isHandling()) hold(copyFence);
         List<ProviderEventRepository.ErasedRow> erased = events.deleteWorkspace(workspaceId);
         ProviderEventDispatch.erasedByHandler(erased);
         return erased.size();
-    }
-
-    @Override
-    @Transactional
-    public int deleteResource(long workspaceId, IntegrationKind provider, String resource) {
-        if (ProviderEventDispatch.isHandling()) holdCopyFence();
-        List<ProviderEventRepository.ErasedRow> erased = events.deleteResource(workspaceId, provider.path(), resource);
-        ProviderEventDispatch.erasedByHandler(erased);
-        return erased.size();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public int deleteQueuedAndHandledByHeader(long workspaceId, IntegrationKind provider, String key, String value) {
-        return events.deleteQueuedAndHandledByHeader(workspaceId, provider.path(), key, value);
     }
 
     /** The dead letters of one workspace, or of the installation when {@code workspaceId} is null, after {@code idAfter}. */

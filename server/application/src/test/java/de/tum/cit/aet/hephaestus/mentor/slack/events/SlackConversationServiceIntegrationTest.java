@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -26,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventErrorHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
@@ -33,6 +36,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -162,6 +167,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConnectionRepository connectionRepository;
 
     @Autowired
+    private ConnectionProblemRecorder problems;
+
+    @Autowired
     private SlackDataEraser eraser;
 
     @Autowired
@@ -172,6 +180,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ProviderEventStore providerEvents;
+
+    @Autowired
+    private StoredEvents storedEvents;
 
     @Autowired
     private ProviderEventHandlerResolver resolver;
@@ -197,6 +208,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private final MockWebServer slackApi = new MockWebServer();
     private final AtomicReference<MockResponse> membership = new AtomicReference<>(slackJson(FULL_MEMBER));
     private final ConcurrentLinkedQueue<MockResponse> lookupResponses = new ConcurrentLinkedQueue<>();
+    /** What another server does while Slack answers the next membership lookup. */
+    private final AtomicReference<Runnable> duringLookup = new AtomicReference<>(() -> {});
+
     private final ConcurrentLinkedQueue<String> ephemeralReplies = new ConcurrentLinkedQueue<>();
     private final AtomicReference<MockResponse> ephemeralResponse =
             new AtomicReference<>(slackJson("{\"ok\":true,\"message_ts\":\"101.1\"}"));
@@ -231,6 +245,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                     return new MockResponse.Builder().code(404).build();
                 }
                 if (("Bearer xoxb-test-" + TEAM).equals(auth)) {
+                    duringLookup.getAndSet(() -> {}).run();
                     var next = lookupResponses.poll();
                     return next == null ? membership.get() : next;
                 }
@@ -264,7 +279,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             when(admission.refusal(each.getId(), developerId)).thenReturn(Optional.empty());
         }
         service = new SlackConversationService(
-                new SlackConversationWrites(workspaceResolver, connectionQueries, locks, transactionTemplate),
+                new SlackConversationWrites(
+                        workspaceResolver, connectionQueries, locks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, mapper, registry),
@@ -293,7 +309,46 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private void assertNotice(String messageTs, @Nullable String threadTs, String text, boolean linkAccount) {
-        String key = "slack_notice:" + workspace.getId() + ":" + TEAM + ":" + CHANNEL + ":" + messageTs;
+        assertNoticeFor(messageTs, threadTs, text, linkAccount);
+    }
+
+    /** The one support reply to the message, also when it answers an edit. */
+    private void assertPointedToHelp(String text) {
+        assertNoticeFor("100.1:support", null, text, false);
+        assertThat(countNotices()).isOne();
+    }
+
+    private int countNotices() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'",
+                Integer.class,
+                workspace.getId()));
+    }
+
+    /** Ends the one notice as the outbox does, first with its claim. */
+    private void endNotice(ActionState state) {
+        String notice = " WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'";
+        assertThat(jdbc.update(
+                        "UPDATE agent_action SET state = 'EXECUTING', lease_epoch = lease_epoch + 1, attempts = attempts + 1,"
+                                + " leased_until = now() + interval '1 minute'" + notice,
+                        workspace.getId()))
+                .isOne();
+        assertThat(jdbc.update(
+                        "UPDATE agent_action SET state = ?, stop_reason = ?, payload = NULL, leased_until = NULL, ended_at = now()"
+                                + notice,
+                        state.name(),
+                        switch (state) {
+                            case DONE -> "COMPLETED";
+                            case UNCERTAIN -> "WRITE_UNCONFIRMED";
+                            case CANCELLED -> "SILENCED";
+                            default -> "REJECTED";
+                        },
+                        workspace.getId()))
+                .isOne();
+    }
+
+    private void assertNoticeFor(String source, @Nullable String threadTs, String text, boolean linkAccount) {
+        String key = "slack_notice:" + workspace.getId() + ":" + TEAM + ":" + CHANNEL + ":" + source;
         var rows = jdbc.queryForList(
                 "SELECT kind,state,payload->>'channelId' AS channel,native_recipient->>'subject' AS recipient,payload->>'threadTs' AS thread,payload->>'text' AS text,payload->>'linkAccount' AS link FROM agent_action WHERE workspace_id=? AND idempotency_key=?",
                 workspace.getId(),
@@ -423,8 +478,404 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private void dispatchDm(ProviderEventStore.Claimed claimed) {
-        var handler = new SlackConversationDmMessageHandler(service);
+        var handler = new SlackConversationDmMessageHandler(service, storedEvents, mapper);
         assertThat(StoredEventHandling.dispatch(inbox, claimed, handler)).isFalse();
+    }
+
+    private long storedMessageEvent(String subject, String event) {
+        String delivery = "slack-" + UUID.randomUUID();
+        var verified = new SlackSubjectKeyDeriver()
+                .read(mapper.readTree(
+                        "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D9\","
+                                + event + "}}"));
+        assertThat(verified.subject()).isEqualTo(subject);
+        byte[] payload =
+                ("{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D9\","
+                                + event + "}}")
+                        .getBytes(StandardCharsets.UTF_8);
+        assertThat(providerEvents.store(List.of(new InboxArrivals.Arrival(
+                        workspace.getId(),
+                        IntegrationKind.SLACK,
+                        verified.subject(),
+                        delivery,
+                        verified.endsAccess(),
+                        verified.headers(),
+                        payload))))
+                .isOne();
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery));
+    }
+
+    private void markTokenRefused(boolean refused) {
+        var connection = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.SLACK)
+                .orElseThrow();
+        problems.report(
+                connection.getId(),
+                workspace.getId(),
+                ConnectionProblemType.CREDENTIAL_REFUSED, /* recovered */
+                !refused);
+    }
+
+    private ProviderEventStore.Claimed claimNext() {
+        return StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2))
+                .orElseThrow();
+    }
+
+    private void assertPayloadIsGone(long event) {
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE id = ?", event))
+                .containsEntry("state", "DONE")
+                .containsEntry("bytes", 0);
+    }
+
+    private static final String QUESTION = "\"user\":\"U1\",\"text\":\"How is my review practice?\",\"ts\":\"100.1\"";
+    private static final String DELETION = "\"subtype\":\"message_deleted\",\"ts\":\"100.9\",\"deleted_ts\":\"100.1\"";
+
+    private static String changed(String text, String at) {
+        return "\"subtype\":\"message_changed\",\"ts\":\"%s\",\"message\":{\"user\":\"U1\",\"text\":\"%s\",\"ts\":\"100.1\"%s}"
+                .formatted(at, text, "100.8".equals(at) ? "" : ",\"edited\":{\"user\":\"U1\",\"ts\":\"" + at + "\"}");
+    }
+
+    private long storedEdit(String text, String at) {
+        return storedMessageEvent("slack.T1.U1.message_im", changed(text, at));
+    }
+
+    /** The question is tried once while Slack refuses the token. {@code meanwhile} happens during the attempt. */
+    private long questionThatWaitsForANewToken(Runnable meanwhile) {
+        long question = storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+        membership.set(slackJson("{\"ok\":false,\"error\":\"token_revoked\"}"));
+        markTokenRefused(true);
+        var first = claimNext();
+        assertThat(first.id()).isEqualTo(question);
+        duringLookup.set(meanwhile);
+        failMembershipLookup(first);
+        return question;
+    }
+
+    private void makeTheEditWait(long edit) {
+        var claimed = claimNext();
+        assertThat(claimed.id()).isEqualTo(edit);
+        assertThatThrownBy(() -> dispatchDm(claimed))
+                .hasMessage("The message that this edit changes is not handled yet")
+                .satisfies(failure -> inboxFailures.handleFailure(claimed, failure));
+    }
+
+    private void acceptANewToken() {
+        assertThat(StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2)))
+                .as("everything waits for the token")
+                .isEmpty();
+        membership.set(slackJson(FULL_MEMBER));
+        markTokenRefused(false);
+    }
+
+    private void handleNext(long expected) {
+        var claimed = claimNext();
+        assertThat(claimed.id()).isEqualTo(expected);
+        dispatchDm(claimed);
+        assertThat(providerEvents.complete(claimed.id(), claimed.leaseEpoch())).isTrue();
+    }
+
+    /** Slack names the author of a new message, but not of a deletion, so the two events have different scopes. */
+    @Test
+    void shouldNeitherStoreNorAnswerADmThatWasDeletedWhileItWaitedForANewToken() {
+        long question = questionThatWaitsForANewToken(() -> {});
+        long edit = storedEdit("How is my practice?", "100.5");
+        makeTheEditWait(edit);
+
+        handleNext(storedMessageEvent("slack.T1.D9.message_im", DELETION));
+        acceptANewToken();
+
+        assertThat(StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2)))
+                .isEmpty();
+        assertPayloadIsGone(question);
+        assertPayloadIsGone(edit);
+        assertNothingStored("100.1");
+        assertThat(ephemeralReplies).isEmpty();
+    }
+
+    @Test
+    void shouldNeitherStoreNorAnswerADmThatIsDeletedWhileTheRefusedTokenIsTried() {
+        long question =
+                questionThatWaitsForANewToken(() -> handleNext(storedMessageEvent("slack.T1.D9.message_im", DELETION)));
+
+        acceptANewToken();
+
+        assertThat(StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2)))
+                .isEmpty();
+        assertPayloadIsGone(question);
+        assertNothingStored("100.1");
+        assertThat(ephemeralReplies).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAnswerOnceTheNewestTextOfADmThatWasEditedBeforeANewToken(boolean whileTheTokenIsTried) {
+        var firstEdit = new AtomicReference<Long>();
+        Runnable edited = () -> firstEdit.set(storedEdit("How is my practice?", "100.5"));
+        long question = questionThatWaitsForANewToken(whileTheTokenIsTried ? edited : () -> {});
+        if (!whileTheTokenIsTried) edited.run();
+        makeTheEditWait(firstEdit.get());
+        long lastEdit = storedEdit("How are my reviews?", "100.6");
+        makeTheEditWait(lastEdit);
+        acceptANewToken();
+        // Slack repeats the message when a reply changes its thread. That is no edit.
+        long thread = storedEdit("Not an edit", "100.8");
+
+        handleNext(question);
+
+        assertThat(question("100.1").getText()).isEqualTo("How are my reviews?");
+        assertThat(turnOf(question("100.1")).getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
+
+        for (long later : List.of(firstEdit.get(), lastEdit, thread)) {
+            handleNext(later);
+            assertThat(question("100.1").getText()).isEqualTo("How are my reviews?");
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM conversation_turn WHERE workspace_id = ?", Long.class, workspace.getId()))
+                .isOne();
+        assertThat(ephemeralReplies).isEmpty();
+    }
+
+    private static final String HELP_NEEDED = "\"user\":\"U1\",\"text\":\"I want to kill myself\",\"ts\":\"100.1\"";
+
+    private void age(int hours) {
+        jdbc.update(
+                "UPDATE provider_event SET received_at = received_at - make_interval(hours => ?) WHERE workspace_id = ?",
+                hours,
+                workspace.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 7, 700})
+    void shouldPointToHelpOnceWhenADmThatWaitsForANewTokenIsEditedToSpeakOfSelfHarm(int hours) {
+        long question = questionThatWaitsForANewToken(() -> {});
+        long first = storedEdit("I want to kill myself", "100.5");
+        makeTheEditWait(first);
+        long last = storedEdit("I want to kill myself. Please help", "100.6");
+        makeTheEditWait(last);
+        acceptANewToken();
+        age(hours);
+
+        for (long event : List.of(question, first, last)) handleNext(event);
+
+        assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
+        assertNothingStored("100.1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 7, 700})
+    void shouldPointToHelpOnceWhenADmIsTriedAgainAndThenEditedTwice(int hours) {
+        long question = storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED);
+        age(hours);
+        var claimed = claimNext();
+        dispatchDm(claimed);
+        dispatchDm(claimed);
+        assertThat(providerEvents.complete(question, claimed.leaseEpoch())).isTrue();
+        assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
+
+        for (String at : List.of("100.5", "100.6")) {
+            long edit = storedEdit("I want to kill myself, " + at, at);
+            age(hours);
+            handleNext(edit);
+        }
+
+        assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
+        assertNothingStored("100.1");
+    }
+
+    /** The newest text decides, and a deleted message has none. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNotPointToHelpWhenALateDmWasDeletedOrEditedToSpeakOfSomethingElse(boolean deleted) {
+        long question = storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED);
+        long change = deleted
+                ? storedMessageEvent("slack.T1.D9.message_im", DELETION)
+                : storedEdit("How is my practice?", "100.5");
+        age(7);
+
+        handleNext(question);
+        handleNext(change);
+
+        assertThat(StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2)))
+                .isEmpty();
+        assertThat(countNotices()).isZero();
+        assertNothingStored("100.1");
+    }
+
+    /** The deletion has another scope than the message, so another server can handle it first. */
+    @Test
+    void shouldNotPointToHelpWhenTheDeletionOfALateDmIsHandledFirst() {
+        long question = storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED);
+        long deletion = storedMessageEvent("slack.T1.D9.message_im", DELETION);
+        age(7);
+        jdbc.update("UPDATE provider_event SET available_at = now() + interval '1 hour' WHERE id = ?", question);
+
+        handleNext(deletion);
+
+        assertPayloadIsGone(question);
+        assertThat(countNotices()).isZero();
+    }
+
+    @Test
+    void shouldNotPointToHelpWhenALateEditWasDeleted() {
+        long question = storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+        handleNext(question);
+        long edit = storedEdit("I want to kill myself", "100.5");
+        long deletion = storedMessageEvent("slack.T1.D9.message_im", DELETION);
+        age(7);
+
+        handleNext(edit);
+        handleNext(deletion);
+
+        assertThat(countNotices()).isZero();
+        assertThat(question("100.1").isRedacted()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPointToHelpAfterANewTokenWhenSlackRefusesTheOldOne(boolean edited) {
+        long event = storedMessageEvent("slack.T1.U1.message_im", edited ? QUESTION : HELP_NEEDED);
+        if (edited) {
+            handleNext(event);
+            event = storedEdit("I want to kill myself", "100.5");
+        }
+        // Nobody knows of the refusal before this event.
+        membership.set(slackJson("{\"ok\":false,\"error\":\"invalid_auth\"}"));
+        var claimed = claimNext();
+        assertThat(claimed.id()).isEqualTo(event);
+        assertThatThrownBy(() -> dispatchDm(claimed))
+                .isInstanceOfSatisfying(SlackMembershipUnavailableException.class, failure -> {
+                    markTokenRefused(true);
+                    inboxFailures.handleFailure(claimed, failure);
+                });
+        assertThat(countNotices()).isZero();
+        acceptANewToken();
+        age(7);
+
+        handleNext(event);
+
+        assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"internal_error, false", "missing_scope, false", "internal_error, true"})
+    void shouldPointToHelpWithoutTheMembershipUnlessTheTokenIsRefused(String error, boolean refused) {
+        membership.set(slackJson("{\"ok\":false,\"error\":\"" + error + "\"}"));
+        long event = storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED);
+        if (refused) {
+            markTokenRefused(true);
+            failMembershipLookup(claimNext());
+            assertThat(countNotices()).isZero();
+            markTokenRefused(false);
+        }
+
+        dispatchDm(claimRetry(event));
+
+        assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FAILED, true", "CANCELLED, true", "UNCERTAIN, false", "DONE, false"})
+    void shouldPointToHelpAfterAnEditOnlyWhenNothingOfTheFirstReplyReachedSlack(ActionState ended, boolean again) {
+        handleNext(storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED));
+        endNotice(ended);
+
+        handleNext(storedEdit("I want to kill myself, please help", "100.5"));
+
+        assertThat(countNotices()).isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'",
+                        String.class,
+                        workspace.getId()))
+                .isEqualTo(again ? "ADMITTED" : ended.name());
+    }
+
+    @Test
+    void shouldNotPointToHelpWhenTheLateDmIsFromBeforeTheConnection() {
+        String ts = SlackTs.ofInstant(Instant.now().minusSeconds(660));
+        recordActivation(Instant.now().minusSeconds(600));
+        storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED.replace("100.1", ts));
+        age(7);
+
+        dispatchDm(claimNext());
+
+        assertThat(countNotices()).isZero();
+    }
+
+    @Test
+    void shouldNotPointToHelpAfterSlackWasDisconnected() {
+        storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED);
+        age(7);
+        var claimed = claimNext();
+        transactionTemplate.executeWithoutResult(status -> disconnect());
+
+        dispatchDm(claimed);
+
+        assertThat(countNotices()).isZero();
+    }
+
+    @Test
+    void shouldPointToHelpOnlyAfterTheResumeOfASuspendedWorkspace() {
+        long question = storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED);
+        age(7);
+        var claimed = claimNext();
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace.getId());
+
+        assertThatThrownBy(() -> dispatchDm(claimed))
+                .isInstanceOfSatisfying(
+                        ConnectionEndedException.class, failure -> inboxFailures.handleFailure(claimed, failure));
+        assertThat(jdbc.update("UPDATE provider_event SET available_at = now() WHERE id = ?", question))
+                .isOne();
+        assertThat(countNotices()).isZero();
+        assertThat(StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2)))
+                .isEmpty();
+
+        jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace.getId());
+        dispatchDm(claimRetry(question));
+        assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
+        assertNothingStored("100.1");
+    }
+
+    /** A later attempt at an edit must not wait for a message that Slack delivered only after it. */
+    @Test
+    void shouldHandleAnEditThatArrivedBeforeItsMessage() {
+        long edit = storedEdit("How is my practice?", "100.5");
+        long question = storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+
+        handleNext(edit);
+        handleNext(question);
+
+        assertThat(question("100.1").getText()).isEqualTo("How is my review practice?");
+    }
+
+    /** The deletion waits for the step of the message, so it finds what the message stored. */
+    @Test
+    void shouldEraseADmThatIsStoredWhileItsDeletionRuns() {
+        storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+        var question = claimNext();
+        dispatchDm(question);
+        storedMessageEvent("slack.T1.D9.message_im", DELETION);
+
+        dispatchDm(claimNext());
+
+        assertThat(question("100.1").isRedacted()).isTrue();
+        assertPayloadIsGone(question.id());
+        assertThat(providerEvents.complete(question.id(), question.leaseEpoch()))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"5, true", "7, false"})
+    void shouldStoreAndAnswerADmOnlyForSixHours(int hours, boolean answered) {
+        long question = storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+        age(hours);
+
+        handleNext(question);
+
+        assertThat(ephemeralReplies).isEmpty();
+        if (answered) assertThat(question("100.1").getText()).isEqualTo("How is my review practice?");
+        else assertNothingStored("100.1");
     }
 
     private void failMembershipLookup(ProviderEventStore.Claimed claimed) {
@@ -489,6 +940,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             delimiter = '|',
             value = {
                 "provider | {\"ok\":false,\"error\":\"missing_scope\"}",
+                "credential | {\"ok\":false,\"error\":\"invalid_auth\"}",
                 "payload | {\"ok\":true,\"user\":{\"id\":\"U1\",\"team_id\":\"T1\"}}",
                 "payload | {\"ok\":true,\"user\":{\"id\":\"U2\",\"team_id\":\"T1\"}}",
                 "payload | malformed response"
@@ -1003,7 +1455,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
                 .thenReturn(Optional.empty());
 
-        var handler = new SlackConversationDmMessageHandler(service);
+        var handler = new SlackConversationDmMessageHandler(service, storedEvents, mapper);
         handle(handler, ProviderEvents.event("slack.T1.D9.message_im", """
                 {"team_id":"T1","event":{"type":"message","subtype":"message_deleted","channel_type":"im",
                 "channel":"D9","deleted_ts":"100.1","previous_message":{"ts":"100.2"}}}
@@ -1195,7 +1647,12 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", ts, ts),
                 EventAttempt.none());
-        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, ts, "I want to die", EventAttempt.none());
+        service.replyAfterEdit(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.EditedMessage("I want to die", ts, ts),
+                EventAttempt.none());
 
         assertThat(maybeQuestion(ts).isPresent()).isEqualTo(answered);
         assertThat(jdbc.queryForObject(
@@ -1397,8 +1854,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("I want to kill myself", "100.1", "100.1"),
                 EventAttempt.none());
 
-        assertNotice("100.1", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
-        assertLookup("unconfirmed", "provider", 0);
+        assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
+        assertLookup("unconfirmed", "provider", 1);
         verifyNoInteractions(readiness, identities, admission);
         assertNothingStored("100.1");
     }
@@ -1428,7 +1885,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("I want to kill myself", "100.1", "100.1"),
                 EventAttempt.none());
 
-        assertNotice("100.1", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
+        assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
         assertNothingStored("100.1");
     }
 
@@ -1443,7 +1900,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("I want to kill myself", "100.1", "100.1"),
                 EventAttempt.none());
 
-        assertInstanceSupportReply("100.1");
+        assertInstanceSupportReply();
         assertNothingStored("100.1");
     }
 
@@ -1471,10 +1928,20 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
                 EventAttempt.none());
 
-        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, "100.9", "I want to die", EventAttempt.none());
-        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, "100.9", "I want to die", EventAttempt.none());
+        service.replyAfterEdit(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.EditedMessage("I want to die", "100.1", "100.9"),
+                EventAttempt.none());
+        service.replyAfterEdit(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.EditedMessage("I want to die", "100.1", "100.9"),
+                EventAttempt.none());
 
-        assertInstanceSupportReply("100.9");
+        assertInstanceSupportReply();
     }
 
     @Test
@@ -1488,15 +1955,25 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("Hi", "100.1", "100.1"),
                 EventAttempt.none());
 
-        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, "100.9", "I want to die", EventAttempt.none());
+        service.replyAfterEdit(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.EditedMessage("I want to die", "100.1", "100.9"),
+                EventAttempt.none());
 
         assertNotice("100.1", null, ConversationRefusal.UNAVAILABLE.userMessage(), false);
-        assertNotice("100.9", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
+        assertNoticeFor("100.1:support", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
     }
 
     @Test
     void shouldSendNothingAfterAnEditThatAsksAboutThreads() {
-        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, "100.9", "Reply in a thread", EventAttempt.none());
+        service.replyAfterEdit(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.EditedMessage("Reply in a thread", "100.1", "100.9"),
+                EventAttempt.none());
 
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE workspace_id = ?", Integer.class, workspace.getId()))
@@ -1518,14 +1995,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isOne();
     }
 
-    private void assertInstanceSupportReply(String messageTs) {
-        assertNotice(
-                messageTs,
-                null,
-                KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE
-                        + "\n\nYou can also find help here:\n"
-                        + "Counselling &lt;help@example.org&gt; &amp; https://example.org/help",
-                false);
+    private void assertInstanceSupportReply() {
+        assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE
+                + "\n\nYou can also find help here:\n"
+                + "Counselling &lt;help@example.org&gt; &amp; https://example.org/help");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment;
 
 import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handleTooLate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -307,6 +308,17 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                             90001L,
                             4406174L,
                             GitLabCommentReplySink.address(334047L, "abc123def456")));
+        }
+
+        @Test
+        void shouldStoreTheNoteButNotAskWhenTheDeliveryWaitedTooLong() {
+            var comment = new IssueComment();
+            comment.setBody("/hephaestus review");
+            when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
+            handleTooLate(handler, createMergeRequestNote("/hephaestus review"));
+
+            verify(issueCommentProcessor).processNote(any(), any(), any());
+            verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
         }
 
         /** An erased person's note is stored nowhere, so their command asks for nothing (#6206). */

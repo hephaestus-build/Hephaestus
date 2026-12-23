@@ -990,7 +990,7 @@ class GitLabEventInterceptorTest {
     }
 
     private static EventAttempt attempt(ProviderEvent event) {
-        return new TestEventAttempt(event, TransactionOperations.withoutTransaction());
+        return new TestEventAttempt(event, TransactionOperations.withoutTransaction(), false);
     }
 
     private static ProviderEvent message(String body, Consumer<Map<String, String>> change) {

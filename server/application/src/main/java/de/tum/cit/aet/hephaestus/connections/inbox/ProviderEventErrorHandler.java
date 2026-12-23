@@ -32,7 +32,8 @@ import org.springframework.stereotype.Component;
 /**
  * Decides what a failed event does next. A proven operational failure retries with backoff within a time limit; a
  * payload that does not parse, a delivery without a proof of its registration, or an unknown failure that used its
- * attempts, becomes a dead letter that keeps its payload for a replay. The event stays at the head of its scope while it waits, so its scope keeps its order.
+ * attempts, becomes a dead letter that keeps its payload for a replay. An unknown failure under a refused credential
+ * waits for a working one. Every other event that is retried stays at the head of its scope while it waits, so its scope keeps its order.
  */
 @Component
 @ConditionalOnServerRole
@@ -74,6 +75,16 @@ public class ProviderEventErrorHandler {
     public boolean handleFailure(ProviderEventStore.Claimed claimed, Throwable failure) {
         String subject = claimed.event().subject();
         FailureKind kind = classify(failure);
+        // Only a new credential helps, so no further attempt is made and none is counted.
+        if (kind == FailureKind.UNKNOWN && store.waitForCredential(claimed.id(), claimed.leaseEpoch())) {
+            log.atInfo()
+                    .addKeyValue("event.name", "integration.event.credential_wait")
+                    .addKeyValue("integration.event.id", claimed.id())
+                    .addKeyValue("integration.route", EventSubject.routeLabel(subject))
+                    .addKeyValue("workspace.id", claimed.workspaceId())
+                    .log("Provider event waits for a credential that the provider accepts");
+            return false;
+        }
         var budget = properties.retry();
         Instant now = clock.instant();
         Instant windowEnd =
