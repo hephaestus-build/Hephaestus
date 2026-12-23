@@ -135,18 +135,18 @@ public class OutlineDocumentSyncScheduler {
      */
     private void runReconcileJob(
             long workspaceId, SyncJobTrigger trigger, BiConsumer<Grant, SyncExecutionHandle> body) {
-        var install = access.findActive(workspaceId).orElse(null);
-        if (install == null) return;
+        var grant = access.findActive(workspaceId).orElse(null);
+        if (grant == null) return;
         try {
             syncJobService.run(
                     new SyncJobRequest(
                             workspaceId,
-                            install.connectionId(),
+                            grant.connectionId(),
                             IntegrationKind.OUTLINE,
                             SyncJobType.RECONCILIATION,
                             trigger,
                             null),
-                    handle -> body.accept(install.grant(), handle));
+                    handle -> body.accept(grant, handle));
         } catch (SyncJobConflictException e) {
             log.debug(
                     "outline.sync: reconcile skipped for workspaceId={} — job {} already active",
@@ -179,7 +179,7 @@ public class OutlineDocumentSyncScheduler {
         // A job names the row it was requested for. Admit it against that exact row when it reaches Outline.
         access.find(ref)
                 .ifPresentOrElse(
-                        install -> syncService.syncWorkspace(install.grant(), handle, type),
+                        grant -> syncService.syncWorkspace(grant, handle, type),
                         () -> handle.reportWarnings(SyncProgress.ofResource(
                                 SyncPhase.CONNECTION, "Connection context is unavailable.", null, null, null)));
     }

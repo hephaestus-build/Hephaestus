@@ -197,7 +197,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     /** A sync read the document from Outline before the disconnect and writes it after the disconnect committed. */
     @Test
     void shouldWriteNoDocumentWhenTheWholeDisconnectRunsBeforeTheWrite() {
-        var grant = access.require(workspaceId).grant();
+        var grant = access.require(workspaceId);
         var sync = jobs.beginJob(new SyncJobRequest(
                 workspaceId,
                 connection.getId(),

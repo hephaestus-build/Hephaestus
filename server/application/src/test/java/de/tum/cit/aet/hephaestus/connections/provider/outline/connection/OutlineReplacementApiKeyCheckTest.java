@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +50,16 @@ class OutlineReplacementApiKeyCheckTest extends BaseUnitTest {
         when(outline.validateToken(SERVER_URL, "ol_new")).thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
 
         assertThatCode(this::requireAccess).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldKeepTheStoredKeyWhileOutlineLimitsTheCheck() {
+        when(outline.validateToken(SERVER_URL, "ol_new"))
+                .thenThrow(new ThrottleException(Instant.parse("2026-12-22T12:00:00Z")));
+
+        assertRefused(
+                HttpStatus.BAD_GATEWAY,
+                "Outline did not confirm this key, so Hephaestus kept the stored one. Try again in a moment.");
     }
 
     @Test

@@ -393,7 +393,6 @@ de.tum.cit.aet.hephaestus.work.sync.SyncJobService.flushBufferedProgress()
 de.tum.cit.aet.hephaestus.work.sync.SyncJobService.refreshLeases()
 de.tum.cit.aet.hephaestus.work.sync.SyncJobZombieSweeper
 de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub.sendHeartbeats()
-de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitTracker
 de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionRepository.findActiveInstallationSnapshot(long)
 de.tum.cit.aet.hephaestus.connections.provider.github.connection.StoredInstallationConnections.findActiveInstallationSnapshot(long)
 de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubAppSubscriptionMonitor.check()

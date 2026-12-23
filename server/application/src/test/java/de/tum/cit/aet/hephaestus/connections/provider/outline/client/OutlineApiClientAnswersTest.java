@@ -6,10 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -20,7 +18,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /**
@@ -123,14 +120,11 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
 
     /** Answers each call with the next body, and every later call with the last one. */
     private OutlineApiClient answering(int status, String... bodies) {
-        return new OutlineApiClient(
-                new OutlineResilienceConfig().outlineRestApiRetry(),
-                WebClient.builder()
-                        .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.valueOf(status))
-                                .header("Content-Type", "application/json")
-                                .body(bodies[Math.min(calls.getAndIncrement(), bodies.length - 1)])
-                                .build()))
-                        .build(),
-                new OutlineOriginPolicy(Set.of(SERVER_URL)));
+        return OutlineClientFixture.client(
+                request -> Mono.just(ClientResponse.create(HttpStatus.valueOf(status))
+                        .header("Content-Type", "application/json")
+                        .body(bodies[Math.min(calls.getAndIncrement(), bodies.length - 1)])
+                        .build()),
+                SERVER_URL);
     }
 }

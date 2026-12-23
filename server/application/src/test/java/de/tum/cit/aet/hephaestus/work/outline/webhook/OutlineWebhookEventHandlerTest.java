@@ -102,7 +102,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
     private void admits(String subscriptionId) {
         when(access.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(GRANT));
-        when(access.current(GRANT)).thenReturn(Optional.of(new OutlineAccess.Install(GRANT, Optional::empty)));
+        when(access.current(GRANT)).thenReturn(Optional.of(GRANT));
     }
 
     @Test

@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
@@ -38,7 +37,6 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -148,7 +146,7 @@ public class OutlineDocumentSyncService {
      */
     public void syncWorkspace(Grant grant, @Nullable SyncExecutionHandle handle, SyncJobType type) {
         long workspaceId = grant.workspaceId();
-        SyncContext ctx = resolveContext(grant).orElse(null);
+        SyncContext ctx = resolveContext(grant, LimitWaits.JOB).orElse(null);
         if (ctx == null) {
             reportWarning(handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
             return;
@@ -202,7 +200,7 @@ public class OutlineDocumentSyncService {
                     synced,
                     pass.remaining(),
                     stale);
-        } catch (OutlineRateLimitedException e) {
+        } catch (ThrottleException e) {
             logRateLimited(workspaceId, e);
             reportWarning(
                     handle,
@@ -239,7 +237,7 @@ public class OutlineDocumentSyncService {
      */
     public void syncPendingCollections(Grant grant, @Nullable SyncExecutionHandle handle) {
         long workspaceId = grant.workspaceId();
-        SyncContext ctx = resolveContext(grant).orElse(null);
+        SyncContext ctx = resolveContext(grant, LimitWaits.JOB).orElse(null);
         if (ctx == null) {
             reportWarning(handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
             return;
@@ -277,7 +275,7 @@ public class OutlineDocumentSyncService {
                 done++;
                 reportCollectionDone(handle, done, total, collection.getName());
             }
-        } catch (OutlineRateLimitedException e) {
+        } catch (ThrottleException e) {
             logRateLimited(workspaceId, e);
             reportWarning(
                     handle,
@@ -327,7 +325,7 @@ public class OutlineDocumentSyncService {
     /** Targeted sync of one registered collection (the admin-registration kick). No-op unless ENABLED. */
     public void syncCollection(Grant grant, String collectionId) {
         long workspaceId = grant.workspaceId();
-        SyncContext ctx = resolveContext(grant).orElse(null);
+        SyncContext ctx = resolveContext(grant, LimitWaits.JOB).orElse(null);
         if (ctx == null) {
             return;
         }
@@ -349,7 +347,7 @@ public class OutlineDocumentSyncService {
                     // No job owns the targeted kick (fire-and-forget off the admin request thread), so there is
                     // nothing to cancel it from.
                     cancellationOf(null));
-        } catch (OutlineRateLimitedException e) {
+        } catch (ThrottleException e) {
             logRateLimited(workspaceId, e);
         }
     }
@@ -374,7 +372,7 @@ public class OutlineDocumentSyncService {
      */
     public void refreshDocument(
             Grant grant, String eventName, String documentId, @Nullable OutlineDocumentModel prefetchedMeta) {
-        var ctx = resolveContext(grant).orElse(null);
+        var ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) return;
         refreshDocument(
                 ctx,
@@ -403,7 +401,7 @@ public class OutlineDocumentSyncService {
                 && (prefetchedMeta == null || prefetchedMeta.getUpdatedAt() == null)) {
             // A failed confirmation must reach the consumer retry before deletion can be applied.
             Optional<OutlineDocumentModel> current =
-                    read(ctx, token -> outlineApiClient.getDocumentInfo(ctx.serverUrl(), token, documentId));
+                    ctx.limitWaits().read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId));
             if (current.isEmpty() || current.get().getDeletedAt() != null) {
                 mirrored.filter(d -> !d.isDeleted())
                         .ifPresent(d -> retention.tombstone(
@@ -488,44 +486,38 @@ public class OutlineDocumentSyncService {
             });
             return;
         }
-        try {
-            OutlineDocumentModel meta;
-            if (prefetchedMeta != null && prefetchedMeta.getId() != null && prefetchedMeta.getCollectionId() != null) {
-                meta = prefetchedMeta;
-            } else {
-                Optional<OutlineDocumentModel> info =
-                        read(ctx, token -> outlineApiClient.getDocumentInfo(ctx.serverUrl(), token, documentId));
-                if (info.isEmpty()) {
-                    mirrored.filter(d -> !d.isDeleted())
-                            .ifPresent(d -> retention.tombstone(ctx.grant(), documentId, Instant.now(), null, null));
-                    return;
-                }
-                meta = info.get();
-            }
-            if (meta.getCollectionId() == null) {
+        OutlineDocumentModel meta;
+        if (prefetchedMeta != null && prefetchedMeta.getId() != null && prefetchedMeta.getCollectionId() != null) {
+            meta = prefetchedMeta;
+        } else {
+            Optional<OutlineDocumentModel> info =
+                    ctx.limitWaits().read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId));
+            if (info.isEmpty()) {
+                mirrored.filter(d -> !d.isDeleted())
+                        .ifPresent(d -> retention.tombstone(ctx.grant(), documentId, Instant.now(), null, null));
                 return;
             }
-            Optional<OutlineCollection> collection =
-                    collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
-                            workspaceId, ctx.connectionId(), meta.getCollectionId());
-            if (collection.isEmpty() || !collection.get().isEnabled()) {
-                return; // the document lives outside the mirrored collections — not ours to ingest
-            }
-            Map<String, OutlineDocumentSnapshot> existing = new HashMap<>();
-            mirrored.ifPresent(d -> existing.put(documentId, d));
-            Instant now = Instant.now();
-            if (upsert(ctx, collection.get(), null, meta, existing, /* budget: single doc */ null, now)
-                    == UpsertOutcome.INCOMPLETE) return;
-            if (access.current(ctx.grant()).isEmpty()) return;
-            // Read the row back rather than recording from `mirrored`: a content version is keyed on
-            // the document's hash, and this event records a content change.
-            documentRepository
-                    .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
-                    .ifPresent(
-                            refreshed -> eventRecorder.record(ctx.grant(), refreshed, eventName, now, FoundBy.WEBHOOK));
-        } catch (OutlineRateLimitedException e) {
-            logRateLimited(workspaceId, e);
+            meta = info.get();
         }
+        if (meta.getCollectionId() == null) {
+            return;
+        }
+        Optional<OutlineCollection> collection = collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
+                workspaceId, ctx.connectionId(), meta.getCollectionId());
+        if (collection.isEmpty() || !collection.get().isEnabled()) {
+            return; // the document lives outside the mirrored collections — not ours to ingest
+        }
+        Map<String, OutlineDocumentSnapshot> existing = new HashMap<>();
+        mirrored.ifPresent(d -> existing.put(documentId, d));
+        Instant now = Instant.now();
+        if (upsert(ctx, collection.get(), null, meta, existing, /* budget: single doc */ null, now)
+                == UpsertOutcome.INCOMPLETE) return;
+        if (access.current(ctx.grant()).isEmpty()) return;
+        // Read the row back rather than recording from `mirrored`: a content version is keyed on
+        // the document's hash, and this event records a content change.
+        documentRepository
+                .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
+                .ifPresent(refreshed -> eventRecorder.record(ctx.grant(), refreshed, eventName, now, FoundBy.WEBHOOK));
     }
 
     /**
@@ -535,7 +527,7 @@ public class OutlineDocumentSyncService {
      */
     public void refreshCollectionCatalog(Grant grant, String eventName, @Nullable String collectionId) {
         long workspaceId = grant.workspaceId();
-        SyncContext ctx = resolveContext(grant).orElse(null);
+        SyncContext ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) {
             return;
         }
@@ -559,8 +551,6 @@ public class OutlineDocumentSyncService {
         }
         try {
             refreshCatalog(ctx);
-        } catch (OutlineRateLimitedException e) {
-            logRateLimited(workspaceId, e);
         } catch (OutlineApiException e) {
             // Catalog fields are cosmetic; the periodic reconcile refreshes them anyway.
             log.warn("outline.sync: catalog refresh failed for workspaceId={}: {}", workspaceId, e.toString());
@@ -570,7 +560,7 @@ public class OutlineDocumentSyncService {
     private Map<String, OutlineCollectionModel> refreshCatalog(SyncContext ctx) {
         Map<String, OutlineCollectionModel> live = new LinkedHashMap<>();
         for (OutlineCollectionModel collection :
-                read(ctx, token -> outlineApiClient.listCollections(ctx.serverUrl(), token))) {
+                ctx.limitWaits().read(() -> outlineApiClient.listCollections(ctx.grant()))) {
             if (collection.getId() != null) {
                 live.put(collection.getId(), collection);
             }
@@ -607,8 +597,6 @@ public class OutlineDocumentSyncService {
             BooleanSupplier cancelled) {
         try {
             return syncOneCollection(ctx, collection, existing, pass, now, type, cancelled);
-        } catch (OutlineRateLimitedException e) {
-            throw e;
         } catch (OutlineApiException e) {
             String message = e.getMessage() == null ? "Outline API call failed" : e.getMessage();
             // A real gap in the mirror — log for ops in addition to the lastSyncError the admin surface reads.
@@ -647,11 +635,11 @@ public class OutlineDocumentSyncService {
         // documents.list is newest-first, so the budget is spent on the most recently edited documents.
         // A truncated enumeration throws rather than returning a short list — see OutlineApiClient.
         List<OutlineDocumentModel> metas =
-                read(ctx, token -> outlineApiClient.listDocuments(ctx.serverUrl(), token, collectionId));
+                ctx.limitWaits().read(() -> outlineApiClient.listDocuments(ctx.grant(), collectionId));
         Map<String, OutlineSyncMapping.FlatNode> nodeById = new LinkedHashMap<>();
         List<OutlineSyncMapping.FlatNode> flat = new ArrayList<>();
         OutlineSyncMapping.flatten(
-                read(ctx, token -> outlineApiClient.listCollectionDocuments(ctx.serverUrl(), token, collectionId)),
+                ctx.limitWaits().read(() -> outlineApiClient.listCollectionDocuments(ctx.grant(), collectionId)),
                 null,
                 flat);
         for (OutlineSyncMapping.FlatNode node : flat) {
@@ -831,7 +819,8 @@ public class OutlineDocumentSyncService {
         // it. The listing and a webhook payload carry it, collaborators included.
         OutlineDocumentModel authored = bodyUnchanged || meta != null
                 ? meta
-                : read(ctx, token -> outlineApiClient.getDocumentInfo(ctx.serverUrl(), token, documentId))
+                : ctx.limitWaits()
+                        .read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId))
                         .orElse(null);
         if (!bodyUnchanged && authored == null) {
             return UpsertOutcome.UNCHANGED;
@@ -842,7 +831,7 @@ public class OutlineDocumentSyncService {
 
         String body = bodyUnchanged
                 ? null
-                : read(ctx, token -> outlineApiClient.exportDocument(ctx.serverUrl(), token, documentId));
+                : ctx.limitWaits().read(() -> outlineApiClient.exportDocument(ctx.grant(), documentId));
         String contentHash = body == null ? null : OutlineSyncMapping.sha256Hex(body);
 
         OutlineDocumentSnapshot written =
@@ -895,9 +884,8 @@ public class OutlineDocumentSyncService {
             Instant now,
             BooleanSupplier cancelled) {
         int skipped = 0;
-        List<OutlineDocumentModel> archived = read(
-                ctx,
-                token -> outlineApiClient.listArchivedDocuments(ctx.serverUrl(), token, collection.getCollectionId()));
+        List<OutlineDocumentModel> archived = ctx.limitWaits()
+                .read(() -> outlineApiClient.listArchivedDocuments(ctx.grant(), collection.getCollectionId()));
         archived.stream()
                 .map(OutlineDocumentModel::getId)
                 .filter(Objects::nonNull)
@@ -939,7 +927,7 @@ public class OutlineDocumentSyncService {
             return UpsertOutcome.SKIPPED_FOR_BUDGET;
         }
         String body = needsExport
-                ? read(ctx, token -> outlineApiClient.exportDocument(ctx.serverUrl(), token, documentId))
+                ? ctx.limitWaits().read(() -> outlineApiClient.exportDocument(ctx.grant(), documentId))
                 : null;
         String contentHash = body == null ? null : OutlineSyncMapping.sha256Hex(body);
 
@@ -969,19 +957,12 @@ public class OutlineDocumentSyncService {
         return needsExport ? UpsertOutcome.EXPORTED : UpsertOutcome.UNCHANGED;
     }
 
-    private <T extends @Nullable Object> T read(SyncContext ctx, Function<String, T> request) {
-        return ctx.grant().call(access, () -> request.apply(ctx.bearer().token()));
-    }
-
-    private Optional<SyncContext> resolveContext(Grant grant) {
-        var context = access.current(grant)
-                .flatMap(install -> install.bearer().map(bearer -> new SyncContext(grant, bearer)));
-        if (context.isEmpty()) {
-            log.warn(
-                    "outline.sync: no matching active connection with a usable key for workspaceId={}",
-                    grant.workspaceId());
-        }
-        return context;
+    private Optional<SyncContext> resolveContext(Grant grant, LimitWaits limitWaits) {
+        if (access.isUsable(grant)) return Optional.of(new SyncContext(grant, limitWaits));
+        log.warn(
+                "outline.sync: no matching active connection with a usable key for workspaceId={}",
+                grant.workspaceId());
+        return Optional.empty();
     }
 
     /**
@@ -1020,21 +1001,15 @@ public class OutlineDocumentSyncService {
         writeCollection(ctx, collection, "error", target -> target.setLastSyncError(clamped));
     }
 
-    private static void logRateLimited(long workspaceId, OutlineRateLimitedException e) {
+    private static void logRateLimited(long workspaceId, ThrottleException e) {
         // Pause, don't abort: progress committed so far is kept and the remainder resumes next tick. The
         // tombstone pass is intentionally skipped so a document we did not reach is never dropped.
         log.warn(
-                "outline.sync: rate-limited for workspaceId={} — pausing this pass (retryAfter={})",
-                workspaceId,
-                e.getRetryAfter());
+                "outline.sync: rate-limited for workspaceId={} — pausing this pass (until={})", workspaceId, e.until());
     }
 
-    /** The resolved per-pass call context: workspace, install, host, and a decrypted token. */
-    private record SyncContext(Grant grant, BearerToken bearer) {
-        String serverUrl() {
-            return grant.serverUrl();
-        }
-
+    /** The resolved per-pass call context: the grant, and who waits for a limit. */
+    private record SyncContext(Grant grant, LimitWaits limitWaits) {
         long workspaceId() {
             return grant.workspaceId();
         }

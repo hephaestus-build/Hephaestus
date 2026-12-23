@@ -350,10 +350,13 @@ public sealed interface ProviderReply {
     private static @Nullable Instant retryAfter(@Nullable String value, Instant now) {
         if (value == null) return null;
         String header = value.trim();
-        if (header.matches("[0-9]+")) {
-            Long seconds = seconds(header);
+        // Outline sends fractions of a second. A wait that ends too early earns another refusal, so round up.
+        if (header.matches("[0-9]+(\\.[0-9]+)?")) {
+            int point = header.indexOf('.');
+            Long seconds = seconds(point < 0 ? header : header.substring(0, point));
             long available = Instant.MAX.getEpochSecond() - now.getEpochSecond();
-            return seconds == null || seconds > available ? Instant.MAX : now.plusSeconds(seconds);
+            if (seconds == null || seconds >= available) return Instant.MAX;
+            return now.plusSeconds(point < 0 ? seconds : seconds + 1);
         }
         try {
             return DateTimeFormatter.RFC_1123_DATE_TIME.parse(header, Instant::from);

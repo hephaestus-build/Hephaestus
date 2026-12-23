@@ -192,7 +192,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         doAnswer(call -> {
                     Object built = call.callRealMethod();
                     retention.tombstone(
-                            outlineAccess.require(workspace.getId()).grant(),
+                            outlineAccess.require(workspace.getId()),
                             document.getDocumentId(),
                             Instant.now(),
                             null,
@@ -231,7 +231,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         retention.tombstone(
-                outlineAccess.require(workspace.getId()).grant(), document.getDocumentId(), Instant.now(), null, null);
+                outlineAccess.require(workspace.getId()), document.getDocumentId(), Instant.now(), null, null);
 
         assertThat(sandboxState(reader)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
@@ -254,11 +254,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
 
         for (OutlineDocument document : removed)
             retention.tombstone(
-                    outlineAccess.require(workspace.getId()).grant(),
-                    document.getDocumentId(),
-                    Instant.now(),
-                    null,
-                    null);
+                    outlineAccess.require(workspace.getId()), document.getDocumentId(), Instant.now(), null, null);
 
         assertThat(sandboxState(reader)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
@@ -311,7 +307,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         retention.tombstone(
-                outlineAccess.require(workspace.getId()).grant(), document.getDocumentId(), Instant.now(), null, null);
+                outlineAccess.require(workspace.getId()), document.getDocumentId(), Instant.now(), null, null);
 
         assertThat(sandboxState(later)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");

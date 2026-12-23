@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -35,7 +35,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     private final ConnectionWebhookQueries hooks;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
-    private final ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider;
+    private final OutlineContentClient outline;
     private final String syncCron;
     private final Clock clock;
 
@@ -44,7 +44,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
             ConnectionWebhookQueries hooks,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
-            ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider,
+            OutlineContentClient outline,
             Clock clock,
             @Value("${hephaestus.integration.outline.sync.cron:0 0 */6 * * *}") String syncCron) {
         this.sources = sources;
@@ -52,7 +52,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
 
         this.collectionRepository = collectionRepository;
         this.documentRepository = documentRepository;
-        this.rateLimitTrackerProvider = rateLimitTrackerProvider;
+        this.outline = outline;
         this.syncCron = syncCron;
         this.clock = clock;
     }
@@ -69,13 +69,9 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
                         !hooks.find(ref.workspaceId(), connectionId).hooks().isEmpty())
                 .orElse(null);
 
-        // Rate-limit budget observed on the connection's Outline host, or null until the first API call
-        // since restart (the UI renders that as "–"). Keyed by server origin — see OutlineRateLimitTracker.
-        OutlineRateLimitTracker tracker = rateLimitTrackerProvider.getIfAvailable();
-        RateLimitSnapshot rateLimit = tracker == null
-                ? null
-                : source.map(c -> tracker.snapshot(OutlineRateLimitTracker.scopeOf(c.serverUrl())))
-                        .orElse(null);
+        RateLimitSnapshot rateLimit = source.flatMap(c -> Optional.ofNullable(c.serverUrl()))
+                .flatMap(outline::latestLimit)
+                .orElse(null);
 
         return new ConnectionSyncDetails(
                 webhookRegistered,

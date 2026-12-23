@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.io.Serial;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -14,13 +14,13 @@ import org.jspecify.annotations.Nullable;
 /** The workspace's only usable Outline binding. Every supplied identifier must match it. */
 public interface OutlineAccess {
     /** The binding that is active now. A step that waits after this keeps the grant that it got. */
-    Optional<Install> findActive(long workspaceId);
+    Optional<Grant> findActive(long workspaceId);
 
     /** The binding of the connection that the reference names, while it is the usable one. */
-    Optional<Install> find(WorkspaceConnectionRef ref);
+    Optional<Grant> find(WorkspaceConnectionRef ref);
 
-    /** Check the admitted grant before reading its credential. A mismatch must never select a replacement. */
-    Optional<Install> current(Grant grant);
+    /** The grant itself while it is current. A mismatch must never select a replacement. */
+    Optional<Grant> current(Grant grant);
 
     /**
      * The usable connection that registered {@code subscriptionId} and receives its deliveries on {@code route}. Empty
@@ -29,10 +29,13 @@ public interface OutlineAccess {
      */
     Optional<Grant> forDelivery(String subscriptionId, @Nullable String route);
 
-    /** Outline accepted or refused the key of this grant. */
-    void observeKey(Grant grant, String key, boolean refused);
+    /** Whether a call for this grant can be made: it is current, and its stored key is readable. */
+    boolean isUsable(Grant grant);
 
-    default Install require(long workspaceId) {
+    /** Outline accepted or refused the key of this grant in a call that began at {@code askedAt}. */
+    void observeKey(Grant grant, Instant askedAt, boolean refused);
+
+    default Grant require(long workspaceId) {
         return findActive(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
     }
@@ -45,13 +48,13 @@ public interface OutlineAccess {
         // Paging and resilience retries are synchronous. Bind only the check and the observer for this call,
         // never the credential or a transaction spanning the network.
         private static final ScopedValue<Runnable> ATTEMPT_CHECK = ScopedValue.newInstance();
-        private static final ScopedValue<BiConsumer<String, Boolean>> KEY_OBSERVER = ScopedValue.newInstance();
+        private static final ScopedValue<BiConsumer<Instant, Boolean>> KEY_OBSERVER = ScopedValue.newInstance();
 
         public <T extends @Nullable Object> T call(OutlineAccess access, Supplier<T> request) {
             Runnable check = () -> requireCurrent(access);
             check.run();
             return ScopedValue.where(ATTEMPT_CHECK, check)
-                    .where(KEY_OBSERVER, (key, refused) -> access.observeKey(this, key, refused))
+                    .where(KEY_OBSERVER, (askedAt, refused) -> access.observeKey(this, askedAt, refused))
                     .call(request::get);
         }
 
@@ -60,8 +63,8 @@ public interface OutlineAccess {
         }
 
         /** Without a grant the key is not the one that a connection uses, such as a new key before it is stored. */
-        public static void observeKey(String key, boolean refused) {
-            if (KEY_OBSERVER.isBound()) KEY_OBSERVER.get().accept(key, refused);
+        public static void observeKey(Instant askedAt, boolean refused) {
+            if (KEY_OBSERVER.isBound()) KEY_OBSERVER.get().accept(askedAt, refused);
         }
 
         public void requireCurrent(OutlineAccess access) {
@@ -84,34 +87,6 @@ public interface OutlineAccess {
 
         public ChangedException() {
             super("The Outline connection changed. Reload the page and try again.");
-        }
-    }
-
-    /** Local mirror reads and removal need no key. Decrypt only for a provider call, from the row that supplied the URL. */
-    record Install(Grant grant, Supplier<Optional<BearerToken>> readCredential) {
-        public long workspaceId() {
-            return grant.workspaceId();
-        }
-
-        public long connectionId() {
-            return grant.connectionId();
-        }
-
-        public String serverUrl() {
-            return grant.serverUrl();
-        }
-
-        public Optional<BearerToken> bearer() {
-            return readCredential.get();
-        }
-
-        public Optional<String> token() {
-            return bearer().map(BearerToken::token);
-        }
-
-        public String requireToken() {
-            return token().orElseThrow(
-                            () -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId())));
         }
     }
 }

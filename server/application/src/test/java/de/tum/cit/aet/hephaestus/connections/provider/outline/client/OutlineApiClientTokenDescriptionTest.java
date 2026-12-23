@@ -5,12 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.github.resilience4j.retry.Retry;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -19,7 +16,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /**
@@ -50,10 +46,7 @@ class OutlineApiClientTokenDescriptionTest extends BaseUnitTest {
                     .body(body)
                     .build());
         };
-        return new OutlineApiClient(
-                Retry.ofDefaults("outlineRestApi"),
-                WebClient.builder().exchangeFunction(exchange).build(),
-                new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
+        return OutlineClientFixture.client(exchange, "https://wiki.example.com");
     }
 
     @Test

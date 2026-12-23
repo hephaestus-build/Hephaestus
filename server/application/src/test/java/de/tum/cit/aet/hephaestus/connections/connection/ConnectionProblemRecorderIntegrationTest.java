@@ -132,6 +132,41 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     @Test
+    void shouldRecordARefusalOnlyForTheCredentialThatMadeTheCall() {
+        Connection connection = active(IntegrationKind.OUTLINE);
+        long workspace = connection.getWorkspaceId();
+        ConnectionFencingToken first = connection.fencingToken();
+        // The same text, stored again, is another credential.
+        Connection stored = current(connection);
+        stored.setCredentials(new BearerToken("stored", null), converter);
+        ConnectionFencingToken second = connections.save(stored).fencingToken();
+        assertThat(second).isNotEqualTo(first);
+
+        recorder.observeCredential(workspace, first, Instant.now(), true);
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
+
+        recorder.observeCredential(workspace, second, Instant.now(), true);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
+    }
+
+    @Test
+    void shouldEndARefusalOnlyWithACallThatBeganAfterIt() {
+        Connection connection = active(IntegrationKind.OUTLINE);
+        long workspace = connection.getWorkspaceId();
+        ConnectionFencingToken fencingToken = connection.fencingToken();
+        Instant beforeTheRefusal = Instant.now().minusSeconds(1);
+        recorder.observeCredential(workspace, fencingToken, Instant.now(), true);
+
+        recorder.observeCredential(workspace, fencingToken, beforeTheRefusal, false);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
+
+        recorder.observeCredential(workspace, fencingToken, Instant.now().plusSeconds(1), false);
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
+    }
+
+    @Test
     void shouldReportTheEndOfAConnectionThatAlreadyHadAWarning() {
         Connection connection = active(IntegrationKind.SLACK);
         long workspace = connection.getWorkspaceId();

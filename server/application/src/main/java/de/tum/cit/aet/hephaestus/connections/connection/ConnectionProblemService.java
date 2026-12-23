@@ -93,6 +93,31 @@ public class ConnectionProblemService implements ConnectionProblemRecorder {
         });
     }
 
+    @Override
+    @Transactional
+    public void observeCredential(
+            long workspaceId, ConnectionFencingToken fencingToken, Instant askedAt, boolean refused) {
+        connections
+                .findByIdAndWorkspaceId(fencingToken.connectionId(), workspaceId)
+                .filter(connection -> isNews(connection, fencingToken, askedAt, refused))
+                .ifPresent(connection -> {
+                    connections.acquireLifecycleLock(connection.getId(), workspaceId);
+                    Objects.requireNonNull(entityManager).refresh(connection);
+                    if (isNews(connection, fencingToken, askedAt, refused)) {
+                        change(connection, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, !refused);
+                    }
+                });
+    }
+
+    private static boolean isNews(
+            Connection connection, ConnectionFencingToken fencingToken, Instant askedAt, boolean refused) {
+        if (connection.getState() != ConnectionState.ACTIVE
+                || !connection.fencingToken().equals(fencingToken)) return false;
+        var refusal = connection.getProblems().get(ConnectionProblemType.CREDENTIAL_REFUSED);
+        if (refused) return refusal == null;
+        return refusal != null && (refusal.since() == null || !askedAt.isBefore(refusal.since()));
+    }
+
     private void recordChange(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered) {
         connections.acquireLifecycleLock(connectionId, workspaceId);
         connections.findByIdAndWorkspaceId(connectionId, workspaceId).ifPresent(connection -> {
