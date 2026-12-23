@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -45,7 +44,6 @@ public class ConnectionCatalogController {
         return ResponseEntity.ok(catalog.listForWorkspace(workspace.id()));
     }
 
-    @RateLimitExempt(reason = "asks no provider, and reads only whether this instance has the settings of one")
     @GetMapping("/catalog")
     @Operation(summary = "Every integration kind this workspace could connect, joined against existing connections")
     @ApiResponse(responseCode = "200", description = "Each integration, with the connection that the workspace has")
