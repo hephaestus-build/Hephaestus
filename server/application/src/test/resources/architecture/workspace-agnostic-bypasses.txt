@@ -341,7 +341,7 @@ de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deadLetters(
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deleteEnded(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.hasStep(long, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.lockLease(long)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.lockWorkspace(long)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.origin(long)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.readLease(long)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.reapExpired(int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.release(long, int)

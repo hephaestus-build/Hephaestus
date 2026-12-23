@@ -183,7 +183,13 @@ Both inbox stores run after ordinary source erasure and before the final convers
 That scrub must stay last: it holds the context fence of the workspaces it selects and revokes their turn sandboxes.
 So a turn there cannot store a tool result that read erased data
 ([Personal-data map](/admin/dsms/personal-data-map#shared-source-content-and-hephaestus-tool-results)).
-A named write step holds copy admission and a key-share row lock until commit. Renewal remains possible.
+A named write step holds copy admission, the workspace and the event until commit, in this order.
+The two row locks are key-share locks. Lease renewal and an update of the workspace remain possible.
+The step also reads the status of the workspace under its lock. The claim only filters, because it commits before the handler starts.
+If the workspace was suspended after the claim, the step writes nothing. The event returns to the queue without a spent attempt and waits for the resume.
+Only a removal notice runs its steps in a suspended workspace.
+A step does not stop for a suspension that is not committed yet. Its writes can commit beside that suspension.
+A write without a named step does not check the workspace.
 The reaper uses FOR UPDATE SKIP LOCKED, which skips that key-share lock.
 Spring rechecks LEASED and the epoch with a shared row lock at commit in every write transaction.
 A changed epoch rolls the whole transaction back, including its step record.

@@ -42,6 +42,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -251,6 +252,98 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 registry.close();
             }
         }
+    }
+
+    @Test
+    void shouldWriteNothingInAStepWhenAPauseCommitsAfterTheClaimAndHandleTheEventAfterTheResume() throws Exception {
+        String unique = UUID.randomUUID().toString();
+        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-step-" + unique));
+        String subject = "github.fixture." + unique + ".issues";
+        var pause = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            var pausing = workspaces.findById(target.getId()).orElseThrow();
+            pausing.suspend();
+            workspaces.saveAndFlush(pausing);
+        });
+        // The claim does not wait for the pause and does not see it.
+        var claimed = claimedFirst(target, subject);
+        pause.commitAfter(CompletableFuture.completedFuture(null));
+        var registry = new SimpleMeterRegistry();
+        var consumer = consumer(copyingHandler(target, unique), subject, registry);
+        try (var logs = new LogCapture(ProviderEventConsumer.class)) {
+            consumer.handle(claimed);
+
+            assertThat(copies(target, unique)).isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM provider_event_step WHERE event_id=?", Long.class, claimed.id()))
+                    .isZero();
+            assertThat(jdbc.queryForMap(
+                            "SELECT state, attempt, failures, lock_wait_started_at IS NOT NULL AS waited FROM provider_event WHERE id=?",
+                            claimed.id()))
+                    .containsEntry("state", "QUEUED")
+                    .containsEntry("attempt", 0)
+                    .containsEntry("failures", 0)
+                    .containsEntry("waited", false);
+            assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
+
+            var paused = workspaces.findById(target.getId()).orElseThrow();
+            paused.resume();
+            workspaces.save(paused);
+            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(copies(target, unique)).isEqualTo(1);
+        } finally {
+            consumer.close();
+            registry.close();
+        }
+    }
+
+    @Test
+    void shouldRunAStepBesideAnUncommittedUpdateOfTheWorkspace() throws Exception {
+        String unique = UUID.randomUUID().toString();
+        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("synced-step-" + unique));
+        String subject = "github.fixture." + unique + ".issues";
+        var claimed = claimedFirst(target, subject);
+        var registry = new SimpleMeterRegistry();
+        var consumer = consumer(copyingHandler(target, unique), subject, registry);
+        try {
+            var sync = HeldTransaction.holdIn(
+                    transactions,
+                    jdbc,
+                    () -> jdbc.update("UPDATE workspace SET display_name='Synced' WHERE id=?", target.getId()));
+            sync.commitAfter(
+                    CompletableFuture.runAsync(() -> consumer.handle(claimed)),
+                    () -> assertThat(jdbc.queryForObject(
+                                    "SELECT state FROM provider_event WHERE id=?", String.class, claimed.id()))
+                            .isEqualTo("DONE"));
+            assertThat(copies(target, unique)).isEqualTo(1);
+        } finally {
+            consumer.close();
+            registry.close();
+        }
+    }
+
+    /** Stores an event before every other one of the test database and claims it. */
+    private ProviderEventStore.Claimed claimedFirst(Workspace workspace, String subject) {
+        long id = StoredEventHandling.stored(store, jdbc, workspace.getId(), subject);
+        jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", id);
+        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+                .orElseThrow();
+        assertThat(claimed.id()).isEqualTo(id);
+        return claimed;
+    }
+
+    private ProviderEventHandler copyingHandler(Workspace target, String copy) {
+        var handler = mock(ProviderEventHandler.class);
+        when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
+        doAnswer(call -> {
+                    transactions.executeWithoutResult(status -> {
+                        if (DeliveryInbox.current().claim("persist"))
+                            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
+                    });
+                    return null;
+                })
+                .when(handler)
+                .onMessage(any(ProviderEvent.class));
+        return handler;
     }
 
     private void captureCopy(Workspace target, String copy, String sha) {

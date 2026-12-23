@@ -378,16 +378,21 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             WHERE id = :id AND NOT EXISTS (SELECT 1 FROM held)
             """;
 
-    @WorkspaceAgnostic("The workspace is read only through the trusted event id; no caller supplies another tenant")
-    @Query(value = """
-            WITH target AS MATERIALIZED (SELECT workspace_id FROM provider_event WHERE id = :id),
-                 held AS MATERIALIZED (
-                   SELECT w.id FROM workspace w
-                   WHERE w.id = (SELECT workspace_id FROM target)
-                   FOR KEY SHARE SKIP LOCKED)
-            SELECT (SELECT workspace_id FROM target) IS NULL OR EXISTS (SELECT 1 FROM held)
-            """, nativeQuery = true)
-    boolean lockWorkspace(@Param("id") long id);
+    /** The workspace of an event. Neither value changes after the event is stored. */
+    interface OriginRow {
+        long getWorkspaceId();
+
+        /** {@link #ENDS_ACCESS} */
+        boolean getEndsAccess();
+    }
+
+    /** Empty for an event of the installation and for an erased event. */
+    @WorkspaceAgnostic("The event id comes from the trusted claim, never from a request")
+    @Query(
+            value = "SELECT e.workspace_id AS \"workspaceId\", " + ENDS_ACCESS
+                    + " AS \"endsAccess\" FROM provider_event e WHERE e.id = :id AND e.workspace_id IS NOT NULL",
+            nativeQuery = true)
+    Optional<OriginRow> origin(@Param("id") long id);
 
     @WorkspaceAgnostic("The event id and epoch come from the trusted claim, never from a request")
     @Query(value = LEASE_ATTEMPT_START + " FOR KEY SHARE SKIP LOCKED" + LEASE_ATTEMPT_END, nativeQuery = true)

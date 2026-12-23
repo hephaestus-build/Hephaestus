@@ -35,7 +35,14 @@ public interface WorkspaceLocks {
      */
     Hold tryHold(long workspaceId);
 
-    /** What {@link #tryHold} found. */
+    /**
+     * As {@link #tryHold}, but with the lock that a foreign key takes. A suspension and any other plain update of the
+     * workspace do not wait for the caller, and an update that is not committed does not make it {@link Hold#BUSY}. So
+     * the caller learns only of a suspension that committed before. A purge and an erasure still wait for the caller.
+     */
+    Hold tryHoldKey(long workspaceId);
+
+    /** What {@link #tryHold} and {@link #tryHoldKey} found. */
     enum Hold {
         ACTIVE,
         INACTIVE,

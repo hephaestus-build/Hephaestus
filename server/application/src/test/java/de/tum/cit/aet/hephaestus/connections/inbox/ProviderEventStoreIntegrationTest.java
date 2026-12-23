@@ -154,7 +154,10 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         workspace.suspend();
         workspace = workspaces.save(workspace);
 
-        assertThat(claim()).get().extracting(Claimed::id).isEqualTo(notice);
+        Claimed removal = claim().orElseThrow();
+        assertThat(removal.id()).isEqualTo(notice);
+        assertThat(store.claimStep(notice, removal.leaseEpoch(), "slack.removal"))
+                .isTrue();
         assertThat(claim()).isEmpty();
 
         workspace.resume();

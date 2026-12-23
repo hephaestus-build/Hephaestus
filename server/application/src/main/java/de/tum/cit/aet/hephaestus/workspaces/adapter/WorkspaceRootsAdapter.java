@@ -113,8 +113,16 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     @Override
     public WorkspaceLocks.Hold tryHold(long workspaceId) {
-        return workspaces
-                .lockStatusForShareOrSkip(workspaceId)
+        return hold(workspaces.lockStatusForShareOrSkip(workspaceId));
+    }
+
+    @Override
+    public WorkspaceLocks.Hold tryHoldKey(long workspaceId) {
+        return hold(workspaces.lockStatusForKeyShareOrSkip(workspaceId));
+    }
+
+    private static WorkspaceLocks.Hold hold(Optional<String> lockedStatus) {
+        return lockedStatus
                 .map(status -> Workspace.WorkspaceStatus.ACTIVE.name().equals(status)
                         ? WorkspaceLocks.Hold.ACTIVE
                         : WorkspaceLocks.Hold.INACTIVE)
