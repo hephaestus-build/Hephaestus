@@ -138,18 +138,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     }
 
     @WorkspaceAgnostic("Rotates credentials across all workspaces")
-    @Query(value = """
-                    SELECT id, workspace_id AS "workspaceId", kind, credentials_encrypted AS "ciphertext",
-                           credentials_key_version AS "keyVersion",
-                           credentials_associated_data AS "credentialsAssociatedData"
-                    FROM connection
-                    WHERE credentials_encrypted IS NOT NULL
-                      AND credentials_key_version IS DISTINCT FROM :activeVersion
-                      AND credentials_reencryption_failed_at IS NULL
-                    ORDER BY id
-                    LIMIT :batchSize
-                    FOR UPDATE SKIP LOCKED
-                    """, nativeQuery = true)
+    @NativeQuery(Connection.SELECT_STORED_CREDENTIALS + """
+        WHERE credentials_encrypted IS NOT NULL
+          AND credentials_key_version IS DISTINCT FROM :activeVersion
+          AND credentials_reencryption_failed_at IS NULL
+        ORDER BY id
+        LIMIT :batchSize
+        FOR UPDATE SKIP LOCKED
+        """)
     List<CredentialToRotate> lockCredentialRotationBatch(
             @Param("activeVersion") int activeVersion, @Param("batchSize") int batchSize);
 

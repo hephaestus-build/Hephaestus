@@ -534,6 +534,14 @@ public class Connection {
         return Optional.of(converter.decrypt(credentialsEncrypted, encryptionContext(), credentialsKeyVersion));
     }
 
+    /** The columns of a {@link StoredCredential} with its ID and its tool, for a query that adds its condition. */
+    static final String SELECT_STORED_CREDENTIALS = """
+            SELECT id, workspace_id AS "workspaceId", kind, credentials_encrypted AS "ciphertext",
+                   credentials_key_version AS "keyVersion",
+                   credentials_associated_data AS "credentialsAssociatedData"
+            FROM connection
+            """;
+
     /** The columns of a {@link StoredToken}, for a query that adds its condition. */
     static final String SELECT_STORED_TOKENS = """
             SELECT id, workspace_id AS "workspaceId", lifecycle_generation AS "lifecycleGeneration",
