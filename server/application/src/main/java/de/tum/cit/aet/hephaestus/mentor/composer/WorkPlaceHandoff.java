@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -23,5 +25,17 @@ public record WorkPlaceHandoff(
         results = List.copyOf(results);
         notReached = List.copyOf(notReached);
         onWorkCopyForms = List.copyOf(onWorkCopyForms);
+    }
+
+    /** The handoff without the results that ended after the seal: feedback that cites one is withheld as a whole. */
+    WorkPlaceHandoff without(Set<UUID> ended) {
+        if (ended.isEmpty()) return this;
+        return new WorkPlaceHandoff(
+                files,
+                results.stream()
+                        .filter(result -> !ended.contains(UUID.fromString(Evidence.text(result.path("resultId")))))
+                        .toList(),
+                notReached,
+                onWorkCopyForms);
     }
 }

@@ -57,7 +57,8 @@ class ReviewSessions {
     /**
      * The model call of a session, then the check of its answer. An answer that the check refused for what it says, or
      * one without the tool call, is asked for again with the reasons, at most {@link #CORRECTIONS} times. An answer that
-     * the check accepted with advice is asked for once more. It stands if the next one is no better.
+     * the check accepted with advice is asked for once more. It stands if the next one is no better. When the gateway
+     * refuses such a further call, the {@link Refused} call keeps what the answer before it came to.
      *
      * @param quiet whether the checked drafts say nothing
      */
@@ -74,29 +75,28 @@ class ReviewSessions {
             answer = calls.ask(call);
         }
         var checked = checked(answer, check);
+        var asked = asked(call, answer, checked, null, quiet);
         for (int left = CORRECTIONS; left > 0; left--) {
             boolean accepted = checked instanceof WorkPlaceCompositions.Check.Checked;
             var correction = correction(first.prompt(), answer, checked, accepted || left == 1);
-            if (correction == null) break;
-            var stands = asked(call, answer, checked, quiet);
+            if (correction == null || !(asked instanceof Step stands)) break;
             call = call.asking(correction);
             answer = calls.ask(call);
             checked = checked(answer, check);
-            if (accepted)
-                return checked instanceof WorkPlaceCompositions.Check.Checked
-                        ? asked(call, answer, checked, quiet)
-                        : stands;
+            asked = asked(call, answer, checked, stands, quiet);
+            if (accepted) return checked instanceof WorkPlaceCompositions.Check.Checked ? asked : stands;
         }
-        return asked(call, answer, checked, quiet);
+        return asked;
     }
 
     private static Asked asked(
             ReviewModelCalls.Call call,
             ReviewModelCalls.Answer answer,
             WorkPlaceCompositions.@Nullable Check checked,
+            @Nullable Step earlier,
             Predicate<List<FeedbackDraft>> quiet) {
         return switch (answer) {
-            case ReviewModelCalls.Answer.Refused refused -> new Refused(call, refused);
+            case ReviewModelCalls.Answer.Refused refused -> new Refused(call, refused, earlier);
             case ReviewModelCalls.Answer.NoCall _ -> Step.of(ReviewOutcome.ANSWER_INVALID);
             case ReviewModelCalls.Answer.Cut _ -> Step.of(ReviewOutcome.OUTPUT_LIMIT);
             case ReviewModelCalls.Answer.Called(String _, String model) ->
@@ -179,6 +179,13 @@ class ReviewSessions {
         }
     }
 
-    /** The gateway refused the session's call. */
-    record Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused answer) implements Asked {}
+    /**
+     * The gateway refused a call of the session.
+     *
+     * @param earlier what the answer before the call came to; null when the call was the session's first
+     */
+    record Refused(
+            ReviewModelCalls.Call call,
+            ReviewModelCalls.Answer.Refused answer,
+            @Nullable Step earlier) implements Asked {}
 }

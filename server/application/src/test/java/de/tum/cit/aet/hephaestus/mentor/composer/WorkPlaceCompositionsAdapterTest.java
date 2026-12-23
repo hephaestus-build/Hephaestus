@@ -208,6 +208,50 @@ class WorkPlaceCompositionsAdapterTest {
         assertThat(adapter.answer(job, quiet)).isSameAs(quiet);
     }
 
+    /**
+     * A newer review measured one of two practices again. The gate withholds a whole package that cites the replaced
+     * result, so the session does not offer it and the other result keeps its comment.
+     */
+    @Test
+    void shouldNotOfferAResultThatEndedAfterTheSeal() throws IOException {
+        sealedPullRequest(Set.of());
+        ended(Set.of(HANDLES_ERRORS));
+
+        assertThat(open(adapter.prompt(SEALED)).toolParameters())
+                .doesNotContain(HANDLES_ERRORS.toString())
+                .contains(DESCRIBES_CHANGES.toString());
+    }
+
+    /** A result that ends while the model writes refuses the draft that cites it, and the model may correct the draft. */
+    @Test
+    void shouldAskAgainForADraftThatCitesAResultThatEndedMeanwhile() throws IOException {
+        sealedPullRequest(Set.of());
+        var prompt = open(adapter.prompt(SEALED));
+        ended(Set.of(HANDLES_ERRORS));
+
+        assertThat(adapter.call(
+                        PlaceKind.WORK_PLACE,
+                        SEALED,
+                        prompt,
+                        prompt.toolName(),
+                        raisingBoth().toString()))
+                .isInstanceOfSatisfying(
+                        WorkPlaceCompositions.Check.Refused.class,
+                        refused -> assertThat(refused.correctable()).isTrue());
+    }
+
+    @Test
+    void shouldSayNothingWhenEveryResultWithAProblemEndedAfterTheSeal() throws IOException {
+        sealedPullRequest(Set.of());
+        ended(Set.of(HANDLES_ERRORS, DESCRIBES_CHANGES));
+
+        assertThat(adapter.prompt(SEALED)).contains(new WorkPlaceCompositions.Session.Quiet(List.of()));
+    }
+
+    private void ended(Set<UUID> results) {
+        when(admitted.ended(eq(WORKSPACE), any())).thenReturn(results);
+    }
+
     /** The same draft passes the session's own check when no point was answered: only the answer refuses it. */
     @Test
     void shouldAcceptTheSameDraftWhenNoPointWasAnswered() throws IOException {

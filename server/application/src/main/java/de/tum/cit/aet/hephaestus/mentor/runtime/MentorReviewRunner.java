@@ -94,10 +94,7 @@ class MentorReviewRunner {
     /** How long a claim holds an attempt: both reads, the model calls and their checks fit in it. */
     static final Duration LEASE = Duration.ofMinutes(10);
 
-    /**
-     * The end of the lease that the page's call leaves free beside a stored work outcome, so a page call that runs out of
-     * time still leaves the attempt the time to commit that as the page's outcome.
-     */
+    /** The end of the lease that the calls leave free, so an attempt whose calls run out of time can still commit. */
     static final Duration COMMIT_MARGIN = Duration.ofMinutes(1);
 
     /** At most this many review attempts run at once on one replica. */
@@ -351,14 +348,18 @@ class MentorReviewRunner {
         WorkPlaceCompositions.@Nullable Session session =
                 workPlaces.prompt(review).orElse(null);
         var work = work(lease, route, review, session);
-        // Another review communicated on the work meanwhile: the session starts once more and reads what it said.
-        if (work instanceof Step(var _, var _, var refusal) && refusal == CheckRefusal.PUBLIC_HISTORY_CHANGED) {
+        // Another review communicated on the work meanwhile: the session starts once more and reads what it said. It
+        // decides afresh, also about an edit, because its history shows each comment that stands now.
+        if (work instanceof Step changed && changed.refusal() == CheckRefusal.PUBLIC_HISTORY_CHANGED) {
             session = workPlaces.prompt(review).orElse(null);
             work = work(lease, route, review, session);
+            if (work instanceof Refused again && again.earlier() == null)
+                work = new Refused(again.call(), again.answer(), changed);
         }
+        work = standing(lease, work);
         return switch (work) {
             // The provider will not take this one call, so the page is decided without it.
-            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused)
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var _)
             when lease.scope() instanceof ReviewScope.Personal(long account)
                     && ReviewCallRefusals.onlyThisCall(refused) -> {
                 var kept = refusals.end(
@@ -368,7 +369,7 @@ class MentorReviewRunner {
                         : kept;
             }
             // After a passing refusal the lease lapses, and a later claim calls again.
-            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused) ->
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var _) ->
                 refusals.end(call, refused, outcome -> commit(lease, outcome));
             case Step decided -> {
                 if (!(lease.scope() instanceof ReviewScope.Personal(long account)))
@@ -383,6 +384,23 @@ class MentorReviewRunner {
         };
     }
 
+    /**
+     * The answer before a refused further call stands when no later claim can ask again, or when the calls used the time
+     * of the claim: a later claim would use it for the same calls, and the page would never get its call.
+     */
+    private Asked standing(Work lease, Asked work) {
+        if (!(work instanceof Refused refused)) return work;
+        var earlier = refused.earlier();
+        var answer = refused.answer();
+        boolean outOfTime = answer.reason().equals("WORK_TIME");
+        if (earlier == null || !(outOfTime || (lease.last() && !answer.ended()))) return work;
+        refusals.end(
+                refused.call(),
+                new ReviewModelCalls.Answer.Refused(answer.reason(), false),
+                outcome -> commit(lease, outcome));
+        return earlier;
+    }
+
     /** The work's session, and the check of its answer. */
     private Asked work(
             Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.@Nullable Session session) {
@@ -394,7 +412,7 @@ class MentorReviewRunner {
                 new Step(ReviewOutcome.NOTHING_TO_SAY, drafts, null);
             case WorkPlaceCompositions.Session.Open(WorkPlaceCompositions.Prompt prompt) ->
                 sessions.ask(
-                        call(lease, lease.leasedUntil(), route, review, prompt),
+                        call(lease, route, review, prompt),
                         arguments ->
                                 workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments),
                         MentorReviewRunner::silent);
@@ -427,13 +445,11 @@ class MentorReviewRunner {
      */
     private @Nullable CommitResult page(
             Work lease, long account, FrozenRoute route, SealedReviewRef review, @Nullable Step work) {
-        // With no stored work, the page's call may use the whole lease.
         // MentorAttemptCalls.CALLS_PER_EPOCH bounds a claim's calls. A further call in one epoch must raise it.
-        Instant deadline = lease.workKept() ? lease.leasedUntil().minus(COMMIT_MARGIN) : lease.leasedUntil();
-        return switch (sessions.page(review, account, prompt -> call(lease, deadline, route, review, prompt))) {
+        return switch (sessions.page(review, account, prompt -> call(lease, route, review, prompt))) {
             case null -> submit(lease, review, work, null);
             case Step decided -> submit(lease, review, work, decided);
-            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused) -> {
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var _) -> {
                 // Nothing is committed: the lease lapses, and a later claim asks for the page alone. The last claim
                 // stores the reason instead.
                 if (lease.workKept() && !lease.last() && ReviewCallRefusals.later(refused))
@@ -449,9 +465,16 @@ class MentorReviewRunner {
     }
 
     private static ReviewModelCalls.Call call(
-            Work lease, Instant deadline, FrozenRoute route, SealedReviewRef review, ReviewModelCalls.Prompt prompt) {
+            Work lease, FrozenRoute route, SealedReviewRef review, ReviewModelCalls.Prompt prompt) {
         return new ReviewModelCalls.Call(
-                lease.attemptId(), lease.leaseEpoch(), deadline, lease.scope(), route, review, prompt, false);
+                lease.attemptId(),
+                lease.leaseEpoch(),
+                lease.leasedUntil().minus(COMMIT_MARGIN),
+                lease.scope(),
+                route,
+                review,
+                prompt,
+                false);
     }
 
     /**

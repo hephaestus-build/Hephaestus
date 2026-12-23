@@ -184,7 +184,7 @@ class MentorReviewRunnerTest {
         assertThat(call.getValue().route()).isEqualTo(ROUTE);
         assertThat(call.getValue().scope()).isEqualTo(new ReviewScope.Personal(ACCOUNT));
         assertThat(call.getValue().leaseEpoch()).isEqualTo(2L);
-        assertThat(call.getValue().deadline()).isEqualTo(lease.leasedUntil());
+        assertThat(call.getValue().deadline()).isEqualTo(lease.leasedUntil().minus(MentorReviewRunner.COMMIT_MARGIN));
         var outcome = kept();
         assertThat(outcome.decision())
                 .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null));
@@ -545,8 +545,9 @@ class MentorReviewRunnerTest {
         assertThat(runner.run(ACCOUNT)).isOne();
 
         var asked = asked(2);
-        assertThat(asked.getFirst().deadline()).isEqualTo(lease.leasedUntil());
-        assertThat(asked.getLast().deadline()).isEqualTo(lease.leasedUntil().minus(MentorReviewRunner.COMMIT_MARGIN));
+        assertThat(asked)
+                .extracting(ReviewModelCalls.Call::deadline)
+                .containsOnly(lease.leasedUntil().minus(MentorReviewRunner.COMMIT_MARGIN));
         var outcome = committed();
         assertThat(outcome.decision()).isEqualTo(new ReviewDecision(null, page, ReviewOutcome.NO_CHECK_IN, null));
         assertThat(kept().work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(work.id());
@@ -899,6 +900,47 @@ class MentorReviewRunnerTest {
         if (refusal == null) verify(attempts, never()).commit(any(), any());
         else verify(attempts).commit(lease, new Outcome.Failed(refusal));
         verify(attempts, never()).keepWork(any(), any());
+    }
+
+    /**
+     * A correction that no later claim can make, or whose calls used the time of this claim, leaves the refused answer:
+     * the request records why the work has no comment, and the practice page still gets its call.
+     */
+    @ParameterizedTest
+    @CsvSource({"STATUS_502, false, true", "WORK_TIME, true, false"})
+    void shouldKeepTheRefusedAnswerAndAskForThePageWhenItsCorrectionCannotBeMade(
+            String reason, boolean ended, boolean last) {
+        if (last) claimed(MentorAttempt.MAX_CLAIMS);
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended))
+                .thenReturn(new ReviewModelCalls.Answer.NoCall());
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+
+        runner.run(ACCOUNT);
+
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.CHECK_REFUSED);
+        assertThat(kept().decision().workRefusal()).isEqualTo(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID);
+        assertThat(committed().decision().advice()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
+    }
+
+    /** The same holds for the session that a changed public history started again. */
+    @Test
+    void shouldKeepTheChangedHistoryWhenTheLastClaimCannotAskAgain() {
+        claimed(MentorAttempt.MAX_CLAIMS);
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused("STATUS_502", false));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED));
+
+        runner.run(ACCOUNT);
+
+        asked(2);
+        assertThat(kept().decision().workRefusal())
+                .isEqualTo(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED);
     }
 
     /**

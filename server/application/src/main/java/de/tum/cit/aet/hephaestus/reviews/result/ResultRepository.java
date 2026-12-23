@@ -84,6 +84,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids")
     List<UUID> findStoredIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
+    /** The ones among {@code ids} that ended. */
+    @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids AND r.endedAt IS NOT NULL")
+    List<UUID> findEndedIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
     @Modifying
     @Query(value = """
         DELETE FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND NOT EXISTS(

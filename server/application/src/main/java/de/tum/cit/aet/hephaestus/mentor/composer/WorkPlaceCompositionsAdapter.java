@@ -89,7 +89,10 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
             return Optional.empty();
         }
         var read = opened.read();
-        var scope = WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest());
+        var scope = scope(job, handoff);
+        // A newer review measured every practice with a problem again, so its feedback names what is left.
+        if (WorkPlaceComposer.publicBasis(scope).isEmpty())
+            return Optional.of(new WorkPlaceCompositions.Session.Quiet(List.of()));
         if (WorkPlaceComposer.allAnswered(scope, opened.answered()))
             return quiet(job, scope, kept, read.response().publicationContext(), read.people());
         var publicHistory = mapper.valueToTree(read.response());
@@ -149,7 +152,7 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
             return new Check.Refused(CheckRefusal.PLACE_GONE, List.of("The review's work place is gone"));
         // The prompt's cutoff, so the check offers what the session offered.
         var answered = Objects.requireNonNull(transactions.execute(status -> answered(job, prompt.answerCutoff())));
-        var scope = WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest());
+        var scope = scope(job, handoff);
         var session = WorkPlaceComposer.session(scope, mapper.readTree(prompt.publicHistory()), answered);
         JsonNode answer;
         try {
@@ -327,6 +330,16 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
      */
     private Set<UUID> answered(ReviewJob job, Instant cutoff) {
         return projection.answeredProblems(job, rows(job), cutoff);
+    }
+
+    /**
+     * What the handoff still offers. A result that ended after the seal leaves it: one of them in the draft's basis would
+     * withhold the whole draft as stale. The check reads this again, so a draft that cites a result which ended while the
+     * model wrote is asked for once more.
+     */
+    private WorkPlaceHandoff scope(ReviewJob job, WorkPlaceHandoffRow handoff) {
+        var sealed = WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest());
+        return sealed.without(admitted.ended(job.getWorkspaceId(), WorkPlaceScope.resultIds(sealed)));
     }
 
     private List<AdmittedResultSnapshot> rows(ReviewJob job) {
