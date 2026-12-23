@@ -65,29 +65,34 @@ export function foundPresent(events: ImageEvent[]): boolean {
 }
 
 /**
- * Whether the resource's Ready condition is True. A controller writes the status after the resource
- * exists, so a resource without one is not ready yet.
+ * Why the resource is not ready, or nothing when its Ready condition is True. A controller writes the
+ * status after the resource exists, so a resource without one is not ready yet.
  */
-export function isReady(resource: unknown, label: string): boolean {
+export function notReady(resource: unknown, label: string): string | undefined {
 	const { status } = asRecord(resource, label);
 	if (status === undefined) {
-		return false;
+		return `the ${label} has no status`;
 	}
 	const conditions = asRecord(status, `${label}.status`).conditions ?? [];
-	return asArray(conditions, `${label}.status.conditions`)
+	const ready = asArray(conditions, `${label}.status.conditions`)
 		.map((condition) => asRecord(condition, "condition"))
-		.some((condition) => condition.type === "Ready" && condition.status === "True");
+		.find((condition) => condition.type === "Ready");
+	if (ready === undefined) {
+		return `the ${label} has no Ready condition`;
+	}
+	return ready.status === "True" ? undefined : `the ${label} has ${JSON.stringify(ready)}`;
 }
 
-async function waitFor(
+/** Waits until `missing` names nothing. A timeout reports the last thing that it named. */
+export async function waitFor(
 	what: string,
-	check: () => Promise<boolean>,
+	missing: () => Promise<string | undefined>,
 	timeoutMs: number,
 ): Promise<void> {
 	const deadline = Date.now() + timeoutMs;
-	while (!(await check())) {
+	for (let last = await missing(); last !== undefined; last = await missing()) {
 		if (Date.now() > deadline) {
-			throw new Error(`${what} did not happen within ${timeoutMs / 1000} s`);
+			throw new Error(`${what} did not happen within ${timeoutMs / 1000} s: ${last}`);
 		}
 		await sleep(100);
 	}
@@ -107,7 +112,8 @@ async function nodeReady(node: string): Promise<void> {
 					"-o",
 					'jsonpath={.status.conditions[?(@.type=="Ready")].status}',
 				]);
-				return listed.trim() === "True";
+				const status = listed.trim();
+				return status === "True" ? undefined : `its Ready condition is ${status || "missing"}`;
 			},
 			180_000,
 		);
@@ -188,10 +194,12 @@ async function main(): Promise<void> {
 					).items,
 					"Pods.items",
 				);
-				const ready = pods.find((pod) => isReady(pod, "Pod"));
-				holder =
-					ready === undefined ? "" : asString(at(ready, ["metadata", "name"], "Pod"), "Pod name");
-				return holder !== "";
+				const waiting = pods.map((pod) => notReady(pod, "Pod"));
+				const ready = pods[waiting.indexOf(undefined)];
+				if (ready !== undefined) {
+					holder = asString(at(ready, ["metadata", "name"], "Pod"), "Pod name");
+				}
+				return ready === undefined ? waiting.join("; ") || "the node has no such Pod" : undefined;
 			},
 			300_000,
 		);
@@ -238,7 +246,7 @@ async function main(): Promise<void> {
 		);
 		await waitFor(
 			"the sandbox becoming ready",
-			async () => isReady(await json(["-n", SANDBOXES, "get", "sandboxclaim", claim]), "claim"),
+			async () => notReady(await json(["-n", SANDBOXES, "get", "sandboxclaim", claim]), "claim"),
 			120_000,
 		);
 		const readyMs = Date.now() - started;
@@ -246,7 +254,16 @@ async function main(): Promise<void> {
 		const sandboxPod = await json(["-n", SANDBOXES, "get", "pod", claim]);
 		assert.equal(at(sandboxPod, ["spec", "nodeName"], "sandbox Pod"), node);
 		const sandbox = claim;
-		const sandboxEvents = imageEvents(await json(["-n", SANDBOXES, "get", "events"]), sandbox);
+		// The kubelet sends its events beside the Pod's status, so they can arrive after the claim is ready.
+		let sandboxEvents: ImageEvent[] = [];
+		await waitFor(
+			"the kubelet's image event for the sandbox",
+			async () => {
+				sandboxEvents = imageEvents(await json(["-n", SANDBOXES, "get", "events"]), sandbox);
+				return sandboxEvents.length > 0 ? undefined : "no event names the image";
+			},
+			30_000,
+		);
 		assert.ok(
 			foundPresent(sandboxEvents),
 			`the sandbox on a new node pulled the agent image: ${JSON.stringify(sandboxEvents)}`,
