@@ -796,19 +796,18 @@ export const CANCEL_WORKFLOW = ".github/workflows/merge-group-cancel.yml";
 export const isCancelWorker = (worker: Record<string, unknown>) =>
 	worker.name === "Stop the merge group early" && worker.uses === `./${CANCEL_WORKFLOW}`;
 
-// The legs that take most of a merge group's runner time. In a merge group they start only after
-// Security passed, so a base-wide advisory ends the group before they take runners.
-export const HEAVY_LEGS = [
-	"server-package",
-	"Quality",
-	"Build",
-	"Test",
+// The leg that publishes images, and those that install or judge what it published. They start only
+// after Security passed or was not selected.
+export const PUBLISHED_IMAGE_LEGS = [
 	"Docker",
 	"Kubernetes",
 	"Release-preflight",
 	"Chart-upgrade",
 	"Sandbox-qualification",
 ];
+
+/** The legs that publish nothing. They run beside Security, whose verdict the gate still needs. */
+export const LEGS_BESIDE_SECURITY = ["Quality", "server-package", "Test", "Build", "Browser-tests"];
 
 /** The jobs that `cicd.yml` runs before the gate, in an order where each follows what it needs. */
 export const RUN_ORDER = [

@@ -20,19 +20,20 @@ import {
 	evaluateTierOutput,
 	expandExpressions,
 	gates,
-	HEAVY_LEGS,
 	integrationShards,
 	invokedTasks,
 	isCancelWorker,
 	job,
 	jobRuns,
 	jobsOf,
+	LEGS_BESIDE_SECURITY,
 	namedStep,
 	needsClosure,
 	needsOf,
 	parseDocument,
 	pathFilter,
 	posixGlob,
+	PUBLISHED_IMAGE_LEGS,
 	readSources,
 	render,
 	REPLACEABLE_MAIN_RUNS,
@@ -2798,22 +2799,29 @@ void test("the release history drill runs nightly and on relevant pull requests,
 	);
 });
 
-void test("one Security scan is the heavy legs' prerequisite on every event, with advisory work independent", async () => {
+void test("only what publishes waits for the one Security scan, and the gate needs it on every event", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	assert.deepEqual(needsOf(workflow, "Security"), ["detect-changes"]);
-	for (const leg of HEAVY_LEGS) {
+	assert.ok(needsOf(workflow, "all-ci-passed").includes("Security"));
+	for (const leg of PUBLISHED_IMAGE_LEGS) {
 		assert.ok(needsClosure(workflow, leg).has("Security"), leg);
+	}
+	for (const leg of LEGS_BESIDE_SECURITY) {
+		assert.ok(!needsClosure(workflow, leg).has("Security"), leg);
 	}
 	for (const event of ["merge_group", "pull_request", "push", "workflow_dispatch"]) {
 		for (const security of ["success", "failure", "cancelled"]) {
 			const run = simulateRun(workflow, event, security);
 			assert.equal(run.Security, security, event);
-			for (const leg of HEAVY_LEGS) {
+			for (const leg of PUBLISHED_IMAGE_LEGS) {
 				assert.equal(
 					run[leg],
 					security === "success" ? "success" : "skipped",
 					`${event} ${security}: ${leg}`,
 				);
+			}
+			for (const leg of LEGS_BESIDE_SECURITY) {
+				assert.equal(run[leg], "success", `${event} ${security}: ${leg}`);
 			}
 			assert.equal(run["vulnerability-database"], "success");
 		}

@@ -1256,7 +1256,8 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  # One prerequisite scan on every event; advisory preparation and upstream scans stay independent.
+  # One scan on every event. The gate requires it, and so does every job that publishes: `Docker` and
+  # what follows it. The other legs run beside it (ci-cd.mdx § Network access in a merge group).
   Security:
     uses: ./.github/workflows/ci-security-scan.yml
     needs: [detect-changes]
@@ -1398,9 +1399,8 @@ jobs:
 
   Quality:
     uses: ./.github/workflows/ci-quality-gates.yml
-    needs: [detect-changes, Security]
+    needs: [detect-changes]
     if: |
-      !cancelled() && needs.detect-changes.result == 'success' && (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
       (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') &&
       needs.detect-changes.outputs.should_skip != 'true' && (
         needs.detect-changes.outputs.any-code == 'true' ||
@@ -1461,9 +1461,8 @@ jobs:
   # bot's pin bump in ci-kubernetes.yml, which carries no changeset and starts the Kubernetes legs.
   server-package:
     name: Server package
-    needs: [detect-changes, Security]
+    needs: [detect-changes]
     if: |
-      !cancelled() && needs.detect-changes.result == 'success' && (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
       (needs.detect-changes.outputs.light-tier != 'true' || needs.detect-changes.outputs.server-tests == 'true') &&
       needs.detect-changes.outputs.queue-images-complete != 'true' && (
         needs.detect-changes.outputs.unfiltered == 'true' ||
@@ -1508,19 +1507,25 @@ jobs:
       - uses: ./.github/actions/setup-caches
         if: steps.reuse.outputs.artifact-id == ''
       # The server packages the built web app (ADR 0100): this is the one build of the web app that ships.
-      - name: Build the web app
+      # The production classes do not read it, so they compile beside it. Only the package step below reads both.
+      - name: Compile the server and build the web app
         if: steps.reuse.outputs.artifact-id == ''
         run: |
           set -euo pipefail
-          vp run build:webapp
+          (cd server && exec ./gradlew :application:compileJava -PcompileAnalysis=false) &
+          compile=$!
+          web=0
+          vp run build:webapp || web=$?
+          wait "$compile"
+          [ "$web" = 0 ]
           # The shipped web app carries no source map (ADR 0071).
           if find webapp/dist -name '*.map' | grep .; then exit 1; fi
       - name: Package the server
         if: steps.reuse.outputs.artifact-id == ''
         working-directory: server
-        # The suites wait for these classes. The test analysis does not change them, so it runs in
-        # the server quality leg instead of here.
-        run: ./gradlew :application:bootJar :application:testClasses -PtestAnalysis=false
+        # The suites wait for these classes. The analysis does not change them, so it runs in the
+        # server quality leg instead of here.
+        run: ./gradlew :application:bootJar :application:testClasses -PcompileAnalysis=false
       - name: Validate the packaged server
         working-directory: server
         run: |
@@ -1577,10 +1582,9 @@ jobs:
   Test:
     name: Server tests
     uses: ./.github/workflows/ci-tests.yml
-    needs: [detect-changes, server-package, Security]
+    needs: [detect-changes, server-package]
     if: |
       !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result != 'failure' &&
-      (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
       (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') &&
       needs.detect-changes.outputs.should_skip != 'true' &&
       needs.detect-changes.outputs.server-tests == 'true'
@@ -2316,8 +2320,7 @@ jobs:
   # starts when that leg ends. `always()` is required: without a status function, GitHub adds
   # `success()`, which is false after a failed leg. `CI Status Gate` still runs after the cancel and
   # fails. These jobs are not in its `needs`: they only end the run early and are not part of the verdict.
-  # Pull requests keep independent legs running after failure; the shared Security prerequisite
-  # blocks dependent work on every event. docs/contributor/ci-cd.mdx § Fail fast in the merge queue.
+  # Pull requests keep independent legs running after failure. docs/contributor/ci-cd.mdx § Fail fast in the merge queue.
   fail-fast-vulnerability-database:
     name: Stop the merge group early
     needs: [vulnerability-database]

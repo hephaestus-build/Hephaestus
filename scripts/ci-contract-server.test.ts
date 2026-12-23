@@ -773,7 +773,7 @@ void describe("ci-contract: server", () => {
 		}
 		// The compile step and PIT share one value, so PIT does not recompile the tests.
 		assert.equal(
-			workflow.getIn(["jobs", "pitest", "env", "ORG_GRADLE_PROJECT_testAnalysis"]),
+			workflow.getIn(["jobs", "pitest", "env", "ORG_GRADLE_PROJECT_compileAnalysis"]),
 			"false",
 		);
 	});
@@ -868,7 +868,15 @@ void describe("ci-contract: server", () => {
 		assert.match(packaging, /:application:testClasses/u);
 		// The suites wait for these classes, and the analysis does not change them, so it runs in
 		// the server quality leg, after that leg's other Gradle gate: one build per checkout.
-		assert.match(packaging, / -PtestAnalysis=false(?:\s|$)/u);
+		assert.match(packaging, / -PcompileAnalysis=false(?:\s|$)/u);
+		// The production classes compile beside the web app. Both Gradle calls share the property, or the
+		// second one compiles them again, and the step fails if either half failed.
+		assert.match(
+			packageJob,
+			/^ +\(cd server && exec \.\/gradlew :application:compileJava -PcompileAnalysis=false\) &$/mu,
+		);
+		assert.match(packageJob, /^ +vp run build:webapp \|\| web=\$\?$/mu);
+		assert.match(packageJob, /^ +wait "\$compile"\n +\[ "\$web" = 0 \]$/mu);
 		const config = await readFile("vite.config.ts", "utf8");
 		assert.match(config, /"ci:server": group\(\[[^\]]*"gate:server-test-analysis"/u);
 		assert.match(
@@ -1043,7 +1051,7 @@ void describe("ci-contract: server", () => {
 			assert.doesNotMatch(suite, /^ {4}needs:/mu);
 		}
 		assert.match(job(orchestrator, "Build"), /needs: \[detect-changes, server-package\]/u);
-		assert.match(job(orchestrator, "Test"), /needs: \[detect-changes, server-package, Security\]/u);
+		assert.match(job(orchestrator, "Test"), /needs: \[detect-changes, server-package\]/u);
 		// A package skipped while the suites are selected must fail them, never skip them.
 		assert.match(job(orchestrator, "Test"), /needs\.server-package\.result != 'failure'/u);
 		assert.doesNotMatch(job(orchestrator, "Test"), /needs\.server-package\.result == 'success'/u);
