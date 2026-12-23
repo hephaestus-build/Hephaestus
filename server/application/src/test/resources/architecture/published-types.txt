@@ -379,7 +379,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor is a
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabMemberEventHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.identity.AuthenticatedGitProviderUserService is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndService is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionProperties is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionService is a Spring bean
