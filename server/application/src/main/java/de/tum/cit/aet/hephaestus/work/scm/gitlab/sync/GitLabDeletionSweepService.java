@@ -452,7 +452,8 @@ public class GitLabDeletionSweepService {
                 boolean expected = UpstreamListing.FEATURE_DISABLED.equals(listing.reason());
                 featureOff = featureOff || expected;
                 skipped = skipped || !expected;
-                if (!expected) skippedSweeps.increment();
+                // A cancel is an order, not a listing that could not be proven.
+                if (!expected && !"cancelled".equals(listing.reason())) skippedSweeps.increment();
                 log.atLevel(expected ? Level.INFO : Level.WARN)
                         .addKeyValue("event.name", "integration.deletion_sweep.skipped")
                         .addKeyValue("integration.kind", "gitlab")
@@ -478,11 +479,16 @@ public class GitLabDeletionSweepService {
                 if (!admission.current(read)) return SweepOutcome.NOTHING;
                 skipped = true;
                 skippedSweeps.increment();
-                log.warn(
-                        "Skipped GitLab deletion sweep, deleted nothing: reason=repositoryNotThisScopes, entity={}, projectPath={}, scopeId={}",
-                        entity.plural,
-                        safeProjectPath,
-                        scopeId);
+                log.atWarn()
+                        .addKeyValue("event.name", "integration.deletion_sweep.skipped")
+                        .addKeyValue("integration.kind", "gitlab")
+                        .addKeyValue("reason", "repositoryNotThisScopes")
+                        .log(
+                                "Skipped GitLab deletion sweep, deleted nothing: reason=repositoryNotThisScopes, entity={},"
+                                        + " projectPath={}, scopeId={}",
+                                entity.plural,
+                                safeProjectPath,
+                                scopeId);
                 continue;
             }
             if (entity == SweptEntity.ISSUE) {

@@ -418,7 +418,8 @@ public class GitHubDeletionSweepService {
                 boolean expected = UpstreamListing.FEATURE_DISABLED.equals(listing.reason());
                 featureOff = featureOff || expected;
                 skipped = skipped || !expected;
-                if (!expected) skippedSweeps.increment();
+                // A cancel is an order, not a listing that could not be proven.
+                if (!expected && !"cancelled".equals(listing.reason())) skippedSweeps.increment();
                 log.atLevel(expected ? Level.INFO : Level.WARN)
                         .addKeyValue("event.name", "integration.deletion_sweep.skipped")
                         .addKeyValue("integration.kind", "github")
