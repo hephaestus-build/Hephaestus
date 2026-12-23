@@ -22,6 +22,8 @@ export const RELEASED_REDIRECTS = {
 	"/user/ai-mentor": "/user/ask-hephaestus",
 	"/contributor/practice-catalogue": "/contributor/practice-catalog",
 	"/contributor/provider-resource-repair": "/contributor/provider-resource-cleanup",
+	// A workspace has no host of its own (ADR 0195). The page kept the rules for workspace names.
+	"/admin/workspace-subdomains": "/admin/instance-admin",
 	// The integration settings are part of the configuration reference.
 	"/admin/production-setup": "/admin/configuration-reference",
 } satisfies Record<string, string>;

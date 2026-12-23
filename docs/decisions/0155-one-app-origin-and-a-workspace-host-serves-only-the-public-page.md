@@ -1,6 +1,6 @@
 # ADR 0155: One app origin, and a workspace host serves only the public page
 
-**Status:** Accepted
+**Status:** Superseded by [0195](0195-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md)
 **Date:** 2026-11-25
 **Authors:** Felix T.J. Dietrich
 

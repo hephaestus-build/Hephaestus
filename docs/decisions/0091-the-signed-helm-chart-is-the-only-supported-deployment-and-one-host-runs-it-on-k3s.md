@@ -56,7 +56,7 @@ On k3s, a `HelmChart` resource in the auto-deploy folder could apply the applica
    On a managed cluster, the `cluster` profile renders namespaced objects only. The cluster's admins apply every cluster-scoped object from `deploy/platform/hephaestus-cluster-admin.yaml`, and the agent-sandbox controller runs in the release namespace ([#4090](https://github.com/hephaestus-build/Hephaestus/pull/4090)).
    Enforced by: the role image and route assertions in `kubernetes-chart-render*.test.ts`.
 7. **cert-manager issues every certificate.** On k3s, a public ACME issuer gives the host certificate through HTTP-01 on the Gateway. Public workspace hosts ([ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md)) need an operator's DNS-01 `ClusterIssuer` for the wildcard certificate.
-   Enforced by: `k3s-platform.test.ts` "workspace certificates use DNS-01, and backup Jobs get their own client identity".
+   Enforced by: `k3s-platform.test.ts` "backup Jobs get their own client identity".
 8. **The Kubernetes floor follows upstream support.** The chart supports the minors that the [Kubernetes project](https://kubernetes.io/releases/) maintains. `kubeVersion` in `deploy/chart/hephaestus/Chart.yaml` is the floor. When upstream ends a minor, the next release raises the floor. While the first managed cluster runs a maintained minor, the floor is that minor.
    Enforced by: Helm refuses a cluster below `kubeVersion`. `ci-contract-kubernetes.test.ts` pins which run tests the floor and which tests the latest minor. No test ties `kubeVersion` to the CI floor or to an upstream end-of-life date.
 9. **CI installs and upgrades the chart on the floor and on the latest minor.** A kind cluster with three nodes, Calico and an external PostgreSQL runs on the floor. The `arm64` run on the floor runs each night. `.github/workflows/ci-kubernetes.yml` holds the matrix.
@@ -137,3 +137,10 @@ Each line links the section that priced the option.
 - [ADR 0058](0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md#upgrades): a GitOps controller in place of the reconciler.
 - [ADR 0058](0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md#update--2026-10-28-the-docker-driver-goes-adr-0068): an appliance or an operator.
 - [ADR 0060](0060-the-kubernetes-floor-follows-upstream-support.md#decision): support for a minor that upstream no longer maintains.
+
+## Update — 2026-12-24: rule 7, one certificate for the host
+
+[ADR 0195](0195-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) removes the public workspace hosts.
+Rule 7 now reads: cert-manager issues every certificate, and on k3s a public ACME issuer gives the host certificate through HTTP-01 on the Gateway.
+The installer no longer takes a DNS-01 `ClusterIssuer`.
+An operator who needs one gives the certificates with `--certificates`.
