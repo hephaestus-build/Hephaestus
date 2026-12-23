@@ -1,24 +1,4 @@
 {
-  "requests": {
-    "repositoryCommit": {
-      "setupId": "5e7a0000-0000-4000-8000-000000000001",
-      "item": {
-        "kind": "REPOSITORY_COMMIT",
-        "repositoryItemId": "4711",
-        "ref": "main",
-        "commit": "4f9c2e1b7a3d5e6f8091a2b3c4d5e6f708192a3b"
-      },
-      "requestKey": "4e9e0000-0000-4000-8000-000000000004"
-    },
-    "submittedVersion": {
-      "setupId": "5e7a0000-0000-4000-8000-000000000001",
-      "item": {
-        "kind": "SUBMITTED_VERSION",
-        "versionId": "0e510000-0000-4000-8000-000000000003"
-      },
-      "requestKey": "4e9e0000-0000-4000-8000-000000000005"
-    }
-  },
   "reviews": {
     "repositoryCommitRequest": {
       "summary": {
@@ -284,24 +264,7 @@
             }
           }
         ],
-        "change": null,
-        "evidence": [
-          {
-            "slot": "ci.configured",
-            "state": "PRESENT",
-            "readAt": "2026-12-01T09:00:00Z"
-          },
-          {
-            "slot": "ci.observed",
-            "state": "PRESENT",
-            "readAt": "2026-12-01T09:00:00Z"
-          },
-          {
-            "slot": "merge-rule",
-            "state": "MISSING",
-            "readAt": null
-          }
-        ]
+        "change": null
       }
     },
     "repositoryCommitSchedule": {
@@ -433,7 +396,6 @@
         "change": {
           "baselineReviewId": "aaaa0000-0000-4000-8000-000000000011",
           "version": "SAME",
-          "evidence": "CHANGED",
           "setup": "SAME"
         }
       },
@@ -576,26 +538,8 @@
         "change": {
           "baselineReviewId": "aaaa0000-0000-4000-8000-000000000011",
           "version": "SAME",
-          "evidence": "CHANGED",
           "setup": "SAME"
-        },
-        "evidence": [
-          {
-            "slot": "ci.configured",
-            "state": "PRESENT",
-            "readAt": "2026-12-02T09:00:00Z"
-          },
-          {
-            "slot": "ci.observed",
-            "state": "PRESENT",
-            "readAt": "2026-12-02T09:00:00Z"
-          },
-          {
-            "slot": "merge-rule",
-            "state": "MISSING",
-            "readAt": null
-          }
-        ]
+        }
       }
     },
     "submittedVersionRequest": {
@@ -804,8 +748,7 @@
             }
           }
         ],
-        "change": null,
-        "evidence": []
+        "change": null
       }
     },
     "submittedVersionSchedule": {
@@ -908,7 +851,6 @@
         "change": {
           "baselineReviewId": "bbbb0000-0000-4000-8000-000000000021",
           "version": "CHANGED",
-          "evidence": "SAME",
           "setup": "SAME"
         }
       },
@@ -1022,10 +964,8 @@
         "change": {
           "baselineReviewId": "bbbb0000-0000-4000-8000-000000000021",
           "version": "CHANGED",
-          "evidence": "SAME",
           "setup": "SAME"
-        },
-        "evidence": []
+        }
       }
     },
     "itemRevisionOlder": {
@@ -1222,8 +1162,7 @@
             }
           }
         ],
-        "change": null,
-        "evidence": []
+        "change": null
       }
     },
     "submittedVersionHidden": {
@@ -1362,8 +1301,7 @@
             }
           }
         ],
-        "change": null,
-        "evidence": []
+        "change": null
       }
     },
     "submittedVersionUnavailable": {
@@ -1480,8 +1418,7 @@
         },
         "reviewedVersion": null,
         "coverage": [],
-        "change": null,
-        "evidence": []
+        "change": null
       }
     },
     "submittedVersionNextRequest": {
@@ -1584,7 +1521,6 @@
         "change": {
           "baselineReviewId": "bbbb0000-0000-4000-8000-000000000021",
           "version": "CHANGED",
-          "evidence": "SAME",
           "setup": "SAME"
         }
       },
@@ -1698,10 +1634,8 @@
         "change": {
           "baselineReviewId": "bbbb0000-0000-4000-8000-000000000021",
           "version": "CHANGED",
-          "evidence": "SAME",
           "setup": "SAME"
-        },
-        "evidence": []
+        }
       }
     },
     "submittedVersionRefused": {
@@ -1910,8 +1844,7 @@
             }
           }
         ],
-        "change": null,
-        "evidence": []
+        "change": null
       }
     }
   },
@@ -1975,8 +1908,7 @@
       "lastRunAt": "2026-11-30T02:00:00Z",
       "createdBy": null,
       "createdAt": "2026-11-02T10:00:00Z",
-      "updatedAt": "2026-11-02T10:00:00Z",
-      "setupId": null
+      "updatedAt": "2026-11-02T10:00:00Z"
     }
   ]
 }

@@ -736,12 +736,12 @@ export const ScanWithManyRuns = meta.story({
 	args: { review: ready(reviewDetailScanManyJobs), onRequestReview: undefined },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("Scan");
+		panel.getByText("Review of the repository");
 		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
 		await expect(panel.queryByText(/observations and feedback/u)).not.toBeInTheDocument();
-		await expect(panel.getByRole("link", { name: "Open the scan report" })).toHaveAttribute(
+		await expect(panel.getByRole("link", { name: "Open the report" })).toHaveAttribute(
 			"href",
-			expect.stringContaining(`/admin/practices/scans/${reviewDetailScanManyJobs.id}`),
+			expect.stringContaining(`/admin/practices/reviews/${reviewDetailScanManyJobs.id}/report`),
 		);
 		const runs = within(panel.getByRole("list", { name: "Timing" })).getAllByRole("listitem");
 		await expect(runs).toHaveLength(reviewDetailScanManyJobs.runtime?.jobs.length ?? 0);
@@ -765,6 +765,34 @@ export const PartialScan = meta.story({
 		await expect(panel.getByText("Its observations cover only the work it reached.")).toBeVisible();
 		await expect(panel.getByText("Files: 3 reviewed, 1 reused, 4 listed")).toBeVisible();
 		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
+	},
+});
+
+/** A practice about the repository itself judges no file, so its row counts none. */
+export const PracticeAboutTheRepositoryItself = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailScanManyJobs,
+			practices: reviewDetailScanManyJobs.practices.slice(0, 1).flatMap((practice) => [
+				{
+					...practice,
+					itemCounts: { listed: 4, reviewed: 4, reused: 0, withheld: 0, notReviewed: 0 },
+				},
+				{
+					...practice,
+					practiceSlug: "states-its-license",
+					practiceName: "The repository states its license",
+					level: "ITEM" as const,
+					itemCounts: { listed: 1, reviewed: 1, reused: 0, withheld: 0, notReviewed: 0 },
+				},
+			]),
+		}),
+		onRequestReview: undefined,
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("The repository states its license")).toBeVisible();
+		await expect(panel.getAllByText(/^Files:/u)).toHaveLength(1);
 	},
 });
 
@@ -866,7 +894,7 @@ export const CancelledOnBudget = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		within(panel.getByRole("list", { name: "History" })).getByText(
-			"The scan’s budget was used up.",
+			"The review’s budget was used up.",
 		);
 	},
 });

@@ -472,8 +472,7 @@ public class ReviewSummaryQueryService {
                 s.audience(),
                 s.reviewedVersion(),
                 s.coverage(),
-                s.change(),
-                List.of());
+                s.change());
     }
 
     public ReviewUsageDTO usage(long ws, UUID id) {

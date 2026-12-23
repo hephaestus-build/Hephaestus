@@ -1,11 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { readRetry } from "@/components/common/panel-state";
 
 import {
 	getPracticeRepositoryQueryKey,
 	listPracticesOptions,
-	listReviewItemsInfiniteOptions,
 	setPracticeRepositoryMutation,
 	syncPracticeRepositoryMutation,
 	unsetPracticeRepositoryMutation,
@@ -16,7 +15,6 @@ import type {
 	SetPracticeRepositoryRequest,
 } from "@/api/types.gen";
 import type {
-	MonitoredRepositoryOptions,
 	PracticeRepositoryCardState,
 	PracticeRepositoryRequest,
 	PracticeRepositorySettingControl,
@@ -28,7 +26,7 @@ import {
 	usePracticeRepositoryRefresh,
 	useRecentSignIn,
 } from "@/areas/practices/hooks/use-practice-repository";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import { useMonitoredRepositories } from "@/hooks/use-monitored-repositories";
 import {
 	problemDetailOf,
 	problemKindOf,
@@ -36,10 +34,6 @@ import {
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
-import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
-
-const PICKER_PAGE_SIZE = 100;
 
 /** Whether the setting, as a read gives it, still names this repository and directory. */
 const isSetting = (now: PracticeRepository | null | undefined, sent: PracticeRepository) =>
@@ -78,16 +72,7 @@ export function usePracticeRepositorySetting(workspaceSlug: string) {
 	const practicesQuery = useQuery(listPracticesOptions({ path: { workspaceSlug } }));
 
 	const choosing = request !== undefined && request.action !== "unset";
-	const repositoriesQuery = useInfiniteQuery({
-		...listReviewItemsInfiniteOptions({
-			path: { workspaceSlug },
-			query: { itemKind: ITEM_KIND.repository, size: PICKER_PAGE_SIZE },
-		}),
-		...offsetPageParams,
-		enabled: choosing,
-	});
-	// One repository is chosen from all of them, so the list reads to its end.
-	useEveryPage(repositoriesQuery);
+	const repositories = useMonitoredRepositories(workspaceSlug, choosing);
 
 	// Each write keeps its dialog open and busy until the page shows the result, then ends the
 	// request: a dialog closed earlier would hand focus to a control that the reload replaces.
@@ -199,33 +184,6 @@ export function usePracticeRepositorySetting(workspaceSlug: string) {
 		};
 	} else {
 		state = { status: "loading" };
-	}
-
-	let repositories: MonitoredRepositoryOptions;
-	if (repositoriesQuery.isError) {
-		repositories = {
-			status: "error",
-			error: repositoriesQuery.error,
-			...readRetry(repositoriesQuery),
-		};
-	} else if (repositoriesQuery.isPending || repositoriesQuery.hasNextPage) {
-		repositories = { status: "loading" };
-	} else {
-		// A repository the workspace removed keeps its item, but the workspace no longer monitors it.
-		// One with no record behind it has only the kind's word for a label.
-		const monitored = new Map(
-			loadedPages(repositoriesQuery.data)
-				.flatMap((page) => page.content)
-				.filter((item) => item.removedAt === undefined)
-				.map((item) => [
-					item.id,
-					item.provider === undefined ? `Repository ${item.id}` : item.label,
-				]),
-		);
-		repositories = {
-			status: "ready",
-			options: [...monitored].map(([itemId, name]) => ({ itemId, name })),
-		};
 	}
 
 	const setting: PracticeRepositorySettingControl = {

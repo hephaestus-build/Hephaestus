@@ -138,7 +138,7 @@ describe("Reviewed by", () => {
 		await renderEditForm(onSubmit, value);
 		fireEvent.click(screen.getByRole("radio", { name: /^Nobody/u }));
 		screen.getByText(
-			"Hephaestus keeps the read sources, the practice script and the scan settings unused while it does not review this practice. Choose Hephaestus again to use them.",
+			"Hephaestus keeps the read sources, the practice script and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());

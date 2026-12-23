@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.math.BigDecimal;
 import java.util.List;
@@ -252,23 +253,31 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         assertThat(reviews(upstream.workspace(), setup)).isEmpty();
     }
 
-    /**
-     * A scan from the Scans page reviews the files only, as before: with no named practice it leaves a practice of the
-     * repository out, and a request that names one is refused, because such a practice waits for a setup.
-     */
+    /** A review that no setup starts uses both levels: the practices of the files, and those of the repository itself. */
     @Test
-    void shouldLeaveAPracticeOfTheRepositoryOutOfAScanThatNoSetupStarts() throws Exception {
+    void shouldReviewTheRepositoryItselfBesideItsFilesWhenNoSetupStartsTheReview() throws Exception {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
         var files = filePractice(upstream);
         var merge = repositoryPractice(upstream.workspace(), "merge-rule");
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var unnamed = scan(upstream, false);
+        var all = scan(upstream, false);
 
-        assertThat(awaitClosed(unnamed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        assertThat(levels(unnamed)).containsExactly(files.getId() + " MEMBER");
-        assertThat(sandbox.judged).extracting(Judged::practiceSlug).containsOnly("clear-files");
-        assertRefused(() -> scan(upstream, false, files, merge), ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
+        assertThat(awaitClosed(all)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        assertThat(levels(all)).containsExactlyInAnyOrder(files.getId() + " MEMBER", merge.getId() + " ITEM");
+        assertThat(sandbox.judged).extracting(Judged::practiceSlug).contains("clear-files", "merge-rule");
+    }
+
+    /** A recurring check counts the skipped repository under this reason, so the admin looks at the practices. */
+    @Test
+    void shouldNameThePracticesAsTheReasonWhenOnlyTheRepositoryItselfHasAPractice() throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
+        repositoryPractice(upstream.workspace(), "merge-rule");
+
+        assertThatThrownBy(() -> scan(upstream, false)).isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
+            assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
+            assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE);
+        });
     }
 
     @Test
