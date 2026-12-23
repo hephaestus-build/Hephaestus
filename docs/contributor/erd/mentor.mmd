@@ -619,11 +619,6 @@ erDiagram
         TIMESTAMPTZ revoked_at
     }
 
-    SlackRequestClaim {
-        VARCHAR(80) signature PK
-        TIMESTAMPTZ claimed_at "NOT NULL"
-    }
-
     SlackThread {
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
