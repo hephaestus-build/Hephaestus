@@ -19,8 +19,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -160,10 +163,10 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReadTheOtherIssuesWhenSingleOnesAlwaysFail() {
+    void shouldReadTheOtherIssuesWhenASingleOneAlwaysFails() {
         AtomicInteger answered = new AtomicInteger();
         GitLabIssueDependencySyncService reading = serviceAnswering(issues(10), request -> {
-            if (request.url().getPath().matches(".*/issues/[37]/links"))
+            if (request.url().getPath().endsWith("/issues/3/links"))
                 return ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build();
             answered.incrementAndGet();
             return links("[]");
@@ -172,15 +175,33 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
         SyncResult result = reading.syncDependenciesForRepository(SCOPE_ID, repository);
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
-        assertThat(answered).hasValue(8);
+        assertThat(answered).hasValue(9);
+    }
+
+    @Test
+    void shouldReadTheIssuesBehindTwoNeighboursThatAlwaysFailInALaterPass() {
+        Set<String> answered = new HashSet<>();
+        GitLabIssueDependencySyncService reading = serviceAnswering(issues(10), request -> {
+            String path = request.url().getPath();
+            if (path.matches(".*/issues/[34]/links"))
+                return ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            answered.add(path);
+            return links("[]");
+        });
+
+        for (int pass = 0; pass < 50; pass++) reading.syncDependenciesForRepository(SCOPE_ID, repository);
+
+        assertThat(answered).hasSize(8);
     }
 
     @Test
     void shouldStoreTheLinksOfEachIssueWithTheTokenOfItsOwnRead() {
         var issues = issues(2);
         var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
+        var first = new AtomicLong();
         GitLabIssueDependencySyncService reading = serviceAnswering(issues, request -> {
             if (renewed.get() == null) {
+                first.set(request.url().getPath().endsWith("/issues/1/links") ? 1001L : 1002L);
                 var start = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
                 renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
             }
@@ -189,8 +210,8 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
 
         reading.syncDependenciesForRepository(SCOPE_ID, repository);
 
-        verify(issueRepository, never()).findByIdWithBlockedBy(1001L);
-        verify(issueRepository).findByIdWithBlockedBy(1002L);
+        verify(issueRepository, never()).findByIdWithBlockedBy(first.get());
+        verify(issueRepository).findByIdWithBlockedBy(first.get() == 1001L ? 1002L : 1001L);
     }
 
     private List<Issue> issues(int count) {
