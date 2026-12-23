@@ -206,9 +206,11 @@ jobs:
         # job limit cancels the run, which can lose its log. The step takes 5 to 11 minutes.
         run: |
           deadline() { node scripts/ci-deadline.ts 900 "$@"; }
+          # A half of the tooling tests runs one suite after the other: beside each other, half of the runner waits
+          # once the shorter one ends. A failure in one suite does not hide the result of the other.
           case "$LEG" in
             server) deadline vp run ci:server ;;
-            tooling) if [ -n "$HEPHAESTUS_NODE_TEST_SHARD" ]; then deadline vp run ci:tooling-tests; else deadline vp run ci:tooling; fi ;;
+            tooling) if [ -n "$HEPHAESTUS_NODE_TEST_SHARD" ]; then VP_RUN_CONCURRENCY_LIMIT=1 deadline vp run --no-bail ci:tooling-tests; else deadline vp run ci:tooling; fi ;;
             webapp) deadline vp run ci:webapp ;;
             webapp-tests) deadline vp run ci:webapp-tests ;;
             webapp-report) deadline vp run ci:webapp-test-report ;;
