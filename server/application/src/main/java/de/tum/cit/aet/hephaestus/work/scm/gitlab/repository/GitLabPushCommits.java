@@ -310,6 +310,9 @@ class GitLabPushCommits {
             return;
         }
 
+        // The file list of an erased author goes with their message.
+        if (commitRepository.isAuthoredTextErased(repository.getId(), sha)) return;
+
         addFileChanges(commitEntity, commitInfo.added(), CommitFileChange.ChangeType.ADDED);
         addFileChanges(commitEntity, commitInfo.modified(), CommitFileChange.ChangeType.MODIFIED);
         addFileChanges(commitEntity, commitInfo.removed(), CommitFileChange.ChangeType.REMOVED);

@@ -74,6 +74,9 @@ class GuardTriggerTimingDatabaseTest {
                     "item_event.trg_item_event_actor_skips_erased_user",
                     "clears an erased actor by setting NEW.actor_user_id; no writer names an unchanged key column"),
             Map.entry(
+                    "git_commit.trg_git_commit_keeps_erased",
+                    "rewrites NEW: keeps the marks and clears what they stand for; no writer names an unchanged key column"),
+            Map.entry(
                     "issue.trg_issue_keeps_authored_text_erased",
                     "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
             Map.entry(

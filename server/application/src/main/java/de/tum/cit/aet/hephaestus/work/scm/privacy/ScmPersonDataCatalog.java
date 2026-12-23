@@ -236,6 +236,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "resolved_by_id=NULL",
                         200),
+                // A commit has a mark for its message, its author and its committer. The marks keep what each redaction
+                // removed out of every later write (#6850).
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -244,7 +246,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "t.author_id = ANY(:users)",
                         GIT_COMMIT_COLUMNS,
                         "id",
-                        "author_id=NULL,author_email=NULL,message='',message_body=NULL,signature_signer_login=NULL",
+                        "author_id=NULL,author_email=NULL,message='',message_body=NULL,signature_signer_login=NULL,"
+                                + "author_erased=TRUE",
                         250) {
                     // The signer of a commit that the person authored can be another person, such as the committer.
                     // A person export shows the signer only when it is one of the person's logins on that provider.
@@ -305,7 +308,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "t.author_id = ANY(:users) OR t.id IN (SELECT commit_id FROM commit_contributor WHERE user_id = ANY(:users) AND role IN ('AUTHOR','CO_AUTHOR'))",
                         "id,sha,repository_id,message,message_body,authored_at,committed_at",
                         "id",
-                        "message='',message_body=NULL",
+                        "message='',message_body=NULL,authored_text_erased=TRUE",
                         180) {
                     // The message of a commit that the person only co-authored is its author's text: a person export
                     // names that commit without it.
@@ -334,7 +337,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id,sha,repository_id,committer_id,committer_email,signature_signer_login,committed_at",
                         "id",
                         // The signer is the committer when the committer signed someone else's commit.
-                        "committer_id=NULL,committer_email=NULL,signature_signer_login=NULL",
+                        "committer_id=NULL,committer_email=NULL,signature_signer_login=NULL,committer_erased=TRUE",
                         250),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,

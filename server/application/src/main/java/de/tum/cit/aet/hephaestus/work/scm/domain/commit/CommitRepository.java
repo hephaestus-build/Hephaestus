@@ -47,6 +47,34 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             + "(SELECT c.id FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha = :sha)")
     void deleteFileChanges(@Param("repositoryId") Long repositoryId, @Param("sha") String sha);
 
+    /**
+     * Whether an erasure removed the message of a commit, and with it the file list. A writer of file changes asks this
+     * after its upsert: the upsert locks the row, so an erasure waits and then also selects the new file changes.
+     */
+    @Query("SELECT c.authoredTextErased FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha = :sha")
+    boolean isAuthoredTextErased(@Param("repositoryId") Long repositoryId, @Param("sha") String sha);
+
+    /**
+     * Removes the erased people whom the provider names on a commit: the message and the file list of an author or a
+     * co-author, and the link and email of the author and the committer. The commit's trigger clears what a mark stands
+     * for.
+     */
+    @Modifying
+    @Transactional
+    @Query(value = """
+        WITH files AS (DELETE FROM commit_file_change WHERE commit_id = :commitId AND (:author OR :coAuthor))
+        UPDATE git_commit SET
+            authored_text_erased = authored_text_erased OR :author OR :coAuthor,
+            author_erased = author_erased OR :author,
+            committer_erased = committer_erased OR :committer
+        WHERE id = :commitId
+        """, nativeQuery = true)
+    void markErased(
+            @Param("commitId") long commitId,
+            @Param("author") boolean author,
+            @Param("coAuthor") boolean coAuthor,
+            @Param("committer") boolean committer);
+
     @Query(
             "SELECT c.sha FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha IN :shas AND c.gitDetailsCapturedAt IS NOT NULL")
     Set<String> findGitDetailsCapturedShas(@Param("repositoryId") Long repositoryId, @Param("shas") List<String> shas);
@@ -195,6 +223,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
      * Existing actor links take precedence over the stored-email match supplied by commit capture.
      * Only provider resolution may replace a linked actor.
      * Read counts from the nullable parameters on update. The insert has already converted missing counts to zero.
+     * The database marks a proposed row that links an erased person, so the update takes the mark from it.
      */
     @Modifying
     @Transactional
@@ -229,7 +258,9 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
                 ELSE COALESCE(EXCLUDED.committer_id, git_commit.committer_id) END,
             author_email = COALESCE(EXCLUDED.author_email, git_commit.author_email),
             committer_email = COALESCE(EXCLUDED.committer_email, git_commit.committer_email),
-            git_details_captured_at = COALESCE(EXCLUDED.git_details_captured_at, git_commit.git_details_captured_at)
+            git_details_captured_at = COALESCE(EXCLUDED.git_details_captured_at, git_commit.git_details_captured_at),
+            author_erased = git_commit.author_erased OR EXCLUDED.author_erased,
+            committer_erased = git_commit.committer_erased OR EXCLUDED.committer_erased
         """, nativeQuery = true)
     void upsertCommit(
             @Param("sha") String sha,
@@ -279,7 +310,9 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             author_id = COALESCE(EXCLUDED.author_id, git_commit.author_id),
             committer_id = COALESCE(EXCLUDED.committer_id, git_commit.committer_id),
             author_email = COALESCE(git_commit.author_email, EXCLUDED.author_email),
-            committer_email = COALESCE(git_commit.committer_email, EXCLUDED.committer_email)
+            committer_email = COALESCE(git_commit.committer_email, EXCLUDED.committer_email),
+            author_erased = git_commit.author_erased OR EXCLUDED.author_erased,
+            committer_erased = git_commit.committer_erased OR EXCLUDED.committer_erased
         """, nativeQuery = true)
     void upsertPushedCommit(
             @Param("commit") CommitObservation commit,
