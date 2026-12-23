@@ -146,7 +146,6 @@ const defaultSlackPreferencesProps = {
 	canConnectSlack: true,
 	onConnectSlack: fn(),
 	onToggleChannelMessages: fn(),
-	onGrantPersonalContext: fn(),
 	onRevokePersonalContext: fn(),
 };
 
