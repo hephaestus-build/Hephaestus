@@ -4,9 +4,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.net.URI;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.ObjectProvider;
@@ -42,19 +43,17 @@ public class ScriptedGitLabTransport {
                             .filter((request, next) -> HOST.equals(request.url().getHost())
                                     ? gitlab.getObject().exchange(request)
                                     : next.exchange(request));
-                if (bean instanceof GitLabGraphQlClientProvider provider
-                        && !Mockito.mockingDetails(provider).isMock())
+                if (bean instanceof GitLabClient client
+                        && !Mockito.mockingDetails(client).isMock())
                     return mock(
-                            GitLabGraphQlClientProvider.class,
-                            withSettings().stubOnly().spiedInstance(provider).defaultAnswer(call -> {
-                                String method = call.getMethod().getName();
-                                // The scripted client sends no request, so it asks no write guard.
-                                return (method.equals("forReads") || method.equals("forWrites"))
-                                                && ScriptedGitLabNotes.SERVER.equals(
-                                                        call.<GitLabCalls.Access>getArgument(0)
-                                                                .serverUrl())
-                                        ? gitlab.getObject().client()
-                                        : call.callRealMethod();
+                            GitLabClient.class,
+                            withSettings().stubOnly().spiedInstance(client).defaultAnswer(call -> {
+                                Object given = call.callRealMethod();
+                                return given instanceof GitLabCalls.Access access
+                                                && ScriptedGitLabNotes.SERVER.equals(access.serverUrl())
+                                        ? GitLabCallsFixture.withGraphQlOf(
+                                                gitlab.getObject().graphQl(), access)
+                                        : given;
                             }));
                 return bean;
             }

@@ -159,7 +159,7 @@ public class GitLabProjectSyncService {
      * As {@link #fetchProject(Long, String)}, with the access of the connection that the caller checked.
      */
     public Optional<GitLabProjectResponse> fetchProject(GitLabCalls.Access access, String projectFullPath) {
-        return fetchProject(graphQlClientProvider.forReads(access, gitLabProperties.graphqlTimeout()), projectFullPath);
+        return fetchProject(access.graphQl(gitLabProperties.graphqlTimeout()), projectFullPath);
     }
 
     private Optional<GitLabProjectResponse> fetchProject(HttpGraphQlClient client, String projectFullPath) {

@@ -241,7 +241,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 request ->
                         Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY).build()));
         return catchThrowable(() -> gitlab.ofWorkspace(1L)
-                .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS)
+                .graphQl(Duration.ofSeconds(5))
                 .document("query Probe { currentUser { id } }")
                 .execute()
                 .block());

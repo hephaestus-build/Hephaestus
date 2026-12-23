@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop;
@@ -38,7 +37,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
 
-    private final GitLabCalls gitlab;
     private final GitLabGraphQlClientProvider clients;
     private final GitLabSyncProperties properties;
     private final GitLabUserService users;
@@ -75,7 +73,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
         HttpGraphQlClient client;
         try {
             // Before the connection is compared below, so that a later connection answers nothing.
-            client = clients.forReads(gitlab.ofWorkspace(scopeId), properties.graphqlTimeout());
+            client = clients.forScope(scopeId, properties.graphqlTimeout());
         } catch (IllegalStateException | CredentialUnreadableException | MissingCredentialKeyException unusable) {
             return new Batch(answers, CommitIdentityStop.credentialLost());
         }

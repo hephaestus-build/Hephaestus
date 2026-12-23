@@ -89,7 +89,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
                     return answer.mutate().build();
                 }));
         provider = new GitLabCommitIdentityProvider(
-                gitlab, new GitLabGraphQlClientProvider(gitlab), properties, users, suppression, connections, pauses);
+                new GitLabGraphQlClientProvider(gitlab), properties, users, suppression, connections, pauses);
         credentials.connect(9L, new Row(connection, new BearerToken("synthetic-token", null)));
         lenient().when(connections.findForRequests(9L)).thenReturn(Optional.of(connection));
         lenient().when(connections.hasToken(9L, IntegrationKind.GITLAB)).thenReturn(true);

@@ -95,7 +95,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
     void shouldKeepTheEventWhenTheProviderDoesNotAnswerInTime() {
         var client = GitLabCallsFixture.answeredBy(1L, "https://gitlab.example.com", "token", request -> Mono.never())
                 .ofWorkspace(1L)
-                .graphQl(Duration.ofMillis(50), GitLabCallsFixture.NO_DOCUMENTS);
+                .graphQl(Duration.ofMillis(50));
 
         handler.handleFailure(atTheBudget(), failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"))));
 
@@ -214,7 +214,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
                                 .header(HttpHeaders.RETRY_AFTER, "2400")
                                 .build()))
                 .ofWorkspace(1L)
-                .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS);
+                .graphQl(Duration.ofSeconds(5));
         return failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }")));
     }
 

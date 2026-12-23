@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -14,10 +14,6 @@ import org.springframework.stereotype.Component;
  * Resolves a GitLab MR's global ID + diffRefs in a single GraphQL round-trip
  * ({@code GetMergeRequestGlobalId}). Shared by the GitLab feedback adapters so per-channel mutations
  * don't re-roundtrip the same lookup.
- *
- * <p>Gated on {@code hephaestus.integration.gitlab.enabled=true} to track
- * {@link GitLabGraphQlClientProvider} — the channel beans only load when the GitLab
- * GraphQL provider does.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -25,15 +21,15 @@ class GitLabMrResolver {
 
     static final Duration GRAPHQL_TIMEOUT = Duration.ofSeconds(15);
 
-    private final GitLabGraphQlClientProvider gitLabProvider;
+    private final GitLabCalls gitlab;
 
-    GitLabMrResolver(GitLabGraphQlClientProvider gitLabProvider) {
-        this.gitLabProvider = gitLabProvider;
+    GitLabMrResolver(GitLabCalls gitlab) {
+        this.gitlab = gitlab;
     }
 
     MrInfo resolve(long scopeId, String projectPath, int mrIid) {
-        ClientGraphQlResponse response = gitLabProvider
-                .forScope(scopeId, GRAPHQL_TIMEOUT)
+        ClientGraphQlResponse response = gitlab.ofWorkspace(scopeId)
+                .graphQl(GRAPHQL_TIMEOUT)
                 .documentName("GetMergeRequestGlobalId")
                 .variable("fullPath", projectPath)
                 .variable("iid", String.valueOf(mrIid))
