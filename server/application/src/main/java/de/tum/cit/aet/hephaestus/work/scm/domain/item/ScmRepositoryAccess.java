@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -51,6 +52,13 @@ public class ScmRepositoryAccess {
 
     WorkspaceConnectionRef authorize(
             long workspaceId, Repository repository, IdentityProviderLookup.Provider provider) {
+        var connection = connection(workspaceId, repository, provider);
+        return new WorkspaceConnectionRef(
+                connection.kind(), workspaceId, connection.providerAccountId(), connection.connectionId());
+    }
+
+    private SourceConnection connection(
+            long workspaceId, Repository repository, IdentityProviderLookup.Provider provider) {
         if (provider.id() != repository.getProviderId()) throw unavailable("Repository provider changed");
         var kind = provider.kind();
         if (kind != IntegrationKind.GITHUB && kind != IntegrationKind.GITLAB)
@@ -62,7 +70,7 @@ public class ScmRepositoryAccess {
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
         if (!connection.isAt(provider.serverUrl()))
             throw unavailable("Repository belongs to another provider instance");
-        return new WorkspaceConnectionRef(kind, workspaceId, connection.providerAccountId(), connection.connectionId());
+        return connection;
     }
 
     /** A mirror that an authorized workspace reads: its key, its clone URL and the provider it is fetched from. */
@@ -87,13 +95,12 @@ public class ScmRepositoryAccess {
 
     /** The mirror of {@code repository} behind the same checks as {@link #authorize}; reads only the database. */
     public Remote remote(long workspaceId, Repository repository) {
-        var provider = provider(repository);
-        var integration = authorize(workspaceId, repository, provider);
+        var connection = connection(workspaceId, repository, provider(repository));
         if (!git.isEnabled())
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Git capture is disabled");
-        String clone = GitCloneUrl.of(provider.serverUrl(), repository.getNameWithOwner())
+        String clone = GitCloneUrl.of(connection.serverUrl(), repository.getNameWithOwner())
                 .orElseThrow(() -> unavailable("Repository path is invalid"));
-        return new Remote(new RepositoryKey(workspaceId, repository.getId()), clone, integration.kind());
+        return new Remote(new RepositoryKey(workspaceId, repository.getId()), clone, connection.kind());
     }
 
     /**
