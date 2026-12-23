@@ -80,12 +80,12 @@ class GitHubMissedUninstalls {
     public void closeMissed() {
         if (!app.isAppConfigured()) return;
         try {
-            compare().forEach(this::count);
+            compare().forEach(this::countResult);
         } catch (RuntimeException e) {
             log.warn(
                     "GitHub uninstall check failed, the next run tries again: errorType={}",
                     e.getClass().getName());
-            count(Result.FAILED);
+            countResult(Result.FAILED);
         }
     }
 
@@ -152,7 +152,7 @@ class GitHubMissedUninstalls {
         }
     }
 
-    private void count(Result result) {
+    private void countResult(Result result) {
         Objects.requireNonNull(results.get(result)).increment();
     }
 }
