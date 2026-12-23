@@ -595,7 +595,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ProblemDetail unknown = refusedRole(workspace, owner, Long.MAX_VALUE, WorkspaceRole.MEMBER);
         ProblemDetail known = refusedRole(workspace, owner, contributorId, WorkspaceRole.MEMBER);
 
-        assertThat(known).usingRecursiveComparison().isEqualTo(unknown);
+        assertThat(known)
+                .usingRecursiveComparison()
+                .ignoringFields("properties.requestId")
+                .isEqualTo(unknown);
         assertThat(listedMembers(workspace)).containsExactly(accountId(owner));
         assertThat(items.memberAccountIds(workspace.getId(), List.of(contributorId, accountId(owner))))
                 .containsExactly(accountId(owner));
