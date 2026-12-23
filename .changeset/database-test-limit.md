@@ -1,4 +1,4 @@
 ---
 ---
 
-No effect on the product. The database tests have the same time limit as the other server tests again.
+No effect on the product. The database tests have the default time limit of a server test task again.
