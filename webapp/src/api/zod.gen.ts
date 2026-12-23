@@ -4555,7 +4555,7 @@ export const zRepositorySelection = z.enum(["ALL", "SELECTED"]);
 export const zCreateWorkspaceRequest = z.object({
 	accessToken: z.string().min(0).max(512),
 	accountId: z.int().optional(),
-	accountLogin: z.string().min(0).max(120),
+	accountLogin: z.string().min(0).max(255),
 	displayName: z.string().min(0).max(120),
 	kind: zIntegrationKind,
 	repositorySelection: zRepositorySelection.optional(),

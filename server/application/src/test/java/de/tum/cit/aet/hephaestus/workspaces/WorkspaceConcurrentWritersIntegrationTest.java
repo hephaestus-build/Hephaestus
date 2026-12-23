@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
+import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,6 +56,9 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private WorkspaceSettingsService settings;
+
+    @Autowired
+    private WorkspaceService creations;
 
     @Autowired
     private OrganizationService organizations;
@@ -153,6 +157,17 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(second.get(30, SECONDS)).isNull();
         assertThat(settings.isAdminPasskeyRequired(workspaceId)).isFalse();
+    }
+
+    @Test
+    void shouldNameTheSlugWhenAnotherWorkspaceTakesItMeanwhile() throws Exception {
+        String slug = "race-" + UUID.randomUUID().toString().substring(0, 8);
+
+        Future<Throwable> second = whileFirstWriterHoldsItsTransaction(
+                () -> creations.createWorkspace(slug, "First", "first", AccountType.ORG, null),
+                () -> creations.createWorkspace(slug, "Second", "second", AccountType.ORG, null));
+
+        assertThat(second.get(30, SECONDS)).isInstanceOf(WorkspaceSlugConflictException.class);
     }
 
     private static UpdateWorkspaceFeaturesRequestDTO practices(boolean enabled) {

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces.dto;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.web.ReadableName;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.validation.ScmServerUrl;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;
@@ -44,9 +43,7 @@ public record CreateWorkspaceRequestDTO(
         String displayName,
 
         @NotBlank(message = "Account login is required")
-        @Size(
-                max = Workspace.ACCOUNT_LOGIN_MAX_LENGTH,
-                message = "The path of the group or organization must not exceed 120 characters")
+        @Size(max = 255, message = "Account login must not exceed 255 characters")
         @Schema(description = "Git provider account login (GitHub org/user or GitLab group path)", example = "my-org")
         @Nullable
         String accountLogin,
