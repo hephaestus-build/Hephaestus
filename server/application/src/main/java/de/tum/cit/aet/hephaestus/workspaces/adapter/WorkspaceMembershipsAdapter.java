@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
-import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -28,7 +27,6 @@ public class WorkspaceMembershipsAdapter implements WorkspaceMemberships {
     private final WorkspaceRepository workspaces;
     private final MembershipService memberVisibility;
     private final MembershipByLink byLink;
-    private final Clock clock;
     private final ConfigAuditPort audit;
 
     @Override
@@ -55,6 +53,7 @@ public class WorkspaceMembershipsAdapter implements WorkspaceMemberships {
     public boolean hasMembership(long workspaceId, long accountId) {
         return memberships
                 .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
+                .filter(row -> !row.isNeverJoined())
                 .isPresent();
     }
 
@@ -75,11 +74,7 @@ public class WorkspaceMembershipsAdapter implements WorkspaceMemberships {
             memberVisibility.updateMemberVisibility(workspaceId, accountId, hidden);
             return;
         }
-        var retainedMember = member.orElseGet(() -> {
-            var created = memberVisibility.createMembership(workspace, accountId, Membership.WorkspaceRole.MEMBER);
-            created.setLeftAt(clock.instant());
-            return created;
-        });
+        var retainedMember = member.orElseGet(() -> Membership.ofContributor(workspace, accountId));
         retainedMember.setHidden(hidden);
         memberships.save(retainedMember);
         audit.record(ConfigAuditEntry.updated(

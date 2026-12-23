@@ -287,7 +287,7 @@ Include these safeguards:
 
 - A comment that states which rows are wrong and why.
 - A `HALT` precondition on the columns it reads.
-- A `<rollback><stop>` that names the backup to restore.
+- A `<rollback>` ([Rollback of raw SQL](#rollback-of-raw-sql)).
 
 A data correction needs maintainer approval in the pull request.
 Review checks the comment and the precondition.
