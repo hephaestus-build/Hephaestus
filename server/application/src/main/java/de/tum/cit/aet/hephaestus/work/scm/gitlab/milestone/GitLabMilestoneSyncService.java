@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDT
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,7 +62,7 @@ public class GitLabMilestoneSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabMilestoneProcessor milestoneProcessor;
     private final MilestoneRepository milestoneRepository;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
     private final GitLabOrganizationLinkService organizationLinkService;
 
@@ -71,7 +71,7 @@ public class GitLabMilestoneSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabMilestoneProcessor milestoneProcessor,
             MilestoneRepository milestoneRepository,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             GitLabProjectAdmission admission,
             GitLabOrganizationLinkService organizationLinkService) {
         this.graphQlClientProvider = graphQlClientProvider;

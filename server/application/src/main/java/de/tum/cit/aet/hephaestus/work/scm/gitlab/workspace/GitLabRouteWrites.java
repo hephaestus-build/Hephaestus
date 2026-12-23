@@ -8,6 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInt
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.time.Instant;
@@ -60,7 +60,7 @@ public class GitLabRouteWrites {
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final GitLabProjectSyncService projectSyncService;
     private final SyncTargetProvider syncTargetProvider;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabInstance gitLabInstance;
     private final TransactionTemplate transaction;
     private final GitLabProjectAdmission projectAdmission;
     private final RepositoryObservationStore observations;
@@ -74,7 +74,7 @@ public class GitLabRouteWrites {
             GitLabRepositoryMonitors repositoryMonitors,
             GitLabProjectSyncService projectSyncService,
             SyncTargetProvider syncTargetProvider,
-            GitLabProperties gitLabProperties,
+            GitLabInstance gitLabInstance,
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
             RepositoryObservationStore observations,
@@ -87,7 +87,7 @@ public class GitLabRouteWrites {
         this.repositoryMonitors = repositoryMonitors;
         this.projectSyncService = projectSyncService;
         this.syncTargetProvider = syncTargetProvider;
-        this.gitLabProperties = gitLabProperties;
+        this.gitLabInstance = gitLabInstance;
         this.transaction = new TransactionTemplate(transactionManager);
         this.projectAdmission = projectAdmission;
         this.observations = observations;
@@ -230,7 +230,7 @@ public class GitLabRouteWrites {
                                 read,
                                 extractId(reported),
                                 Objects.requireNonNull(reported.fullPath()),
-                                gitLabProperties.defaultServerUrl(),
+                                gitLabInstance.defaultServerUrl(),
                                 () -> {
                                     if (!DeliveryInbox.current()
                                             .claim("gitlab.route.discover." + extractId(reported))) {
@@ -288,7 +288,7 @@ public class GitLabRouteWrites {
                                     read,
                                     nativeId,
                                     Objects.requireNonNull(reported.fullPath()),
-                                    gitLabProperties.defaultServerUrl(),
+                                    gitLabInstance.defaultServerUrl(),
                                     () -> projectSyncService
                                             .persistProject(reported, metadata)
                                             .orElse(null))

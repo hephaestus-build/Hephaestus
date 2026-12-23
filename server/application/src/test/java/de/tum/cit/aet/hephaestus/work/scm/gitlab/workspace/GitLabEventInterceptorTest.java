@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -55,7 +56,6 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
@@ -143,10 +143,10 @@ class GitLabEventInterceptorTest {
                 .when(projectAdmission.beginRepositoryReads(any()))
                 .thenReturn(new RepositoryReads(WORKSPACE_ID, PROVIDER_ID, Instant.EPOCH, Map.of()));
         lenient().when(projectAdmission.held(any())).thenReturn(true);
-        GitLabProperties properties = mock(GitLabProperties.class);
-        when(properties.defaultServerUrl()).thenReturn(ORIGIN + "/");
+        GitLabInstance instance = mock(GitLabInstance.class);
+        when(instance.defaultServerUrl()).thenReturn(ORIGIN + "/");
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
-        var routeHold = new GitLabRouteHold(locks, sources, workspaces, scopeFilter, properties);
+        var routeHold = new GitLabRouteHold(locks, sources, workspaces, scopeFilter, instance);
         routeWrites = new GitLabRouteWrites(
                 routeHold,
                 hookAuthority,
@@ -155,7 +155,7 @@ class GitLabEventInterceptorTest {
                 repositoryMonitors,
                 projectSync,
                 syncTargets,
-                properties,
+                instance,
                 transactionManager,
                 projectAdmission,
                 observations,
@@ -167,7 +167,7 @@ class GitLabEventInterceptorTest {
                 repositoryRepository,
                 teamSync,
                 userService,
-                properties,
+                instance,
                 new ObjectMapper(),
                 transactionManager,
                 projectAdmission,
@@ -716,10 +716,10 @@ class GitLabEventInterceptorTest {
             when(userService.fetchCanonicalUsers(WORKSPACE_ID, List.of(9L))).thenReturn(Map.of(9L, canonical));
             UserRepository users = mock(UserRepository.class);
             when(users.tryAcquireLoginLock("alice", PROVIDER_ID)).thenReturn(true);
-            GitLabProperties properties = mock(GitLabProperties.class);
-            when(properties.defaultServerUrl()).thenReturn(ORIGIN);
+            GitLabInstance instance = mock(GitLabInstance.class);
+            when(instance.defaultServerUrl()).thenReturn(ORIGIN);
             GitLabUserService realUsers =
-                    new GitLabUserService(users, mock(ErasedScmPeople.class), properties, mock(), mock());
+                    new GitLabUserService(users, mock(ErasedScmPeople.class), instance, mock(), mock(), mock());
             GitLabWebhookUser forged = new GitLabWebhookUser(9L, "bob", "Bob", "https://evil/avatar", "bob@evil");
 
             assertThat(interceptor.admit(

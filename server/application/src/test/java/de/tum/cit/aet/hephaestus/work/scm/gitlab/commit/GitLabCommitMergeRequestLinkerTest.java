@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
@@ -96,11 +96,8 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
-    private final GitLabProperties gitLabProperties = new GitLabProperties(
-            "https://gitlab.com",
-            Duration.ofSeconds(30),
-            Duration.ofSeconds(60),
-            Duration.ofMillis(1)); // fast throttle for tests
+    private final GitLabSyncProperties gitLabProperties = new GitLabSyncProperties(
+            Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)); // fast throttle for tests
 
     private GitLabCommitMergeRequestLinker linker;
     private Repository repository;

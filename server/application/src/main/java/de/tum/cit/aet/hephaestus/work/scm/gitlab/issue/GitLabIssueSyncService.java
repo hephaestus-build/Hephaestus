@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.BackfillBatchResu
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -60,7 +60,7 @@ public class GitLabIssueSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabIssueProcessor issueProcessor;
     private final GitLabNoteSyncService noteSyncService;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
 
     public GitLabIssueSyncService(
@@ -68,7 +68,7 @@ public class GitLabIssueSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabIssueProcessor issueProcessor,
             GitLabNoteSyncService noteSyncService,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             GitLabProjectAdmission admission) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;

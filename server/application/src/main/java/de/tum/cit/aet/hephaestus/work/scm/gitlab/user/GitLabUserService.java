@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.user;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
@@ -13,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -62,18 +63,21 @@ public class GitLabUserService {
 
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabInstance gitLabInstance;
+    private final GitLabSyncProperties gitLabProperties;
     private final ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider;
     private final ObjectProvider<GitLabGraphQlResponseHandler> responseHandler;
 
     public GitLabUserService(
             UserRepository userRepository,
             ErasedScmPeople erased,
-            GitLabProperties gitLabProperties,
+            GitLabInstance gitLabInstance,
+            GitLabSyncProperties gitLabProperties,
             ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider,
             ObjectProvider<GitLabGraphQlResponseHandler> responseHandler) {
         this.userRepository = userRepository;
         this.erased = erased;
+        this.gitLabInstance = gitLabInstance;
         this.gitLabProperties = gitLabProperties;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
@@ -144,7 +148,7 @@ public class GitLabUserService {
             return "";
         }
         if (avatarUrl.startsWith("/")) {
-            return gitLabProperties.defaultServerUrl() + avatarUrl;
+            return gitLabInstance.defaultServerUrl() + avatarUrl;
         }
         return avatarUrl;
     }
@@ -253,7 +257,7 @@ public class GitLabUserService {
         String resolvedName = lookup.name() != null ? lookup.name() : username;
         String resolvedAvatarUrl = resolveAvatarUrl(lookup.avatarUrl());
         String resolvedHtmlUrl =
-                lookup.webUrl() != null ? lookup.webUrl() : (gitLabProperties.defaultServerUrl() + "/" + username);
+                lookup.webUrl() != null ? lookup.webUrl() : (gitLabInstance.defaultServerUrl() + "/" + username);
         String resolvedEmail =
                 (lookup.publicEmail() != null && !lookup.publicEmail().isBlank()) ? lookup.publicEmail() : null;
 

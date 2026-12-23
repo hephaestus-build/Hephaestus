@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -58,13 +57,12 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
             GitLabUserService gitLabUserService,
             UserRepository userRepository,
             LabelRepository labelRepository,
-            GitLabProperties gitLabProperties,
             PullRequestRepository pullRequestRepository,
             GitLabPullRequestReviewThreadProcessor threadProcessor,
             GitLabPullRequestReviewCommentProcessor reviewCommentProcessor,
             PullRequestReviewCommentRepository reviewCommentRepository,
             GitLabReviewReconciler reviewReconciler) {
-        super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
+        super(gitLabUserService, userRepository, labelRepository);
         this.pullRequestRepository = pullRequestRepository;
         this.threadProcessor = threadProcessor;
         this.reviewCommentProcessor = reviewCommentProcessor;

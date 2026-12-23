@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationReposi
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
 import java.util.HashMap;
@@ -83,7 +83,7 @@ public class GitLabGroupMemberSyncService {
     private final ErasedScmPeople erased;
     private final GitLabOrganizationLinkService organizationLinkService;
     private final WorkspaceActorSelector actorSelector;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final @Nullable OrganizationMembershipListener organizationMembershipListener;
     private final SourceWrites sourceWrites;
 
@@ -96,7 +96,7 @@ public class GitLabGroupMemberSyncService {
             ErasedScmPeople erased,
             GitLabOrganizationLinkService organizationLinkService,
             WorkspaceActorSelector actorSelector,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             @Nullable OrganizationMembershipListener organizationMembershipListener,
             SourceWrites sourceWrites) {
         this.graphQlClientProvider = graphQlClientProvider;

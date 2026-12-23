@@ -10,10 +10,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -195,11 +195,7 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
         GitLabMergeRequestReadinessReader reader = new GitLabMergeRequestReadinessReader(
                 provider,
                 new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
-                new GitLabProperties(
-                        "https://gitlab.fixture.invalid",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ZERO),
+                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 mock(GitLabApprovalClient.class));
 
         assertThat(reader.read(1L, "hephaestustest/demo-repository", 4)).isNull();

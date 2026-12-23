@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -224,7 +223,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         organizations,
                         clients,
                         context.getBean(GitLabGraphQlResponseHandler.class),
-                        context.getBean(GitLabProperties.class),
+                        context.getBean(GitLabSyncProperties.class),
                         SourceWritesFixture.over(context.getBean(TransactionTemplate.class), IntegrationKind.GITLAB),
                         actors));
     }

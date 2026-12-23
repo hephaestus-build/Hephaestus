@@ -8,8 +8,10 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
@@ -18,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectRes
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -59,7 +60,8 @@ public class GitLabGroupSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabGroupProcessor groupProcessor;
     private final GitLabProjectProcessor projectProcessor;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabInstance gitLabInstance;
+    private final GitLabSyncProperties gitLabProperties;
     private final IdentityProviderLookup identityProviders;
     private final GitLabProjectAdmission admission;
     private final GitLabOrganizationLinkService organizationLinkService;
@@ -69,7 +71,8 @@ public class GitLabGroupSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabGroupProcessor groupProcessor,
             GitLabProjectProcessor projectProcessor,
-            GitLabProperties gitLabProperties,
+            GitLabInstance gitLabInstance,
+            GitLabSyncProperties gitLabProperties,
             IdentityProviderLookup identityProviders,
             GitLabProjectAdmission admission,
             GitLabOrganizationLinkService organizationLinkService) {
@@ -77,6 +80,7 @@ public class GitLabGroupSyncService {
         this.responseHandler = responseHandler;
         this.groupProcessor = groupProcessor;
         this.projectProcessor = projectProcessor;
+        this.gitLabInstance = gitLabInstance;
         this.gitLabProperties = gitLabProperties;
         this.identityProviders = identityProviders;
         this.admission = admission;
@@ -127,7 +131,7 @@ public class GitLabGroupSyncService {
 
         try {
             String effectiveUrl =
-                    serverUrl == null || serverUrl.isBlank() ? gitLabProperties.defaultServerUrl() : serverUrl;
+                    serverUrl == null || serverUrl.isBlank() ? gitLabInstance.defaultServerUrl() : serverUrl;
             long providerId = identityProviders
                     .findId(IdentityProviderType.GITLAB, effectiveUrl)
                     .orElseThrow(() -> new IllegalStateException(

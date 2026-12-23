@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequ
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -84,10 +83,9 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             IssueRepository issueRepository,
             UserRepository userRepository,
             LabelRepository labelRepository,
-            GitLabProperties gitLabProperties,
             ApplicationEventPublisher eventPublisher,
             GitLabItemIdentity identity) {
-        super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
+        super(gitLabUserService, userRepository, labelRepository);
         this.pullRequestRepository = pullRequestRepository;
         this.writer = writer;
         this.readiness = readiness;

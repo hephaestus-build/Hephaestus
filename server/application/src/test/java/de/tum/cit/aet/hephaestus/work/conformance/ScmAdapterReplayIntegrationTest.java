@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.GitHubMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.GitHubMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProcessor;
@@ -53,7 +55,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -85,7 +86,10 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private static final String PROJECT = OWNER + "/sample";
 
     @Autowired
-    private GitLabProperties gitLabProperties;
+    private GitLabInstance gitLabInstance;
+
+    @Autowired
+    private GitLabSyncProperties gitLabProperties;
 
     @Autowired
     private ApplicationContext context;
@@ -164,7 +168,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             IdentityProvider provider = github
                     ? IdentityProviderFixtures.gitHub(providers)
                     : providers.saveAndFlush(
-                            new IdentityProvider(IdentityProviderType.GITLAB, gitLabProperties.defaultServerUrl()));
+                            new IdentityProvider(IdentityProviderType.GITLAB, gitLabInstance.defaultServerUrl()));
             workspace = github
                     ? WorkspaceTestFixtures.persistInstallationWorkspace(
                             workspaces, connections, WorkspaceTestFixtures.installationWorkspace(701, OWNER), 701)
@@ -172,7 +176,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                             workspaces,
                             connections,
                             WorkspaceTestFixtures.gitLabPatWorkspace(OWNER),
-                            gitLabProperties.defaultServerUrl());
+                            gitLabInstance.defaultServerUrl());
             var project = new Repository();
             project.setProviderId(Objects.requireNonNull(provider.getId()));
             project.setNativeId(702L);
@@ -278,7 +282,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                         .issue(new GitLabWebhookRoute(
                                 id,
                                 workspace.getId(),
-                                gitLabProperties.defaultServerUrl(),
+                                gitLabInstance.defaultServerUrl(),
                                 42L,
                                 OWNER,
                                 Objects.requireNonNull(held.registration()),
@@ -288,7 +292,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                                 context,
                                 GitLabWebhookSignatureVerifier.PATH_PREFIX + id + "/" + route.keyId() + "/"
                                         + route.routeId()))
-                        .header("X-Gitlab-Instance", gitLabProperties.defaultServerUrl())
+                        .header("X-Gitlab-Instance", gitLabInstance.defaultServerUrl())
                         .header("X-Gitlab-Token", valid ? route.token() : "invalid");
             }
             int status = signed.contentType(MediaType.APPLICATION_JSON)
@@ -321,7 +325,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                                         context.getBean(GitLabProjectAdmission.class),
                                         mapper,
                                         transactions,
-                                        gitLabProperties.defaultServerUrl())
+                                        gitLabInstance.defaultServerUrl())
                                 .handle(workspace, repository, request.body(), handle);
                     } else {
                         handle.run();

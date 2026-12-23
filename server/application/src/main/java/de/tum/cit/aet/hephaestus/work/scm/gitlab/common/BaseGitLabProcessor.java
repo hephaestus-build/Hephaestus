@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
@@ -61,17 +60,12 @@ public abstract class BaseGitLabProcessor {
     protected final GitLabUserService gitLabUserService;
     protected final UserRepository userRepository;
     protected final LabelRepository labelRepository;
-    protected final GitLabProperties gitLabProperties;
 
     protected BaseGitLabProcessor(
-            GitLabUserService gitLabUserService,
-            UserRepository userRepository,
-            LabelRepository labelRepository,
-            GitLabProperties gitLabProperties) {
+            GitLabUserService gitLabUserService, UserRepository userRepository, LabelRepository labelRepository) {
         this.gitLabUserService = gitLabUserService;
         this.userRepository = userRepository;
         this.labelRepository = labelRepository;
-        this.gitLabProperties = gitLabProperties;
     }
 
     // User Resolution

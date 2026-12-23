@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -76,7 +77,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -200,7 +200,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private GitLabProjectSyncService projects;
 
     @Autowired
-    private GitLabProperties gitLabProperties;
+    private GitLabInstance gitLabInstance;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -348,7 +348,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace own = workspace("unresolved-stop", persistUser("unresolved-owner"));
         own.setRepositorySelection(RepositorySelection.ALL);
         workspaces.saveAndFlush(own);
-        String origin = gitLabProperties.defaultServerUrl();
+        String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
@@ -383,7 +383,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldAddAnUnmirroredProjectWithoutClearingAnotherProjectsStop() {
         Workspace own = workspace("unrelated-pending-add", persistUser("unrelated-add-owner"));
-        String origin = gitLabProperties.defaultServerUrl();
+        String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
@@ -418,7 +418,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldResolveExplicitReincludeAfterStopDeletesTheLastMirror() {
         Workspace own = workspace("orphan-reinclude", persistUser("orphan-include-owner"));
-        String origin = gitLabProperties.defaultServerUrl();
+        String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
@@ -447,7 +447,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldResolveExplicitReincludeAfterRemoveDeletesTheLastKeptMirror() {
         Workspace own = workspace("kept-reinclude", persistUser("kept-include-owner"));
-        String origin = gitLabProperties.defaultServerUrl();
+        String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
@@ -708,7 +708,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         User owner = persistUser("held-project-event-owner");
         Workspace own = workspace("held-project-event", owner);
         Workspace other = workspace("held-project-event-shared", owner);
-        String origin = gitLabProperties.defaultServerUrl();
+        String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));

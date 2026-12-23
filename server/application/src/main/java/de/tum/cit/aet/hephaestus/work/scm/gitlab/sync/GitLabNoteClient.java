@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -38,13 +38,13 @@ public class GitLabNoteClient {
     private static final int MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
     private final GitLabTokenService tokens;
-    private final GitLabProperties properties;
+    private final GitLabSyncProperties properties;
     private final GitLabItemIdentity identity;
     private final WebClient client;
 
     public GitLabNoteClient(
             GitLabTokenService tokens,
-            GitLabProperties properties,
+            GitLabSyncProperties properties,
             GitLabWebClients builder,
             GitLabItemIdentity identity) {
         this.tokens = tokens;

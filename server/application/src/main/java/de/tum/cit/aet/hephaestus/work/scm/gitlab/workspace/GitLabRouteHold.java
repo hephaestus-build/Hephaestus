@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +27,7 @@ class GitLabRouteHold {
     private final SourceConnections sources;
     private final WorkspaceLookup workspaces;
     private final WorkspaceScopeFilter workspaceScopeFilter;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabInstance gitLabInstance;
 
     /**
      * Why the held connection is not the active GitLab connection of group {@code groupId} at {@code groupPath}.
@@ -52,7 +52,7 @@ class GitLabRouteHold {
         if (status != Workspace.WorkspaceStatus.ACTIVE || !workspaceScopeFilter.isWorkspaceAllowed(workspace)) {
             return "workspaceInactive";
         }
-        if (!source.isAt(gitLabProperties.defaultServerUrl())) {
+        if (!source.isAt(gitLabInstance.defaultServerUrl())) {
             return "instanceMismatch";
         }
         String accountLogin = workspace.getAccountLogin();

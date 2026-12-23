@@ -1,8 +1,7 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
+package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,10 +11,10 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
 
 @Tag("unit")
-class GitLabPropertiesTest {
+class GitLabInstancePropertiesTest {
     private static final String DEFAULT_SERVER_URL = "hephaestus.integration.gitlab.default-server-url=";
 
-    @EnableConfigurationProperties(GitLabProperties.class)
+    @EnableConfigurationProperties(GitLabInstanceProperties.class)
     static class TestConfiguration {}
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()

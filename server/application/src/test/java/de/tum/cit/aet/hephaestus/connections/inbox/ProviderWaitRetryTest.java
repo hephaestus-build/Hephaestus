@@ -16,12 +16,12 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -123,13 +123,14 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         when(client.documentName(anyString())).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));
-        var settings = mock(GitLabProperties.class);
+        var settings = mock(GitLabSyncProperties.class);
         when(settings.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
         var beans = new StaticListableBeanFactory();
         beans.addBean("clients", clients);
         beans.addBean(
                 "handler", new GitLabGraphQlResponseHandler(new GitLabExceptionClassifier(new SimpleMeterRegistry())));
         var users = new GitLabUserService(
+                mock(),
                 mock(),
                 mock(),
                 settings,
