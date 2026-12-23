@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.resource.MonitoredRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -97,14 +98,15 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
 
     /** Resolve monitors by provider-stable id across workspaces; a renamed path cannot serve as the lookup key. */
     @WorkspaceAgnostic(
-            "A provider event fans out to every workspace that monitors the repository, by its provider-stable id")
+            "A provider event and the commit link correction reach every workspace that monitors a repository, by its"
+                    + " provider-stable id")
     @Query(
-            value = "SELECT rtm.* FROM repository_to_monitor rtm WHERE rtm.native_id = :nativeId"
+            value = "SELECT rtm.* FROM repository_to_monitor rtm WHERE rtm.native_id IN (:nativeIds)"
                     + " AND "
                     + MonitoredRepositoryScope.NATIVE_RTM_SOURCE_PROVIDER,
             nativeQuery = true)
-    List<RepositoryToMonitor> findByNativeIdOnSourceProvider(
-            @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+    List<RepositoryToMonitor> findByNativeIdsOnSourceProvider(
+            @Param("nativeIds") Collection<Long> nativeIds, @Param("providerId") Long providerId);
 
     /**
      * A stored id is foreign only with a verified own-provider replacement and no own-provider

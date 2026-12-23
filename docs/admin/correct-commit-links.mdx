@@ -22,13 +22,19 @@ The correction job runs by default.
 
 1. Read `commit_identity_pending`.
    The queue shrinks as the provider answers.
-2. Read `commit_identity_resolutions_total` by `outcome`:
+2. Read `commit_identity_waiting_for_connection`.
+   It counts the emails of repositories that no usable connection reads now.
+   A connection is not usable while the provider refuses its credential or pauses its installation.
+   The emails of a repository that no workspace monitors also count here.
+   All these emails wait and spend no attempt. When a connection works again, they move to `commit_identity_pending` on the next run.
+3. Read `commit_identity_resolutions_total` by `outcome`:
    - `resolved`: the provider named an account, and the links follow it.
    - `no_account`: no account owns the email, so the links are cleared.
    - `erased`: the provider named an erased account, so the links are cleared.
    - `skipped`: another attempt already finished the email. No link changed.
-   - `retry` and `unanswered`: no answer came. No link changed. After 5 attempts, the email leaves the queue.
-   - `deferred`: the provider limited its rate or could not be reached, so the email waits.
+   - `retry` and `unanswered`: the provider replied, but the reply did not settle the email. `retry` also counts an answer that Hephaestus could not store. No link changed. After 5 attempts, the email leaves the queue.
+   - `deferred`: the provider limited its rate, could not be reached or refused the credential, so the email waits.
+     After a refused credential, the email spends no attempt. The job asks nothing more with that credential in the same run.
      After a rate limit, the email waits until the provider's reset and spends no attempt.
      After a 5xx reply, a timeout, or a failed connection, it waits five minutes.
      Such a failure spends an attempt, but never the last one. So the other repositories of the connection get their turn first.
@@ -37,14 +43,16 @@ The correction job runs by default.
      The job can read a shared repository through another active connection with no pause.
      If you replace a paused credential, the job can retry the deferred emails on its next run.
 
-   A GitLab credential can be replaced or removed while the job reads a batch.
+   A credential can be replaced or removed while the job reads a batch.
    The job then keeps the answers it has and asks for the other emails through another active connection.
    Those emails spend no attempt in that run.
 
 ## Check that it worked
 
 1. `commit_identity_pending` falls to 0.
-2. Open a commit that had a wrong link.
+2. `commit_identity_waiting_for_connection` is 0. If it is not, repair the connection that monitors the repositories.
+   The emails of a repository that no workspace monitors need no repair.
+3. Open a commit that had a wrong link.
    Its author links to the account that the provider named.
 
 ## Undo
@@ -70,53 +78,40 @@ To resume it, set the value to `true` again.
 
 ### Ask again for emails that ended unanswered
 
-**Cause:** The provider replied to 5 attempts without an answer, or no connection could read the repository. So the emails left the queue as `UNANSWERED`.
-In 1.0.0-rc.31 and earlier, each email that no GitHub account owns also ended this way. Its links were not cleared.
+**Cause:** At the last of 5 attempts, the provider replied without an answer, for example because the credential cannot read the repository. So the emails left the queue as `UNANSWERED`.
 `HephaestusCommitIdentityResolutionUnanswered` fires.
-A 5xx reply, a timeout, or a failed connection does not end an email: the email stays in the queue as `deferred`.
+A 5xx reply, a timeout, a failed connection, a rate limit, or a refused credential does not end an email.
+The email stays in the queue.
 
 **Fix:**
 
-1. Read the `Commit identity correction failed` log record for the queue ID and the cause.
-2. Fix the cause, for example the connection that monitors the repository.
-3. On the `UNANSWERED` rows of the repositories that the cause affected, set `state` to `PENDING`, `attempts` to 0 and `finished_at` to NULL. Preview the rows first, and update in a transaction, as in [Ask again after an upgrade](#ask-again-after-an-upgrade-from-100-rc16-or-earlier).
-
-**Check:** `commit_identity_pending` rises, then falls as the provider answers.
-
-### Ask again after an upgrade from 1.0.0-rc.16 or earlier
-
-**Cause:** GitHub could not read one commit of a batch of up to 50, for example a commit that a force-push removed. Earlier releases then dropped the answers for the whole batch. So the other emails of the repository also used their 5 attempts and left the queue as `UNANSWERED`.
-
-**Fix:** After the upgrade, ask again only for the GitHub emails that ended unanswered while the earlier release ran.
-Run the steps in one `psql` session as the database owner.
-
-1. Set the window: from the start of the earlier release to the upgrade, for example `'2026-11-24 20:00Z'` and `'2026-11-25 20:00Z'`.
-2. Preview the rows. Write down the IDs of the repositories that the earlier release affected, and check that each count is plausible:
+1. Read the `Stopped a commit actor read`, `GitLab commit identity read failed` and `Commit identity correction failed` log records for the cause.
+2. Fix the cause, for example the access of the credential to the repository.
+3. Open one `psql` session as the database owner.
+   Set the window in which the emails ended, for example `'2026-11-24 20:00Z'` and `'2026-11-25 20:00Z'`.
+4. Preview the rows. Write down the IDs of the repositories that the cause affected, and check that each count is plausible:
 
    ```sql
-   SELECT q.repository_id, r.name_with_owner, count(*)
+   SELECT q.repository_id, p.type, r.name_with_owner, count(*)
      FROM commit_identity_resolution q
      JOIN repository r ON r.id = q.repository_id
-     JOIN identity_provider p ON p.id = r.provider_id AND p.type = 'GITHUB'
+     JOIN identity_provider p ON p.id = r.provider_id
     WHERE q.state = 'UNANSWERED' AND q.finished_at BETWEEN '<from>' AND '<to>'
-    GROUP BY 1, 2 ORDER BY 3 DESC;
+    GROUP BY 1, 2, 3 ORDER BY 4 DESC;
    ```
 
-3. Queue the rows of those repositories again in a transaction. Clear `finished_at` with the attempts:
+5. Queue the rows of those repositories again in a transaction. Clear `finished_at` with the attempts:
 
    ```sql
    BEGIN;
-   UPDATE commit_identity_resolution q SET state = 'PENDING', attempts = 0, finished_at = NULL
-     FROM repository r, identity_provider p
-    WHERE r.id = q.repository_id AND p.id = r.provider_id AND p.type = 'GITHUB'
-      AND q.repository_id IN (<repository IDs>)
-      AND q.state = 'UNANSWERED' AND q.finished_at BETWEEN '<from>' AND '<to>';
+   UPDATE commit_identity_resolution SET state = 'PENDING', attempts = 0, finished_at = NULL
+    WHERE repository_id IN (<repository IDs>)
+      AND state = 'UNANSWERED' AND finished_at BETWEEN '<from>' AND '<to>';
    ```
 
    Compare the count that the update reports with the sum of the preview counts of those repositories.
    Run `COMMIT` if they match, otherwise `ROLLBACK`.
 
-A row asks GitHub about the same commit again. The emails of a commit that GitHub cannot read end `UNANSWERED` again after 5 attempts.
-GitLab rows stay as they are: GitLab reads each commit alone, so the earlier release did not drop its answers.
+A row asks the provider about the same commit again. The emails of a commit that the provider cannot read end `UNANSWERED` again after 5 attempts.
 
-**Check:** `commit_identity_resolutions_total` counts `resolved` or `no_account` again, and `commit_identity_pending` falls.
+**Check:** `commit_identity_pending` rises, then falls as the provider answers. `commit_identity_resolutions_total` counts `resolved` or `no_account` again.

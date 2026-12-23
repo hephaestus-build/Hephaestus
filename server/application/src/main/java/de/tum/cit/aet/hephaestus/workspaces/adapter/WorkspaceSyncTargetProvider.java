@@ -35,7 +35,9 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -161,13 +163,18 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     @Override
-    public List<Long> getActiveScopesForRepository(long repositoryNativeId, long providerId) {
-        return repositoryToMonitorRepository.findByNativeIdOnSourceProvider(repositoryNativeId, providerId).stream()
-                .map(RepositoryToMonitor::getWorkspace)
-                .filter(Objects::nonNull)
-                .map(Workspace::getId)
-                .filter(this::activeForSync)
-                .toList();
+    public Map<Long, List<Long>> getActiveScopesForRepositories(long providerId, Collection<Long> repositoryNativeIds) {
+        Map<Long, Boolean> active = new HashMap<>();
+        Map<Long, List<Long>> scopes = new HashMap<>();
+        if (repositoryNativeIds.isEmpty()) return scopes;
+        for (var monitor :
+                repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(repositoryNativeIds, providerId)) {
+            var workspace = monitor.getWorkspace();
+            if (workspace == null || !active.computeIfAbsent(workspace.getId(), this::activeForSync)) continue;
+            scopes.computeIfAbsent(monitor.getNativeId(), _ -> new ArrayList<>())
+                    .add(workspace.getId());
+        }
+        return scopes;
     }
 
     @Override
@@ -678,7 +685,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         // reusing the single
         // re-key/consumer-refresh body so webhook healing and reconcile healing cannot diverge.
         for (RepositoryToMonitor rtm :
-                repositoryToMonitorRepository.findByNativeIdOnSourceProvider(nativeId, providerId)) {
+                repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(List.of(nativeId), providerId)) {
             reconcileSyncTargetInTransaction(rtm.getId(), nativeId, newNameWithOwner);
         }
     }

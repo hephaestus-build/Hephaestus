@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.CredentialGeneration;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Pause;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Question;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService.CommitActor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
@@ -126,23 +126,13 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     @Test
     void shouldDeferEveryUnansweredCommitOfAThrottledReadThoughTheQuotaLooksFree() {
         // A secondary limit, or a throttle answered with HTTP 200, while the tracked primary quota still has room.
-        Instant deadline = Instant.now().plus(Duration.ofMinutes(3));
+        var pause = new Pause(Instant.now().plus(Duration.ofMinutes(3)), new CredentialGeneration(1L, 0L));
         when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
-                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), deadline));
+                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), pause));
 
         var batch = provider.answer("o/r", 1L, 9L, connection, Set.of(QUESTION));
         assertThat(batch.answers()).isEmpty();
-        assertThat(batch.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L)));
-    }
-
-    @Test
-    void shouldSayThatAnOutageStoppedTheRead() {
-        Instant deadline = Instant.now().plus(Duration.ofMinutes(1));
-        when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
-                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), deadline, true));
-
-        assertThat(provider.answer("o/r", 1L, 9L, connection, Set.of(QUESTION)).stop())
-                .isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L), Pause.Cause.OUTAGE));
+        assertThat(batch.stop()).isEqualTo(pause);
     }
 
     @Test
@@ -151,7 +141,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
         local.setId(3L);
         when(users.ensureExists(any(), any())).thenReturn(local);
         Question committer = new Question(SHA, "committer@example.com");
-        Instant deadline = Instant.now().plus(Duration.ofMinutes(3));
+        var pause = new Pause(Instant.now().plus(Duration.ofMinutes(3)), new CredentialGeneration(1L, 0L));
         // Under the throttle, the committer's null user is no answer, and the author's account is one.
         when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
                 .thenReturn(new CommitAuthorEnrichmentService.CommitActors(
@@ -160,13 +150,13 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
                                 List.of(
                                         new CommitActor("someone@example.com", account(2L), true),
                                         new CommitActor("committer@example.com", null, false))),
-                        deadline));
+                        pause));
 
         var mixed = provider.answer("o/r", 7L, 9L, connection, new LinkedHashSet<>(List.of(QUESTION, committer)));
         var answered = provider.answer("o/r", 7L, 9L, connection, Set.of(QUESTION));
         assertThat(mixed.answers()).containsExactlyEntriesOf(Map.of(QUESTION, new Answer.Account(3L, 2L)));
         assertThat(answered.answers()).isEqualTo(mixed.answers());
-        assertThat(mixed.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L)));
+        assertThat(mixed.stop()).isEqualTo(pause);
         assertThat(answered.stop()).isEqualTo(mixed.stop());
     }
 }
