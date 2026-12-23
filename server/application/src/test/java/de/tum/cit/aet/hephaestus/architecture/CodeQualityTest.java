@@ -513,9 +513,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // startup cycle (see WorkspaceScopedTables javadoc)
                     "GitLabConnectionSyncStateProvider", // Rate-limit tracker is conditional with the GitLab runtime
                     // beans
-                    "OutlineConnectionSyncStateProvider", // OutlineLimits is
-                    // @ConditionalOnProperty(outline.enabled) — same
-                    // optional-bean break as the GitLab provider
                     "SecurityConfig", // InstalledClientRegistry is server-role only; the CORS configuration
                     // it contributes origins to is built on every runtime role
                     "ConnectionErasures", // Breaks the circular reference with each module that erases its rows

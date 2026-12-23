@@ -7,7 +7,6 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -42,9 +41,10 @@ class RemoteCallTransactionArchTest extends HephaestusArchitectureTest {
             Set.of("cloneRepository", "lsRemoteRepository", "fetch", "push", "pull");
     private static final List<String> BASELINE = List.of();
 
+    /** Every interface that a provider client implements is here, because a caller names the interface. */
     private static final Set<String> EGRESS_TYPES = classes.stream()
-            .filter(type ->
-                    type.isAnnotatedWith(OutboundEgressGateway.class) || type.isEquivalentTo(OutlineApiClient.class))
+            .filter(type -> type.isAnnotatedWith(OutboundEgressGateway.class)
+                    || type.getPackageName().matches(".*\\.connections\\.provider\\.[a-z]+\\.client"))
             .flatMap(type -> type.getAllClassesSelfIsAssignableTo().stream())
             .map(JavaClass::getName)
             .filter(name -> name.startsWith(BASE_PACKAGE + "."))
