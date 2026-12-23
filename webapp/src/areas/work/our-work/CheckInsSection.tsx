@@ -133,7 +133,7 @@ const PROBLEM_TEXT: Record<
 };
 
 /**
- * The check-ins that the person agreed to. Hephaestus sends none, so the section offers no new one,
+ * The check-ins that the person agreed to. Hephaestus sends none yet, so the section offers no new one,
  * and a person without any sees no section. Pause has its reverse, Resume. Edit moves the schedule in
  * place. Stop is final, so it asks first.
  */
@@ -152,7 +152,7 @@ export function CheckInsSection({ state }: CheckInsSectionProps) {
 					Check-ins
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					Hephaestus does not send check-ins, and you cannot add one. Only you see the ones you
+					Hephaestus does not send check-ins yet, and you cannot add one. Only you see the ones you
 					saved, and you can stop them.
 				</p>
 			</div>

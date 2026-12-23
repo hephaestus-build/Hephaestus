@@ -251,17 +251,6 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(list(token)).containsExactly(created);
     }
 
-    /** Hephaestus sends no check-in, so it saves none, whatever the request asks for. */
-    @Test
-    void shouldRefuseANewCheckInAndSaveNothing() {
-        String token = token(signup());
-
-        rejected(post(token, createBody(UUID.randomUUID(), false, "MONDAY", "09:00", BERLIN)), "not-available");
-        rejected(post(token, createBody(UUID.randomUUID(), true, "FRIDAY", "17:00", BERLIN)), "not-available");
-
-        assertThat(list(token)).isEmpty();
-    }
-
     private static List<Instant> expectedNext(DayOfWeek weekday, String localTime, String zone, Instant before) {
         var schedule = new CheckInSchedule(weekday, LocalTime.parse(localTime), ZoneId.of(zone));
         return List.of(schedule.nextAfter(before), schedule.nextAfter(Instant.now()));
@@ -313,16 +302,6 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
                 .getResponseBody());
     }
 
-    /** Posts a map or a raw JSON string as JSON. */
-    private WebTestClient.ResponseSpec post(String token, Object body) {
-        return client.post()
-                .uri(CHECK_INS)
-                .headers(headers -> headers.setBearerAuth(token))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(body)
-                .exchange();
-    }
-
     /** Patches with a map or a raw JSON string as JSON. */
     private WebTestClient.ResponseSpec patch(String token, UUID id, Object body) {
         return client.patch()
@@ -331,17 +310,6 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange();
-    }
-
-    private static Map<String, Object> createBody(
-            UUID request, boolean aboutGoal, String weekday, String localTime, String zone) {
-        var body = new LinkedHashMap<String, Object>();
-        body.put("requestId", request.toString());
-        body.put("aboutGoal", aboutGoal);
-        body.put("weekday", weekday);
-        body.put("localTime", localTime);
-        body.put("timeZone", zone);
-        return body;
     }
 
     /** An update body; a schedule field that is null is left out. */

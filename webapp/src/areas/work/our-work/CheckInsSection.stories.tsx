@@ -65,7 +65,7 @@ const meta = preview.meta({
 /** An active check-in offers Pause; a paused one Resume, its reverse. Nothing adds a check-in. */
 export const ActiveAndPaused = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/does not send check-ins/u)).toBeVisible();
+		await expect(canvas.getByText(/does not send check-ins yet/u)).toBeVisible();
 		await expect(canvas.queryByText(/^Next: /u)).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Add check-in" })).toBeNull();
 		await expect(canvas.getByText("Paused. Resume it to make it active again.")).toBeVisible();

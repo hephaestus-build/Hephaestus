@@ -99,7 +99,7 @@ describe("CheckInsSection", () => {
 	it("says that no check-in is sent, and offers no new one", () => {
 		render(<CheckInsSection state={ready()} />);
 
-		screen.getByText(/does not send check-ins/u);
+		screen.getByText(/does not send check-ins yet/u);
 		expect(screen.queryByRole("button", { name: "Add check-in" })).toBeNull();
 		expect(screen.queryByRole("form")).toBeNull();
 	});
