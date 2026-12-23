@@ -297,7 +297,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<TeamMembership.Role> storedRoles() {
-        return teamMembershipRepository.findAll().stream()
+        return teamRepository.findWithMembershipsById(testTeam.getId()).orElseThrow().getMemberships().stream()
                 .map(TeamMembership::getRole)
                 .toList();
     }
