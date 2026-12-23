@@ -123,10 +123,22 @@ public class WorkspaceScopeFilter {
      */
     public boolean mayMonitor(Workspace workspace, @Nullable IntegrationKind source, RepositoryToMonitor monitor) {
         String nameWithOwner = monitor.getNameWithOwner();
-        boolean allowed = isInside(workspace.getAccountLogin(), nameWithOwner)
-                ? isRepositoryAllowed(workspace, nameWithOwner)
+        return listsAllow(workspace.getAccountLogin(), nameWithOwner)
+                && !isExcluded(nameWithOwner, monitor.getNativeId(), source);
+    }
+
+    /**
+     * Whether the allow-lists let the recurring sync reach a repository that a workspace of {@code account} monitors.
+     * It runs only in a workspace whose own account the lists allow, wherever the repository lies.
+     */
+    public boolean isSynchronized(String account, String nameWithOwner) {
+        return isOrganizationAllowed(account) && listsAllow(account, nameWithOwner);
+    }
+
+    private boolean listsAllow(String account, String nameWithOwner) {
+        return isInside(account, nameWithOwner)
+                ? isGroupRepositoryAllowed(account, nameWithOwner)
                 : isRepositoryAllowed(nameWithOwner);
-        return allowed && !isExcluded(nameWithOwner, monitor.getNativeId(), source);
     }
 
     private boolean isInside(@Nullable String account, String nameWithOwner) {

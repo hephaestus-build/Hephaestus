@@ -20,19 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryToMonitor, Long> {
 
     @WorkspaceAgnostic(
-            "Bounded by the allowed combinations of class, proof state and reason; returns counts and the oldest time"
-                    + " that an active workspace's proof was current, for the instance-wide operator gauges")
+            "Bounded by the monitored repositories: one row with the proof of each, for the instance-wide operator gauges,"
+                    + " which expose only counts and the longest wait")
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.workspaces.RepositoryReadersCount(
-                m.readers.visibilityClass, m.readers.proofState, m.readers.proofReason, COUNT(m),
-                MIN(CASE WHEN w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
-                         THEN (CASE WHEN m.readers.proofState
-                                         = de.tum.cit.aet.hephaestus.workspaces.spi.ProofState.PROVEN
-                                    THEN m.readers.readersSyncedAt ELSE m.proofChangedAt END) END))
+            SELECT new de.tum.cit.aet.hephaestus.workspaces.MonitoredReadersProof(
+                w.status, w.accountLogin, m.nameWithOwner, m.readers.visibilityClass, m.readers.proofState,
+                m.readers.proofReason, m.proofChangedAt, m.readers.readersSyncedAt)
             FROM RepositoryToMonitor m JOIN m.workspace w
-            GROUP BY m.readers.visibilityClass, m.readers.proofState, m.readers.proofReason
             """)
-    List<RepositoryReadersCount> countByReadersProof();
+    List<MonitoredReadersProof> findReadersProofs();
 
     boolean existsByWorkspaceIdAndNameWithOwner(Long workspaceId, String nameWithOwner);
 
