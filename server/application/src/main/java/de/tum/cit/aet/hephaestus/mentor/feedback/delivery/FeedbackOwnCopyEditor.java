@@ -141,7 +141,7 @@ public class FeedbackOwnCopyEditor {
                             owner,
                             copy.getId(),
                             "Hephaestus held back the edit of the copy found on the work.");
-                else transactions.editHeld(workspace, feedbackId, owner, copy.getId());
+                else transactions.withholdEdit(workspace, feedbackId, owner, copy.getId(), null);
                 continue;
             }
             if (!copy.getId().equals(update.copyId())
@@ -158,7 +158,8 @@ public class FeedbackOwnCopyEditor {
             }
             // The lost post that an adopted copy edits is still on the work, so that copy is not withheld as absent.
             if (update.kind() == CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT && !adopted) {
-                transactions.writtenByAnotherAccount(workspace, feedbackId, owner, copy.getId());
+                transactions.withholdEdit(
+                        workspace, feedbackId, owner, copy.getId(), FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
                 continue;
             }
             if (update.kind() == CopyUpdateKind.EDITED && !adopted) {

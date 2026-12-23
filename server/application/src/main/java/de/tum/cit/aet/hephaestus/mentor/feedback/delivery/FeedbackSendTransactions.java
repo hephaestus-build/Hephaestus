@@ -352,28 +352,20 @@ public class FeedbackSendTransactions {
         if (owns(owner)) copies.planRefused(workspaceId, feedbackId, copyId);
     }
 
-    /** Withholds a started edit that the provider refused, because another account wrote the comment. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void writtenByAnotherAccount(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
-        store.lock(workspaceId, feedbackId);
-        if (!owns(owner)) return;
-        var reason = FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT;
-        copies.withholdAbsent(workspaceId, feedbackId, copyId, reason.name());
-        if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, reason));
-    }
-
     /**
-     * Withholds a started edit that was stopped before it left the server, so the comment keeps its earlier words. The
-     * gate names the reason. A started edit is never sent again, and a read cannot tell that it never left.
+     * Withholds a started edit that did not change the comment, so the comment keeps its earlier words. This edit is
+     * not sent again, because a read cannot tell that it changed nothing. Without a {@code reason}, the edit was stopped
+     * before it left the server, and the gate names the reason.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void editHeld(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+    public void withholdEdit(
+            long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, @Nullable FeedbackStopReason reason) {
         var row = store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return;
-        var refusal = store.check(row).reason();
-        var reason = refusal == null ? FeedbackStopReason.DELIVERY_UNCONFIRMED : refusal;
-        copies.withholdAbsent(workspaceId, feedbackId, copyId, reason.name());
-        if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, reason));
+        var refusal = reason == null ? store.check(row).reason() : reason;
+        var named = refusal == null ? FeedbackStopReason.DELIVERY_UNCONFIRMED : refusal;
+        copies.withholdAbsent(workspaceId, feedbackId, copyId, named.name());
+        if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, named));
     }
 
     /**
