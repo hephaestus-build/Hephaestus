@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -83,17 +84,10 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldGiveADonePracticeTheRefusalOfItsObservationUntilTheMembershipIsErased(@Autowired JdbcTemplate jdbc) {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        data.withheldAtCreation(scenario, result);
+        var result = data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
         long workspace = result.getWorkspaceId();
         UUID review = result.getReviewId();
-        jdbc.update("UPDATE review_practice SET status='DONE' WHERE workspace_id=? AND review_id=?", workspace, review);
-        assertThat(jdbc.update(
-                        "UPDATE review_item SET reason='quote_unverified'"
-                                + " WHERE workspace_id=? AND review_id=? AND state='WITHHELD'",
-                        workspace,
-                        review))
-                .isOne();
+        refuseObservationOfASecondPractice(result, jdbc);
         String path = "/practices/items/" + result.getItemId() + "/trace";
         String kept = "$.practices[?(@.practiceSlug=='" + scenario.practice().getSlug() + "')].withheldReasons[*]";
 
@@ -117,6 +111,43 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.practices[*].withheldReasons[*]")
                 .isEmpty();
+    }
+
+    @Test
+    void shouldGiveNoRefusalOfAnObservationOfAPersonalReview(@Autowired JdbcTemplate jdbc) {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        refuseObservationOfASecondPractice(result, jdbc);
+
+        get("/practices/items/" + result.getItemId() + "/trace")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.practices.length()")
+                .isEqualTo(2)
+                .jsonPath("$.practices[*].withheldReasons[*]")
+                .isEmpty();
+        get("/practices/reviews/" + result.getReviewId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.practices.length()")
+                .isEqualTo(2)
+                .jsonPath("$.practices[?(@.reason=='quote_unverified')]")
+                .isEmpty();
+    }
+
+    /** Adds a done practice to the review of {@code result}, whose observation Hephaestus refused. */
+    private void refuseObservationOfASecondPractice(Result result, JdbcTemplate jdbc) {
+        data.withheldAtCreation(scenario, result);
+        long workspace = result.getWorkspaceId();
+        UUID review = result.getReviewId();
+        jdbc.update("UPDATE review_practice SET status='DONE' WHERE workspace_id=? AND review_id=?", workspace, review);
+        assertThat(jdbc.update(
+                        "UPDATE review_item SET reason='quote_unverified'"
+                                + " WHERE workspace_id=? AND review_id=? AND state='WITHHELD'",
+                        workspace,
+                        review))
+                .isOne();
     }
 
     @Test

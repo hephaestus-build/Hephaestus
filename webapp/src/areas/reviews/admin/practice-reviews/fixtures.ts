@@ -2494,10 +2494,8 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		// No review stores a setup or an audience yet: each reads as older (ADR 0167).
 		setup: null,
 		versionKind: scan ? "REPOSITORY_COMMIT" : "ITEM_REVISION",
-		audience: {
-			kind: scan || originOf(review) === "TRIAL" ? "OPERATIONAL" : "PERSONAL",
-			teamProjectId: null,
-		},
+		// The server counts no outcome of a personal review: see personalReview.
+		audience: { kind: "OPERATIONAL", teamProjectId: null },
 		reviewedVersion: null,
 		coverage: coverageOf(practices),
 		change: null,
@@ -2529,6 +2527,16 @@ function hiddenRuntime(runtime: ReviewDetail["runtime"]): ReviewDetail["runtime"
 			})),
 		}
 	);
+}
+
+/** The review of one person's work, as staff read it: every practice with its state, and no outcome. */
+export function personalReview<T extends ReviewSummary>(review: T): T {
+	return {
+		...review,
+		audience: { kind: "PERSONAL", teamProjectId: null },
+		practices: review.practices.map((practice) => ({ ...practice, results: null })),
+		results: null,
+	};
 }
 
 /**

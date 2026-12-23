@@ -1006,22 +1006,12 @@
               "withheld": 0,
               "notReviewed": 0
             },
-            "results": {
-              "met": 1,
-              "notMet": 0,
-              "doesNotApply": 0,
-              "couldNotDetermine": 0
-            },
+            "results": null,
             "script": null,
             "level": "ITEM"
           }
         ],
-        "results": {
-          "met": 1,
-          "notMet": 0,
-          "doesNotApply": 0,
-          "couldNotDetermine": 0
-        },
+        "results": null,
         "feedback": {
           "ready": 0,
           "delivered": 0,
@@ -1098,22 +1088,12 @@
               "withheld": 0,
               "notReviewed": 0
             },
-            "results": {
-              "met": 1,
-              "notMet": 0,
-              "doesNotApply": 0,
-              "couldNotDetermine": 0
-            },
+            "results": null,
             "script": null,
             "level": "ITEM"
           }
         ],
-        "results": {
-          "met": 1,
-          "notMet": 0,
-          "doesNotApply": 0,
-          "couldNotDetermine": 0
-        },
+        "results": null,
         "feedback": {
           "ready": 0,
           "delivered": 0,

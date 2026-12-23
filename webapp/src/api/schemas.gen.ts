@@ -12373,7 +12373,18 @@ export const PracticeTraceEntrySchema = {
 			type: "string",
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewResultCounts",
+					description:
+						"The outcome counts of the review; null without a review, and for a personal review, whose observations are private",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The outcome counts of the review; null without a review, and for a personal review, whose observations are private",
 		},
 		review: {
 			anyOf: [
@@ -15590,13 +15601,15 @@ export const ReviewSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/ReviewResultCounts",
-					description: "The review's outcome counts; null unless contentState is SHOWN",
+					description:
+						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "The review's outcome counts; null unless contentState is SHOWN",
+			description:
+				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 		},
 		startedBy: {
 			anyOf: [
@@ -16005,7 +16018,7 @@ export const ReviewBoundResultSchema = {
 export const ReviewBucketSchema = {
 	type: "object",
 	description:
-		"One UTC day, week or month. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.",
+		"One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.",
 	properties: {
 		feedback: {
 			type: ["null", "integer"],
@@ -16286,13 +16299,15 @@ export const ReviewDetailSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/ReviewResultCounts",
-					description: "The review's outcome counts; null unless contentState is SHOWN",
+					description:
+						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "The review's outcome counts; null unless contentState is SHOWN",
+			description:
+				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 		},
 		reviewedVersion: {
 			anyOf: [
@@ -17149,7 +17164,7 @@ export const ReviewOriginSchema = {
 export const ReviewOverviewSchema = {
 	type: "object",
 	description:
-		"Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact.",
+		"Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.",
 	properties: {
 		bucket: {
 			$ref: "#/components/schemas/TimeBucketSize",
@@ -17291,7 +17306,7 @@ export const ReviewPairSchema = {
 			type: ["string", "null"],
 			format: "uuid",
 			description:
-				"The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation of a team review that the reader may not read.",
+				"The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review, or of a team that the reader is not in.",
 		},
 		status: {
 			$ref: "#/components/schemas/ReviewPairStatus",
@@ -17357,7 +17372,18 @@ export const ReviewPracticeSchema = {
 			type: ["string", "null"],
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewResultCounts",
+					description:
+						"The practice's outcome counts; null for a personal review, whose observations are private",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The practice's outcome counts; null for a personal review, whose observations are private",
 		},
 		script: {
 			anyOf: [
@@ -17391,7 +17417,7 @@ export const ReviewPracticeSchema = {
 export const ReviewPracticeCountsSchema = {
 	type: "object",
 	description:
-		"One practice's counts. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.",
+		"One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.",
 	properties: {
 		feedback: {
 			anyOf: [
@@ -18671,13 +18697,15 @@ export const ReviewSummarySchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/ReviewResultCounts",
-					description: "The review's outcome counts; null unless contentState is SHOWN",
+					description:
+						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "The review's outcome counts; null unless contentState is SHOWN",
+			description:
+				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 		},
 		reviewedVersion: {
 			anyOf: [

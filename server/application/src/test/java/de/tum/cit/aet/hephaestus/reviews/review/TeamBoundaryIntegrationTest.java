@@ -129,12 +129,14 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveTeamReviewsOutOfTheItemTrace() {
-        Result ofNoTeam = ended(data.result(scm, ResultOutcome.MET, hourAgo().minusSeconds(60)));
+        Result ofNoTeam =
+                ended(data.operationalResult(scm, ResultOutcome.MET, hourAgo().minusSeconds(60)));
         Result ofTeam = teamResult(teamA);
         long ws = scm.workspace().getId();
         long item = scm.item().getId();
 
-        assertThat(results.findOutsideTeamReviews(ws, item))
+        assertThat(results.findOfItemForStaff(
+                        ws, item, TeamContent.NONE.teamsParameter(), TeamContent.NONE.endedReviewsParameter()))
                 .extracting(Result::getId)
                 .containsExactly(ofNoTeam.getId());
         assertThat(traces.reviewsForItem(

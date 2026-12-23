@@ -6259,7 +6259,10 @@ export type PracticeTraceEntry = {
 	about: AboutRole | null;
 	feedbackMode: FeedbackMode;
 	practiceSlug: string;
-	results: ReviewResultCounts;
+	/**
+	 * The outcome counts of the review; null without a review, and for a personal review, whose observations are private
+	 */
+	results: ReviewResultCounts | null;
 	review: ReviewRef | null;
 	reviewOn: ReviewOn;
 	withheldReasons: Array<ReasonCount>;
@@ -7587,7 +7590,7 @@ export type Review = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
 	startedBy: ItemEvent | null;
@@ -7720,7 +7723,7 @@ export type ReviewBoundResult = {
 };
 
 /**
- * One UTC day, week or month. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ * One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
  */
 export type ReviewBucket = {
 	feedback: null | number;
@@ -7823,7 +7826,7 @@ export type ReviewDetail = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
 	reviewedVersion: ReviewedVersion | null;
@@ -8085,7 +8088,7 @@ export type ReviewOn = {
 export type ReviewOrigin = string;
 
 /**
- * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact.
+ * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.
  */
 export type ReviewOverview = {
 	bucket: TimeBucketSize;
@@ -8132,7 +8135,7 @@ export type ReviewPair = {
 	 */
 	reason: string | null;
 	/**
-	 * The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation of a team review that the reader may not read.
+	 * The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review, or of a team that the reader is not in.
 	 */
 	resultId: string | null;
 	status: ReviewPairStatus;
@@ -8159,13 +8162,16 @@ export type ReviewPractice = {
 	practiceSlug: string;
 	practiceVersionId: string | null;
 	reason: string | null;
-	results: ReviewResultCounts;
+	/**
+	 * The practice's outcome counts; null for a personal review, whose observations are private
+	 */
+	results: ReviewResultCounts | null;
 	script: PracticeScriptRun | null;
 	status: ReviewPracticeStatus;
 };
 
 /**
- * One practice's counts. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ * One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
  */
 export type ReviewPracticeCounts = {
 	feedback: ReviewOverviewFeedbackCounts | null;
@@ -8528,7 +8534,7 @@ export type ReviewSummary = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
 	reviewedVersion: ReviewedVersion | null;

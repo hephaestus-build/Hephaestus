@@ -18371,9 +18371,10 @@ paths:
         \ it, results by when they were recorded and feedback by when it was created.\
         \ The range is split into UTC days, weeks or months, by its length. A count\
         \ read from 1 to 4 reviews is null, as is a total that could reveal it. Queued\
-        \ and running counts are exact. The range is widened to whole UTC days: from\
-        \ rounds down and to rounds up to a UTC midnight, and the response's from\
-        \ and to give the range counted."
+        \ and running counts are exact. Results and the counts by practice leave out\
+        \ personal reviews. The range is widened to whole UTC days: from rounds down\
+        \ and to rounds up to a UTC midnight, and the response's from and to give\
+        \ the range counted."
       operationId: getReviewOverview
       parameters:
       - description: Workspace slug
@@ -33209,7 +33210,13 @@ components:
         practiceSlug:
           type: string
         results:
-          $ref: "#/components/schemas/ReviewResultCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewResultCounts"
+            description: "The outcome counts of the review; null without a review,\
+              \ and for a personal review, whose observations are private"
+          - type: "null"
+          description: "The outcome counts of the review; null without a review, and\
+            \ for a personal review, whose observations are private"
         review:
           anyOf:
           - $ref: "#/components/schemas/ReviewRef"
@@ -35857,10 +35864,11 @@ components:
         results:
           anyOf:
           - $ref: "#/components/schemas/ReviewResultCounts"
-            description: The review's outcome counts; null unless contentState is
-              SHOWN
+            description: "The review's outcome counts; null unless contentState is\
+              \ SHOWN, and for a personal review, whose observations are private"
           - type: "null"
-          description: The review's outcome counts; null unless contentState is SHOWN
+          description: "The review's outcome counts; null unless contentState is SHOWN,\
+            \ and for a personal review, whose observations are private"
         startedBy:
           anyOf:
           - $ref: "#/components/schemas/ItemEvent"
@@ -36193,10 +36201,10 @@ components:
       - unverifiableReason
     ReviewBucket:
       type: object
-      description: "One UTC day, week or month. A count read from 1 to 4 reviews is\
-        \ null. A total can be null when a part is withheld in this response. 0 is\
-        \ shown when its group is shown. When the whole bucket is withheld, every\
-        \ count is null, including 0."
+      description: "One UTC day, week or month. Its results leave out personal reviews.\
+        \ A count read from 1 to 4 reviews is null. A total can be null when a part\
+        \ is withheld in this response. 0 is shown when its group is shown. When the\
+        \ whole bucket is withheld, every count is null, including 0."
       properties:
         feedback:
           type:
@@ -36438,10 +36446,11 @@ components:
         results:
           anyOf:
           - $ref: "#/components/schemas/ReviewResultCounts"
-            description: The review's outcome counts; null unless contentState is
-              SHOWN
+            description: "The review's outcome counts; null unless contentState is\
+              \ SHOWN, and for a personal review, whose observations are private"
           - type: "null"
-          description: The review's outcome counts; null unless contentState is SHOWN
+          description: "The review's outcome counts; null unless contentState is SHOWN,\
+            \ and for a personal review, whose observations are private"
         reviewedVersion:
           anyOf:
           - $ref: "#/components/schemas/ReviewedVersion"
@@ -37114,7 +37123,7 @@ components:
       type: object
       description: "Counts for one window. 0 is shown when its group is shown. Every\
         \ count in a withheld group is null, including 0. Queued and running counts\
-        \ are exact."
+        \ are exact. Results leave out personal reviews."
       properties:
         bucket:
           $ref: "#/components/schemas/TimeBucketSize"
@@ -37257,7 +37266,8 @@ components:
           format: uuid
           description: "The observation of a judged pair, or the reused observation\
             \ of a reused pair. Null for every other status, and for an observation\
-            \ of a team review that the reader may not read."
+            \ that the reader may not read: one of a personal review, or of a team\
+            \ that the reader is not in."
         status:
           $ref: "#/components/schemas/ReviewPairStatus"
       required:
@@ -37326,7 +37336,13 @@ components:
           - string
           - "null"
         results:
-          $ref: "#/components/schemas/ReviewResultCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewResultCounts"
+            description: "The practice's outcome counts; null for a personal review,\
+              \ whose observations are private"
+          - type: "null"
+          description: "The practice's outcome counts; null for a personal review,\
+            \ whose observations are private"
         script:
           anyOf:
           - $ref: "#/components/schemas/PracticeScriptRun"
@@ -37347,9 +37363,9 @@ components:
       - status
     ReviewPracticeCounts:
       type: object
-      description: One practice's counts. A row read from 1 to 4 reviews is withheld.
-        A breakdown that could reveal a withheld bucket is also null. Rows with both
-        breakdowns withheld come after the shown rows.
+      description: "One practice's counts, without personal reviews. A row read from\
+        \ 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket\
+        \ is also null. Rows with both breakdowns withheld come after the shown rows."
       properties:
         feedback:
           anyOf:
@@ -38399,10 +38415,11 @@ components:
         results:
           anyOf:
           - $ref: "#/components/schemas/ReviewResultCounts"
-            description: The review's outcome counts; null unless contentState is
-              SHOWN
+            description: "The review's outcome counts; null unless contentState is\
+              \ SHOWN, and for a personal review, whose observations are private"
           - type: "null"
-          description: The review's outcome counts; null unless contentState is SHOWN
+          description: "The review's outcome counts; null unless contentState is SHOWN,\
+            \ and for a personal review, whose observations are private"
         reviewedVersion:
           anyOf:
           - $ref: "#/components/schemas/ReviewedVersion"

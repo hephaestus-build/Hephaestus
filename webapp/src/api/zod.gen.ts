@@ -4909,7 +4909,7 @@ export const zReviewBoundFeedback = z.object({
 });
 
 /**
- * One UTC day, week or month. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ * One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
  */
 export const zReviewBucket = z.object({
 	feedback: z
@@ -5277,7 +5277,7 @@ export const zOffsetPageDtoReviewFeedback = z.object({
 });
 
 /**
- * One practice's counts. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ * One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
  */
 export const zReviewPracticeCounts = z.object({
 	feedback: zReviewOverviewFeedbackCounts.nullable(),
@@ -5549,7 +5549,7 @@ export const zPracticeTraceEntry = z.object({
 	about: zAboutRole.nullable(),
 	feedbackMode: zFeedbackMode,
 	practiceSlug: z.string(),
-	results: zReviewResultCounts,
+	results: zReviewResultCounts.nullable(),
 	review: zReviewRef.nullable(),
 	reviewOn: zReviewOn,
 	withheldReasons: z.array(zReasonCount),
@@ -6160,7 +6160,7 @@ export const zReviewPractice = z.object({
 		.regex(/^[1-9][0-9]*$/)
 		.nullable(),
 	reason: z.string().nullable(),
-	results: zReviewResultCounts,
+	results: zReviewResultCounts.nullable(),
 	script: zPracticeScriptRun.nullable(),
 	status: zReviewPracticeStatus,
 });
@@ -7236,7 +7236,7 @@ export const zTeamWorkRetention = z.object({
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
 /**
- * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact.
+ * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.
  */
 export const zReviewOverview = z.object({
 	bucket: zTimeBucketSize,
