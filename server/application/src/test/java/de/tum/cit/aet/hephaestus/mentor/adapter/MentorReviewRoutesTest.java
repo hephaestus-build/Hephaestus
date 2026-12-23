@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -57,7 +58,7 @@ class MentorReviewRoutesTest {
         when(modelRoutes.route(WORKSPACE, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(workspace));
     }
 
-    /** A person's review routes to the model that their own review job would use, within their AI choice. */
+    /** A person's review routes to the model of the review job itself, by the same rule for their AI choice. */
     @Test
     void shouldAdmitAPersonsReviewOnTheirOwnRoute() {
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(admitted(ModelCatalog.WORKSPACE, 11L, 12L));
@@ -147,6 +148,7 @@ class MentorReviewRoutesTest {
         assertThat(routes.routes(PERSON, REVIEW, frozen(ModelCatalog.WORKSPACE, 11L, 12L)))
                 .isFalse();
         verify(modelRoutes, never()).route(anyLong(), any(), any());
+        verify(modelRoutes, never()).routeForPeople(anyLong(), any(), any());
     }
 
     /** A person with no permitted model, a model that is gone, or a route that names no model, has no route. */
@@ -244,7 +246,8 @@ class MentorReviewRoutesTest {
     }
 
     private void routesPersonTo(@Nullable ModelRoute route) {
-        when(modelRoutes.route(WORKSPACE, RunModelUse.PRACTICE_REVIEW, ACCOUNT)).thenReturn(Optional.ofNullable(route));
+        when(modelRoutes.routeForPeople(WORKSPACE, RunModelUse.PRACTICE_REVIEW, List.of(ACCOUNT)))
+                .thenReturn(Optional.ofNullable(route));
     }
 
     private ModelRoute route(UsageFundingSource scope, long model, long connection) {

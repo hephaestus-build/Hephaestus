@@ -2121,8 +2121,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             mayHaveMentor(review);
             long account = review.developerId();
             var cases = List.of(
-                    Map.entry(
-                            "UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", "AUTHOR_NOT_CONSENTING"),
                     Map.entry("UPDATE account SET ai_choice='NO_AI' WHERE id=?", "AUTHOR_NOT_CONSENTING"),
                     Map.entry("UPDATE account SET status='UNCLAIMED' WHERE id=?", "AUTHOR_INACTIVE"),
                     Map.entry("UPDATE account SET status='BLOCKED' WHERE id=?", "OWNER_REFUSED"),
@@ -2199,20 +2197,33 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** Only No AI keeps a person's feedback from the mentor: a missing choice does not (ADR 0160, 2026-12-23). */
+    @Test
+    void shouldPinTheMentorWhenTheAuthorMadeNoAiChoice() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            unpinnedAndStaged(review);
+            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            withMentorSelected(review, () -> seal(review));
+            assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
+            assertThat(mentorEvents(review)).hasSize(1);
+            assertThat(workPlaceEvents(review)).isEmpty();
+        }
+    }
+
     /**
      * ADR 0160, amendment of 2026-12-08, confirmation 1: a work place's seal writes one reference to the inbox of the
      * reviewed item's work place, with no account, and no row that an account owns.
      */
     @Test
-    void shouldPinTheWorkPlaceAndWriteOneInboxReferenceWhenTheAuthorMadeNoAiChoice() {
+    void shouldPinTheWorkPlaceAndWriteOneInboxReferenceWhenTheAuthorHasNotSignedIn() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
-            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
             withMentorSelected(review, () -> {
                 seal(review);
                 seal(review);
             });
-            assertThat(producer(review)).containsExactly("WORK_PLACE", "AUTHOR_NOT_CONSENTING", "WORK_PLACE");
+            assertThat(producer(review)).containsExactly("WORK_PLACE", "AUTHOR_INACTIVE", "WORK_PLACE");
             assertThat(mentorEvents(review)).as("the author's binding").isEmpty();
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
@@ -2295,7 +2306,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             unpinnedAndStaged(review);
             // Another admission's event of the review already exists, so the work place's insert meets it.
             assertThat(admitSealed(review, "f".repeat(64))).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
-            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
             withMentorSelected(review, () -> seal(review));
             assertThat(producer(review)).containsExactly("WORK_PLACE", "EVENT_MISMATCH", "WORK_PLACE");
             assertThat(workPlaceEvents(review)).isEmpty();
@@ -2643,14 +2654,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A review sealed for its work place: the author made no AI choice, so the seal pins the work place. */
+    /** A review sealed for its work place: the author has not signed in, so the seal pins the work place. */
     private SealedReviewRef workPlaceSealed(ClaimedReview review) {
         return workPlaceSealed(review, request(review));
     }
 
     private SealedReviewRef workPlaceSealed(ClaimedReview review, AdmissionRequestDTO staged) {
         unpinnedAndStaged(review, staged);
-        jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+        jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
         withMentorSelected(review, () -> seal(review));
         assertThat(producer(review)).first().isEqualTo("WORK_PLACE");
         String digest = Objects.requireNonNull(jdbc.queryForObject(
@@ -2966,7 +2977,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         return Arrays.asList((String) job.get("feedback_producer"), (String) job.get("feedback_producer_reason"), pin);
     }
 
-    /** An active, visible member who made an explicit AI choice and keeps practice feedback delivery on. */
+    /** An active, visible member who chose Cloud and keeps practice feedback delivery on. */
     private void mayHaveMentor(ClaimedReview review) {
         jdbc.update(
                 "UPDATE account SET status='ACTIVE', ai_choice='CLOUD', ai_choice_at=now(), feedback_delivery_enabled=true"

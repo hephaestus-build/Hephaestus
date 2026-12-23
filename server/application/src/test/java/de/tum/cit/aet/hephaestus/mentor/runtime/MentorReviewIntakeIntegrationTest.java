@@ -260,9 +260,24 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
-    /** V8: an author who withdrew consent before intake gets no request. */
+    /** An author who made no AI choice gets the mentor's feedback: only No AI refuses it. */
+    @Test
+    void shouldOpenARequestForAnAuthorWithoutAnAiChoice() {
+        Sealed review = seeds.sealed("MENTOR");
+        UUID event = seeds.event(review, "now()");
+        owner.update("UPDATE account SET ai_choice = NULL, ai_choice_at = NULL WHERE id = ?", account);
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", event))
+                .containsEntry("disposition", "OPENED")
+                .containsEntry("reason", null);
+        assertThat(requests(review)).hasSize(1);
+    }
+
+    /** V8: an author who chose No AI before intake, or whose account has not signed in, gets no request. */
     @ParameterizedTest
-    @ValueSource(strings = {"ai_choice = NULL, ai_choice_at = NULL", "ai_choice = 'NO_AI'", "status = 'UNCLAIMED'"})
+    @ValueSource(strings = {"ai_choice = 'NO_AI'", "status = 'UNCLAIMED'"})
     void shouldRecordAnAuthorWhoDoesNotConsent(String change) {
         Sealed review = seeds.sealed("MENTOR");
         UUID event = seeds.event(review, "now()");
