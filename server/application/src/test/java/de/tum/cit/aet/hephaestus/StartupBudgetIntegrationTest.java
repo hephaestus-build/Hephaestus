@@ -20,7 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-@SpringBootTest(useMainMethod = UseMainMethod.ALWAYS)
+@SpringBootTest(classes = Application.class, useMainMethod = UseMainMethod.ALWAYS)
 @ActiveProfiles("test")
 @Import({TestSecurityConfig.class, TestAsyncConfiguration.class})
 @Tag("integration")
