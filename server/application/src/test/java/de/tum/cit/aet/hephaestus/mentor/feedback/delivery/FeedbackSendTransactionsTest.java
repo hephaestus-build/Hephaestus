@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyGenerationRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
@@ -93,7 +93,6 @@ class FeedbackSendTransactionsTest {
             mock(ItemIndexService.class),
             mock(FeedbackPublicationContext.class),
             parents,
-            mock(WorkCopyGenerationRepository.class),
             mock(FeedbackMarkListener.class));
     final CopyCorrectionTransactions corrections =
             new CopyCorrectionTransactions(store, copies, actions, visibility, privacy, parents);
@@ -222,6 +221,17 @@ class FeedbackSendTransactionsTest {
         if (reason == CopyNotSentReason.DRAFTS_DISCARDED)
             verify(copies).recordAbsent(1, id, copyId, "Provider proved the copy was not created.");
         else verify(copies).recordAbsent(1, id, copyId, reason.error());
+    }
+
+    @Test
+    void shouldStartNoCopyAndEndASendThatALaterOneOvertook() {
+        when(store.check(row)).thenReturn(allowed());
+        when(sendQueue.overtaken(1, owner)).thenReturn(true);
+
+        assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isFalse();
+        assertThat(transactions.finish(1, id, owner))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SUPERSEDED));
+        verify(copies, never()).beginWrite(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test

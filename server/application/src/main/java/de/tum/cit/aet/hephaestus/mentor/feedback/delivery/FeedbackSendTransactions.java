@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyGenerationRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -80,7 +79,6 @@ public class FeedbackSendTransactions {
     private final ItemIndexService itemLocks;
     private final FeedbackPublicationContext publication;
     private final FeedbackRepository feedback;
-    private final WorkCopyGenerationRepository generations;
     private final FeedbackMarkListener marks;
 
     /**
@@ -223,7 +221,7 @@ public class FeedbackSendTransactions {
                 return false;
             }
         }
-        if (belowFloor(workspaceId, owner)) return false;
+        if (sendQueue.overtaken(workspaceId, owner)) return false;
         for (UUID id : attempting) {
             if (copies.beginWrite(
                             workspaceId,
@@ -466,7 +464,7 @@ public class FeedbackSendTransactions {
     public ActionResult finish(long workspaceId, UUID feedbackId, ActionAttempt owner) {
         var row = store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return new ActionResult.Abandoned();
-        if (belowFloor(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
+        if (sendQueue.overtaken(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
         boolean retract = FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         boolean unresolved = children.stream()
@@ -482,18 +480,7 @@ public class FeedbackSendTransactions {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean superseded(long workspaceId, ActionAttempt owner) {
-        return belowFloor(workspaceId, owner);
-    }
-
-    private boolean belowFloor(long workspaceId, ActionAttempt owner) {
-        var lane = owner.payload().path("copyLane");
-        return lane.isString()
-                && !owner.writeStarted()
-                && !actions.writeStarted(workspaceId, owner)
-                && generations.superseded(
-                        workspaceId,
-                        lane.asString(),
-                        owner.payload().path("copyGeneration").asInt());
+        return sendQueue.overtaken(workspaceId, owner);
     }
 
     /**

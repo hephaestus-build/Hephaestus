@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -123,6 +124,22 @@ public class FeedbackSendQueue {
      */
     void queueForMarkRestoration(Feedback row, FeedbackSendAction action, String target, @Nullable Instant deadline) {
         enqueue(row, posting(row, action), deadline, Optional.of(target));
+    }
+
+    /**
+     * Whether a later send took the lane of this send before its first write. The generation of the lane stays locked
+     * until the caller's transaction ends, so no later send can take the lane while the caller admits a write.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean overtaken(long workspaceId, ActionAttempt send) {
+        var lane = send.payload().path("copyLane");
+        return lane.isString()
+                && !send.writeStarted()
+                && !actions.writeStarted(workspaceId, send)
+                && generations.superseded(
+                        workspaceId,
+                        lane.asString(),
+                        send.payload().path("copyGeneration").asInt());
     }
 
     /**

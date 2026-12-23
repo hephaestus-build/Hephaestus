@@ -192,7 +192,7 @@ class FeedbackCopyWalk {
     /**
      * The on-work feedback among these whose send a newer send outran: a send of the same copy lane took a higher
      * generation before any of their copies started a write. The send fence then refuses their send when it runs
-     * ({@code FeedbackSendTransactions#belowFloor}), so it never writes.
+     * ({@code FeedbackSendQueue#overtaken}), so it never writes.
      */
     Set<UUID> outrun(long workspaceId, long developerId, Collection<UUID> unwritten) {
         if (unwritten.isEmpty()) return Set.of();
