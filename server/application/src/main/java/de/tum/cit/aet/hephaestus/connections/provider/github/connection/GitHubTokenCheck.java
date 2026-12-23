@@ -43,6 +43,9 @@ class GitHubTokenCheck implements TokenCheck {
     /** For all requests of one check, because an admin waits for the answer. */
     private static final Duration LIMIT = Duration.ofSeconds(20);
 
+    /** So that a workspace with several hundred repositories gets its answer in that time. */
+    static final int READS_AT_ONCE = 8;
+
     private final WebClient github;
     private final Duration limit;
 
@@ -81,7 +84,7 @@ class GitHubTokenCheck implements TokenCheck {
                     .bodyToMono(Account.class)
                     .filter(account -> account.id() > 0)
                     .switchIfEmpty(Mono.error(() -> new IllegalStateException("GitHub named no account")))
-                    .thenMany(Flux.fromIterable(question.monitored()).concatMap(id -> read(token, id)))
+                    .thenMany(Flux.fromIterable(question.monitored()).flatMap(id -> read(token, id), READS_AT_ONCE))
                     .takeUntil(Reading.READS::equals)
                     .collectList()
                     .block(limit);
@@ -121,7 +124,7 @@ class GitHubTokenCheck implements TokenCheck {
 
     /**
      * The ID, because GitHub follows the old name of a moved repository until another repository takes that name. A limit
-     * or a refused token ends the check. Every other failure leaves only this repository without an answer.
+     * or a refused token ends the check, also the reads that are on their way. Every other failure leaves only this repository without an answer.
      */
     private Mono<Reading> read(String token, long id) {
         return get("/repositories/{id}", token, id)

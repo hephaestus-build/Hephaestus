@@ -11,11 +11,13 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,7 +35,7 @@ class GitHubTokenCheckTest extends BaseUnitTest {
     private static final String TOKEN = "synthetic-replacement-token";
 
     private final Map<String, Mono<ClientResponse>> answers = new HashMap<>();
-    private final List<String> asked = new ArrayList<>();
+    private final List<String> asked = Collections.synchronizedList(new ArrayList<>());
 
     @BeforeEach
     void setUp() {
@@ -95,12 +97,39 @@ class GitHubTokenCheckTest extends BaseUnitTest {
 
     @Test
     void shouldAcceptATokenThatReadsOneOfTheRepositoriesAndAskForNoMore() {
-        repository(1L, notFound());
+        long[] monitored = LongStream.rangeClosed(1, 20).toArray();
+        for (long id : monitored) repository(id, id == 2L ? readable(id) : notFound());
+
+        assertConfirmed(monitored);
+
+        assertThat(asked).startsWith("/user").hasSizeLessThanOrEqualTo(1 + GitHubTokenCheck.READS_AT_ONCE);
+    }
+
+    /** A slow repository does not hold up the one that shows that the token has access. */
+    @Test
+    void shouldAcceptATokenWhileAnotherRepositoryHasNoAnswerYet() {
+        repository(1L, Mono.never());
         repository(2L, readable(2L));
 
-        assertConfirmed(1L, 2L, 3L);
+        assertConfirmed(1L, 2L);
+    }
 
-        assertThat(asked).containsExactly("/user", "/repositories/1", "/repositories/2");
+    @Test
+    void shouldRefuseATokenThatReadsNoneOfSeveralHundredRepositories() {
+        long[] monitored = LongStream.rangeClosed(1, 300).toArray();
+        var open = new AtomicInteger();
+        var mostOpen = new AtomicInteger();
+        for (long id : monitored) {
+            repository(id, Mono.defer(() -> {
+                mostOpen.accumulateAndGet(open.incrementAndGet(), Math::max);
+                return Mono.delay(Duration.ofMillis(5)).then(notFound()).doOnNext(_ -> open.decrementAndGet());
+            }));
+        }
+
+        assertRefused("This token reads none of the repositories of this workspace.", monitored);
+
+        assertThat(asked).hasSize(301);
+        assertThat(mostOpen).hasValue(GitHubTokenCheck.READS_AT_ONCE);
     }
 
     /** GitHub answers 403 for a repository of an organization that this token has no single sign-on for. */
@@ -184,9 +213,26 @@ class GitHubTokenCheckTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldEndTheReadsOnTheirWayAndStartNoMoreWhenGitHubLimitsTheCheck() {
+        long[] monitored = LongStream.rangeClosed(1, 20).toArray();
+        var ended = new AtomicInteger();
+        for (long id : monitored) repository(id, Mono.<ClientResponse>never().doOnCancel(ended::incrementAndGet));
+        repository(
+                3L,
+                Mono.delay(Duration.ofMillis(200))
+                        .then(answer(HttpStatus.TOO_MANY_REQUESTS, "{}", HttpHeaders.RETRY_AFTER, "90")));
+
+        assertLimited(check(monitored));
+
+        assertThat(asked).hasSize(1 + GitHubTokenCheck.READS_AT_ONCE);
+        assertThat(ended).hasValue(GitHubTokenCheck.READS_AT_ONCE - 1);
+    }
+
+    @Test
     void shouldNotSayThatTheTokenReadsNothingWhenTheTimeEndsBeforeTheLastRepository() {
         repository(1L, notFound());
         repository(2L, Mono.never());
+        repository(3L, notFound());
 
         assertUnanswered(check("https://github.com", Duration.ofMillis(200), 1L, 2L, 3L));
     }
