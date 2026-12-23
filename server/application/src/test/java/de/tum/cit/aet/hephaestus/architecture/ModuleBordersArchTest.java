@@ -110,7 +110,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                 use("practices.B", "mentor.More"),
                 use("practices.A", "mentor.Fewer"),
                 use("practices.A", "mentor.New"));
-        assertThat(Borders.problems("Practices", listed, found.get("Practices")))
+        assertThat(Borders.problems("Practices", listed, found.getOrDefault("Practices", Map.of())))
                 .containsExactly(
                         "Practices uses Mentor More in 2 of its classes, and its list permits 1: practices.A, practices.B",
                         "Practices uses Mentor New in 1 of its classes, and its list permits 0: practices.A",

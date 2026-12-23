@@ -81,7 +81,7 @@ record TargetModules(List<String> order, Set<String> closed, Map<String, String>
         return dot < 0 || RELEASED_MIGRATIONS.contains(name.substring(0, dot));
     }
 
-    boolean isBelow(String module, String other) {
-        return order.indexOf(module) < order.indexOf(other);
+    boolean isBelow(String lower, String higher) {
+        return order.indexOf(lower) < order.indexOf(higher);
     }
 }
