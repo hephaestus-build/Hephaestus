@@ -45,8 +45,12 @@ class StoreCredentialTest extends BaseUnitTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final CredentialBundleConverter converter =
             new CredentialBundleConverter("0123456789abcdef0123456789abcdef");
-    private final StoreCredential credentials =
-            new StoreCredential(connections, history, converter, CredentialReaders.forTests(converter), events);
+    private final StoreCredential credentials = new StoreCredential(
+            connections,
+            new ConnectionChangeLogWriter(connections, history),
+            converter,
+            CredentialReaders.forTests(converter),
+            events);
 
     @BeforeEach
     void setUp() {
@@ -64,7 +68,7 @@ class StoreCredentialTest extends BaseUnitTest {
         verify(history).save(entry.capture());
         assertThat(entry.getValue())
                 .extracting("eventType", "fromState", "toState", "actorAccountId")
-                .containsExactly("CREDENTIAL_REPLACED", ConnectionState.ACTIVE, ConnectionState.ACTIVE, 42L);
+                .containsExactly("CREDENTIAL_REPLACED", "ACTIVE", "ACTIVE", 42L);
         verify(events).publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB));
     }
 

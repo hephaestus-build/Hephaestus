@@ -252,7 +252,8 @@ public class SlackBotTokenRevocationService {
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.current().claim(STEP)) return;
             connectionChangeLogWriter.recordSystemEvent(
-                    connection,
+                    connection.getWorkspaceId(),
+                    connection.getId(),
                     "REMOVAL_NOT_CONFIRMED",
                     "Slack refuses the bot token after " + eventType + ", but does not say that it has ended");
             recorder.observeCredential(IntegrationKind.SLACK, connection.getWorkspaceId(), token.token(), true);
@@ -267,7 +268,10 @@ public class SlackBotTokenRevocationService {
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.current().claim(STEP)) return;
             connectionChangeLogWriter.recordSystemEvent(
-                    connection, "REMOVAL_NOT_CONFIRMED", "Slack still accepts the bot token after " + eventType);
+                    connection.getWorkspaceId(),
+                    connection.getId(),
+                    "REMOVAL_NOT_CONFIRMED",
+                    "Slack still accepts the bot token after " + eventType);
         });
         log.info("Slack {} kept connection {}: Slack still accepts its bot token", eventType, connection.getId());
     }

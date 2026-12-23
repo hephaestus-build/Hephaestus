@@ -77,7 +77,7 @@ public final class ConnectionFixtures {
             ConnectionRepository connections, CredentialBundleConverter converter) {
         return new StoreCredential(
                 connections,
-                mock(ConnectionAuditRepository.class),
+                new ConnectionChangeLogWriter(connections, mock(ConnectionAuditRepository.class)),
                 converter,
                 CredentialReaders.forTests(converter),
                 event -> {});

@@ -265,7 +265,8 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
                             .orElse(false)) return;
             if (attempted)
                 changeLogWriter.recordSystemEvent(
-                        connection,
+                        workspaceId,
+                        connection.getId(),
                         "GITLAB_TOKEN_ROTATION_UNCERTAIN",
                         "Rotation was attempted but its result could not be stored. Verify the token before rotating it again.");
             // Audit a discarded result on its original row, but never mark a replacement credential as broken.

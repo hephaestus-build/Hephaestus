@@ -72,7 +72,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         credentialConverter = new CredentialBundleConverter("a".repeat(32));
         connectionLifecycle = new ConnectionLifecycle(
                 connectionRepository,
-                auditRepository,
+                new ConnectionChangeLogWriter(connectionRepository, auditRepository),
                 credentialConverter,
                 eventPublisher,
                 mock(SourceProviderNamespaces.class),

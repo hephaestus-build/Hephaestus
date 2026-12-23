@@ -6,8 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure.Rows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
@@ -49,7 +47,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     private final ConversationContextLocks context;
     private final PrivacyJournal journal;
     private final ConnectionRepository connections;
-    private final ConnectionAuditRepository audits;
+    private final ConnectionChangeLogWriter history;
     private final WorkspaceSummaryQuery workspaces;
     private final Clock clock;
 
@@ -59,7 +57,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
             ConversationContextLocks context,
             PrivacyJournal journal,
             ConnectionRepository connections,
-            ConnectionAuditRepository audits,
+            ConnectionChangeLogWriter history,
             WorkspaceSummaryQuery workspaces,
             Clock clock) {
         this.owners = owners;
@@ -67,7 +65,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
         this.context = context;
         this.journal = journal;
         this.connections = connections;
-        this.audits = audits;
+        this.history = history;
         this.workspaces = workspaces;
         this.clock = clock;
     }
@@ -204,7 +202,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
         requireNoLiveConnection(ended, workspaceId);
         eraseAndRecord(
                 new WorkspaceConnectionRef(ended.getKind(), workspaceId, ended.getProviderAccountId(), connectionId));
-        audits.save(ConnectionAudit.of(
+        history.record(
                 ended,
                 ConnectionState.DISCONNECTED,
                 ConnectionState.DISCONNECTED,
@@ -213,7 +211,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
                         "SYSTEM",
                         "connection-erasure",
                         "erasure-" + connectionId + "-" + ended.getLifecycleGeneration(),
-                        "Erased after the connection ended")));
+                        "Erased after the connection ended"));
         ended.finishErasure();
         connections.save(ended);
         return true;

@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
@@ -35,7 +33,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private static final Logger log = LoggerFactory.getLogger(ConnectionLifecycle.class);
 
     private final ConnectionRepository connectionRepository;
-    private final ConnectionAuditRepository auditRepository;
+    private final ConnectionChangeLogWriter history;
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher eventPublisher;
     private final SourceProviderNamespaces sourceNamespaces;
@@ -51,7 +49,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
 
     public ConnectionLifecycle(
             ConnectionRepository connectionRepository,
-            ConnectionAuditRepository auditRepository,
+            ConnectionChangeLogWriter history,
             CredentialBundleConverter credentialConverter,
             ApplicationEventPublisher eventPublisher,
             SourceProviderNamespaces sourceNamespaces,
@@ -62,7 +60,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             ConnectionErasures erasures,
             IntegrationCatalog tools) {
         this.connectionRepository = connectionRepository;
-        this.auditRepository = auditRepository;
+        this.history = history;
         this.credentialConverter = credentialConverter;
         this.eventPublisher = eventPublisher;
         this.sourceNamespaces = sourceNamespaces;
@@ -197,7 +195,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         Connection ended = ended(connection);
         if (ended.getEraseAfter() != null) {
             erase.run();
-            writeHistory(ended, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
+            history.record(ended, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
             ended.finishErasure();
             connectionRepository.save(ended);
         }
@@ -344,7 +342,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         requireNothingToErase(connection.getWorkspaceId(), connection.getKind(), connection.getProviderAccountId());
         resourceRegistrations.forgetHooks(connection);
         sourceNamespaces.ensure(connection.getKind(), connection.getConfig());
-        writeHistory(
+        history.record(
                 connection,
                 connection.isNeverConnected() ? null : ConnectionState.DISCONNECTED,
                 ConnectionState.ACTIVE,
@@ -388,7 +386,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         // Reads the credential, the provider ids and the stored resources, so it comes before an erasure.
         if (ending.footprint != Footprint.RELEASED) resourceRegistrations.requestRemoval(connection);
         beforeEnding.accept(connection);
-        writeHistory(connection, ConnectionState.ACTIVE, ConnectionState.DISCONNECTED, cause);
+        history.record(connection, ConnectionState.ACTIVE, ConnectionState.DISCONNECTED, cause);
         connection.end();
         if (eraseAfter != null) connection.keepDataUntil(eraseAfter);
         resourceRegistrations.forgetHooks(connection);
@@ -420,7 +418,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private void eraseSooner(Connection ended, Cause cause, Instant now) {
         Instant eraseAfter = ended.getEraseAfter();
         if (eraseAfter == null || !eraseAfter.isAfter(now)) return;
-        writeHistory(ended, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
+        history.record(ended, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
         ended.keepDataUntil(now);
         erasures.recordEnd(ended.getWorkspaceId(), ended.getId(), now, false);
         connectionRepository.save(ended);
@@ -470,10 +468,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             throw new OptimisticLockingFailureException(
                     "Connection " + connection.getId() + " changed its state after it was read");
         }
-    }
-
-    private void writeHistory(Connection connection, @Nullable ConnectionState from, ConnectionState to, Cause cause) {
-        auditRepository.save(ConnectionAudit.of(connection, from, to, cause));
     }
 
     /**

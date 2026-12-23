@@ -107,7 +107,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         connectionLifecycle = new ConnectionLifecycle(
                 connectionRepository,
-                auditRepository,
+                new ConnectionChangeLogWriter(connectionRepository, auditRepository),
                 credentialConverter,
                 eventPublisher,
                 mock(SourceProviderNamespaces.class),
@@ -147,7 +147,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(audit.getValue().getFromState())
                 .as("a new connection had no state")
                 .isNull();
-        assertThat(audit.getValue().getToState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(audit.getValue().getToState()).isEqualTo("ACTIVE");
         assertThat(audit.getValue().getEventType()).isEqualTo("INSTALL_BIND");
         assertThat(audit.getValue().getCorrelationId()).isEqualTo("corr-1");
         assertThat(audit.getValue().getDetail()).isEqualTo("linked");
@@ -164,8 +164,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(result.getState()).isEqualTo(ConnectionState.ACTIVE);
         ArgumentCaptor<ConnectionAudit> audit = ArgumentCaptor.forClass(ConnectionAudit.class);
         verify(auditRepository).save(audit.capture());
-        assertThat(audit.getValue().getFromState()).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(audit.getValue().getToState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(audit.getValue().getFromState()).isEqualTo("DISCONNECTED");
+        assertThat(audit.getValue().getToState()).isEqualTo("ACTIVE");
         assertThat(audit.getValue().getEventType()).isEqualTo("OAUTH_COMPLETE");
         assertThat(audit.getValue().getActorKind()).isEqualTo("USER");
         assertThat(audit.getValue().getActorAccountId()).isEqualTo(42L);
@@ -257,7 +257,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(connection.getCredentialsReencryptionFailedAt()).isNull();
         ArgumentCaptor<ConnectionAudit> audit = ArgumentCaptor.forClass(ConnectionAudit.class);
         verify(auditRepository).save(audit.capture());
-        assertThat(audit.getValue().getToState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(audit.getValue().getToState()).isEqualTo("DISCONNECTED");
         verify(erasures, never()).erase(any());
     }
 

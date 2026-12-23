@@ -180,7 +180,8 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         uninstall(service(), "app_uninstalled", "EvRefused");
 
         verify(recorder).observeCredential(IntegrationKind.SLACK, WORKSPACE, TOKEN.token(), true);
-        verify(connectionChangeLogWriter).recordSystemEvent(eq(connection), eq("REMOVAL_NOT_CONFIRMED"), anyString());
+        verify(connectionChangeLogWriter)
+                .recordSystemEvent(eq(WORKSPACE), eq(7L), eq("REMOVAL_NOT_CONFIRMED"), anyString());
         verifyNoMoreInteractions(recorder);
         verify(connectionLifecycle, never()).uninstallFromProvider(any(), any(), any(), any());
     }
@@ -254,7 +255,8 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
 
         uninstall(service(), "app_uninstalled", "EvOld");
 
-        verify(connectionChangeLogWriter).recordSystemEvent(eq(connection), eq("REMOVAL_NOT_CONFIRMED"), anyString());
+        verify(connectionChangeLogWriter)
+                .recordSystemEvent(eq(WORKSPACE), eq(7L), eq("REMOVAL_NOT_CONFIRMED"), anyString());
         assertNothingEnded();
     }
 
