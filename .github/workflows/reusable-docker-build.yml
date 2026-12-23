@@ -158,13 +158,6 @@ jobs:
       # Before the builder starts: dockerd pulls its BuildKit image from Docker Hub.
       - uses: ./.github/actions/docker-hub-mirror
 
-      # Buildpacks use the Docker daemon directly; the Dockerfile images use this BuildKit builder.
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          driver: docker-container
-          buildkitd-config: .github/actions/docker-hub-mirror/buildkitd.toml
-
       # Caller-selected registry, not GHCR-only; see ci-cd.mdx § Shared setup actions.
       - name: Log in to Container Registry
         if: inputs.publish
@@ -190,26 +183,9 @@ jobs:
           echo "images=$images" >> "$GITHUB_OUTPUT"
           echo "bake-targets=$(jq -r '[.[] | select(. != "server")] | join(",")' <<< "$images")" >> "$GITHUB_OUTPUT"
 
-      # One BuildKit invocation builds the Dockerfile images in parallel and pushes each by digest.
-      - name: Build and push the Dockerfile images
-        id: bake
-        if: steps.prep.outputs.bake-targets != ''
-        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
-        env:
-          DOCKER_BUILD_RECORD_UPLOAD: false
-          REGISTRY: ${{ inputs.registry }}
-          PLATFORM_PAIR: ${{ steps.prep.outputs.platform_pair }}
-          PUBLISH: ${{ inputs.publish }}
-          COMMIT: ${{ env.IMAGE_COMMIT }}
-          # A push reuses the images its merge group built, so the merge group keeps the cache warm.
-          WRITE_CACHE: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
-        with:
-          source: .
-          files: ./docker/docker-bake.hcl
-          targets: ${{ steps.prep.outputs.bake-targets }}
-          set: "*.platform=${{ env.IMAGE_PLATFORM }}"
-
-      # A failed Dockerfile build does not stop the App Server image from building and reporting.
+      # The Server image takes the longest, so it builds in the background while the steps after it
+      # build the Dockerfile images and prepare the scan. Only shell steps run in the background:
+      # concurrent action starts can expose incomplete event data (ci-cd.mdx § Parallelism and concurrency).
       - uses: ./.github/actions/setup-toolchain
         if: ${{ !cancelled() && steps.prep.outcome == 'success' && (contains(fromJSON(steps.prep.outputs.images), 'server') || (inputs.publish && inputs.scan-images)) }}
         with:
@@ -262,6 +238,7 @@ jobs:
       # because the builder is pinned by digest.
       - name: Build with Buildpacks and CDS
         id: build-buildpacks
+        background: true
         if: ${{ !cancelled() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
         env:
           APPLICATION_DIRECTORY: ${{ runner.temp }}/application
@@ -299,6 +276,62 @@ jobs:
           DIGEST=${reported[0]}
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
           echo "Per-arch digest: $DIGEST"
+
+      - uses: ./.github/actions/setup-release-security-tools
+        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}
+        with:
+          install-syft: "true"
+          cache: "false"
+          grype-database: separate
+
+      # The import of Grype's database indexes several gigabytes, so it overlaps the builds.
+      - name: Download the scan databases
+        id: scan-databases
+        background: true
+        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}
+        env:
+          ADVISORY_DATABASE: ${{ inputs.advisory-database }}
+        run: node scripts/download-scan-databases.ts
+
+      # Buildpacks use the Docker daemon directly; the Dockerfile images use this BuildKit builder.
+      - name: Set up Docker Buildx
+        if: ${{ !cancelled() && steps.prep.outputs.bake-targets != '' }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker-container
+          # The runner is discarded with its builder.
+          cleanup: false
+          buildkitd-config: .github/actions/docker-hub-mirror/buildkitd.toml
+
+      # One BuildKit invocation builds the Dockerfile images in parallel and pushes each by digest.
+      # A failed Dockerfile build does not stop the Server image from building and reporting.
+      - name: Build and push the Dockerfile images
+        id: bake
+        if: ${{ !cancelled() && steps.prep.outputs.bake-targets != '' }}
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+          REGISTRY: ${{ inputs.registry }}
+          PLATFORM_PAIR: ${{ steps.prep.outputs.platform_pair }}
+          PUBLISH: ${{ inputs.publish }}
+          COMMIT: ${{ env.IMAGE_COMMIT }}
+          # A push reuses the images its merge group built, so the merge group keeps the cache warm.
+          WRITE_CACHE: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
+        with:
+          source: .
+          files: ./docker/docker-bake.hcl
+          targets: ${{ steps.prep.outputs.bake-targets }}
+          set: "*.platform=${{ env.IMAGE_PLATFORM }}"
+
+      # A blocking gate inherits Trivy's database availability as a hard dependency, so the
+      # retries and the mirror fallback live in one action rather than in each caller.
+      - uses: ./.github/actions/download-trivy-db
+        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}
+        with:
+          database-artifact: ${{ inputs.database-artifact }}
+
+      # A failed background step fails the job here. The steps after it still report each image that built.
+      - wait-all: true
 
       - name: Retain complete buildpack diagnostics
         if: ${{ always() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
@@ -353,20 +386,6 @@ jobs:
 
       # The scan runs on the runner that built the platform, before its digest reaches the merge, so
       # a refused image never enters an index. Re-running the job scans a fresh build of the platform.
-      - uses: ./.github/actions/setup-release-security-tools
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}
-        with:
-          install-syft: "true"
-          cache: "false"
-          grype-database: ${{ inputs.advisory-database }}
-
-      # A blocking gate inherits Trivy's database availability as a hard dependency, so the
-      # retries and the mirror fallback live in one action rather than in each caller.
-      - uses: ./.github/actions/download-trivy-db
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}
-        with:
-          database-artifact: ${{ inputs.database-artifact }}
-
       # The builds fill the root volume; ci-cd.mdx § Parallelism and concurrency gives the reason.
       - name: Free disk space for the scans
         id: scan-disk
@@ -748,7 +767,8 @@ jobs:
           set -euo pipefail
           # A keyless signature fetches an OIDC token and a certificate, and either request can fail
           # with a passing 5xx. Signing again is safe, because verification accepts any valid signature.
-          for name in $(jq -r '.[]' <<< "$IMAGES"); do
+          sign() {
+            local name=$1 digest attempt
             digest=$(jq -er --arg name "$name" '.[$name]' <<< "$DIGESTS")
             for attempt in 1 2 3; do
               cosign sign --yes --recursive "$INPUTS_REGISTRY/hephaestus-build/$name@$digest" && break
@@ -758,7 +778,16 @@ jobs:
               fi
               sleep $((attempt * 10))
             done
+          }
+          # Each signature waits for three services, so the images are signed at the same time.
+          signing=()
+          for name in $(jq -r '.[]' <<< "$IMAGES"); do
+            sign "$name" &
+            signing+=("$!")
           done
+          failed=0
+          for pid in "${signing[@]}"; do wait "$pid" || failed=$?; done
+          (( failed == 0 )) || exit "$failed"
 
       # Intentionally inline in this checkout-free registry job; see ci-cd.mdx § Shared setup actions.
       - name: Verify signatures + attestations
@@ -767,15 +796,29 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          for name in $(jq -r '.[]' <<< "$IMAGES"); do
-            reference="$INPUTS_REGISTRY/hephaestus-build/$name@$(jq -er --arg name "$name" '.[$name]' <<< "$DIGESTS")"
+          verify() {
+            local reference
+            reference="$INPUTS_REGISTRY/hephaestus-build/$1@$(jq -er --arg name "$1" '.[$name]' <<< "$DIGESTS")"
             cosign verify "$reference" \
               --certificate-identity-regexp '^https://github\.com/${{ github.repository }}/\.github/workflows/reusable-docker-build\.yml@' \
               --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
               --certificate-github-workflow-repository "${{ github.repository }}" \
               > /dev/null
             gh attestation verify "oci://$reference" --bundle-from-oci --owner "${{ github.repository_owner }}"
+          }
+          verifying=()
+          for name in $(jq -r '.[]' <<< "$IMAGES"); do
+            verify "$name" &
+            verifying+=("$!")
           done
+          failed=0
+          for index in "${!verifying[@]}"; do
+            wait "${verifying[index]}" || {
+              failed=$?
+              echo "::error::The signature or attestation of image $((index + 1)) of $IMAGES did not verify"
+            }
+          done
+          (( failed == 0 )) || exit "$failed"
 
       - name: Publish verified image tags
         env:

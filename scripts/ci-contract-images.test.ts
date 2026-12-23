@@ -173,6 +173,52 @@ void describe("ci-contract: images", () => {
 		assert.deepEqual(dependencies.toJSON(), ["build", "build-arm64"]);
 	});
 
+	void test("the background work of an image build ends before a step reads its result", async () => {
+		const workflow = parseDocument(
+			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
+		);
+		const steps = workflow.getIn(["jobs", "build", "steps"]);
+		assert.ok(isSeq(steps));
+		const background = steps.items.filter(isMap).filter((item) => item.get("background") === true);
+		assert.deepEqual(
+			background.map((item) => item.get("name")),
+			["Build with Buildpacks and CDS", "Download the scan databases"],
+		);
+		// Concurrent action starts can expose incomplete event data, so only shell steps run in the background.
+		assert.ok(background.every((item) => item.has("run")));
+		const join = steps.items.findIndex((item) => isMap(item) && item.get("wait-all") === true);
+		const joinStep = steps.items[join];
+		assert.ok(isMap(joinStep));
+		// `continue-on-error` on the join would accept a failed background step.
+		assert.deepEqual(joinStep.toJSON(), { "wait-all": true });
+		const at = (name: string) =>
+			steps.items.findIndex((item) => isMap(item) && item.get("name") === name);
+		for (const item of background) {
+			assert.ok(steps.items.indexOf(item) < join);
+			assert.equal(item.has("continue-on-error"), false);
+		}
+		for (const name of [
+			"Retain complete buildpack diagnostics",
+			"Export digests",
+			"Free disk space for the scans",
+			"Enforce the release vulnerability policy",
+			"Upload digests",
+		]) {
+			assert.ok(at(name) > join, name);
+		}
+		// Grype and Trivy come from this action, so the downloads start after it.
+		const tools = steps.items.findIndex(
+			(item) =>
+				isMap(item) && item.get("uses") === "./.github/actions/setup-release-security-tools",
+		);
+		assert.ok(tools !== -1 && tools < at("Download the scan databases"));
+		const databases = namedStep(workflow, ["jobs", "build"], "Download the scan databases");
+		assert.equal(
+			databases.get("if"),
+			namedStep(workflow, ["jobs", "build"], "Enforce the release vulnerability policy").get("if"),
+		);
+	});
+
 	void test("validates extension patch changes", async () => {
 		const source = await readFile(".github/workflows/cicd.yml", "utf8");
 		const detection = job(source, "detect-changes");
