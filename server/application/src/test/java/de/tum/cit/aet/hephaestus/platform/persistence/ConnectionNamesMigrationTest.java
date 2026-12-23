@@ -201,7 +201,7 @@ class ConnectionNamesMigrationTest {
         return database;
     }
 
-    /** The 1.0 baseline (v1.0.0-rc.1) is the oldest schema that an upgrade can start from. */
+    /** The starting schema (v1.0.0-rc.31) is the oldest one that an upgrade can start from. */
     private static TestDatabase baseline() throws Exception {
         String name = name();
         var database = PostgreSQLTestContainer.createDatabase(name);

@@ -56,7 +56,7 @@ class ConnectionColumnsMigrationTest {
     /** The schema of the previous release, with one workspace for each connection that a test writes. */
     private static final TestDatabase BEFORE = before();
 
-    /** The 1.0 baseline (v1.0.0-rc.1), the oldest schema an upgrade can start from, with the same workspaces. */
+    /** The starting schema (v1.0.0-rc.31), the oldest one an upgrade can start from, with the same workspaces. */
     private static final TestDatabase BASELINE = baseline();
 
     private static TestDatabase before() {
@@ -95,7 +95,7 @@ class ConnectionColumnsMigrationTest {
     }
 
     /**
-     * The conversion seed runs on each release an upgrade can start from: the 1.0 baseline (v1.0.0-rc.1), a later release
+     * The conversion seed runs on each release an upgrade can start from: the starting schema (v1.0.0-rc.31), a later release
      * before this change set, and a release that already has it. Its first connection has a refused token and a group
      * webhook without an ownership hash. Its last one is active and stores the App ID 0, which arrives as no App ID.
      */

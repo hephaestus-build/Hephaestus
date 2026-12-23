@@ -8,6 +8,8 @@
 
 **Builds on:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md)
 
+**Amended by:** [ADR 0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md)
+
 **Relates to:** [ADR 0092](0092-ci-builds-each-image-once-a-release-signs-one-lock-and-hosts-pull-it.md)
 
 ## Context
@@ -225,3 +227,10 @@ Production runs 1.0.0-rc.31, so no installation that we know of starts below it.
 
 - **Until 1.0.0, the upgrade floor is 1.0.0-rc.31.** The migrate run refuses an older database, as before. The operator upgrades it to 1.0.0-rc.31 first.
 - **No supported upgrade runs a change set of 1.0.0-rc.31 on stored rows.** The tests that proved only such a conversion are gone. Their checks of current triggers, checks and foreign keys now run on the migrated schema.
+
+## Update — 2026-12-23: one starting schema replaces the released changelogs up to 1.0.0-rc.31
+
+[ADR 0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) replaced the baseline of rule 2 and made one exception to rule 5.
+
+- **The precondition of `master.xml` admits two histories.** They are an empty database, and one that has the newest change set of 1.0.0-rc.31.
+- **The second baseline came before 1.0.0, not in a major release.** From 1.0.0 on, rule 5 applies again without an exception.

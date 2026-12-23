@@ -72,7 +72,7 @@ server role, and `docker/postgres/Dockerfile` sets no `shared_preload_libraries`
   [ADR 0038](0038-postgresql-18-release-baseline.md)).
 - The [v0.95.0 source](https://github.com/hephaestus-build/Hephaestus/tree/v0.95.0/docs/db/archive/v0.77.4/changelog) retains changeset `1780825201546-18-auth-event-partman` (`1780825201546_changelog.xml`); a fresh
   database registers `auth_event` with `partman.create_parent` (monthly, `p_premake := 2`,
-  retention 12 months) in changeset `1.0.0-seed` of
+  retention 12 months) in
   `server/application/src/main/resources/db/changelog/1.0.0/baseline.xml`.
 
 ## Update — 2026-10-25

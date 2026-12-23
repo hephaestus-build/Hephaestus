@@ -48,17 +48,6 @@ import org.junit.jupiter.api.Test;
 /** Structural fitness functions pinning the integration package layout and vendor-neutral core. */
 class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
 
-    /** Migrations that a released changelog names. Their names can never change, and no other class may join them. */
-    private static final Set<String> FROZEN_MIGRATIONS = Set.of(
-            "de.tum.cit.aet.hephaestus.core.database.CommitContributorAuthorRelinkChange",
-            "de.tum.cit.aet.hephaestus.core.database.CommitContributorProviderRepairChange",
-            "de.tum.cit.aet.hephaestus.core.database.CommitIdentityResolutionSeedChange",
-            "de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange",
-            "de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange",
-            "de.tum.cit.aet.hephaestus.core.privacy.RestrictionAliasBackfillChange",
-            "de.tum.cit.aet.hephaestus.core.privacy.ScmConnectionServerUrlBackfillChange",
-            "de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange");
-
     private static final Set<String> VENDOR_LITERALS = Set.of("GitHub", "GitLab", "Slack", "Outline");
 
     @Test
@@ -270,9 +259,6 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .collect(Collectors.toCollection(TreeSet::new));
         var expected = new TreeSet<>(owners);
         expected.add("platform");
-        // Only the frozen migrations, which the next rule names.
-        expected.add("core");
-        expected.add("integration");
         assertThat(actual).isEqualTo(expected);
     }
 
@@ -296,17 +282,6 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         "WebAppIndex",
                         "WebAppProperties",
                         "WebConfig");
-    }
-
-    /** A released changelog names these classes, so they keep their old names and a source folder of their own. */
-    @Test
-    void shouldKeepOnlyTheFrozenMigrationsOutsideTheOwners() {
-        var outside = classes.stream()
-                .map(type -> type.getName().replaceFirst("\\$.*", ""))
-                .filter(name -> name.matches(BASE_PACKAGE.replace(".", "\\.") + "\\.(?:core|integration)\\..*"))
-                .filter(name -> !name.endsWith(".package-info"))
-                .collect(Collectors.toCollection(TreeSet::new));
-        assertThat(outside).isEqualTo(new TreeSet<>(FROZEN_MIGRATIONS));
     }
 
     private static <T> ArchCondition<T> hasNoVendorLiteralIn(String what, Function<? super T, String> identifier) {
