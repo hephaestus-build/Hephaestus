@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.modulith.NamedInterface;
 
-/** Which GitHub or GitLab connection the work of a workspace comes from. Reads no credential. */
+/** Which GitHub or GitLab connection the work of a workspace comes from. It gives no credential. */
 @SourceControlContract
 @NamedInterface(name = "connection", propagate = false)
 public interface SourceConnections {
@@ -21,6 +21,13 @@ public interface SourceConnections {
     default Optional<SourceConnection> findActive(long workspaceId, IntegrationKind kind) {
         return findActive(workspaceId).filter(source -> source.kind() == kind);
     }
+
+    /**
+     * Whether the active connection of this kind has a stored token. The workspace itself can be suspended.
+     *
+     * @throws CredentialUnreadableException if the keys of this server cannot read the token
+     */
+    boolean hasToken(long workspaceId, IntegrationKind kind);
 
     /** The named connection of the workspace in any state. Sync status shows a disconnected one too. */
     Optional<SourceConnection> find(long workspaceId, long connectionId);

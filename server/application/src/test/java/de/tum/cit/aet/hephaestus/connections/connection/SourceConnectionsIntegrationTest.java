@@ -124,6 +124,8 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             assertThatThrownBy(() -> credentials.withToken(workspace.getId()))
                     .isInstanceOf(CredentialUnreadableException.class);
+            assertThatThrownBy(() -> sources.hasToken(workspace.getId(), IntegrationKind.GITLAB))
+                    .isInstanceOf(CredentialUnreadableException.class);
             assertThat(status.isRollbackOnly()).isFalse();
         });
     }

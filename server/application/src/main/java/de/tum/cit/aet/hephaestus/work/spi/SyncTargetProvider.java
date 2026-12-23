@@ -150,7 +150,6 @@ public interface SyncTargetProvider
      * @param id                                  unique sync target identifier
      * @param scopeId                             parent scope identifier
      * @param installationId                      GitHub App installation ID (null for PAT auth)
-     * @param accessToken                 PAT for authentication (null for App auth)
      * @param authMode                            authentication mechanism to use
      * @param repositoryNameWithOwner             repository identifier in "owner/repo" format
      * @param lastLabelsSyncedAt                  last labels sync timestamp
@@ -179,7 +178,6 @@ public interface SyncTargetProvider
             Long id,
             Long scopeId,
             @Nullable Long installationId,
-            @Nullable String accessToken,
             AuthMode authMode,
             String repositoryNameWithOwner,
             @Nullable Instant lastLabelsSyncedAt,

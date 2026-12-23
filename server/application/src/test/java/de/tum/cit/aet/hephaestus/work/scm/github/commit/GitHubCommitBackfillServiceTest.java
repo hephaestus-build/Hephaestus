@@ -186,13 +186,11 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         when(credentials.find(100L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
     }
 
-    /** Read before the sync of the repository started, so its token can be an older one than the connection has now. */
     private static SyncTarget syncTarget() {
         return SyncTargetTestBuilder.syncTarget()
                 .id(1L)
                 .scopeId(100L)
                 .authMode(AuthMode.ACCESS_TOKEN)
-                .accessToken("ghp_earlier_token")
                 .repositoryNameWithOwner("owner/repo")
                 .build();
     }
@@ -360,7 +358,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     class Authentication {
 
         @Test
-        void shouldFetchWithTheCredentialThatTheConnectionHasNowAndNotTheOneOfTheSyncTarget() {
+        void shouldFetchWithTheCredentialOfTheConnection() {
             stubWalkableRepository();
             stubCommits(List.of());
 

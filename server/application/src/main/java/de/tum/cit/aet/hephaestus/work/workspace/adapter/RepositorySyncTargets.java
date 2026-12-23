@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
@@ -26,9 +25,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The sync targets of the monitored repositories: the sync scope that Workspaces stores, with the credentials of the
- * workspace's active connection. Each read resolves the connection in the caller's transaction, so a rotated credential
- * is never served from a cache.
+ * The sync targets of the monitored repositories: the sync scope that Workspaces stores, with the active connection of
+ * the workspace. Each read resolves the connection in the caller's transaction.
  */
 @Component
 public class RepositorySyncTargets implements SyncTargetProvider {
@@ -37,12 +35,10 @@ public class RepositorySyncTargets implements SyncTargetProvider {
 
     private final RepositorySyncScope scope;
     private final SourceConnections sources;
-    private final SourceCredentials credentials;
 
-    public RepositorySyncTargets(RepositorySyncScope scope, SourceConnections sources, SourceCredentials credentials) {
+    public RepositorySyncTargets(RepositorySyncScope scope, SourceConnections sources) {
         this.scope = scope;
         this.sources = sources;
-        this.credentials = credentials;
     }
 
     @Override
@@ -52,7 +48,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
                 .map(ws -> {
                     List<RepositoryToMonitor> monitors = scope.monitorsForSync(scopeId);
                     List<SyncTarget> targets = monitors.stream()
-                            .flatMap(rtm -> SyncTargetFactory.create(ws, rtm, sources, credentials).stream())
+                            .flatMap(rtm -> SyncTargetFactory.create(ws, rtm, sources).stream())
                             .toList();
                     if (targets.isEmpty() && !monitors.isEmpty()) {
                         log.info(
@@ -172,9 +168,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     private Optional<SyncTarget> loadSyncTarget(Long syncTargetId) {
         return scope.monitor(syncTargetId).flatMap(rtm -> {
             var workspace = rtm.getWorkspace();
-            return workspace == null
-                    ? Optional.empty()
-                    : SyncTargetFactory.create(workspace, rtm, sources, credentials);
+            return workspace == null ? Optional.empty() : SyncTargetFactory.create(workspace, rtm, sources);
         });
     }
 
@@ -274,7 +268,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
 
     private SyncSession toSyncSession(Workspace workspace) {
         List<SyncTarget> syncTargets = scope.allowedMonitors(workspace).stream()
-                .flatMap(rtm -> SyncTargetFactory.create(workspace, rtm, sources, credentials).stream())
+                .flatMap(rtm -> SyncTargetFactory.create(workspace, rtm, sources).stream())
                 .toList();
 
         long workspaceId = workspace.getId();

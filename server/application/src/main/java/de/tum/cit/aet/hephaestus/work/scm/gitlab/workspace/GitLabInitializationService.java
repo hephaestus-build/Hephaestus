@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
@@ -61,7 +60,6 @@ public class GitLabInitializationService {
     private final ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider;
 
     private final SourceConnections sources;
-    private final SourceCredentials credentials;
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final GitLabOrganizationLinkService organizationLinkService;
 
@@ -73,7 +71,6 @@ public class GitLabInitializationService {
             @Nullable GitLabGroupSyncService groupSyncService,
             ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider,
             SourceConnections sources,
-            SourceCredentials credentials,
             GitLabOrganizationLinkService organizationLinkService,
             GitLabRepositoryMonitors repositoryMonitors,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
@@ -81,7 +78,6 @@ public class GitLabInitializationService {
         this.groupSyncService = groupSyncService;
         this.dataSyncTriggerProvider = dataSyncTriggerProvider;
         this.sources = sources;
-        this.credentials = credentials;
         this.organizationLinkService = organizationLinkService;
         this.repositoryMonitors = repositoryMonitors;
         this.monitoringExecutor = monitoringExecutor;
@@ -142,11 +138,7 @@ public class GitLabInitializationService {
             return SyncResult.completed(0);
         }
 
-        boolean hasToken = credentials
-                .findActiveBearerToken(workspace.getId(), IntegrationKind.GITLAB)
-                .map(b -> b.token() != null && !b.token().isBlank())
-                .orElse(false);
-        if (!hasToken) {
+        if (!sources.hasToken(workspace.getId(), IntegrationKind.GITLAB)) {
             log.warn("Skipped GitLab initialization: reason=missingToken, workspaceId={}", workspace.getId());
             reportIncomplete(handle, SyncResult.abortedError(0), SyncPhase.CONNECTION, "Connection token check", null);
             return SyncResult.abortedError(0);

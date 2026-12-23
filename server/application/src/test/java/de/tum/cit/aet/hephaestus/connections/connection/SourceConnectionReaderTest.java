@@ -11,18 +11,21 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Sou
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -33,7 +36,8 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     private static final GitLabConfig GROUP = new GitLabConfig(GITLAB, 41L, null);
 
     private final ConnectionRepository connections = mock(ConnectionRepository.class);
-    private final SourceConnectionReader sources = new SourceConnectionReader(connections);
+    private final CredentialReader credentials = mock(CredentialReader.class);
+    private final SourceConnectionReader sources = new SourceConnectionReader(connections, credentials);
 
     @Test
     void shouldChooseNoConnectionWhenTwoCodeHostsAreActive() {
@@ -49,6 +53,20 @@ class SourceConnectionReaderTest extends BaseUnitTest {
         active();
 
         assertThat(sources.findActive(42L)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "none",
+            value = {"glpat, true", "' ', false", "none, false"})
+    void shouldSayWhetherTheActiveConnectionHasAToken(@Nullable String stored, boolean expected) {
+        var connection = mock(Connection.class);
+        when(connections.findActive(42L, IntegrationKind.GITLAB)).thenReturn(Optional.of(connection));
+        when(credentials.credentialsOf(connection))
+                .thenReturn(Optional.ofNullable(stored).map(token -> new BearerToken(token, null)));
+
+        assertThat(sources.hasToken(42L, IntegrationKind.GITLAB)).isEqualTo(expected);
+        assertThat(sources.hasToken(42L, IntegrationKind.GITHUB)).isFalse();
     }
 
     @Test

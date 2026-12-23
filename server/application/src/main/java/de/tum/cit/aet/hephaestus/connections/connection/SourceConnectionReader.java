@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Optional;
@@ -14,8 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Turns the stored row of a source-control connection into the one record that the rest of the server reads. It reads
- * columns and no entity, so a caller that waited for the row sees what was committed meanwhile.
+ * Turns the stored row of a source-control connection into the one record that the rest of the server reads. For that
+ * record it reads columns and no entity, so a caller that waited for the row sees what was committed meanwhile.
  */
 @Service
 @RequiredArgsConstructor
@@ -30,11 +31,24 @@ class SourceConnectionReader implements SourceConnections {
             "This workspace has two active source-control connections, which Hephaestus does not support. Ask your instance operator to fix it.";
 
     private final ConnectionRepository connections;
+    private final CredentialReader credentials;
 
     @Override
     public Optional<SourceConnection> findActive(long workspaceId) {
         return onlyActive(connections.findSourceConnections(workspaceId, null, SOURCE_KINDS))
                 .flatMap(SourceConnectionReader::toSource);
+    }
+
+    /** An unreadable token leaves the caller's transaction usable, so a read of every workspace can skip this one. */
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
+    public boolean hasToken(long workspaceId, IntegrationKind kind) {
+        return connections
+                .findActive(workspaceId, kind)
+                .flatMap(credentials::credentialsOf)
+                .filter(stored ->
+                        stored instanceof BearerToken bearer && !bearer.token().isBlank())
+                .isPresent();
     }
 
     @Override
