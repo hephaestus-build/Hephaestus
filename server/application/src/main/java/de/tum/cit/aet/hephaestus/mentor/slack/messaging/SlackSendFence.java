@@ -6,6 +6,7 @@ import com.slack.api.util.http.SlackHttpClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
 import java.io.IOException;
 import java.net.ProtocolException;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import okhttp3.Interceptor;
@@ -20,7 +21,10 @@ import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Admits a Slack post or delete after connection setup, just before OkHttp writes the request. */
+/**
+ * Sends each Slack write once, and admits a post, an update or a delete after connection setup, just before OkHttp writes
+ * the request.
+ */
 final class SlackSendFence implements Interceptor {
 
     /** The synchronous Slack SDK runs its network interceptor on the calling thread. */
@@ -30,12 +34,23 @@ final class SlackSendFence implements Interceptor {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final long ENVELOPE_BYTES = 8 * 1024;
 
+    /** The methods that only read. OkHttp may send only these again after a broken connection. */
+    private static final Set<String> READS = Set.of(
+            "auth.test",
+            "conversations.history",
+            "conversations.info",
+            "conversations.list",
+            "conversations.members",
+            "conversations.replies",
+            "users.conversations",
+            "users.info");
+
     private SlackSendFence() {}
 
     static Slack client(SlackConfig config) {
         var http = SlackHttpClient.buildOkHttpClient(config)
                 .newBuilder()
-                .addInterceptor(SlackSendFence::sendFencedOnce)
+                .addInterceptor(SlackSendFence::sendWriteOnce)
                 .addNetworkInterceptor(INSTANCE)
                 .build();
         return Slack.getInstance(config, new SlackHttpClient(http));
@@ -84,16 +99,20 @@ final class SlackSendFence implements Interceptor {
         }
     }
 
-    private static Response sendFencedOnce(Interceptor.Chain chain) throws IOException {
+    private static Response sendWriteOnce(Interceptor.Chain chain) throws IOException {
         var request = chain.request();
         var body = request.body();
-        if (body == null || Write.of(request) == null) {
+        if (body == null || READS.contains(method(request))) {
             return chain.proceed(request);
         }
         // The SDK disables redirects. A one-shot body also stops HTTP follow-ups such as 503 with Retry-After: 0.
-        // Only a fresh outbox attempt can authorize sending the form again.
+        // Slack may have done the write already, so only its caller can decide to send it again.
         return chain.withRetryOnConnectionFailure(false)
                 .proceed(request.newBuilder().post(oneShot(body)).build());
+    }
+
+    private static String method(Request request) {
+        return request.url().pathSegments().getLast();
     }
 
     /** A Slack method that this client sends only under an admission for that method. */
@@ -109,7 +128,7 @@ final class SlackSendFence implements Interceptor {
         }
 
         private static @Nullable Write of(Request request) {
-            String called = request.url().pathSegments().getLast();
+            String called = method(request);
             for (Write write : values()) if (write.method.equals(called)) return write;
             return null;
         }

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.slack.api.Slack;
 import com.slack.api.SlackConfig;
@@ -16,6 +17,7 @@ import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
+import mockwebserver3.SocketEffect;
 import okhttp3.FormBody;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -202,6 +204,32 @@ class SlackSendFenceTest {
         assertThat(slack.methods(TOKEN).chatDelete(DELETE).isOk()).isTrue();
         assertThatThrownBy(() -> slack.methods(TOKEN).chatDelete(DELETE)).isInstanceOf(ProtocolException.class);
         assertThat(slackApi.getRequestCount()).isOne();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "chat.postEphemeral, 1",
+        "conversations.join, 1",
+        "views.publish, 1",
+        "conversations.history, 2",
+        "users.info, 2"
+    })
+    void shouldRepeatOnlyAReadWhenTheConnectionBreaksAfterTheRequest(String method, int requests) throws Exception {
+        // OkHttp repeats a request only on a connection that already carried one.
+        slack.methods(TOKEN).authTest(request -> request);
+        slackApi.enqueue(new MockResponse.Builder()
+                .onResponseStart(new SocketEffect.CloseSocket())
+                .build());
+        slackApi.enqueue(OK);
+
+        var failure = catchThrowable(() -> slack.methods(TOKEN)
+                .runPostFormWithToken(new FormBody.Builder(), method, TOKEN)
+                .close());
+
+        assertThat(failure != null).isEqualTo(requests == 1);
+        assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/auth.test");
+        assertThat(slackApi.getRequestCount() - 1).isEqualTo(requests);
+        assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/" + method);
     }
 
     @Test
