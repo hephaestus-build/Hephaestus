@@ -55,11 +55,9 @@ public class TeamService {
         Set<Long> hiddenMemberIds = workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId);
         Set<Long> monitoredRepoIds = repositoryRepository.findMonitoredRepositoryIds(workspaceId);
 
-        List<Team> teams = teamRepository.findWithRepoPermissionsByOrganizationIgnoreCaseAndProviderId(
-                scope.organizationLogin(), scope.providerId());
+        List<Team> teams = teamRepository.findWithRepoPermissionsByOrganizationId(scope.organizationId());
         // Fills the memberships of the teams above in this transaction; without it each team loads them on its own.
-        teamRepository.findWithMembershipsByOrganizationIgnoreCaseAndProviderId(
-                scope.organizationLogin(), scope.providerId());
+        teamRepository.findWithMembershipsByOrganizationId(scope.organizationId());
 
         Set<Long> teamIds = teams.stream().map(Team::getId).collect(Collectors.toSet());
         Map<Long, Set<Label>> labelFiltersByTeam =

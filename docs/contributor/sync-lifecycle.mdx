@@ -153,6 +153,17 @@ The first page of the members is different: it also names the organization that 
 A page with another ID, or without `pageInfo.hasNextPage`, ends the list as incomplete.
 An incomplete list removes nothing.
 
+A team row refers to its organization by ID, because a provider can give a login or a path to another organization.
+The team sync sets the organization from the list that names the team.
+A row without an organization belongs to no workspace, and no sync removes it.
+The next team list that names it by its provider ID sets the organization.
+`team.organization_missing_since` holds the time of the upgrade that found no organization for the row.
+
+One connected GitLab group can contain another one, and then both list the same subgroups.
+The group that stored a team first keeps it while GitLab shows that group among the parents of the team.
+`GitLabTeamSyncService` compares the parents by ID. If GitLab does not show all of them, the team stays where it is.
+GitLab leaves out a parent that the token cannot see. So a missing parent clears the stored one only for a top-level group.
+
 GitLab checks the project ID on every page of the issue and merge request listings.
 Another project can take the same path after a rename.
 The note listing and the confirmation of each missing note use the numeric project ID in the URL.
@@ -261,6 +272,9 @@ A project can move before its row records the new path.
 The org tier (`team`, `team_membership`, `organization_membership`) has its own guard.
 No repository cascade reaches it.
 Erasure occurs only when no other non-purged workspace binds to the same `Organization`. The `Organization` row itself is global: unlinked, never deleted.
+
+The same step deletes the teams without an organization that hold something of this one.
+That is a repository permission, a review request, or a parent team. The eraser reads them before the repositories go.
 
 Derived rows go first, while the items they reference still exist.
 When a connection ends, Reviews erases the results and their feedback before the eraser runs.

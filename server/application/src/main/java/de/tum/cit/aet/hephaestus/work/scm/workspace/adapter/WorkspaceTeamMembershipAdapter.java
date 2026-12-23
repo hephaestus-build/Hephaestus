@@ -49,7 +49,10 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
     @Override
     @Transactional
     public void onTeamMembershipsSynced(TeamsSyncedEvent event) {
-        if (event == null || event.scopeId() == null || event.rootGroupFullPath() == null) {
+        if (event == null
+                || event.scopeId() == null
+                || event.organizationId() == null
+                || event.rootGroupFullPath() == null) {
             log.debug("Skipped team membership reconciliation: reason=invalidEvent, event={}", event);
             return;
         }
@@ -66,8 +69,7 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
 
         Workspace workspace = workspaceOpt.get();
         long workspaceId = workspace.getId();
-        Set<Long> userIds =
-                teamMembershipRepository.findDistinctUserIdsOfTeams(event.rootGroupFullPath(), event.providerId());
+        Set<Long> userIds = teamMembershipRepository.findDistinctUserIdsOfTeams(event.organizationId());
         Set<Long> people = new HashSet<>(userIds);
         organizations
                 .find(workspace)

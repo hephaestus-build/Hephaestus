@@ -292,8 +292,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     }
 
     private Set<Long> teamMembers(Organization organization) {
-        return teamMembershipRepository.findDistinctUserIdsOfTeams(
-                organization.getLogin(), organization.getProviderId());
+        return teamMembershipRepository.findDistinctUserIdsOfTeams(organization.getId());
     }
 
     // Disconnected or re-bound organization events cannot grant workspace membership.
@@ -356,12 +355,9 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         for (OrganizationMembership orgMembership : orgMemberships) {
             desiredRoles.put(orgMembership.getUserId(), mapOrgRoleToWorkspaceRole(orgMembership.getRole()));
         }
-        organizationRepository.findById(organizationId).ifPresent(organization -> {
-            for (Long userId : teamMembershipRepository.findDistinctUserIdsOfTeams(
-                    organization.getLogin(), organization.getProviderId())) {
-                desiredRoles.putIfAbsent(userId, Membership.WorkspaceRole.MEMBER);
-            }
-        });
+        for (Long userId : teamMembershipRepository.findDistinctUserIdsOfTeams(organizationId)) {
+            desiredRoles.putIfAbsent(userId, Membership.WorkspaceRole.MEMBER);
+        }
         return desiredRoles;
     }
 

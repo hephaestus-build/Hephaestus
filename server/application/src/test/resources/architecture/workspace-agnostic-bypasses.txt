@@ -522,7 +522,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryColl
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findReadByAll(java.util.Collection, long, java.util.Collection, java.util.Collection, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findByTeam_IdAndUser_Id(java.lang.Long, java.lang.Long)
-de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(java.lang.String, java.lang.Long)
+de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository.find(long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing

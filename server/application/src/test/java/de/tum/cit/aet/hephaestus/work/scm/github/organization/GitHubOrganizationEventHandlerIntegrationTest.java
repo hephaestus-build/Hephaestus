@@ -35,6 +35,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader;
@@ -51,6 +55,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -109,6 +114,12 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private OrganizationMembershipRepository membershipRepository;
+
+    @Autowired
+    private TeamRepository teamRepository;
+
+    @Autowired
+    private TeamMembershipRepository teamMembershipRepository;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -581,6 +592,41 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
                     // The handler should update the organization login
                     assertThat(org.getLogin()).isEqualTo(event.organization().login());
                 });
+    }
+
+    @Test
+    void shouldDeleteTheTeamsAndTheirMembersWithTheirOrganization() {
+        Organization ended = new Organization();
+        ended.setNativeId(ORGANIZATION_ID + 1);
+        ended.setLogin("ended");
+        ended.setHtmlUrl("https://github.com/ended");
+        ended.setProviderId(githubProviderId());
+        ended = organizationRepository.save(ended);
+        User member = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "team-member", githubProvider));
+        Team gone = storeTeam(501L, ended);
+        Team kept = storeTeam(502L, testOrganization);
+        for (Team team : List.of(gone, kept)) {
+            teamMembershipRepository.save(new TeamMembership(team, member, TeamMembership.Role.MEMBER));
+        }
+
+        organizationProcessor.delete(ended.getNativeId(), githubProviderId());
+
+        assertThat(organizationRepository.findAll())
+                .extracting(Organization::getId)
+                .containsExactly(testOrganization.getId());
+        assertThat(teamRepository.findAll()).extracting(Team::getId).containsExactly(kept.getId());
+        assertThat(teamMembershipRepository.findAll()).hasSize(1);
+    }
+
+    private Team storeTeam(long nativeId, Organization organization) {
+        Team team = new Team();
+        team.setNativeId(nativeId);
+        team.setProviderId(githubProviderId());
+        team.setOrganization(organization);
+        team.setName("Backend");
+        team.setSlug("backend");
+        team.setHtmlUrl(organization.getHtmlUrl() + "/teams/backend");
+        return teamRepository.save(team);
     }
 
     private GitHubOrganizationEventDTO loadPayload(String filename) throws IOException {

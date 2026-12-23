@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.team;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -16,7 +18,7 @@ import org.springframework.stereotype.Repository;
 
 /**
  * Teams are shared mirror rows with no {@code workspace_id} (ADR 0077). Every finder is keyed by an id or by
- * {@code provider_id}: an organization string alone matches same-named organizations on other providers.
+ * {@code provider_id}, or by the ID of the organization. A login is never a key: a provider can give it to another one.
  */
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
@@ -24,8 +26,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     Optional<Team> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
     /**
-     * Hold the slug that GitHub checked for this team until the grant commits. The stored organization is not
-     * compared: it can have an earlier login after GitHub renames the organization.
+     * Hold the slug that GitHub checked for this team until the grant commits.
      */
     @Lock(LockModeType.PESSIMISTIC_READ)
     Optional<Team> findByNativeIdAndProviderIdAndSlugIgnoreCase(long nativeId, long providerId, String slug);
@@ -33,96 +34,103 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     /** The writer reads the row back in its own transaction before it fills in the provider's team details. */
     @Modifying
     @Query(value = """
-        INSERT INTO team (native_id, provider_id, organization)
-        VALUES (:nativeId, :providerId, :organization)
+        INSERT INTO team (native_id, provider_id, organization_id)
+        VALUES (:nativeId, :providerId, :organizationId)
         ON CONFLICT (provider_id, native_id) DO NOTHING
         """, nativeQuery = true)
     void insertIfAbsent(
             @Param("nativeId") long nativeId,
             @Param("providerId") long providerId,
-            @Param("organization") String organization);
+            @Param("organizationId") long organizationId);
 
     List<Team> findAllByNativeIdInAndProviderId(Collection<Long> nativeIds, Long providerId);
 
-    /** Provider-scoped organization enumeration — matches the {@code (provider_id, organization)} key prefix. */
-    List<Team> findAllByOrganizationIgnoreCaseAndProviderId(String organization, Long providerId);
+    /**
+     * Every team of one organization, as entities, so that a delete reaches {@code team_membership} through
+     * {@code Team}'s {@code CascadeType.REMOVE}.
+     */
+    List<Team> findAllByOrganizationId(long organizationId);
 
-    /** Lock only the current holder of the exact key constrained by uk_team_provider_organization_slug. */
+    /** Which of these teams another organization than {@code organizationId} holds. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamHolder(t.nativeId, o.id, o.nativeId)
+        FROM Team t JOIN t.organization o
+        WHERE t.providerId = :providerId AND t.nativeId IN :nativeIds AND o.id <> :organizationId
+        """)
+    List<TeamHolder> findHeldByAnotherOrganization(
+            @Param("nativeIds") Collection<Long> nativeIds,
+            @Param("providerId") long providerId,
+            @Param("organizationId") long organizationId);
+
+    /** Lock only the current holder of the exact key constrained by uk_team_organization_slug. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Team> findByOrganizationAndSlugAndProviderId(String organization, String slug, long providerId);
+    Optional<Team> findByOrganizationIdAndSlug(long organizationId, String slug);
 
     /**
      * Names and slugs can be reused. Only the provider and native ID identify the row whose memberships and
-     * repository permissions belong to this team. The caller holds the write transaction through the field updates.
+     * repository permissions belong to this team. The caller has proof by ID that the team belongs to
+     * {@code organization}, and holds the write transaction through the field updates.
      */
-    default Team findOrCreateForWrite(long nativeId, long providerId, String organization, @Nullable String slug) {
+    default Team findOrCreateForWrite(long nativeId, Organization organization, @Nullable String slug) {
+        long providerId = Objects.requireNonNull(organization.getProviderId());
+        long organizationId = Objects.requireNonNull(organization.getId());
         Team team = findByNativeIdAndProviderId(nativeId, providerId).orElseGet(() -> {
-            insertIfAbsent(nativeId, providerId, organization);
+            insertIfAbsent(nativeId, providerId, organizationId);
             return findByNativeIdAndProviderId(nativeId, providerId).orElseThrow();
         });
 
-        if (slug != null && !slug.equals(team.getSlug())) {
-            if (team.getOrganization() != null) {
-                // The constraint covers the stored organization, which can differ from the current login after a
-                // rename.
-                releaseSlug(nativeId, providerId, team.getOrganization(), slug);
-            }
-            team.setSlug(slug);
+        String present = slug == null ? team.getSlug() : slug;
+        if (present != null && !(team.belongsTo(organizationId) && present.equals(team.getSlug()))) {
+            // Release the slug before the team takes it. A unique constraint failure aborts the transaction.
+            findByOrganizationIdAndSlug(organizationId, present)
+                    .filter(previous -> previous.getNativeId() != nativeId)
+                    .ifPresent(previous -> {
+                        previous.setSlug("RENAMED_" + previous.getId());
+                        saveAndFlush(previous);
+                    });
+            team.setSlug(present);
         }
+        team.setOrganization(organization);
         return team;
     }
 
-    /** Stores the team below another organization path, in one change with its slug there. */
-    default void moveForWrite(Team team, long providerId, String organization, @Nullable String slug) {
-        if (slug != null) {
-            releaseSlug(team.getNativeId(), providerId, organization, slug);
-            team.setSlug(slug);
-        }
-        team.setOrganization(organization);
-    }
-
-    /** Stores each team below {@code from} below {@code to}. The team keeps its row and its slug. */
-    default void moveAllForWrite(String from, String to, long providerId) {
-        findAllByOrganizationIgnoreCaseAndProviderId(from, providerId).stream()
-                .filter(team -> !to.equals(team.getOrganization()))
-                .forEach(team -> moveForWrite(team, providerId, to, team.getSlug()));
-    }
-
-    /** Release a slug before another team takes it. A unique constraint failure aborts the transaction. */
-    default void releaseSlug(long nativeId, long providerId, String organization, String slug) {
-        findByOrganizationAndSlugAndProviderId(organization, slug, providerId)
-                .filter(previous -> previous.getNativeId() != nativeId)
-                .ifPresent(previous -> {
-                    previous.setSlug("RENAMED_" + previous.getId());
-                    saveAndFlush(previous);
-                });
-    }
-
     /**
-     * Every team mirrored for one organization on one provider — the org-tier erase set used by
-     * {@code workspace.ScmWorkspaceContentEraser} once no non-purged workspace is bound to that
-     * organization any more. Provider-scoped so a same-named org on a second GitLab instance is not
-     * swept up. Returns entities (not a bulk delete) so {@code Team}'s {@code CascadeType.REMOVE}
-     * reaches {@code team_membership}.
-     *
-     * @param organization the organization login / root group path (case-insensitive)
-     * @param providerId   the identity provider instance
+     * The teams that no ID ties to an organization yet and that hold something of this one: a permission on one of its
+     * repositories, a request to review work there, or a parent among its teams.
      */
-    List<Team> findByOrganizationIgnoreCaseAndProviderId(String organization, Long providerId);
+    @Query(value = """
+        WITH RECURSIVE below AS (
+            SELECT t.id FROM team t WHERE t.organization_id = :organizationId
+            UNION
+            SELECT c.id FROM team c JOIN below b ON c.parent_id = b.id WHERE c.organization_id IS NULL
+        ), held AS (
+            SELECT r.id FROM repository r WHERE r.organization_id = :organizationId OR r.id = ANY(CAST(:repositoryIds AS bigint[]))
+        )
+        SELECT t.id FROM team t WHERE t.organization_id IS NULL AND (
+            t.id IN (SELECT id FROM below)
+            OR EXISTS (SELECT 1 FROM team_repository_permission p JOIN held h ON h.id = p.repository_id
+                       WHERE p.team_id = t.id)
+            OR EXISTS (SELECT 1 FROM pull_request_requested_team q JOIN issue i ON i.id = q.pull_request_id
+                       JOIN held h ON h.id = i.repository_id WHERE q.team_id = t.id))
+        """, nativeQuery = true)
+    List<Long> findIdsWithoutOrganizationLinkedTo(
+            @Param("organizationId") long organizationId, @Param("repositoryIds") Long[] repositoryIds);
+
+    long countByOrganizationIsNull();
 
     /**
      * Teams with their repository permissions. A team's memberships load in a second query
-     * ({@link #findWithMembershipsByOrganizationIgnoreCaseAndProviderId}) in the same transaction: one fetch of both
+     * ({@link #findWithMembershipsByOrganizationId}) in the same transaction: one fetch of both
      * collections returns a row for every pair of permission and membership.
      */
-    @EntityGraph(attributePaths = {"repoPermissions", "repoPermissions.repository"})
-    List<Team> findWithRepoPermissionsByOrganizationIgnoreCaseAndProviderId(String organization, Long providerId);
+    @EntityGraph(attributePaths = {"organization", "repoPermissions", "repoPermissions.repository"})
+    List<Team> findWithRepoPermissionsByOrganizationId(long organizationId);
 
     /** Teams with their memberships, for the teams that the permission query already loaded. */
     @EntityGraph(attributePaths = {"memberships", "memberships.user"})
-    List<Team> findWithMembershipsByOrganizationIgnoreCaseAndProviderId(String organization, Long providerId);
+    List<Team> findWithMembershipsByOrganizationId(long organizationId);
 
-    @EntityGraph(attributePaths = {"repoPermissions", "repoPermissions.repository"})
+    @EntityGraph(attributePaths = {"organization", "repoPermissions", "repoPermissions.repository"})
     Optional<Team> findWithRepoPermissionsById(Long id);
 
     @EntityGraph(attributePaths = {"memberships", "memberships.user"})

@@ -118,6 +118,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
@@ -147,6 +148,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private static final String GITLAB_URL = "https://gitlab.lrz.de";
     private static final String COURSE = "course/intro";
     private static final long COURSE_ID = 500L;
+    private static final long OUTER_ID = 400L;
+    private static final long ANOTHER_OUTER_ID = 401L;
     private static final long TEAM_1 = 501L;
     private static final long TEAM_2 = 502L;
     private static final long STUDENT = 1001L;
@@ -402,9 +405,21 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         var original = teams.saveAndFlush(team(TEAM_1, "alpha", null));
 
         Long groupId = groupProcessor.processId(root, otherId);
-        teamProcessor.processRoot(root, COURSE, otherId);
-        var inserted = Objects.requireNonNull(teamProcessor.process(child, COURSE, otherId));
-        var replay = Objects.requireNonNull(teamProcessor.process(child, COURSE, otherId));
+        var otherCourse =
+                organizations.findByNativeIdAndProviderId(COURSE_ID, otherId).orElseThrow();
+        teamProcessor.process(
+                new GitLabDescendantGroupResponse(
+                        "gid://gitlab/Group/" + COURSE_ID,
+                        COURSE,
+                        "Second root",
+                        null,
+                        otherUrl + "/" + COURSE,
+                        "private",
+                        null),
+                otherCourse,
+                null);
+        var inserted = Objects.requireNonNull(teamProcessor.process(child, otherCourse, null));
+        var replay = Objects.requireNonNull(teamProcessor.process(child, otherCourse, null));
 
         assertThat(groupId).isNotNull().isNotEqualTo(course.getId());
         assertThat(organizations
@@ -446,8 +461,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 "private",
                 null);
 
-        teamProcessor.process(replacement, COURSE, providerId);
-        teamProcessor.process(moved, COURSE, providerId);
+        teamProcessor.process(replacement, course, null);
+        teamProcessor.process(moved, course, null);
 
         Team current = teams.findByNativeIdAndProviderId(TEAM_2, providerId).orElseThrow();
         Team previous = teams.findByNativeIdAndProviderId(TEAM_1, providerId).orElseThrow();
@@ -491,11 +506,116 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(groupRoleOf(STUDENT)).contains(OrganizationMemberRole.MEMBER);
         assertThat(users.findByNativeIdAndProviderId(ASSISTANT, Objects.requireNonNull(gitLab.getId())))
                 .isEmpty();
-        assertThat(teams.findAllByOrganizationIgnoreCaseAndProviderId(COURSE, Objects.requireNonNull(gitLab.getId())))
+        assertThat(teams.findAllByOrganizationId(Objects.requireNonNull(course.getId())))
                 .extracting(Team::getNativeId)
                 .containsExactlyInAnyOrder(COURSE_ID, TEAM_1);
         assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), tutor.getId()))
                 .isTrue();
+    }
+
+    /**
+     * The course lies in another connected group that stored the teams first. Both groups list them, so the first one
+     * keeps them until GitLab shows by the IDs of the parents that the course left it.
+     */
+    @ParameterizedTest
+    @CsvSource({"inside,true", "hidden,true", "unanswered,true", "outside,false"})
+    void shouldMoveTheTeamsOfAnInnerGroupOnlyWhenItsParentsShowThatItLeftTheOuterOne(
+            String parents, boolean staysWithTheOuterGroup) {
+        Organization outer = outerGroup();
+        Team outerRoot = team(OUTER_ID, "course", null);
+        outerRoot.setOrganization(outer);
+        outerRoot = teams.save(outerRoot);
+        Team root = team(COURSE_ID, "intro", outerRoot.getId());
+        root.setOrganization(outer);
+        root = teams.save(root);
+        Team teamOne = team(TEAM_1, "intro/team-1", root.getId());
+        teamOne.setOrganization(outer);
+        teamOne = teams.save(teamOne);
+        answerTeamSync(page(false), page(false));
+        answers.remove("GetGroup " + COURSE);
+        long parentId = "inside".equals(parents) ? OUTER_ID : ANOTHER_OUTER_ID;
+        answer("GetGroup " + COURSE, """
+            {"data":{"group":{%s,"parent":%s}}}
+            """.formatted(
+                        group(COURSE_ID, COURSE), "hidden".equals(parents) ? "null" : """
+                                {"id":"gid://gitlab/Group/%d","fullPath":"course"}""".formatted(parentId)));
+        if ("outside".equals(parents)) {
+            answer("GetGroupsByIds null", """
+                {"data":{"groups":{"nodes":[{%s,"parent":null}]}}}
+                """.formatted(group(ANOTHER_OUTER_ID, "course")));
+        } else if ("unanswered".equals(parents)) {
+            answer("GetGroupsByIds null", "{\"data\":{\"groups\":{\"nodes\":[]}}}");
+        }
+
+        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE).teams())
+                .isEqualTo(2);
+
+        Organization holder = staysWithTheOuterGroup ? outer : course;
+        assertThat(organizationIdOf(root)).isEqualTo(holder.getId());
+        assertThat(organizationIdOf(teamOne)).isEqualTo(holder.getId());
+        Team storedRoot = teams.findById(root.getId()).orElseThrow();
+        Team storedTeamOne = teams.findById(teamOne.getId()).orElseThrow();
+        assertThat(storedRoot.getSlug()).isEqualTo("intro");
+        assertThat(storedTeamOne.getSlug()).isEqualTo(staysWithTheOuterGroup ? "intro/team-1" : "team-1");
+        assertThat(storedTeamOne.getParentId()).isEqualTo(root.getId());
+        // A parent that GitLab names and nobody stored is none here; one that it does not name stays as it was.
+        assertThat(storedRoot.getParentId())
+                .isEqualTo("inside".equals(parents) || "hidden".equals(parents) ? outerRoot.getId() : null);
+        assertThat(teams.findById(outerRoot.getId())).isPresent();
+    }
+
+    @Test
+    void shouldRemoveOnlyTheTeamsOfTheConnectedGroupWhenAListingOmitsThem() {
+        Organization outer = outerGroup();
+        Team outerTeam = team(TEAM_2, "elsewhere", null);
+        outerTeam.setOrganization(outer);
+        outerTeam = teams.save(outerTeam);
+        Team unclaimed = teams.save(team(TEAM_2 + 100, "unclaimed", null));
+        leaveWithoutOrganization(unclaimed);
+        Team gone = teams.save(team(TEAM_2 + 200, "gone", null));
+        answerTeamSync(page(false), page(false));
+
+        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE).complete())
+                .isTrue();
+
+        assertThat(organizationIdOf(outerTeam)).isEqualTo(outer.getId());
+        assertThat(organizationIdOf(unclaimed)).isNull();
+        assertThat(teams.findById(gone.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldGiveATeamWithoutAnOrganizationToTheGroupThatListsIt() {
+        Team unclaimed = teams.save(team(TEAM_1, "former/path", null));
+        leaveWithoutOrganization(unclaimed);
+        answerTeamSync(page(false), page(false));
+
+        teamSync.syncTeamsForGroup(workspace.getId(), COURSE);
+
+        assertThat(organizationIdOf(unclaimed)).isEqualTo(course.getId());
+        assertThat(teams.findById(unclaimed.getId()).orElseThrow().getSlug()).isEqualTo("team-1");
+    }
+
+    private void leaveWithoutOrganization(Team team) {
+        jdbc.update(
+                "UPDATE team SET organization_id = NULL, organization_missing_since = now() WHERE id = ?",
+                team.getId());
+    }
+
+    private @Nullable Long organizationIdOf(Team team) {
+        return jdbc.queryForObject("SELECT organization_id FROM team WHERE id = ?", Long.class, team.getId());
+    }
+
+    private Organization outerGroup() {
+        Organization outer = new Organization();
+        outer.setNativeId(OUTER_ID);
+        outer.setLogin("course");
+        outer.setName("course");
+        outer.setAvatarUrl("");
+        outer.setHtmlUrl(GITLAB_URL + "/course");
+        outer.setCreatedAt(Instant.now());
+        outer.setUpdatedAt(Instant.now());
+        outer.setProviderId(Objects.requireNonNull(gitLab.getId()));
+        return organizations.save(outer);
     }
 
     @Test
@@ -534,7 +654,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     GITLAB_URL + "/" + path,
                     "private",
                     null);
-            Team replacement = Objects.requireNonNull(teamProcessor.process(group, COURSE, providerId));
+            Team replacement = Objects.requireNonNull(teamProcessor.process(group, course, null));
             teamMemberships.save(new TeamMembership(replacement, owner, TeamMembership.Role.MAINTAINER));
         });
 
@@ -2120,7 +2240,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         team.setProviderId(Objects.requireNonNull(gitLab.getId()));
         team.setName(slug);
         team.setSlug(slug);
-        team.setOrganization(COURSE);
+        team.setOrganization(course);
         team.setHtmlUrl(GITLAB_URL + "/" + COURSE + "/" + slug);
         team.setPrivacy(Team.Privacy.VISIBLE);
         team.setLastSyncAt(Instant.now());
