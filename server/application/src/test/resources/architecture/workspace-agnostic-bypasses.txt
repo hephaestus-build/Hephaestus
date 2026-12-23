@@ -676,6 +676,7 @@ de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findByNativeI
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(java.lang.String)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findWorkspaceIdsByNativeId(long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.monitorHoldsAnotherInstancesId(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateHistoricalBackfillSyncError(java.lang.Long, java.lang.String)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateRecentSyncError(java.lang.Long, java.lang.String)

@@ -197,8 +197,9 @@ class DestinationService {
         try {
             ProductFeedbackDestination destination = settings.current();
             String name = destination.getPrivateRepository();
-            var found = lookup(name).orElse(null);
-            if (name == null || found == null) return;
+            if (name == null) return;
+            var found = issues.repository(name).orElse(null);
+            if (found == null) return;
             if (destination.isAnotherRepository(found)) {
                 meters.step("private_repository", "another_repository");
                 log.error("The name of the private repository leads to another repository, so no report goes there");

@@ -81,6 +81,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private DestinationService destinationService;
 
     @Autowired
+    private DestinationSettings settings;
+
+    @Autowired
     private RoutingService routing;
 
     @Autowired
@@ -384,13 +387,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     @Test
     void shouldKeepAReportForAdminsWhenItsRepositoryLostTheNameToAnAcceptedOne() {
         UUID id = privateReportDue();
-        transactionTemplate.executeWithoutResult(status -> {
-            var row = filings.lock(id).orElseThrow();
-            row.setRepository(PRIVATE_REPOSITORY.fullName());
-            row.setRepositoryId(PRIVATE_REPOSITORY.id());
-            row.setRepositoryNodeId(PRIVATE_REPOSITORY.nodeId());
-            row.setInstallationId(PRIVATE_REPOSITORY.installationId());
-        });
+        routedToThePrivateRepository(id);
         when(issues.repository(PRIVATE_REPOSITORY.fullName()))
                 .thenReturn(Optional.of(
                         new ProductFeedbackIssues.Repository(99, "R_another", PRIVATE_REPOSITORY.fullName(), 7, true)));
@@ -408,6 +405,56 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(row.getReason()).isEqualTo(FilingReason.DESTINATION_CHANGED);
         assertThat(fileActions(id)).isZero();
         filings.deleteById(id);
+    }
+
+    @Test
+    void shouldFileAWaitingReportThroughTheNewInstallationWhenItsRepositoryMovedToAnotherOwner() {
+        UUID id = privateReportDue();
+        routedToThePrivateRepository(id);
+        var moved = new ProductFeedbackIssues.Repository(
+                PRIVATE_REPOSITORY.id(), PRIVATE_REPOSITORY.nodeId(), "new-owner/feedback-private", 20, true);
+        when(issues.repository(moved.fullName())).thenReturn(Optional.of(moved));
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        92, "I_92", "https://github.com/new-owner/feedback-private/issues/92"));
+        destinationService.update(
+                new UpdateProductFeedbackDestinationsDTO(
+                        PUBLIC_REPOSITORY.fullName(), moved.fullName(), null, 50, false, false, false),
+                Objects.requireNonNull(admin.getId()));
+
+        fileDueAndDrain();
+
+        var row = filings.findById(id).orElseThrow();
+        assertThat(row.getState()).isEqualTo(FilingState.FILED);
+        assertThat(row.getRepository()).isEqualTo(moved.fullName());
+        assertThat(row.getInstallationId()).isEqualTo(moved.installationId());
+        verify(issues).create(eq(moved), anyString(), anyString(), any());
+        filings.deleteById(id);
+    }
+
+    @Test
+    void shouldKeepAnAdminsSaveThatCommitsWhileAFiledIssueIsRecorded() {
+        transactionTemplate.executeWithoutResult(status -> {
+            settings.recordPublicIssue(12, "The list jumps");
+            CompletableFuture.runAsync(() -> jdbc.update("UPDATE product_feedback_destination"
+                            + " SET private_repository = 'acme/renamed', private_repository_native_id = 99"))
+                    .join();
+        });
+
+        var destination = destination();
+        assertThat(destination.getPrivateRepository()).isEqualTo("acme/renamed");
+        assertThat(destination.getPrivateRepositoryNativeId()).isEqualTo(99L);
+        assertThat(destination.getSnapshot()).contains("The list jumps");
+    }
+
+    private void routedToThePrivateRepository(UUID id) {
+        transactionTemplate.executeWithoutResult(status -> {
+            var row = filings.lock(id).orElseThrow();
+            row.setRepository(PRIVATE_REPOSITORY.fullName());
+            row.setRepositoryId(PRIVATE_REPOSITORY.id());
+            row.setRepositoryNodeId(PRIVATE_REPOSITORY.nodeId());
+            row.setInstallationId(PRIVATE_REPOSITORY.installationId());
+        });
     }
 
     private void dueForLookup(UUID id, boolean whileFiling) {

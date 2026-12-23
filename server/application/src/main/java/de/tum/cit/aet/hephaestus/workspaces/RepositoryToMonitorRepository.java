@@ -95,6 +95,12 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             + " ORDER BY m.workspace.id")
     List<Long> findWorkspaceIdsByNameWithOwner(@Param("nameWithOwner") String nameWithOwner);
 
+    /** Two providers can give the same ID, so the caller checks the source of each workspace. */
+    @WorkspaceAgnostic(
+            "An excluded repository leaves every workspace that monitors it; each one is locked and rechecked")
+    @Query("SELECT m.workspace.id FROM RepositoryToMonitor m WHERE m.nativeId = :nativeId ORDER BY m.workspace.id")
+    List<Long> findWorkspaceIdsByNativeId(@Param("nativeId") long nativeId);
+
     /** Resolve monitors by provider-stable id across workspaces; a renamed path cannot serve as the lookup key. */
     @WorkspaceAgnostic(
             "A provider event fans out to every workspace that monitors the repository, by its provider-stable id")

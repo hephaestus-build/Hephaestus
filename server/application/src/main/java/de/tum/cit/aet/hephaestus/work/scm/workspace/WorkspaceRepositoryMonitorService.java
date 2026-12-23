@@ -517,7 +517,7 @@ public class WorkspaceRepositoryMonitorService {
         List<InstallationRepositoryListing.InstallationRepository> recorded = snapshots.stream()
                 .filter(snapshot -> monitoredIds.contains(snapshot.id())
                         ? !excludedIds.contains(snapshot.id())
-                        : workspaceScopeFilter.isGitHubRepositoryAllowed(snapshot.nameWithOwner(), snapshot.id())
+                        : workspaceScopeFilter.isRepositoryAllowed(snapshot.nameWithOwner())
                                 && !workspaceScopeFilter.refusesNew(snapshot.nameWithOwner(), snapshot.id()))
                 .sorted(Comparator.comparingLong(InstallationRepositoryListing.InstallationRepository::id))
                 .toList();

@@ -11,10 +11,13 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.Nullable;
 
 /** The instance's one product feedback destination setting. With no repository set, reports stay saved for the admins. */
 @Entity
+// A filed issue changes only the snapshot, without a lock. It must not write back the rest over an admin's save.
+@DynamicUpdate
 @Table(name = "product_feedback_destination")
 @Getter
 @Setter

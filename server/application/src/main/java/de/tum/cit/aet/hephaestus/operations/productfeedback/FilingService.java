@@ -113,7 +113,10 @@ class FilingService {
             Lookup intent = transactions.execute(status -> claim());
             if (intent == null) return;
             var frozen = intent.frozen();
-            var repository = frozen != null ? frozen : reach(intent).orElse(null);
+            // A repository that moved to another owner keeps its ID but gets another installation.
+            var repository = frozen != null && frozen.fullName().equalsIgnoreCase(intent.target())
+                    ? frozen
+                    : reach(intent).orElse(null);
             if (Boolean.TRUE.equals(transactions.execute(status -> complete(intent, repository))))
                 lastWrite = clock.instant();
         } catch (RuntimeException failed) {
