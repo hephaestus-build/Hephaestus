@@ -93,8 +93,8 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
     /** The sentence before the result's own words in a note. Hephaestus reads the note and answers in its own words. */
     static final String NOTE = "A practice review of the developer's own work recorded one observation to talk about.";
 
-    /** A note that Hephaestus raised keeps the next one about its practice away for this long, from its preparation. */
-    static final Duration NOTE_PAUSE = Duration.ofDays(28);
+    /** A note that Hephaestus raised keeps the next one about its practice away for as long as a card does. */
+    static final Duration NOTE_PAUSE = Duration.ofDays(14);
 
     /** The most pieces of the person's feedback that are read to find the raised notes. */
     private static final int NOTES_READ = 50;
