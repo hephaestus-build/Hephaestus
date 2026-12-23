@@ -526,7 +526,6 @@ public class FeedbackCompositionService {
             return answerAsOf == null
                     ? null
                     : new PageAnswerWindow(
-                            answerAsOf,
                             support.stream().map(ResultHistoryEntry::resultId).collect(Collectors.toUnmodifiableSet()));
         }
     }

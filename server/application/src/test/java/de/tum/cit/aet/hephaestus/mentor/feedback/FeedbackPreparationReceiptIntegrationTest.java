@@ -801,7 +801,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         configureCardReads(AT.plusSeconds(60), all);
         var card = compositionDraft(FeedbackPackageFixtures.pageCard(supportingResult.getId()));
         var cutoff = Instant.now().plusSeconds(120);
-        var before = cardStaffRead(card, new PageAnswerWindow(cutoff, all), all, all, answered, problem, firstRead);
+        var before = cardStaffRead(card, new PageAnswerWindow(all), all, all, answered, problem, firstRead);
 
         responseWriter.respond(ws, note.id(), developerId, FeedbackResolution.DISAGREE, null, null);
         var excluded = answeredProblems.answered(ws, developerId, List.of(problem), cutoff, reviewId);
@@ -809,8 +809,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var excludedResults = excluded.stream().map(ignored -> answered.getId()).collect(Collectors.toSet());
         var kept = all.stream().filter(id -> !excludedResults.contains(id)).collect(Collectors.toSet());
         assertSameBytes(
-                cardStaffRead(card, new PageAnswerWindow(cutoff, kept), all, kept, answered, problem, firstRead),
-                before);
+                cardStaffRead(card, new PageAnswerWindow(kept), all, kept, answered, problem, firstRead), before);
     }
 
     @Test
@@ -828,7 +827,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         configureCardReads(now, all);
         when(resultVisibility.permitsStandingAt(eq(ws), anyCollection(), any())).thenReturn(all);
         var card = draftFor(newest, FeedbackPackageFixtures.pageCard(newest.getId()));
-        store.prepareAll(ws, newest.getReviewId(), List.of(card), new PageAnswerWindow(now, shown));
+        store.prepareAll(ws, newest.getReviewId(), List.of(card), new PageAnswerWindow(shown));
         assertThat(ownCardIds()).contains(card.id());
         var closed = responseWriter.respond(ws, card.id(), developerId, FeedbackResolution.ADDRESSED, null, null);
         var window = new OverviewWindow(
@@ -844,6 +843,38 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         .extracting(ItemRefDTO::id)
                         .containsExactlyInAnyOrder(
                                 String.valueOf(newest.getItemId()), String.valueOf(kept.getItemId())));
+    }
+
+    /**
+     * The mentor's card binds the earlier work that supports its pattern, and shows only what its composition read. Work
+     * that the person had answered was not read, so it does not come back on the card.
+     */
+    @Test
+    void shouldShowOnlyTheOccurrencesThatTheMentorReadOnItsCard() {
+        var scenario = pageScenario();
+        var now = Instant.now().minusSeconds(5);
+        var unread = reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now.minusSeconds(2));
+        var newest =
+                reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        long ws = workspace.getId();
+        configureCardReads(now, Set.of(unread.getId(), newest.getId()));
+        var card = draftFor(newest, FeedbackPackageFixtures.pageCard(newest.getId()));
+        assertThat(Objects.requireNonNull(card.page()).occurrences()).isEmpty();
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'MENTOR', sealed_at = now(), status = 'COMPLETE',"
+                        + " completed_at = now() WHERE id = ?",
+                newest.getReviewId());
+
+        inTransaction(() -> onWork.submit(ws, newest.getReviewId(), List.of(card)));
+
+        var edges = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, card.id());
+        assertThat(edges).extracting(FeedbackBasis::getResultId).contains(unread.getId());
+        assertThat(current(card.id()).getComposition().path("omittedEvidenceOrdinals"))
+                .extracting(JsonNode::asString)
+                .containsExactlyElementsOf(edges.stream()
+                        .filter(edge -> !edge.getResultId().equals(newest.getId()))
+                        .map(edge -> Integer.toString(edge.getOrdinal()))
+                        .toList());
     }
 
     private ReviewIntegrationData.Scenario pageScenario() {
@@ -1096,7 +1127,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var next = draftFor(newest, FeedbackPackageFixtures.pageCard(newest.getId()));
         var cutoff = now.plusSeconds(120);
         configureCardReads(cutoff, all);
-        var first = readReplacement(oldCard, next, new PageAnswerWindow(cutoff, all), beforeAnswer, false);
+        var first = readReplacement(oldCard, next, new PageAnswerWindow(all), beforeAnswer, false);
         var originalAnswer =
                 responseWriter.respond(ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, null);
         var previous = previousCard
@@ -1108,11 +1139,11 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .map(Result::getId)
                 .collect(Collectors.toSet());
         assertThat(delivered).containsExactlyInAnyOrder(afterAnswer.getId(), newest.getId());
-        assertThat(leaves(readReplacement(oldCard, next, new PageAnswerWindow(cutoff, delivered), beforeAnswer, true)))
+        assertThat(leaves(readReplacement(oldCard, next, new PageAnswerWindow(delivered), beforeAnswer, true)))
                 .containsExactlyInAnyOrderEntriesOf(leaves(first));
         var answeredAt = Objects.requireNonNull(originalAnswer.createdAt());
         configureCardReads(answeredAt.plus(1, ChronoUnit.MICROS), all);
-        store.prepareAll(ws, next.reviewId(), List.of(next), new PageAnswerWindow(cutoff, delivered));
+        store.prepareAll(ws, next.reviewId(), List.of(next), new PageAnswerWindow(delivered));
         var edited = responseWriter.respond(
                 ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, "More context.");
         assertThat(edited.createdAt()).isAfter(current(next.id()).getCreatedAt());
@@ -1371,12 +1402,16 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     /**
-     * RV3 V6 and follow-up 21: once a newer review of the same work has sealed, the older review's package is refused
-     * as superseded and nothing is stored. A newer review that is still running, or one that was cancelled, supersedes
-     * nothing.
+     * RV3 V6 and follow-up 21: once a newer review of the same work has sealed with the same practice, the older
+     * review's package is refused as superseded and nothing is stored. A newer review that is still running, one that was
+     * cancelled, or one of other practices supersedes nothing.
      */
     @Test
     void shouldRefuseTheMentorsPackageOnceANewerReviewOfTheWorkHasSealed() {
+        jdbc.update(
+                "UPDATE review_item i SET state = 'JUDGED', result_id = (SELECT r.id FROM result r"
+                        + " WHERE r.review_id = i.review_id AND r.practice_id = i.practice_id) WHERE i.review_id = ?",
+                reviewId);
         sealForMentor("MENTOR");
         UUID newer = UUID.randomUUID();
         jdbc.update(
@@ -1408,6 +1443,25 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
         jdbc.update(
                 "UPDATE review SET sealed_at = now(), status = 'COMPLETE', completed_at = now() WHERE id = ?", newer);
+
+        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .as("a newer review that did not measure this review's practice")
+                .isNotNull();
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update(
+                    "INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,"
+                            + "capture_decision,level) SELECT ?,practice_id,workspace_id,practice_version_id,status,"
+                            + "method,capture_decision,level FROM review_practice WHERE review_id = ?",
+                    newer,
+                    reviewId);
+            jdbc.update(
+                    "INSERT INTO review_item(review_id,practice_id,item_id,workspace_id,item_version,state,result_id)"
+                            + " SELECT ?,practice_id,item_id,workspace_id,'v2','REUSED',result_id FROM review_item"
+                            + " WHERE review_id = ? AND state = 'JUDGED'",
+                    newer,
+                    reviewId);
+        });
 
         assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
                 .isEqualTo(OnWorkFeedback.Reason.SUPERSEDED);
