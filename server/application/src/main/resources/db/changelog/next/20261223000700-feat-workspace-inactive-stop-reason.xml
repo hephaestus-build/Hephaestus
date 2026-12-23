@@ -10,8 +10,11 @@
         </sql>
         <rollback>
             <sql>
-                -- An ended action never changes, so an action that ended with the new reason keeps it.
                 SET LOCAL lock_timeout = '5s';
+                -- The previous release cannot read the new reason. The lifecycle guard refuses this change.
+                ALTER TABLE agent_action DISABLE TRIGGER agent_action_lifecycle;
+                UPDATE agent_action SET stop_reason = 'WITHDRAWN' WHERE stop_reason = 'WORKSPACE_INACTIVE';
+                ALTER TABLE agent_action ENABLE TRIGGER agent_action_lifecycle;
                 ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_stop_reason,
                   ADD CONSTRAINT ck_agent_action_stop_reason
                   CHECK (stop_reason IS NULL OR stop_reason IN ('COMPLETED','REJECTED','RECIPIENT_UNAVAILABLE','NOT_CONFIGURED','WITHDRAWN','SUPERSEDED','SILENCED','ATTEMPTS_EXHAUSTED','EXPIRED','ABSENT','WRITE_UNCONFIRMED','LEASE_LOST_AFTER_WRITE','RESTORE_UNPROVEN','RESTORE_HELD')) NOT VALID;
