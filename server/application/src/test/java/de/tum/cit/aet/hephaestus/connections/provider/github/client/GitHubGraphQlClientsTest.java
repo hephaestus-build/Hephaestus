@@ -337,6 +337,8 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
 
     @Test
     void shouldKnowTheCountOfAWorkspaceFromItsLastAnswer() {
+        // The end of a window is compared with the real time.
+        clock.advance(Duration.between(clock.instant(), Instant.now()));
         connect(1L, app(10L));
         assertThat(calls.limitOf(1L)).isEmpty();
         assertThat(mints).as("a look at the count mints no token").isZero();
