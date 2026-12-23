@@ -105,9 +105,6 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private ConnectionWebhooks webhooks;
 
     @Autowired
-    private WebhookRegistrar registrar;
-
-    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -144,6 +141,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private GitLabWebhookClient client;
     private ProviderResourceRegistrations registrations;
     private ProviderResourceCleanups cleanups;
+    private WebhookRegistrar registrar;
     private ProviderResourceCleanupDispatcher dispatcher;
     private TransactionTemplate transactions;
     private long groupId;
@@ -177,6 +175,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 Clock.systemUTC());
         registrations = services.registrations;
         cleanups = services.cleanups;
+        registrar = services.registrar();
         dispatcher = services.dispatcher(() -> true, new SimpleMeterRegistry());
         transactions = new TransactionTemplate(manager);
     }
