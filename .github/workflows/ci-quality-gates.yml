@@ -265,7 +265,7 @@ jobs:
             echo "::error::commit-msg accepted a message commitlint rejects"
             exit 1
           fi
-          git commit --allow-empty --quiet -m "chore(ci): probe the commit-msg hook"
+          git commit --allow-empty --quiet -m "chore: probe the commit-msg hook"
 
       # The hook launcher prepends node_modules/.bin to PATH, so the launcher is shadowed there; the
       # gate itself must not run a second time.
