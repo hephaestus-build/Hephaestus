@@ -82,11 +82,11 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
 
     @Test
     void shouldSendNothingToAConnectionThatReplacedTheOneOfTheChange() {
-        var replaced = writer(new ReplacedGitLabConnection(1L).credentials());
+        var read = writer(new ReplacedGitLabConnection(1L).credentials());
+        var change = writer(new ReplacedGitLabConnection(1L).credentials());
 
-        assertThat(replaced.readResolved(TARGET, copy())).isNull();
-        assertThat(replaced.resolveThread(TARGET, copy(), true, "1").outcome())
-                .isEqualTo(ThreadChange.Outcome.TRANSIENT);
+        assertThat(read.readResolved(TARGET, copy())).isNull();
+        assertThat(change.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
 
         assertThat(rest.calls()).isEmpty();
     }

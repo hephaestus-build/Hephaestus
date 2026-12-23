@@ -15,8 +15,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.web.reactive.function.client.WebClient;
 
 /**
- * A workspace whose GitLab connection is replaced by one on another server after each read, so nothing may go out for
- * work that began with an earlier one.
+ * A workspace whose GitLab connection is replaced by one on another server after the first read, so nothing may go out
+ * for work that began before. The second connection stays: work that takes it for the first one does send its requests.
  */
 public final class ReplacedGitLabConnection {
     private final SourceCredentials credentials = mock(SourceCredentials.class);
@@ -25,7 +25,7 @@ public final class ReplacedGitLabConnection {
     public ReplacedGitLabConnection(long workspaceId) {
         var reads = new AtomicInteger();
         when(credentials.withToken(workspaceId)).thenAnswer(call -> {
-            int read = reads.incrementAndGet();
+            int read = Math.min(reads.incrementAndGet(), 2);
             return Optional.of(new SourceAccess(gitLab(read, 41L, server(read)), new BearerToken(token(read), null)));
         });
     }
