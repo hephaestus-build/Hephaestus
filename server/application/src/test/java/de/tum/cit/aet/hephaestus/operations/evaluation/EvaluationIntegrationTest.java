@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -216,7 +217,7 @@ class EvaluationIntegrationTest {
                         delivery,
                         false,
                         Map.of("workspace", Long.toString(workspace), "item", Long.toString(item)),
-                        new byte[0]))))
+                        "{}".getBytes(StandardCharsets.UTF_8)))))
                 .isEqualTo(1);
         long id = jdbc.sql("SELECT id FROM provider_event WHERE delivery_key = :delivery")
                 .param("delivery", delivery)
@@ -301,7 +302,7 @@ class EvaluationIntegrationTest {
                         delivery,
                         false,
                         Map.of(),
-                        new byte[0]))))
+                        "{}".getBytes(StandardCharsets.UTF_8)))))
                 .isEqualTo(1);
         long id = jdbc.sql("SELECT id FROM provider_event WHERE delivery_key = :delivery")
                 .param("delivery", delivery)
