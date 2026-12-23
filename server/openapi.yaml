@@ -8079,7 +8079,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The request is not valid. The answer names each field to correct.
+          description: "The request is not valid. `errors` names each field to correct,\
+            \ or `detail` gives the reason."
         "403":
           content:
             application/problem+json:

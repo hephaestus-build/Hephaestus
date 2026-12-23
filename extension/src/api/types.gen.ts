@@ -19261,7 +19261,7 @@ export type CreateWorkspaceData = {
 
 export type CreateWorkspaceErrors = {
 	/**
-	 * The request is not valid. The answer names each field to correct.
+	 * The request is not valid. `errors` names each field to correct, or `detail` gives the reason.
 	 */
 	400: ProblemDetail;
 	/**
