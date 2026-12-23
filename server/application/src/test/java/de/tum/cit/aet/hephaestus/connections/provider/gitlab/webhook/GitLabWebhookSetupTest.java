@@ -1827,9 +1827,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             storeProjectHooksOfAnEarlierVersion();
             refusing.addAll(List.of(7L, 8L));
 
-            webhookService.checkWebhookHealth();
+            connection.readBack(setup);
 
-            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
             assertThat(registered).isEmpty();
         }
 
