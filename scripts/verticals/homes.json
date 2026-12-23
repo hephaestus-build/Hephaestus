@@ -727,7 +727,6 @@
 		"connections.scm.gitlab.GitLabConnectionRepository": "connections.provider.gitlab.connection",
 		"connections.scm.gitlab.GitLabConnectionStrategy": "connections.provider.gitlab.connection",
 		"connections.scm.gitlab.GitLabConnectionWebhookController": "connections.provider.gitlab.webhook",
-		"connections.scm.gitlab.GitLabCredentialHealth": "connections.provider.gitlab.credential",
 		"connections.scm.gitlab.GitLabCredentialProvider": "connections.provider.gitlab.credential",
 		"connections.scm.gitlab.GitLabDeliveryRoute": "connections.provider.gitlab.webhook",
 		"connections.scm.gitlab.GitLabEventType": "connections.provider.gitlab",

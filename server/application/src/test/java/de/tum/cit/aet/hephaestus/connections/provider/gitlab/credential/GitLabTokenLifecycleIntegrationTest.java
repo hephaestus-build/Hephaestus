@@ -126,9 +126,6 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     private CredentialBundleConverter converter;
 
     @Autowired
-    private GitLabCredentialHealth health;
-
-    @Autowired
     private ConnectionProblemRecorder problems;
 
     @Autowired
@@ -189,8 +186,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isPresent();
         double pausedBefore = paused();
 
-        health.observe(workspace, "refused", true);
-        health.observe(workspace, "refused", true);
+        problems.observeCredential(IntegrationKind.GITLAB, workspace, "refused", true);
+        problems.observeCredential(IntegrationKind.GITLAB, workspace, "refused", true);
 
         assertThat(syncTargets.getSyncSessions(IntegrationKind.GITLAB))
                 .extracting(SyncSession::scopeId)
@@ -214,8 +211,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(output).contains("Integration credential accepted again: workspaceId=" + workspace + ",");
 
         // GitLab accepted the replacement before it was stored. A later refusal of it is a new incident.
-        health.observe(workspace, "replacement", true);
-        health.observe(workspace, "replacement", false);
+        problems.observeCredential(IntegrationKind.GITLAB, workspace, "replacement", true);
+        problems.observeCredential(IntegrationKind.GITLAB, workspace, "replacement", false);
         assertThat(changes(connection))
                 .extracting(ConnectionProblemChangedEvent::recovered)
                 .containsExactly(false, true, false, true);
@@ -384,16 +381,16 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEmpty();
         assertThatThrownBy(() -> askForTheUser(workspace, HttpStatus.UNAUTHORIZED))
                 .isInstanceOf(WebClientResponseException.Unauthorized.class);
-        health.observe(workspace, "refused", true);
+        problems.observeCredential(IntegrationKind.GITLAB, workspace, "refused", true);
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(changes(connection)).hasSize(1);
         assertThat(ConnectionFixtures.problemsOf(current(other))).isEmpty();
         askForTheUser(workspace, HttpStatus.OK);
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
-        health.observe(workspace, "refused", true);
+        problems.observeCredential(IntegrationKind.GITLAB, workspace, "refused", true);
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace, IntegrationKind.GITLAB, "replacement");
-        health.observe(workspace, "refused", true);
+        problems.observeCredential(IntegrationKind.GITLAB, workspace, "refused", true);
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(current(other).getProblemsRevision()).isZero();
     }

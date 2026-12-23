@@ -180,7 +180,7 @@ public class GitLabInitializationService {
                         .addKeyValue("event.name", "integration.credential.refused")
                         .addKeyValue("integration.kind", "gitlab")
                         .addKeyValue("workspace.id", workspace.getId())
-                        .log("Skipped GitLab project discovery, the credential is refused until a reconnect");
+                        .log("Skipped GitLab project discovery, GitLab refuses the credential");
             }
             GitLabSyncResult discovery = credentialRefused ? null : discoverGroupProjects(workspace);
             List<Repository> syncedRepos = discovery == null ? List.of() : discovery.synced();
