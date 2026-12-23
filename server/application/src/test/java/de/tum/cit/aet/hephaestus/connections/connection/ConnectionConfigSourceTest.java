@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.AccountLink;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -32,9 +34,20 @@ class ConnectionConfigSourceTest {
     }
 
     @Test
-    void shouldNameTheSharedOriginOfASlackTeam() {
-        assertThat(new SlackConfig("T1", null, null).sourceOrigin(IntegrationKind.SLACK))
-                .contains("https://slack.com");
+    void shouldGiveEachStoredKindOfSettingsItsProviderAndAddress() {
+        var sources = Map.<ConnectionConfig, PersonSourceNamespace>of(
+                new GitHubAppConfig(7L, null), new PersonSourceNamespace("GITHUB", "https://github.com"),
+                new GitHubPatConfig(null), new PersonSourceNamespace("GITHUB", "https://github.com"),
+                new GitLabConfig("https://gitlab.example.test", 42L, null),
+                        new PersonSourceNamespace("GITLAB", "https://gitlab.example.test"),
+                new SlackConfig("T1", null, null), new PersonSourceNamespace("SLACK", "https://slack.com"),
+                new OutlineConfig("HTTPS://DOCS.EXAMPLE:443/", "team-id"),
+                        new PersonSourceNamespace("OUTLINE", "HTTPS://DOCS.EXAMPLE:443/"));
+
+        sources.forEach((config, source) ->
+                assertThat(config.sourceNamespace(config.kind())).contains(source));
+        assertThat(new OutlineConfig(null, null).sourceNamespace(IntegrationKind.OUTLINE))
+                .isEmpty();
     }
 
     @Test

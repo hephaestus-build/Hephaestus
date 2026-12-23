@@ -133,8 +133,9 @@ public interface ConnectionConfig {
         }
     }
 
+    /** Where the people of this source have their identity. A tool with one fixed address gives it here. */
     default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
-        return PersonSourceNamespace.from(kind.name(), configuredUrl());
+        return Optional.ofNullable(configuredUrl()).map(url -> new PersonSourceNamespace(kind.name(), url));
     }
 
     /** The canonical origin of the provider namespace recorded for this connection. */
