@@ -105,8 +105,12 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     void shouldUseATokenOfTheInstallationOfTheConnection() {
         when(credentials.withToken(42L)).thenReturn(Optional.of(new SourceAccess(gitHubApp(1L, 7L), null)));
         when(installationTokens.installationToken(7L)).thenReturn("installation-token");
+        HttpGraphQlClient guardedClient = mock(HttpGraphQlClient.class);
+        when(clientFactory.withBearerTokenAndAttribute(
+                        baseClient, "installation-token", GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, 42L))
+                .thenReturn(guardedClient);
 
-        assertThat(provider.getToken(42L)).isEqualTo("installation-token");
+        assertThat(provider.forScope(42L)).isSameAs(guardedClient);
     }
 
     @Test

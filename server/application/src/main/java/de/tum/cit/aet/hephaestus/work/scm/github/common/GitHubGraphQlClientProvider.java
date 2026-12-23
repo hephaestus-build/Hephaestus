@@ -147,10 +147,6 @@ public class GitHubGraphQlClientProvider {
         return rateLimitTracker.getResetAt(scopeId);
     }
 
-    public String getToken(Long scopeId) {
-        return tokenOf(access(scopeId));
-    }
-
     private SourceAccess access(Long scopeId) {
         // Fail fast for suspended/inactive scopes - don't waste API calls
         return credentials
