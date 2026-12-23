@@ -550,7 +550,7 @@ void test("judges a head against the latest published release, a release candida
 	assert.equal(latestRelease(["latest"], []), undefined);
 });
 
-void test("a contraction between two release candidates fails without its own stop-every-role entry", (context) => {
+void test("a contraction without a stop-every-role entry passes until 1.0.0 is the latest release", (context) => {
 	const directory = mkdtempSync(path.join(tmpdir(), "changelog-compatibility-rc-"));
 	context.after(() => rmSync(directory, { recursive: true, force: true }));
 	const env = environmentForGitFixture();
@@ -601,12 +601,29 @@ void test("a contraction between two release candidates fails without its own st
 	);
 	commit("rc.2 contraction");
 
+	const candidate = guard();
+	assert.equal(candidate.status, 0, candidate.stdout + candidate.stderr);
+	assert.match(
+		candidate.stdout,
+		/New changelogs since v1\.0\.0-rc\.1: \S*next\/2_changelog\.xml\./u,
+	);
+	assert.match(
+		candidate.stdout,
+		/::warning::.*: each upgrade from a release before 1\.0\.0 is a stopped upgrade\n/u,
+	);
+
+	git("tag", "v1.0.0");
+	write(
+		`${changelogs}next/3_changelog.xml`,
+		changelog(changeSet("3-1", `<dropColumn tableName="account" columnName="email"/>`)),
+	);
+	commit("contraction after 1.0.0");
 	const result = guard();
 	assert.equal(result.status, 1, result.stdout + result.stderr);
-	assert.match(result.stdout, /New changelogs since v1\.0\.0-rc\.1: \S*next\/2_changelog\.xml\./u);
+	assert.match(result.stdout, /New changelogs since v1\.0\.0: \S*next\/3_changelog\.xml\./u);
 	assert.match(
 		result.stderr,
-		/::error::.*2_changelog\.xml change set 2-1: dropColumn account\.name/u,
+		/::error::.*3_changelog\.xml change set 3-1: dropColumn account\.email/u,
 	);
 });
 
