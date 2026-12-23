@@ -314,11 +314,14 @@ If the page says "We could not check for failed events", select **Retry**.
 
 GitLab refused every webhook that Hephaestus tried to register.
 Hephaestus still syncs your GitLab work, but changes show only after the scheduled sync or **Sync now**.
+If the page says "New work in some projects shows only after a sync", GitLab refused only some webhooks.
+Then only these projects need a sync.
 
 1. In GitLab, give the account of the workspace token the Owner role on the group.
    GitLab Community Edition and the Free tier have no group webhooks.
    There, the Maintainer role on each project is enough, and Hephaestus adds a webhook to each project.
 2. Wait up to 6 hours: Hephaestus then tries again.
-   The notice goes away when a webhook works.
+   The notice goes away when GitLab refuses no webhook.
+3. If the notice stays, ask your instance operator to check the server log.
 
 Your instance operator can read more in [GitLab without group webhooks](/admin/connect-gitlab#gitlab-without-group-webhooks).

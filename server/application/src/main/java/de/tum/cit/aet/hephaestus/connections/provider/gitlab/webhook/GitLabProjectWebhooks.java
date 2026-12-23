@@ -13,13 +13,17 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -36,6 +40,12 @@ class GitLabProjectWebhooks {
     private final ProviderResourceRegistrations registrations;
     private final RepositoryMonitorSources monitors;
 
+    /** What GitLab refused when it was last asked, for each connection. */
+    private final Map<Long, Refusals> refusals = new ConcurrentHashMap<>();
+
+    /** @param projectIds the projects without a webhook. Empty when GitLab refused the group webhook and none was monitored. */
+    private record Refusals(long credentialsGeneration, Set<Long> projectIds) {}
+
     GitLabProjectWebhooks(
             GitLabWebhookAddresses addresses,
             GitLabWebhookCreation creation,
@@ -45,6 +55,37 @@ class GitLabProjectWebhooks {
         this.creation = creation;
         this.registrations = registrations;
         this.monitors = monitors;
+    }
+
+    /**
+     * Whether the connection stores no webhook at all, a monitored project has none, or a stored one belongs to a project
+     * that is no longer monitored. A stored group webhook serves every project. What GitLab refused under this credential
+     * is not missing. The refusals are in memory, so after a restart, and on another server, GitLab answers once more.
+     *
+     * @param reported the projects that the connection reports without a webhook. The report changes when one of them is no
+     *     longer monitored
+     */
+    boolean areMissing(
+            long workspaceId, long connectionId, long credentialsGeneration, WebhookSet stored, Set<Long> reported) {
+        Set<Long> monitored = monitors.monitoredNativeIds(workspaceId);
+        if (!monitored.containsAll(reported)) return true;
+        if (stored.single().isPresent()) return false;
+        Set<Long> hooked = stored.projectHooks().stream()
+                .map(hook -> Objects.requireNonNull(hook.projectId()))
+                .collect(Collectors.toSet());
+        if (!monitored.containsAll(hooked)) return true;
+        Refusals known = refusals.get(connectionId);
+        if (known == null || known.credentialsGeneration() != credentialsGeneration) {
+            return hooked.isEmpty() || !hooked.containsAll(monitored);
+        }
+        return monitored.stream()
+                .anyMatch(project ->
+                        !hooked.contains(project) && !known.projectIds().contains(project));
+    }
+
+    /** Remembers that GitLab refused the group webhook of a connection without any webhook. */
+    void rememberRefusal(long workspaceId, long connectionId, long credentialsGeneration) {
+        refusals.put(connectionId, new Refusals(credentialsGeneration, monitors.monitoredNativeIds(workspaceId)));
     }
 
     /**
@@ -80,7 +121,8 @@ class GitLabProjectWebhooks {
 
         UUID registration = Objects.requireNonNullElseGet(stored.registration(), UUID::randomUUID);
         int hooked = 0;
-        int refusals = 0;
+        Set<Long> refused = new HashSet<>();
+        Set<Long> withoutHook = new HashSet<>();
         int lastRefusal = groupRefusal;
         for (long projectId : monitored) {
             HookState state = states.get(projectId);
@@ -93,12 +135,18 @@ class GitLabProjectWebhooks {
                         client, target, stored, addresses.draft(target, registration, projectId), projectId);
                 hooked++;
             } catch (WebClientResponseException e) {
-                lastRefusal = refusal(target, e);
-                refusals++;
+                lastRefusal = refusal(target, projectId, e);
+                refused.add(projectId);
                 if (state == HookState.OUTDATED) hooked++;
+                else withoutHook.add(projectId);
             }
         }
-        return projectHooksResult(target, hooked, refusals, lastRefusal);
+        refusals.put(target.connectionId(), new Refusals(target.credentialsGeneration(), refused));
+        if (refused.isEmpty()) return registered(target, hooked);
+        return hooked == 0
+                ? GitLabWebhookRegistrationResult.failed(
+                        GitLabWebhookRegistrationResult.Reason.HOOKS_REFUSED, lastRefusal)
+                : GitLabWebhookRegistrationResult.incomplete(lastRefusal, withoutHook);
     }
 
     /** A project whose webhooks GitLab does not show has no webhook that this connection can rely on. */
@@ -171,6 +219,7 @@ class GitLabProjectWebhooks {
             int groupRefusal) {
         long scopeId = target.workspaceId();
         List<Long> accepting = new ArrayList<>();
+        Set<Long> refused = new HashSet<>();
         int lastRefusal = groupRefusal;
         // GitLab answers for every project before the first webhook is created.
         for (long projectId : monitored) {
@@ -178,15 +227,16 @@ class GitLabProjectWebhooks {
                 client.listProjectWebhooks(scopeId, projectId);
                 accepting.add(projectId);
             } catch (WebClientResponseException e) {
-                lastRefusal = refusal(target, e);
+                lastRefusal = refusal(target, projectId, e);
+                refused.add(projectId);
             }
         }
-        if (!accepting.isEmpty() && accepting.size() < monitored.size()) return incomplete(lastRefusal);
+        if (!accepting.isEmpty() && !refused.isEmpty())
+            return GitLabWebhookRegistrationResult.incomplete(lastRefusal, refused);
 
         UUID registration = UUID.randomUUID();
         Map<UUID, Resource> created = new LinkedHashMap<>();
         List<Hook> projectHooks = new ArrayList<>();
-        boolean refused = false;
         try {
             for (long projectId : accepting) {
                 Draft draft = addresses.draft(target, registration, projectId);
@@ -196,12 +246,12 @@ class GitLabProjectWebhooks {
                     created.put(operation, GitLabWebhookCreation.resource(target, hook));
                     projectHooks.add(hook);
                 } catch (WebClientResponseException e) {
-                    lastRefusal = refusal(target, e);
-                    refused = true;
+                    lastRefusal = refusal(target, projectId, e);
+                    refused.add(projectId);
                 }
-                if (refused && !created.isEmpty()) {
+                if (!refused.isEmpty() && !created.isEmpty()) {
                     discard(target, created);
-                    return incomplete(lastRefusal);
+                    return GitLabWebhookRegistrationResult.incomplete(lastRefusal, refused);
                 }
             }
             if (created.isEmpty())
@@ -218,39 +268,27 @@ class GitLabProjectWebhooks {
             discard(target, created);
             throw failure;
         }
-        return projectHooksResult(target, created.size(), 0, 0);
+        return registered(target, created.size());
     }
 
-    private static GitLabWebhookRegistrationResult incomplete(int refusal) {
-        return GitLabWebhookRegistrationResult.failed(
-                GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE, refusal);
-    }
-
-    private static GitLabWebhookRegistrationResult projectHooksResult(
-            GitLabWebhookTarget target, int hooked, int refusals, int lastRefusal) {
-        if (refusals == 0) {
-            log.info(
-                    "Project webhooks registered: workspaceId={}, groupId={}, projects={}",
-                    target.workspaceId(),
-                    target.groupId(),
-                    hooked);
-            return GitLabWebhookRegistrationResult.projectHooks(target.groupId());
-        }
-        return GitLabWebhookRegistrationResult.failed(
-                hooked == 0
-                        ? GitLabWebhookRegistrationResult.Reason.HOOKS_REFUSED
-                        : GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE,
-                lastRefusal);
+    private static GitLabWebhookRegistrationResult registered(GitLabWebhookTarget target, int hooked) {
+        log.info(
+                "Project webhooks registered: workspaceId={}, groupId={}, projects={}",
+                target.workspaceId(),
+                target.groupId(),
+                hooked);
+        return GitLabWebhookRegistrationResult.projectHooks(target.groupId());
     }
 
     /** The status with which GitLab refused the webhooks of one project; any other failure is thrown again. */
-    private static int refusal(GitLabWebhookTarget target, WebClientResponseException e) {
-        if (!GitLabWebhookClient.isPermissionOrNotFoundError(e.getStatusCode())) throw e;
+    private static int refusal(GitLabWebhookTarget target, long projectId, WebClientResponseException e) {
+        if (!GitLabWebhookClient.isLastingRefusal(e.getStatusCode())) throw e;
         int status = e.getStatusCode().value();
         log.atWarn()
                 .addKeyValue("event.name", "integration.webhook.registration.failed")
                 .addKeyValue("integration.kind", IntegrationKind.GITLAB)
                 .addKeyValue("workspace.id", target.workspaceId())
+                .addKeyValue("gitlab.project.id", projectId)
                 .addKeyValue("http.response.status_code", status)
                 .log("GitLab refused a project webhook");
         return status;

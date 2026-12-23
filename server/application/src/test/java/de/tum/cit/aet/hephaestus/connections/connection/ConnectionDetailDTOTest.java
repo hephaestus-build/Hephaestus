@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -22,7 +23,8 @@ class ConnectionDetailDTOTest {
     void shouldKeepTheStoredConfigurationOutOfTheAnswer() {
         Connection connection = outlineConnection(new OutlineConfig("https://o.test", null));
 
-        assertThat(mapper.writeValueAsString(ConnectionDetailDTO.from(connection)))
+        assertThat(mapper.writeValueAsString(ConnectionDetailDTO.from(
+                        connection, ConnectionProblemDTO.from(connection.problem(), List.of()))))
                 .contains("\"kind\":\"OUTLINE\"")
                 .doesNotContain("https://o.test");
     }
@@ -38,12 +40,16 @@ class ConnectionDetailDTOTest {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         ConnectionFixtures.report(connection, ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, checked);
         stampPersistenceFields(connection);
-        ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection);
+        ConnectionDetailDTO dto =
+                ConnectionDetailDTO.from(connection, ConnectionProblemDTO.from(connection.problem(), List.of()));
         assertThat(dto.tokenExpiresAt()).isEqualTo(expiry);
         assertThat(dto.tokenExpiryCheckedAt()).isEqualTo(checked);
         assertThat(dto.problem())
                 .isEqualTo(new ConnectionProblemDTO(
-                        ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemAction.ASK_OPERATOR, checked));
+                        ConnectionProblemType.WEBHOOK_CONNECTION_ERROR,
+                        ConnectionProblemAction.ASK_OPERATOR,
+                        checked,
+                        null));
         assertThat(mapper.writeValueAsString(dto)).contains("2026-12-05").doesNotContain("tokenMetadata");
     }
 

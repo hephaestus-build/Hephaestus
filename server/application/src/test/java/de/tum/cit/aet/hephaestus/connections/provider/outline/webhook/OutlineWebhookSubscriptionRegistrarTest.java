@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
@@ -262,6 +263,43 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
 
         var registrar = registrar(API_ORIGIN);
         registrar.healRoutes();
+
+        verify(outlineApiClient).createWebhookSubscription(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRegisterTheSubscriptionWhenTheConnectionStarts() {
+        stubActiveConnection(WebhookSet.NONE);
+        stubCreateReturning("sub-99");
+
+        registrar(API_ORIGIN)
+                .onActivated(
+                        new ConnectionLifecycleEvent.Activated(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.OUTLINE));
+
+        verify(outlineApiClient).createWebhookSubscription(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldLeaveTheStartOfAnotherToolAlone() {
+        registrar(API_ORIGIN)
+                .onActivated(
+                        new ConnectionLifecycleEvent.Activated(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITLAB));
+
+        verifyNoInteractions(access, outlineApiClient);
+    }
+
+    /** The heal sees a current route in the database and asks Outline nothing, so only this check can find the loss. */
+    @Test
+    void shouldReplaceASubscriptionThatWasDeletedInOutlineAtTheCheckAndGoOnAfterAFailure() {
+        long failing = 6L;
+        when(connectionQueries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE))
+                .thenReturn(List.of(failing, WORKSPACE_ID));
+        when(access.findActive(failing)).thenThrow(new IllegalStateException("unreadable"));
+        stubActiveConnection(held("sub-1", ROUTE));
+        when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok")).thenReturn(List.of());
+        stubCreateReturning("sub-99");
+
+        registrar(API_ORIGIN).checkSubscriptions();
 
         verify(outlineApiClient).createWebhookSubscription(any(), any(), any(), any(), any(), any());
     }
@@ -511,7 +549,6 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
         when(webhookSubscriptions.begin(any(), any(), any(), anyString()))
                 .thenThrow(new PublicAddressNotConfirmedException());
 
-        // The connect listener syncs the documents after this call, so it must return.
         assertThatCode(() -> registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID))
                 .doesNotThrowAnyException();
 

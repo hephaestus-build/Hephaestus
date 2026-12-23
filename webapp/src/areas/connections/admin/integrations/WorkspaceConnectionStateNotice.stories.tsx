@@ -33,6 +33,46 @@ export const WebhookUnavailable = meta.story({
 	},
 });
 
+/** GitLab refused only the webhooks of these projects. The other projects show their changes at once. */
+export const WebhookUnavailableForSomeProjects = meta.story({
+	args: {
+		...GITLAB,
+		problem: {
+			type: "WEBHOOK_UNAVAILABLE",
+			action: "GRANT_WEBHOOK_ACCESS",
+			since: daysBefore(1),
+			projects: ["acme/api", "acme/web"],
+		},
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("New work in some projects shows only after a sync"),
+		).toBeVisible();
+		const notice = canvas.getByRole("status");
+		await expect(notice).toHaveTextContent("the webhook of 2 projects: acme/api and acme/web.");
+		await expect(notice).toHaveTextContent("Maintainer role on these projects");
+	},
+});
+
+/** A long list names the first projects and counts the others. */
+export const WebhookUnavailableForManyProjects = meta.story({
+	args: {
+		...GITLAB,
+		problem: {
+			type: "WEBHOOK_UNAVAILABLE",
+			action: "GRANT_WEBHOOK_ACCESS",
+			projects: Array.from({ length: 12 }, (_, index) => `acme/platform/service-${index + 1}`),
+		},
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent(
+			"12 projects: acme/platform/service-1, acme/platform/service-2, acme/platform/service-3 and 9 more.",
+		);
+	},
+});
+
 export const WebhookConnectionError = meta.story({
 	args: { ...GITLAB, problem: { type: "WEBHOOK_CONNECTION_ERROR", action: "ASK_OPERATOR" } },
 	globals: { viewport: { value: "reflow" } },

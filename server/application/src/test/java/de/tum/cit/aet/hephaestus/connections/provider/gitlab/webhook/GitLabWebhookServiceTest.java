@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabSyncSetup.HookWork;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRegistrationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -145,6 +144,10 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private final List<Resource> released = new ArrayList<>();
 
     private final Set<ConnectionProblemType> problems = EnumSet.noneOf(ConnectionProblemType.class);
+
+    /** The projects that the refusal among {@link #problems} names. */
+    private Set<Long> withoutWebhook = Set.of();
+
     private GitLabWebhookService webhookService;
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final InstanceWebhooksFixture installation = new InstanceWebhooksFixture(URLS);
@@ -333,6 +336,17 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 .report(eq(CONNECTION_ID), eq(1L), any(), anyBoolean());
         lenient()
                 .doAnswer(inv -> {
+                    withoutWebhook = inv.getArgument(2);
+                    return problems.add(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+                })
+                .when(problem)
+                .reportRefusedWebhooks(eq(CONNECTION_ID), eq(1L), any());
+        lenient()
+                .when(connection.projectsWithoutWebhook())
+                .thenAnswer(inv ->
+                        problems.contains(ConnectionProblemType.WEBHOOK_UNAVAILABLE) ? withoutWebhook : Set.of());
+        lenient()
+                .doAnswer(inv -> {
                     if (!held.equals(inv.getArgument(2))) return null;
                     if (inv.<Boolean>getArgument(4)) problems.removeAll(DELIVERY_PROBLEMS);
                     problems.addAll(inv.<Set<ConnectionProblemType>>getArgument(3));
@@ -446,22 +460,36 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void retriesOnlyMissingOrProjectHooksOnSync() {
-        when(webhookClientProvider.getIfAvailable()).thenReturn(webhookClient);
-        assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.INITIALIZE);
-        assertThat(service(credential(null, null)).beforeSync(1L)).isEqualTo(HookWork.NONE);
-        held = WebhookSet.projects(REGISTRATION, List.of(new WebhookSet.Hook(HOOK, 7L, "40", "hash")));
-        assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.RECONCILE_PROJECTS);
-        held = WebhookSet.NONE;
-        problems.add(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
-        // Another problem does not hide the refusal, so a sync does not ask GitLab again.
-        problems.add(ConnectionProblemType.CREDENTIAL_EXPIRING);
-        assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.NONE);
-        problems.clear();
+    void shouldMissTheHooksOnlyOfAnActiveConnectionThatStoresNone() {
+        assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+
         held = groupHook(99L, "hash");
-        assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.NONE);
+        assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+
+        held = WebhookSet.NONE;
         gitLabConfigs.clear();
-        assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.NONE);
+        assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ConnectionProblemType.class,
+            names = {"WEBHOOK_AT_OTHER_ADDRESS", "CREDENTIAL_REFUSED"})
+    void shouldLeaveMissingHooksToTheHealthCheckWhileAskingAgainChangesNothing(ConnectionProblemType known) {
+        problems.add(known);
+        // Another problem does not hide the known one.
+        problems.add(ConnectionProblemType.CREDENTIAL_EXPIRING);
+        assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+
+        problems.remove(known);
+        assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+    }
+
+    @Test
+    void shouldLeaveMissingHooksToTheHealthCheckWhileTheCredentialCannotBeRead() {
+        when(connection.getCredentialsReencryptionFailedAt()).thenReturn(Instant.EPOCH);
+
+        assertThat(webhookService.hasMissingHooks(1L)).isFalse();
     }
 
     @Nested
@@ -951,6 +979,46 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             }
         }
 
+        @ParameterizedTest
+        @EnumSource(
+                value = HttpStatus.class,
+                names = {"BAD_REQUEST", "FORBIDDEN", "NOT_FOUND", "UNPROCESSABLE_CONTENT"})
+        void shouldShowThatGitLabRefusesTheWebhookWhenItRejectsTheCreation(HttpStatus refusal) {
+            when(webhookClient.registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class)))
+                    .thenThrow(answer(refusal));
+
+            webhookService.registerWebhook(workspace);
+
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = HttpStatus.class,
+                names = {"UNAUTHORIZED", "TOO_MANY_REQUESTS", "BAD_GATEWAY"})
+        void shouldNotClaimARefusedWebhookWhenTheTokenOrTheTimeIsTheCause(HttpStatus answer) {
+            when(webhookClient.registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class)))
+                    .thenThrow(answer(answer));
+
+            webhookService.registerWebhook(workspace);
+
+            assertThat(problems).isEmpty();
+            assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+        }
+
+        @Test
+        void shouldNotClaimARefusedWebhookWhileTheEarlierOneStays() {
+            storeHook(99L, connectionUrl(webhookSecretToken));
+            when(webhookClient.registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class)))
+                    .thenThrow(answer(HttpStatus.UNPROCESSABLE_CONTENT));
+
+            service(credential(NEXT_KEY, KEY)).registerWebhook(workspace);
+
+            assertThat(groupHookId()).isEqualTo(99L);
+            assertThat(problems).isEmpty();
+        }
+
         @Test
         void shouldReturnFailedOn403() {
             when(webhookClientProvider.getIfAvailable()).thenReturn(webhookClient);
@@ -1312,6 +1380,14 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldRegisterAMissingHook() {
+            webhookService.checkWebhookHealth();
+
+            assertThat(registered).hasSize(1);
+            assertThat(groupHookId()).isEqualTo(100L);
+        }
+
+        @Test
         void reRegistersExternallyDeletedWebhook() {
             storeHook(99L, connectionUrl(webhookSecretToken));
             hooks.clear();
@@ -1472,7 +1548,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             verify(webhookClient, times(1)).listGroupWebhooks(1L, 42L);
         }
 
-        /** Each sync registers again; webhooks that exist and match cost no provider call. */
+        /** Webhooks that exist and match cost no provider call. */
         @Test
         void shouldCallNoProviderWhenEveryMonitoredProjectAlreadyHasItsHook() {
             monitor(7L, 8L);
@@ -1518,6 +1594,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(result.reason()).isEqualTo(GitLabWebhookRegistrationResult.Reason.HOOKS_REFUSED);
             assertThat(result.httpStatus()).isEqualTo(403);
             assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(withoutWebhook).isEmpty();
             // The listing comes first, so a refused project leaves no registration marker to clean up.
             verify(operations, never()).beginRegistration(anyLong(), anyLong(), anyLong(), anyLong(), any(), any());
             assertThat(storedHooks()).isEmpty();
@@ -1532,7 +1609,47 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
             assertThat(result.reason()).isEqualTo(GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE);
             assertThat(storedHooks()).containsOnlyKeys(7L);
+        }
+
+        @Test
+        void shouldReportTheProjectsWithoutAWebhookUntilGitLabRefusesNone() {
+            when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
+            monitor(1L, 2L, 3L, 4L, 5L);
+            refusing.addAll(List.of(2L, 4L));
+
+            webhookService.registerWebhook(workspace);
+
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(withoutWebhook).containsExactlyInAnyOrder(2L, 4L);
+
+            refusing.remove(2L);
+            webhookService.checkWebhookHealth();
+
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(withoutWebhook).containsExactly(4L);
+
+            refusing.clear();
+            webhookService.checkWebhookHealth();
+
+            assertThat(storedHooks()).containsOnlyKeys(1L, 2L, 3L, 4L, 5L);
             assertThat(problems).isEmpty();
+        }
+
+        @Test
+        void shouldEndTheProblemSoonAfterTheRefusingProjectIsNoLongerMonitored() {
+            monitor(7L, 8L);
+            refusing.add(8L);
+            webhookService.registerWebhook(workspace);
+            assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+
+            monitor(7L);
+            // After a restart, no server remembers what GitLab refused.
+            var restarted = service(webhookSecretToken);
+            assertThat(restarted.hasMissingHooks(1L)).isTrue();
+            restarted.registerWebhook(workspace);
+
+            assertThat(problems).isEmpty();
+            assertThat(restarted.hasMissingHooks(1L)).isFalse();
         }
 
         @Test
@@ -1580,6 +1697,8 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 102L, 8L, 101L));
             assertThat(released).extracting(Resource::resourceId).containsExactly("100");
             assertThat(registeredOn).containsExactly(7L, 8L, 7L);
+            // The project keeps a webhook that delivers.
+            assertThat(problems).isEmpty();
         }
 
         @Test
@@ -1697,6 +1816,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(held).isEqualTo(stored);
             assertThat(registeredOn).isEmpty();
             assertThat(released).isEmpty();
+            assertThat(withoutWebhook).containsExactly(8L);
         }
 
         @ParameterizedTest
@@ -1796,6 +1916,34 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(registrations).hasSize(1);
         }
 
+        /** An example is an address that the GitLab instance does not allow as a webhook target. */
+        @ParameterizedTest
+        @EnumSource(
+                value = HttpStatus.class,
+                names = {"BAD_REQUEST", "UNPROCESSABLE_CONTENT"})
+        void shouldGoOnWithTheOtherProjectsWhenGitLabRejectsTheHookOfOne(HttpStatus refusal) {
+            monitor(7L, 8L);
+            failCreationOn(7L, answer(refusal));
+
+            GitLabWebhookRegistrationResult result = webhookService.registerWebhook(workspace);
+
+            assertThat(result.reason()).isEqualTo(GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE);
+            assertThat(storedHooks()).containsOnlyKeys(8L);
+            assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+        }
+
+        @Test
+        void shouldNotTakeARefusedTokenForARefusalOfTheProjects() {
+            monitor(7L, 8L);
+            failCreationOn(7L, answer(HttpStatus.UNAUTHORIZED));
+
+            GitLabWebhookRegistrationResult result = webhookService.registerWebhook(workspace);
+
+            assertThat(result.registered()).isFalse();
+            assertThat(problems).isEmpty();
+            assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+        }
+
         /** GitLab also answers 404 for a webhook that it hides from the token, so the webhook can still exist. */
         @ParameterizedTest
         @EnumSource(
@@ -1862,7 +2010,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldKeepReportingRefusedHooksOnTheNextSyncWhenGitLabLostTheStoredOnes() {
+        void shouldKeepReportingRefusedHooksOnTheNextReconcileWhenGitLabLostTheStoredOnes() {
             when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
             monitor(7L);
             webhookService.registerWebhook(workspace);
@@ -1872,9 +2020,9 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 100L));
             assertThat(released).isEmpty();
 
-            GitLabWebhookRegistrationResult sync = webhookService.registerWebhook(workspace);
+            GitLabWebhookRegistrationResult next = webhookService.registerWebhook(workspace);
 
-            assertThat(sync.reason()).isEqualTo(GitLabWebhookRegistrationResult.Reason.HOOKS_REFUSED);
+            assertThat(next.reason()).isEqualTo(GitLabWebhookRegistrationResult.Reason.HOOKS_REFUSED);
         }
 
         @Test
@@ -1989,7 +2137,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldReadAndReplaceEveryProjectHookOnTheSyncAfterTheConfirmedMove() {
+        void shouldReadAndReplaceEveryProjectHookAfterTheConfirmedMove() {
             var stored = new ArrayList<WebhookSet.Hook>();
             for (long project : List.of(7L, 8L)) {
                 String url = OLD_ORIGIN + "/webhooks/gitlab/connections/" + CONNECTION_ID + "/key/" + project;
@@ -2013,7 +2161,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         /** The stored URL is this server's own, so only GitLab shows that somebody changed the webhook. */
         @Test
-        void shouldReadTheProjectHooksOnEachSyncWhileOnePostsToAnotherPublicAddress() {
+        void shouldReadTheProjectHooksOnEachReconcileWhileOnePostsToAnotherPublicAddress() {
             monitor(7L);
             webhookService.registerWebhook(workspace);
             projectHooks.put(
@@ -2052,6 +2200,89 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     .isEqualTo(GitLabWebhookRegistrationResult.Reason.OTHER_PUBLIC_ADDRESS);
 
             assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
+        }
+
+        @Test
+        void shouldMissTheHooksWhileTheyDifferFromTheMonitoredProjects() {
+            monitor(7L);
+            webhookService.registerWebhook(workspace);
+            assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+
+            monitor(7L, 8L);
+            assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+            webhookService.registerWebhook(workspace);
+            assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+
+            monitor(8L);
+            assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+            webhookService.registerWebhook(workspace);
+            assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+        }
+
+        @Test
+        void shouldNotMissTheHookOfAProjectThatRefusedItUntilTheCredentialChanges() {
+            monitor(7L, 8L);
+            refusing.add(8L);
+            webhookService.registerWebhook(workspace);
+            assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+
+            // The refusal of one project does not hide another project without a webhook.
+            monitor(7L, 8L, 9L);
+            assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+
+            monitor(7L, 8L);
+            when(connection.getCredentialsGeneration()).thenReturn(CREDENTIALS_GENERATION + 1);
+            assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+        }
+
+        @Test
+        void shouldMissTheHooksAfterANewTokenWhenGitLabRefusedAllOfThem() {
+            monitor(7L);
+            refusing.add(7L);
+            webhookService.registerWebhook(workspace);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+
+            when(connection.getCredentialsGeneration()).thenReturn(CREDENTIALS_GENERATION + 1);
+
+            assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+        }
+
+        @Test
+        void shouldMissTheHookOfANewProjectWhenGitLabRefusedAllEarlierOnes() {
+            monitor(7L);
+            refusing.add(7L);
+            webhookService.registerWebhook(workspace);
+
+            monitor(7L, 8L);
+            assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+            webhookService.registerWebhook(workspace);
+
+            assertThat(storedHooks()).containsOnlyKeys(8L);
+            assertThat(withoutWebhook).containsExactly(7L);
+            assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+        }
+
+        @Test
+        void shouldAskOnlyOnceForAGroupWithoutAMonitoredProject() {
+            webhookService.registerWebhook(workspace);
+            assertThat(webhookService.hasMissingHooks(1L)).isFalse();
+
+            monitor(7L);
+            assertThat(webhookService.hasMissingHooks(1L)).isTrue();
+        }
+
+        @Test
+        void shouldHookARefusingProjectOnTheHealthCheckAfterItsAnswerChanged() {
+            when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
+            monitor(7L, 8L);
+            refusing.add(8L);
+            webhookService.registerWebhook(workspace);
+            refusing.clear();
+
+            webhookService.checkWebhookHealth();
+
+            assertThat(storedHooks()).containsOnlyKeys(7L, 8L);
         }
 
         @Test

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -13,17 +12,11 @@ import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstrain
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.util.Comparator;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.function.BinaryOperator;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -44,8 +37,8 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>This is intentionally a separate type from {@link ConnectionLifecycle}: that one
  * owns the state-machine + audit invariants (called from many places — lifecycle
  * webhooks, purge contributor). This service owns admin-only
- * orchestration (list, lookup, inline-credentials Connection
- * creation) and is only called from the REST surface.
+ * orchestration (lookup, inline-credentials Connection creation, disconnect)
+ * and is only called from the REST surface. {@link ConnectionCatalog} owns what the admin pages read.
  */
 @ConditionalOnServerRole
 @Service
@@ -55,15 +48,6 @@ public class ConnectionAdminService {
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
-
-    /**
-     * Which connection of a tool the catalog shows: the active one, then one whose data waits for its erasure, then the
-     * newest. A reconnect keeps the row, so the age of a row does not say which one ended last.
-     */
-    private static final Comparator<SummaryRow> SHOWN_FIRST = Comparator.comparing(
-                    (SummaryRow row) -> row.state() == ConnectionState.ACTIVE)
-            .thenComparing(row -> row.eraseAfter() != null)
-            .thenComparing(SummaryRow::createdAt);
 
     private final ConnectionRepository connectionRepository;
     private final ConnectionLifecycle connectionLifecycle;
@@ -75,7 +59,6 @@ public class ConnectionAdminService {
     private final StoreCredential storedCredentials;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ConnectableKinds connectable;
-    private final ConnectionErasures erasures;
     private final ConnectionDataSweeper dataSweeper;
 
     public ConnectionAdminService(
@@ -89,10 +72,8 @@ public class ConnectionAdminService {
             ProviderResourceRegistrations registrations,
             SourceProviderNamespaces sourceNamespaces,
             ConnectableKinds connectable,
-            ConnectionErasures erasures,
             ConnectionDataSweeper dataSweeper) {
         this.connectable = connectable;
-        this.erasures = erasures;
         this.dataSweeper = dataSweeper;
         this.sourceNamespaces = sourceNamespaces;
         this.adoption = adoption;
@@ -105,93 +86,6 @@ public class ConnectionAdminService {
         this.storedCredentials = storedCredentials;
     }
 
-    @Transactional(readOnly = true)
-    public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
-        var selected = new EnumMap<IntegrationKind, SummaryRow>(IntegrationKind.class);
-        var rows = connectionRepository.findSummaryRows(workspaceId);
-        for (var row : rows) {
-            selected.merge(row.kind(), row, BinaryOperator.maxBy(SHOWN_FIRST));
-        }
-        // Only a live SCM binding rules out setting up another SCM.
-        var scm = selected.values().stream()
-                .filter(row ->
-                        row.kind().family() == IntegrationFamily.SCM && row.state() != ConnectionState.DISCONNECTED)
-                .map(SummaryRow::kind)
-                .findFirst()
-                .orElse(null);
-        return tools.connectableKinds().stream()
-                .filter(kind -> scm == null || kind.family() != IntegrationFamily.SCM || kind == scm)
-                .sorted()
-                .map(kind -> catalogEntry(kind, selected.get(kind), isErasing(kind.family(), rows)))
-                .toList();
-    }
-
-    /**
-     * Whether an ended connection of the family still waits for an erasure that is due. The owners erase by family, so
-     * until then no tool of the family can be connected.
-     */
-    private boolean isErasing(IntegrationFamily family, List<SummaryRow> rows) {
-        var ofFamily =
-                rows.stream().filter(row -> row.kind().family() == family).toList();
-        return ofFamily.stream().noneMatch(row -> row.state() == ConnectionState.ACTIVE)
-                && ofFamily.stream().anyMatch(row -> erasures.isDue(row.eraseAfter()));
-    }
-
-    private IntegrationCatalogEntryDTO catalogEntry(IntegrationKind kind, @Nullable SummaryRow row, boolean erasing) {
-        boolean managed = row != null && row.managedAtProvider();
-        var noAction = erasing ? IntegrationNoActionReason.ERASING : noActionReason(kind, row);
-        return new IntegrationCatalogEntryDTO(
-                kind,
-                kind.displayName(),
-                noAction == null ? nextAction(kind, row) : IntegrationNextAction.NONE,
-                noAction,
-                row == null ? null : row.id(),
-                row == null ? null : row.state(),
-                managed,
-                row != null && !managed && row.credentialPresent(),
-                row == null ? null : ConnectionProblemDTO.from(row.problem()),
-                row == null ? null : disconnectEffects(row),
-                row == null ? null : row.eraseAfter(),
-                row == null ? null : EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
-    }
-
-    /** Also for a connection that its provider ended: an admin can erase its data before the date. */
-    private @Nullable DisconnectEffectsDTO disconnectEffects(SummaryRow row) {
-        boolean ended = row.state() == ConnectionState.DISCONNECTED;
-        if (ended && row.eraseAfter() == null) return null;
-        return erasures.effects(row.kind(), ended, row.managedAtProvider())
-                .map(DisconnectEffectsDTO::from)
-                .orElse(null);
-    }
-
-    private @Nullable IntegrationNoActionReason noActionReason(IntegrationKind kind, @Nullable SummaryRow row) {
-        boolean offered = connectable.all().contains(kind);
-        if (row != null && row.state() == ConnectionState.ACTIVE) {
-            // Source control still syncs its connection when an admin cannot connect it here any more.
-            if (!offered && kind.family() != IntegrationFamily.SCM) return IntegrationNoActionReason.NOT_ENABLED;
-            boolean stopped =
-                    row.problems().stream().anyMatch(problem -> problem.type().stopsSync());
-            return stopped ? IntegrationNoActionReason.PROBLEM : null;
-        }
-        if (!offered) return IntegrationNoActionReason.NOT_ENABLED;
-        boolean reconnects = row != null && connectable.reconnects(kind);
-        return kind.family() == IntegrationFamily.SCM && !reconnects
-                ? IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE
-                : null;
-    }
-
-    private static IntegrationNextAction nextAction(IntegrationKind kind, @Nullable SummaryRow row) {
-        if (row != null && row.state() == ConnectionState.ACTIVE) return IntegrationNextAction.SYNC;
-        return kind.family() == IntegrationFamily.SCM ? IntegrationNextAction.RECONNECT : IntegrationNextAction.CONNECT;
-    }
-
-    @Transactional(readOnly = true)
-    public List<ConnectionSummaryDTO> listForWorkspace(long workspaceId) {
-        return connectionRepository.findSummaryRows(workspaceId).stream()
-                .map(ConnectionSummaryDTO::from)
-                .toList();
-    }
-
     /**
      * The connection of this workspace. A connection of another workspace is as unknown as one that does not exist, and
      * the query never loads it.
@@ -200,8 +94,7 @@ public class ConnectionAdminService {
     public Connection findInWorkspaceOrThrow(long workspaceId, long id) {
         return connectionRepository
                 .findByIdAndWorkspaceId(id, workspaceId)
-                .orElseThrow(() ->
-                        new NoSuchElementException("Connection not found in workspace " + workspaceId + ": id=" + id));
+                .orElseThrow(() -> new EntityNotFoundException("Connection", id));
     }
 
     /**

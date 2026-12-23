@@ -18,7 +18,7 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteHold -> de.tum.ci
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x2
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabDataSyncTrigger -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x21
+de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x20
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x21
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x2
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3

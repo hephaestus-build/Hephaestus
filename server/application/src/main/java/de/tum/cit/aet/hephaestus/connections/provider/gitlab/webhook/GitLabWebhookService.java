@@ -109,19 +109,29 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         if (lifecycle != null) lifecycle.check(workspaceId);
     }
 
-    @Override
-    public boolean isRegistrationEnabled() {
+    /**
+     * Whether this deployment registers webhooks now: it can sign their routes, has the GitLab webhook client and may
+     * change something at a provider.
+     */
+    boolean isRegistrationEnabled() {
         return addresses.isConfigured() && webhookClientProvider.getIfAvailable() != null && creation.isAllowed();
     }
 
-    @Override
-    public HookWork beforeSync(long workspaceId) {
-        if (!isRegistrationEnabled()) return HookWork.NONE;
+    /**
+     * Whether the workspace's connection has no webhook where it needs one, or a webhook that it no longer needs. It asks
+     * GitLab nothing. While GitLab refuses the credential, while the credential cannot be read, or while a webhook posts to
+     * another public address, only {@link #checkWebhookHealth()} tries again.
+     */
+    boolean hasMissingHooks(long workspaceId) {
         var registration = activeRegistration(workspaceId);
-        if (registration == null) return HookWork.NONE;
-        if (!registration.hooks().projectHooks().isEmpty()) return HookWork.RECONCILE_PROJECTS;
-        // The health check asks a refusing GitLab again, so not every sync does.
-        return registration.hooks().hooks().isEmpty() && !registration.refused() ? HookWork.INITIALIZE : HookWork.NONE;
+        return registration != null
+                && !registration.waitsForCheck()
+                && projectWebhooks.areMissing(
+                        workspaceId,
+                        registration.connectionId(),
+                        registration.credentialsGeneration(),
+                        registration.hooks(),
+                        registration.projectsWithoutWebhook());
     }
 
     /**
@@ -145,7 +155,6 @@ public class GitLabWebhookService implements GitLabSyncSetup {
      * @param workspace the workspace to register a webhook for
      * @return result indicating success or failure with reason
      */
-    @Override
     public GitLabWebhookRegistrationResult registerWebhook(SourceAccount workspace) {
         return registerWebhook(workspace, false);
     }
@@ -169,8 +178,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         if (provider == null) {
             return GitLabWebhookRegistrationResult.skipped(GitLabWebhookRegistrationResult.Reason.CLIENT_UNAVAILABLE);
         }
-        // Initialization, each sync and the health check reconcile the same webhooks. Each reads the stored webhooks
-        // and
+        // A connection start and both schedules reconcile the same webhooks. Each reads the stored webhooks and
         // then writes them back, so two at once could drop a webhook the other recorded and leave it at GitLab.
         Optional<SimpleLock> lock = provider.lock(new LockConfiguration(
                 Instant.now(), "gitlab-webhook-" + connectionId, RECONCILE_AT_MOST, Duration.ZERO));
@@ -246,7 +254,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                         || connection.get().hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
                 GitLabWebhookRegistrationResult result =
                         projectWebhooks.reconcile(client, target, stored, verifyAll, groupRefusal.get());
-                reportAvailability(connection.get(), groupHook != null, scopeId, result);
+                reportAvailability(connection.get(), scopeId, result);
                 return result;
             }
 
@@ -277,14 +285,14 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                 HookState state = addresses.state(target, stored, groupHook, live);
                 Optional<GitLabWebhookRegistrationResult> left = state.leftAlone();
                 if (left.isPresent()) {
-                    reportAvailability(connection.get(), true, scopeId, left.get());
+                    reportAvailability(connection.get(), scopeId, left.get());
                     return left.get();
                 }
                 if (state == HookState.CURRENT) {
                     log.debug(
                             "Webhook already registered: workspaceId={}, webhookId={}", scopeId, groupHook.nativeId());
                     var result = GitLabWebhookRegistrationResult.success(Long.parseLong(groupHook.nativeId()), groupId);
-                    reportAvailability(connection.get(), true, scopeId, result);
+                    reportAvailability(connection.get(), scopeId, result);
                     return result;
                 }
             }
@@ -312,7 +320,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             long webhookId = Long.parseLong(created.nativeId());
             log.info("Registered webhook: workspaceId={}, groupId={}, webhookId={}", scopeId, groupId, webhookId);
             var result = GitLabWebhookRegistrationResult.success(webhookId, groupId);
-            reportAvailability(connection.get(), true, scopeId, result);
+            reportAvailability(connection.get(), scopeId, result);
             return result;
         } catch (ObjectOptimisticLockingFailureException changed) {
             return GitLabWebhookRegistrationResult.skipped(GitLabWebhookRegistrationResult.Reason.SUPERSEDED);
@@ -323,6 +331,12 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         } catch (ProviderReply.ThrottleException limited) {
             return registrationFailed(scopeId, HttpStatus.TOO_MANY_REQUESTS);
         } catch (WebClientResponseException e) {
+            if (GitLabWebhookClient.isLastingRefusal(e.getStatusCode())
+                    && registrations.hooks(scopeId, connectionId).hooks().isEmpty()) {
+                projectWebhooks.rememberRefusal(
+                        scopeId, connectionId, connection.get().getCredentialsGeneration());
+                problem.reportRefusedWebhooks(connectionId, scopeId, Set.of());
+            }
             return registrationFailed(scopeId, e.getStatusCode());
         }
     }
@@ -359,35 +373,43 @@ public class GitLabWebhookService implements GitLabSyncSetup {
     }
 
     /**
-     * Records whether GitLab delivers to this connection. Only a refusal of every webhook raises the problem, so a
-     * transient error never claims that GitLab cannot deliver.
+     * Records which webhooks GitLab refused, or that it refused none. A transient error records nothing, so it never claims
+     * that GitLab cannot deliver.
      */
-    private void reportAvailability(
-            Connection connection, boolean groupHook, long scopeId, GitLabWebhookRegistrationResult result) {
-        // A group webhook that project webhooks could not replace is one that GitLab does not show, so it proves
-        // nothing.
-        boolean delivers = result.registered()
-                || (result.reason() == GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE && !groupHook);
+    private void reportAvailability(Connection connection, long scopeId, GitLabWebhookRegistrationResult result) {
         ConnectionProblemType found = switch (result.reason()) {
             case HOOKS_REFUSED -> ConnectionProblemType.WEBHOOK_UNAVAILABLE;
+            // A project that keeps its earlier webhook still delivers.
+            case PROJECT_HOOKS_INCOMPLETE ->
+                result.projectsWithoutHook().isEmpty() ? null : ConnectionProblemType.WEBHOOK_UNAVAILABLE;
             case OTHER_PUBLIC_ADDRESS -> ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS;
-            case null, default -> null;
+            default -> null;
         };
-        // GitLab refuses every webhook only after no stored webhook showed another address, so one problem ends the
-        // other.
+        long connectionId = connection.getId();
+        if (found == ConnectionProblemType.WEBHOOK_UNAVAILABLE) {
+            problem.reportRefusedWebhooks(connectionId, scopeId, result.projectsWithoutHook());
+        } else if (found != null && !connection.hasReported(found)) {
+            problem.report(connectionId, scopeId, found, false);
+        }
+        if (found == null
+                && !result.registered()
+                && result.reason() != GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE) return;
+        // GitLab refuses a webhook only after no stored webhook showed another address, so one problem ends the other.
+        // The
+        // connection read before the provider calls only spares a write; the problem service decides under lock.
         for (var type : REGISTRATION_PROBLEMS) {
-            // The connection read before the provider calls only spares a write; the problem service decides under
-            // lock.
-            boolean known = connection.hasReported(type);
-            boolean ended = delivers || (found != null && found != type);
-            if (known ? ended : found == type) {
-                problem.report(connection.getId(), scopeId, type, known);
-            }
+            if (type != found && connection.hasReported(type)) problem.report(connectionId, scopeId, type, true);
         }
     }
 
-    /** @param refused whether GitLab refused every webhook when it was last asked */
-    private record Registration(long connectionId, GitLabConfig config, WebhookSet hooks, boolean refused) {}
+    /** @param waitsForCheck whether a known problem leaves the webhooks to the health check */
+    private record Registration(
+            long connectionId,
+            long credentialsGeneration,
+            GitLabConfig config,
+            WebhookSet hooks,
+            Set<Long> projectsWithoutWebhook,
+            boolean waitsForCheck) {}
 
     private @Nullable Registration activeRegistration(long workspaceId) {
         var connection = connectionService
@@ -397,9 +419,13 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         if (connection == null || id == null || !(connection.getConfig() instanceof GitLabConfig config)) return null;
         return new Registration(
                 id,
+                connection.getCredentialsGeneration(),
                 config,
                 registrations.hooks(workspaceId, id),
-                connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE));
+                connection.projectsWithoutWebhook(),
+                connection.getCredentialsReencryptionFailedAt() != null
+                        || connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED)
+                        || connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS));
     }
 
     private void checkDeliveries(GitLabWebhookClient client, long workspaceId, long connectionId) {
@@ -438,7 +464,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
      * <p>
      * GitLab auto-disables webhooks after 40 consecutive failures. This scheduled
      * method reads back every stored webhook and replaces one that was deleted or disabled externally, or that an
-     * earlier version registered without its own identity. A refused connection asks GitLab again.
+     * earlier version registered without its own identity. It also asks GitLab again for each webhook that GitLab refused.
      * <p>
      * Runs two minutes after start, because the receiver refuses the deliveries of a webhook without its own identity,
      * and then every 6 hours. Non-fatal: errors are logged but don't affect other operations.
@@ -455,8 +481,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             long workspaceId = workspace.id();
             try {
                 var registration = activeRegistration(workspaceId);
-                if (registration == null || (registration.hooks().hooks().isEmpty() && !registration.refused()))
-                    continue;
+                if (registration == null) continue;
                 GitLabWebhookRegistrationResult result = registerWebhook(workspace, true);
                 if (result.registered()
                         || result.reason() == GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE) {

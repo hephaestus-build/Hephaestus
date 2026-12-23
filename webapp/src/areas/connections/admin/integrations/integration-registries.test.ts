@@ -35,6 +35,20 @@ describe("integration registries", () => {
 		expect([...keys].sort()).toStrictEqual([...schema.examples].sort());
 	});
 
+	it.each([
+		[["acme/api"], "GitLab refused the webhook of 1 project: acme/api."],
+		// The admin stopped monitoring the only project, and the next check has not run yet.
+		[[], "GitLab refused the webhook of some projects."],
+	])("says which projects have no webhook: %j", (projects, sentence) => {
+		const copy = connectionProblemCopy(
+			{ type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS", projects },
+			"GITLAB",
+			"GitLab",
+		);
+		expect(copy.happened).toContain(sentence);
+		expect(copy.repair).toContain("on these projects");
+	});
+
 	it("has sentences for a problem, action and integration that a newer server names", () => {
 		const copy = connectionProblemCopy(
 			{ type: "CREDENTIAL_LOST", action: "CALL_SUPPORT" },

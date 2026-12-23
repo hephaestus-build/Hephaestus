@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -10,13 +11,16 @@ import org.jspecify.annotations.Nullable;
  * @param groupId       the GitLab group numeric ID (non-null when successful)
  * @param reason fixed diagnostic code, safe to log
  * @param httpStatus GitLab's response status, when a request failed
+ * @param projectsWithoutHook the projects that have no webhook after {@link Reason#PROJECT_HOOKS_INCOMPLETE}. Empty when
+ *     each project that GitLab refused keeps its earlier webhook
  */
 public record GitLabWebhookRegistrationResult(
         Status status,
         @Nullable Long webhookId,
         @Nullable Long groupId,
         Reason reason,
-        @Nullable Integer httpStatus) {
+        @Nullable Integer httpStatus,
+        Set<Long> projectsWithoutHook) {
     public enum Status {
         SUCCESS,
         SKIPPED,
@@ -43,7 +47,7 @@ public record GitLabWebhookRegistrationResult(
         PERMISSION_DENIED,
         /** GitLab refused group webhooks and the webhook of every monitored project. */
         HOOKS_REFUSED,
-        /** Some monitored projects have no webhook, because GitLab refused theirs. */
+        /** GitLab refused the webhooks of some monitored projects. */
         PROJECT_HOOKS_INCOMPLETE,
         API_ERROR,
     }
@@ -54,19 +58,30 @@ public record GitLabWebhookRegistrationResult(
     }
 
     public static GitLabWebhookRegistrationResult success(long webhookId, long groupId) {
-        return new GitLabWebhookRegistrationResult(Status.SUCCESS, webhookId, groupId, Reason.REGISTERED, null);
+        return new GitLabWebhookRegistrationResult(
+                Status.SUCCESS, webhookId, groupId, Reason.REGISTERED, null, Set.of());
     }
 
     public static GitLabWebhookRegistrationResult projectHooks(long groupId) {
         return new GitLabWebhookRegistrationResult(
-                Status.SUCCESS, null, groupId, Reason.PROJECT_HOOKS_REGISTERED, null);
+                Status.SUCCESS, null, groupId, Reason.PROJECT_HOOKS_REGISTERED, null, Set.of());
     }
 
     public static GitLabWebhookRegistrationResult failed(Reason reason, int httpStatus) {
-        return new GitLabWebhookRegistrationResult(Status.FAILED, null, null, reason, httpStatus);
+        return new GitLabWebhookRegistrationResult(Status.FAILED, null, null, reason, httpStatus, Set.of());
+    }
+
+    public static GitLabWebhookRegistrationResult incomplete(int httpStatus, Set<Long> projectsWithoutHook) {
+        return new GitLabWebhookRegistrationResult(
+                Status.FAILED,
+                null,
+                null,
+                Reason.PROJECT_HOOKS_INCOMPLETE,
+                httpStatus,
+                Set.copyOf(projectsWithoutHook));
     }
 
     public static GitLabWebhookRegistrationResult skipped(Reason reason) {
-        return new GitLabWebhookRegistrationResult(Status.SKIPPED, null, null, reason, null);
+        return new GitLabWebhookRegistrationResult(Status.SKIPPED, null, null, reason, null, Set.of());
     }
 }

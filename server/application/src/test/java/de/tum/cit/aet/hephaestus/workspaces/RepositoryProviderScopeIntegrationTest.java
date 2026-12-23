@@ -60,7 +60,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
@@ -1515,7 +1515,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 syncTargets,
                 beans.getBean(SyncContextProvider.class),
                 mock(GitLabDeletionSweepService.class),
-                mock(GitLabInitializationService.class),
+                mock(GitLabOrganizationLinkService.class),
                 gitLabMonitors,
                 beans.getBean(WorkspaceLookup.class),
                 repositorySync,

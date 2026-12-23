@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -35,7 +34,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleExce
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
@@ -130,9 +128,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private OutlineCollectionRepository collectionRepository;
 
     @Mock
-    private OutlineWebhookSubscriptions webhookSubscriptions;
-
-    @Mock
     private Connection connection;
 
     @Mock
@@ -172,7 +167,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 OutlineClientFixture.content(access, outlineApiClient),
                 documentRepository,
                 collectionRepository,
-                webhookSubscriptions,
                 properties,
                 mirrorWriter,
                 new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties),
@@ -354,8 +348,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var selected = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 99L);
         runner.reconcile(selected, handle, SyncJobType.RECONCILIATION);
         verify(handle).reportWarnings(any(SyncProgress.class));
-        verifyNoInteractions(
-                credentials, outlineApiClient, webhookSubscriptions, documentRepository, collectionRepository);
+        verifyNoInteractions(credentials, outlineApiClient, documentRepository, collectionRepository);
         runner.reconcile(REF.ref(), handle, SyncJobType.RECONCILIATION);
         verify(outlineApiClient).listCollections(SERVER_URL, "token");
     }
@@ -389,31 +382,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(connection.getProviderAccountId()).thenReturn("team-2");
         sync.syncWorkspace(REF);
 
-        verifyNoInteractions(
-                credentials, outlineApiClient, webhookSubscriptions, documentRepository, collectionRepository);
-    }
-
-    @Test
-    void shouldThrowTheSyncFailureWithTheHealFailureSuppressedWhenBothFail() {
-        IllegalStateException syncFailure = new IllegalStateException("mirror unavailable");
-        IllegalStateException healFailure = new IllegalStateException("subscription check failed");
-        when(collectionRepository.findForSync(WORKSPACE, CONNECTION, MirrorState.ENABLED))
-                .thenThrow(syncFailure);
-        doThrow(healFailure).when(webhookSubscriptions).ensureSubscription(WORKSPACE);
-
-        assertThatThrownBy(() -> service(10).syncWorkspace(REF))
-                .isSameAs(syncFailure)
-                .satisfies(thrown -> assertThat(thrown.getSuppressed()).containsExactly(healFailure));
-    }
-
-    @Test
-    void shouldCompleteTheSyncWhenOnlyTheSubscriptionCheckFails() {
-        doThrow(new IllegalStateException("subscription check failed"))
-                .when(webhookSubscriptions)
-                .ensureSubscription(WORKSPACE);
-
-        assertThatCode(() -> service(10).syncWorkspace(REF)).doesNotThrowAnyException();
-        verify(webhookSubscriptions).ensureSubscription(WORKSPACE);
+        verifyNoInteractions(credentials, outlineApiClient, documentRepository, collectionRepository);
     }
 
     @Test

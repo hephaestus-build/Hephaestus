@@ -396,6 +396,14 @@ public class GitLabWebhookClient {
     }
 
     /**
+     * A refusal of this one webhook that the same request meets again. A rate limit (429) ends by itself. A refused
+     * token (401) concerns every request, has its own problem, and can be accepted again.
+     */
+    static boolean isLastingRefusal(HttpStatusCode status) {
+        return isRefusal(status) && status.value() != 401 && status.value() != 429;
+    }
+
+    /**
      * A GitLab group or project webhook as read back from the API.
      *
      * @param id          the numeric webhook id

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
@@ -30,16 +30,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
- * Registers and tears down a workspace's Outline webhook subscription. Runs at connect time and
- * as a self-heal inside every full reconcile, because Outline auto-disables a subscription after repeated
- * delivery failures. Each registration gets a new route ({@link OutlineWebhookSigningSecret}); the subscription id and
+ * Registers and replaces a workspace's Outline webhook subscription: when the connection starts, every
+ * 5 minutes if none is stored on a current route, and every 6 hours by reading the stored one back, because Outline
+ * disables a subscription after repeated delivery failures. Each registration gets a new route ({@link OutlineWebhookSigningSecret}); the subscription id and
  * the route are stored as the connection's webhook, and the signing secret is derived from the route, never stored.
  *
  * <p>Best-effort and never throws: without a routing key or token, or on any Outline-side failure, the
@@ -50,7 +53,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscriptions {
+public class OutlineWebhookSubscriptionRegistrar {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookSubscriptionRegistrar.class);
 
@@ -104,10 +107,25 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
         this.locks = locks;
     }
 
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onActivated(ConnectionLifecycleEvent.Activated event) {
+        if (event.kind() != IntegrationKind.OUTLINE) return;
+        try {
+            ensureSubscription(event.workspaceId());
+        } catch (RuntimeException e) {
+            // Nobody waits for this thread. The heal registers what is missing.
+            log.warn(
+                    "outline.webhook: registration at the start failed for workspaceId={}: {}",
+                    event.workspaceId(),
+                    e.getClass().getSimpleName());
+        }
+    }
+
     /**
      * Registers the subscription of every ACTIVE connection that has none on a current route: after an upgrade, a
-     * routing key rotation, or a registration that failed. Runs at start and every 5 minutes until none is left, so no
-     * full sync is needed. It cannot register while the workspace is not active.
+     * routing key rotation, or a registration that failed. Runs at start and every 5 minutes. It cannot register while
+     * the workspace is not active.
      *
      * <p>While no public address is stored, it also reads the subscriptions on a current route, because the first one
      * that Outline reports decides the address ({@link InstanceWebhooks}).
@@ -135,6 +153,27 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
         }
     }
 
+    /**
+     * Reads every stored subscription back, so one that was deleted or disabled at Outline is replaced within 6 hours.
+     * {@link #healRoutes()} asks Outline nothing about a subscription on a current route.
+     */
+    @Scheduled(fixedDelayString = "PT6H", initialDelayString = "PT5M")
+    @SchedulerLock(name = "outline-webhook-check", lockAtMostFor = "PT1H", lockAtLeastFor = "PT1M")
+    @WorkspaceAgnostic("Checks the Outline subscription of every workspace; each check is scoped to its workspace")
+    public void checkSubscriptions() {
+        for (long workspaceId :
+                connections.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE)) {
+            try {
+                ensureSubscription(workspaceId);
+            } catch (RuntimeException e) {
+                log.warn(
+                        "outline.webhook: check failed for workspaceId={}: {}",
+                        workspaceId,
+                        e.getClass().getSimpleName());
+            }
+        }
+    }
+
     private boolean hasCurrentRoute(long workspaceId) {
         return connections
                 .findActive(workspaceId, IntegrationKind.OUTLINE)
@@ -154,11 +193,10 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
      * restored copy of the database holds the subscription, and the token, of the installation that it was copied from.
      * After an instance admin confirmed a move to this address, such a subscription is replaced.
      *
-     * <p>Serialized per workspace on every server ({@link ClusterLock}): the heal, the activation listener and the
-     * sync can reach the same route-less workspace at once, on one server or on two, and two registrations would leave
+     * <p>Serialized per workspace on every server ({@link ClusterLock}): the activation listener and both
+     * schedules can reach the same route-less workspace at once, on one server or on two, and two registrations would leave
      * the loser's subscription upstream. A call that cannot take the lock leaves the workspace to the next heal.
      */
-    @Override
     public void ensureSubscription(long workspaceId) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),
@@ -199,7 +237,7 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
             if (!isReplaceable(grant, token, storedId, stored.route())) return;
             if (access.current(grant).isEmpty()) {
                 // The connection or key changed. The heal checks the current one, but it skips a stored route that is
-                // current: the next full sync checks that one.
+                // current: the check every 6 hours reads that one.
                 return;
             }
             log.info(
@@ -302,7 +340,7 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
             reportOtherAddress(grant, true);
             return true;
         } catch (RuntimeException e) {
-            // Best-effort: the periodic reconcile still keeps the mirror fresh without a subscription.
+            // Best-effort: the scheduled sync still keeps the mirror fresh without a subscription.
             log.warn(
                     "outline.webhook: registration failed for workspaceId={}: {}",
                     workspaceId,

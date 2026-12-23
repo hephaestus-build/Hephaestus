@@ -39,6 +39,15 @@ public class WorkspaceRepositoryMonitorsAdapter
     }
 
     @Override
+    public List<String> monitoredNames(long workspaceId, Set<Long> nativeIds) {
+        return monitors(workspaceId).stream()
+                .filter(monitor -> nativeIds.contains(monitor.getNativeId()))
+                .map(RepositoryToMonitor::getNameWithOwner)
+                .sorted()
+                .toList();
+    }
+
+    @Override
     public List<RepositoryToMonitor> monitorsOf(long workspaceId, long nativeId) {
         return monitors.findByWorkspaceIdAndNativeId(workspaceId, nativeId);
     }

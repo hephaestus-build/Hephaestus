@@ -2,10 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -15,24 +12,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionControllerTest.FakeStrategy;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects;
-import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -41,21 +27,12 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
-import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -99,9 +76,6 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     private ConnectableKinds connectable;
 
     @Mock
-    private ConnectionErasures erasures;
-
-    @Mock
     private ConnectionDataSweeper dataSweeper;
 
     private CredentialBundleConverter credentialConverter;
@@ -123,517 +97,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 registrations,
                 namespaces,
                 connectable,
-                erasures,
                 dataSweeper);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
         lenient().when(tools.connectableKinds()).thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
-    }
-
-    @Test
-    void catalogShowsTheLiveBindingWithItsOwnCredentialAndHidesTheOtherScm() {
-        when(tools.connectableKinds())
-                .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK));
-        var live = new SummaryRow(
-                12,
-                IntegrationKind.GITHUB,
-                ConnectionState.ACTIVE,
-                null,
-                Instant.EPOCH,
-                Instant.EPOCH,
-                config(IntegrationKind.GITHUB, false),
-                true,
-                null,
-                Map.of(ConnectionProblemType.CREDENTIAL_REFUSED, new ReportedProblem(Instant.EPOCH, 1)),
-                null,
-                4L);
-        var removed = new SummaryRow(
-                13,
-                IntegrationKind.GITHUB,
-                ConnectionState.DISCONNECTED,
-                null,
-                Instant.EPOCH.plusSeconds(1),
-                Instant.EPOCH.plusSeconds(1),
-                config(IntegrationKind.GITHUB, true),
-                false,
-                null,
-                Map.of(),
-                null,
-                2L);
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(removed, live));
-
-        offer(IntegrationKind.GITHUB);
-        assertThat(service.catalog(1L))
-                .containsExactly(
-                        new IntegrationCatalogEntryDTO(
-                                IntegrationKind.GITHUB,
-                                "GitHub",
-                                IntegrationNextAction.NONE,
-                                IntegrationNoActionReason.PROBLEM,
-                                12L,
-                                ConnectionState.ACTIVE,
-                                false,
-                                true,
-                                new ConnectionProblemDTO(
-                                        ConnectionProblemType.CREDENTIAL_REFUSED,
-                                        ConnectionProblemAction.REPLACE_TOKEN,
-                                        Instant.EPOCH),
-                                new DisconnectEffectsDTO(
-                                        List.of(Erased.PRACTICE_RESULTS),
-                                        List.of(Kept.WORKSPACE),
-                                        List.of(ProviderStep.REVOKE_ACCESS_TOKEN)),
-                                null,
-                                "\"4\""),
-                        new IntegrationCatalogEntryDTO(
-                                IntegrationKind.SLACK,
-                                "Slack",
-                                IntegrationNextAction.NONE,
-                                IntegrationNoActionReason.NOT_ENABLED,
-                                null,
-                                null,
-                                false,
-                                false,
-                                null,
-                                null,
-                                null,
-                                null));
-    }
-
-    @Test
-    void catalogShowsWhenTheDataOfARemovedConnectionIsErased() {
-        var eraseAfter = Instant.EPOCH.plusSeconds(7);
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        when(connectionRepository.findSummaryRows(1L))
-                .thenReturn(List.of(removed(8, IntegrationKind.SLACK, eraseAfter)));
-
-        offer(IntegrationKind.SLACK);
-        assertThat(service.catalog(1L))
-                .singleElement()
-                .extracting(
-                        IntegrationCatalogEntryDTO::connectionId,
-                        IntegrationCatalogEntryDTO::eraseAfter,
-                        IntegrationCatalogEntryDTO::nextAction,
-                        IntegrationCatalogEntryDTO::disconnectEffects)
-                .containsExactly(
-                        8L,
-                        eraseAfter,
-                        IntegrationNextAction.CONNECT,
-                        // Slack removed the app itself, so an earlier erasure leaves nothing to do there.
-                        new DisconnectEffectsDTO(List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
-    }
-
-    /**
-     * The workspace connected team A, then team B, then A again on its first row, and Slack removed A. B is the newer row,
-     * but only A has data that an admin can still keep or erase.
-     */
-    @Test
-    void catalogShowsTheConnectionThatWaitsForItsErasureBeforeALaterOneWithoutData() {
-        var eraseAfter = Instant.EPOCH.plusSeconds(7);
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        var teamA = removed(8, IntegrationKind.SLACK, eraseAfter, 4L);
-        var teamB = removed(9, IntegrationKind.SLACK, null, 2L);
-
-        offer(IntegrationKind.SLACK);
-        for (var rows : List.of(List.of(teamA, teamB), List.of(teamB, teamA))) {
-            when(connectionRepository.findSummaryRows(1L)).thenReturn(rows);
-            assertThat(service.catalog(1L))
-                    .singleElement()
-                    .extracting(
-                            IntegrationCatalogEntryDTO::connectionId,
-                            IntegrationCatalogEntryDTO::connectionEtag,
-                            IntegrationCatalogEntryDTO::eraseAfter)
-                    .containsExactly(8L, "\"4\"", eraseAfter);
-        }
-    }
-
-    /** The owners erase the data of a whole family, so the other tool of the family waits too. */
-    @Test
-    void catalogOffersNothingInAFamilyWhileADueErasureIsNotDone() {
-        var due = Instant.EPOCH.plusSeconds(7);
-        when(erasures.isDue(due)).thenReturn(true);
-        when(tools.connectableKinds())
-                .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.OUTLINE));
-        when(connectionRepository.findSummaryRows(1L))
-                .thenReturn(List.of(
-                        removed(8, IntegrationKind.GITLAB, due),
-                        // A later connection of the same tool. Its data is gone.
-                        removed(9, IntegrationKind.GITLAB, null)));
-
-        offer(IntegrationKind.GITLAB, IntegrationKind.OUTLINE);
-        assertThat(service.catalog(1L))
-                .extracting(
-                        IntegrationCatalogEntryDTO::kind,
-                        IntegrationCatalogEntryDTO::nextAction,
-                        IntegrationCatalogEntryDTO::noActionReason)
-                .containsExactly(
-                        tuple(IntegrationKind.GITHUB, IntegrationNextAction.NONE, IntegrationNoActionReason.ERASING),
-                        tuple(IntegrationKind.GITLAB, IntegrationNextAction.NONE, IntegrationNoActionReason.ERASING),
-                        tuple(IntegrationKind.OUTLINE, IntegrationNextAction.CONNECT, null));
-    }
-
-    @Test
-    void catalogKeepsTheActionsOfALiveConnectionBesideDataThatWaitsForItsErasure() {
-        var due = Instant.EPOCH.plusSeconds(7);
-        lenient().when(erasures.isDue(due)).thenReturn(true);
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
-        when(connectionRepository.findSummaryRows(1L))
-                .thenReturn(List.of(
-                        removed(8, IntegrationKind.GITLAB, due), row(IntegrationKind.GITLAB, ConnectionState.ACTIVE)));
-
-        offer(IntegrationKind.GITLAB);
-        assertThat(service.catalog(1L))
-                .extracting(IntegrationCatalogEntryDTO::nextAction, IntegrationCatalogEntryDTO::noActionReason)
-                .containsExactly(tuple(IntegrationNextAction.SYNC, null));
-    }
-
-    private static SummaryRow removed(long id, IntegrationKind kind, @Nullable Instant eraseAfter) {
-        return removed(id, kind, eraseAfter, 2L);
-    }
-
-    private static SummaryRow removed(
-            long id, IntegrationKind kind, @Nullable Instant eraseAfter, long lifecycleGeneration) {
-        return new SummaryRow(
-                id,
-                kind,
-                ConnectionState.DISCONNECTED,
-                null,
-                Instant.EPOCH.plusSeconds(id),
-                Instant.EPOCH.plusSeconds(id),
-                config(kind, false),
-                false,
-                null,
-                Map.of(),
-                eraseAfter,
-                lifecycleGeneration);
-    }
-
-    @Test
-    void disabledGitLabKeepsTheRemovedGroupVisibleWithoutOfferingReconnect() {
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
-        var removed = new SummaryRow(
-                8,
-                IntegrationKind.GITLAB,
-                ConnectionState.DISCONNECTED,
-                null,
-                Instant.EPOCH,
-                Instant.EPOCH,
-                config(IntegrationKind.GITLAB, false),
-                false,
-                null,
-                Map.of(),
-                null,
-                2L);
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(removed));
-
-        run(IntegrationKind.GITLAB);
-        assertThat(service.catalog(1L))
-                .containsExactly(new IntegrationCatalogEntryDTO(
-                        IntegrationKind.GITLAB,
-                        "GitLab",
-                        IntegrationNextAction.NONE,
-                        IntegrationNoActionReason.NOT_ENABLED,
-                        8L,
-                        ConnectionState.DISCONNECTED,
-                        false,
-                        false,
-                        null,
-                        null,
-                        null,
-                        "\"2\""));
-    }
-
-    @Test
-    void catalogKeepsTheLastRemovedInstallationForRepairAndAllowsAnotherScm() {
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
-        var older = new SummaryRow(
-                8,
-                IntegrationKind.GITHUB,
-                ConnectionState.DISCONNECTED,
-                null,
-                Instant.EPOCH,
-                Instant.EPOCH,
-                config(IntegrationKind.GITHUB, false),
-                true,
-                null,
-                Map.of(),
-                null,
-                2L);
-        // Older versions could store an installation identity in the credential column.
-        var latest = new SummaryRow(
-                9,
-                IntegrationKind.GITHUB,
-                ConnectionState.DISCONNECTED,
-                null,
-                Instant.EPOCH.plusSeconds(1),
-                Instant.EPOCH.plusSeconds(1),
-                config(IntegrationKind.GITHUB, true),
-                true,
-                Instant.EPOCH,
-                Map.of(),
-                null,
-                6L);
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(older, latest));
-
-        offer(IntegrationKind.GITLAB);
-        assertThat(service.catalog(1L))
-                .containsExactly(
-                        new IntegrationCatalogEntryDTO(
-                                IntegrationKind.GITHUB,
-                                "GitHub",
-                                IntegrationNextAction.NONE,
-                                IntegrationNoActionReason.NOT_ENABLED,
-                                9L,
-                                ConnectionState.DISCONNECTED,
-                                true,
-                                false,
-                                null,
-                                null,
-                                null,
-                                "\"6\""),
-                        new IntegrationCatalogEntryDTO(
-                                IntegrationKind.GITLAB,
-                                "GitLab",
-                                IntegrationNextAction.NONE,
-                                IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE,
-                                null,
-                                null,
-                                false,
-                                false,
-                                null,
-                                null,
-                                null,
-                                null));
-    }
-
-    @Test
-    void catalogNamesNothingToDoAtTheProviderForAnAppInstallation() {
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.GITHUB, true)));
-
-        offer(IntegrationKind.GITHUB);
-        assertThat(service.catalog(1L)).singleElement().satisfies(entry -> {
-            assertThat(entry.managedAtProvider()).isTrue();
-            assertThat(entry.credentialsStored()).isFalse();
-            assertThat(entry.disconnectEffects())
-                    .isEqualTo(new DisconnectEffectsDTO(
-                            List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
-        });
-    }
-
-    /** A tool that is turned off has no sync runner and no strategy, so the server refuses the sync and the disconnect. */
-    @Test
-    void catalogOffersNothingForAnActiveConnectionThatIsTurnedOff() {
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.SLACK, false)));
-
-        assertThat(service.catalog(1L)).singleElement().satisfies(entry -> {
-            assertThat(entry.nextAction()).isEqualTo(IntegrationNextAction.NONE);
-            assertThat(entry.noActionReason()).isEqualTo(IntegrationNoActionReason.NOT_ENABLED);
-            assertThat(entry.disconnectEffects()).isNull();
-        });
-    }
-
-    @Test
-    void catalogOffersTheSyncOfASourceThatNoAdminCanConnectAnyMore() {
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.GITHUB, false)));
-
-        run(IntegrationKind.GITHUB);
-        assertThat(service.catalog(1L))
-                .extracting(IntegrationCatalogEntryDTO::nextAction, IntegrationCatalogEntryDTO::noActionReason)
-                .containsExactly(tuple(IntegrationNextAction.SYNC, null));
-    }
-
-    @Test
-    void catalogOffersToConnectAnIntegrationThatTheInstanceOffers() {
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of());
-
-        offer(IntegrationKind.SLACK);
-        assertThat(service.catalog(1L))
-                .extracting(IntegrationCatalogEntryDTO::nextAction, IntegrationCatalogEntryDTO::noActionReason)
-                .containsExactly(tuple(IntegrationNextAction.CONNECT, null));
-    }
-
-    @Test
-    void catalogOffersToReconnectOnlyASourceThatConnectsToTheSamePlaceAgain() {
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
-        when(connectionRepository.findSummaryRows(1L))
-                .thenReturn(List.of(
-                        row(IntegrationKind.GITHUB, ConnectionState.DISCONNECTED),
-                        row(IntegrationKind.GITLAB, ConnectionState.DISCONNECTED)));
-
-        offer(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
-        assertThat(service.catalog(1L))
-                .extracting(
-                        IntegrationCatalogEntryDTO::kind,
-                        IntegrationCatalogEntryDTO::nextAction,
-                        IntegrationCatalogEntryDTO::noActionReason)
-                .containsExactly(
-                        tuple(
-                                IntegrationKind.GITHUB,
-                                IntegrationNextAction.NONE,
-                                IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE),
-                        tuple(IntegrationKind.GITLAB, IntegrationNextAction.RECONNECT, null));
-    }
-
-    @ParameterizedTest
-    @EnumSource(ConnectionProblemType.class)
-    void catalogOffersNoSyncOnlyWhileAProblemStopsIt(ConnectionProblemType type) {
-        boolean stopped = Set.of(
-                        ConnectionProblemType.CREDENTIAL_UNREADABLE,
-                        ConnectionProblemType.PROVIDER_SUSPENDED,
-                        ConnectionProblemType.CREDENTIAL_REFUSED)
-                .contains(type);
-
-        assertThat(gitLabNextActionWith(type))
-                .isEqualTo(stopped ? IntegrationNextAction.NONE : IntegrationNextAction.SYNC);
-    }
-
-    @Test
-    void catalogOffersNoSyncWhileOneOfSeveralProblemsStopsIt() {
-        assertThat(gitLabNextActionWith(
-                        ConnectionProblemType.WEBHOOK_UNAVAILABLE, ConnectionProblemType.CREDENTIAL_REFUSED))
-                .isEqualTo(IntegrationNextAction.NONE);
-        assertThat(gitLabNextActionWith(
-                        ConnectionProblemType.WEBHOOK_UNAVAILABLE, ConnectionProblemType.CREDENTIAL_EXPIRING))
-                .isEqualTo(IntegrationNextAction.SYNC);
-    }
-
-    private IntegrationNextAction gitLabNextActionWith(ConnectionProblemType... problems) {
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
-        when(connectionRepository.findSummaryRows(1L))
-                .thenReturn(List.of(row(IntegrationKind.GITLAB, ConnectionState.ACTIVE, problems)));
-        offer(IntegrationKind.GITLAB);
-        return service.catalog(1L).getFirst().nextAction();
-    }
-
-    /** The unreadable credential has its own column, so it is not one of the reported problems. */
-    private static SummaryRow row(IntegrationKind kind, ConnectionState state, ConnectionProblemType... problems) {
-        var types = Set.of(problems);
-        return new SummaryRow(
-                12,
-                kind,
-                state,
-                null,
-                Instant.EPOCH,
-                Instant.EPOCH,
-                config(kind, false),
-                true,
-                types.contains(ConnectionProblemType.CREDENTIAL_UNREADABLE) ? Instant.EPOCH : null,
-                types.stream()
-                        .filter(type -> type != ConnectionProblemType.CREDENTIAL_UNREADABLE)
-                        .collect(Collectors.toMap(Function.identity(), type -> new ReportedProblem(Instant.EPOCH, 1))),
-                null,
-                3L);
-    }
-
-    private static SummaryRow active(IntegrationKind kind, boolean appInstallation) {
-        return new SummaryRow(
-                12,
-                kind,
-                ConnectionState.ACTIVE,
-                null,
-                Instant.EPOCH,
-                Instant.EPOCH,
-                config(kind, appInstallation),
-                !appInstallation,
-                null,
-                Map.of(),
-                null,
-                3L);
-    }
-
-    /** This instance offers these integrations. */
-    private void offer(IntegrationKind... kinds) {
-        lenient().when(connectable.all()).thenReturn(Set.of(kinds));
-        for (var kind : kinds) {
-            run(kind);
-            lenient().when(connectable.reconnects(kind)).thenReturn(new FakeStrategy(kind).reconnectsSource());
-        }
-    }
-
-    /** This instance has the strategy of the integration, also when no admin can connect it now. */
-    private void run(IntegrationKind kind) {
-        lenient()
-                .when(erasures.effects(eq(kind), anyBoolean(), anyBoolean()))
-                .thenAnswer(call -> Optional.of(new DisconnectEffects(
-                        List.of(Erased.PRACTICE_RESULTS),
-                        List.of(Kept.WORKSPACE),
-                        call.<Boolean>getArgument(1)
-                                ? List.of()
-                                : List.copyOf(
-                                        new FakeStrategy(kind).stepsAfterDisconnect(call.<Boolean>getArgument(2))))));
-    }
-
-    private static ConnectionConfig config(IntegrationKind kind, boolean appInstallation) {
-        return switch (kind) {
-            case GITHUB -> appInstallation ? new GitHubAppConfig(100L, null) : new GitHubPatConfig(null);
-            case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
-            case SLACK -> new SlackConfig("T1", "Acme", null);
-            case OUTLINE -> new OutlineConfig("https://wiki.example.com", null);
-            case FIGMA -> new TestTool.Settings(null);
-        };
-    }
-
-    @Test
-    void shouldReportAnUnreadableCredentialOnlyForAConnectionThatUsesOne() {
-        Instant failed = Instant.EPOCH.plusSeconds(3);
-        when(connectionRepository.findSummaryRows(7L))
-                .thenReturn(List.of(
-                        new SummaryRow(
-                                11,
-                                IntegrationKind.GITHUB,
-                                ConnectionState.ACTIVE,
-                                "acme",
-                                Instant.EPOCH,
-                                Instant.EPOCH.plusSeconds(1),
-                                config(IntegrationKind.GITHUB, true),
-                                true,
-                                failed,
-                                Map.of(),
-                                null,
-                                4L),
-                        new SummaryRow(
-                                12,
-                                IntegrationKind.OUTLINE,
-                                ConnectionState.ACTIVE,
-                                null,
-                                Instant.EPOCH,
-                                Instant.EPOCH.plusSeconds(2),
-                                config(IntegrationKind.OUTLINE, false),
-                                true,
-                                failed,
-                                Map.of(ConnectionProblemType.CREDENTIAL_REFUSED, new ReportedProblem(Instant.EPOCH, 1)),
-                                null,
-                                5L)));
-
-        assertThat(service.listForWorkspace(7L))
-                .containsExactly(
-                        new ConnectionSummaryDTO(
-                                11L,
-                                IntegrationKind.GITHUB,
-                                IntegrationFamily.SCM,
-                                ConnectionState.ACTIVE,
-                                "acme",
-                                Instant.EPOCH,
-                                Instant.EPOCH.plusSeconds(1),
-                                null,
-                                null,
-                                "\"4\""),
-                        new ConnectionSummaryDTO(
-                                12L,
-                                IntegrationKind.OUTLINE,
-                                IntegrationKind.OUTLINE.family(),
-                                ConnectionState.ACTIVE,
-                                null,
-                                Instant.EPOCH,
-                                Instant.EPOCH.plusSeconds(2),
-                                new ConnectionProblemDTO(
-                                        ConnectionProblemType.CREDENTIAL_UNREADABLE,
-                                        ConnectionProblemAction.REPLACE_TOKEN,
-                                        failed),
-                                null,
-                                "\"5\""));
     }
 
     /** The lifecycle asks for admission under the lock of the workspace, which each role change takes first. */
@@ -661,7 +127,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(connectionRepository.findByIdAndWorkspaceId(42L, 7L)).thenReturn(Optional.of(connection));
 
         assertThat(service.findInWorkspaceOrThrow(7L, 42L)).isSameAs(connection);
-        assertThatThrownBy(() -> service.findInWorkspaceOrThrow(999L, 42L)).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> service.findInWorkspaceOrThrow(999L, 42L)).isInstanceOf(EntityNotFoundException.class);
 
         verify(connectionRepository, never()).findById(any());
     }

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private ConnectionProblemRecorder recorder;
+    private ConnectionProblemService recorder;
 
     @Autowired
     private ConnectionProblemQuery problems;
@@ -81,6 +83,25 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(recovered).hasSize(1);
         assertThat(problems.isCurrent(changes.getFirst())).isFalse();
         assertThat(problems.isCurrent(recovered.getFirst())).isTrue();
+    }
+
+    @Test
+    void shouldAlertOnceWhileOnlyTheProjectsWithoutAWebhookChange() {
+        Connection connection = active(IntegrationKind.GITLAB);
+        long workspace = connection.getWorkspaceId();
+        long id = connection.getId();
+
+        recorder.reportRefusedWebhooks(id, workspace, Set.of(7L, 8L));
+        recorder.reportRefusedWebhooks(id, workspace, Set.of(8L));
+
+        var changes = events.of(ConnectionProblemChangedEvent.class, ConnectionProblemChangedEvent::connectionId, id);
+        assertThat(changes).hasSize(1);
+        assertThat(recorder.isCurrent(changes.getFirst())).isTrue();
+        assertThat(connections
+                        .findByIdAndWorkspaceId(id, workspace)
+                        .orElseThrow()
+                        .projectsWithoutWebhook())
+                .containsExactly(8L);
     }
 
     @Test
@@ -187,9 +208,11 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     private Connection active(IntegrationKind kind) {
         Connection connection = connection(
                 kind,
-                kind == IntegrationKind.SLACK
-                        ? new SlackConfig("T1", "Problem test", null)
-                        : new OutlineConfig("https://wiki.example.com", "wiki-team"));
+                switch (kind) {
+                    case SLACK -> new SlackConfig("T1", "Problem test", null);
+                    case GITLAB -> new GitLabConfig("https://gitlab.example.com", 42L, null);
+                    default -> new OutlineConfig("https://wiki.example.com", "wiki-team");
+                });
         connection.setCredentials(new BearerToken("stored", null), converter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.save(connection);

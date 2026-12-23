@@ -193,11 +193,23 @@ public class Connection {
     /**
      * @param since when Hephaestus found the problem, or {@code null} when an earlier release did not record it
      * @param revision tells an alert about this report from an alert about an earlier one of the same type
+     * @param projectIds the projects at the provider that have the problem. Empty when the whole connection has it
      */
-    public record ReportedProblem(@Nullable Instant since, long revision) {}
+    public record ReportedProblem(@Nullable Instant since, long revision, Set<Long> projectIds) {
+        public ReportedProblem {
+            // A row of an earlier release has no projects.
+            projectIds = projectIds == null ? Set.of() : Set.copyOf(projectIds);
+        }
+    }
 
     public boolean hasReported(ConnectionProblemType type) {
         return problems.containsKey(type);
+    }
+
+    /** The projects whose webhook the provider refused. Empty without such a problem, and when it refused every webhook. */
+    public Set<Long> projectsWithoutWebhook() {
+        var refused = problems.get(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+        return refused == null ? Set.of() : refused.projectIds();
     }
 
     Map<ConnectionProblemType, ReportedProblem> getProblems() {
@@ -210,7 +222,16 @@ public class Connection {
 
     void reportProblem(ConnectionProblemType type, Instant since) {
         var next = new HashMap<>(problems);
-        next.put(type, new ReportedProblem(since, ++problemsRevision));
+        next.put(type, new ReportedProblem(since, ++problemsRevision, Set.of()));
+        problems = Map.copyOf(next);
+    }
+
+    /** Changes only what the page shows about the reported refusal. The alert about it stays the current one. */
+    void nameProjectsWithoutWebhook(Set<Long> projectIds) {
+        var next = new HashMap<>(problems);
+        next.computeIfPresent(
+                ConnectionProblemType.WEBHOOK_UNAVAILABLE,
+                (type, refused) -> new ReportedProblem(refused.since(), refused.revision(), projectIds));
         problems = Map.copyOf(next);
     }
 

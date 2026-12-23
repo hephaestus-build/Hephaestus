@@ -46,6 +46,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -352,7 +353,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @EnumSource(ConnectionProblemType.class)
     void shouldNotCallAConnectionHealthyWhileAnyProblemIsOpen(ConnectionProblemType type) {
         when(syncConnections.findProblem(WORKSPACE_ID, CONNECTION_ID))
-                .thenReturn(Optional.of(new ConnectionProblem(type, ConnectionProblemAction.ASK_OPERATOR, null)));
+                .thenReturn(
+                        Optional.of(new ConnectionProblem(type, ConnectionProblemAction.ASK_OPERATOR, null, Set.of())));
 
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DEGRADED);
     }

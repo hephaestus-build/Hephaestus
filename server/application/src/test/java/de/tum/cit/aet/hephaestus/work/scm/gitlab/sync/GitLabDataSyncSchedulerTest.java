@@ -50,7 +50,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabC
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.subissue.GitLabSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
@@ -71,6 +71,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
@@ -131,7 +132,13 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     private GitLabDeletionSweepService deletionSweepService;
 
     @Mock
-    private GitLabInitializationService initializationService;
+    private GitLabOrganizationLinkService organizationLinkService;
+
+    @Mock
+    private GitLabRepositoryMonitors repositoryMonitors;
+
+    @Mock
+    private WorkspaceLookup workspaceLookup;
 
     @Mock
     private SyncJobHandle syncJobHandle;
@@ -264,7 +271,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         order.verify(syncTargetProvider).getSyncSessions(IntegrationKind.GITLAB);
         order.verify(sources).findActive(WORKSPACE_ID, IntegrationKind.GITLAB);
         verify(syncJobService, never()).run(any(), any());
-        verifyNoInteractions(syncContextProvider, initializationService, deletionSweepService);
+        verifyNoInteractions(syncContextProvider, organizationLinkService, deletionSweepService);
     }
 
     @Test
@@ -600,6 +607,26 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
         verify(syncTargetProvider).updateSyncError(77L, SyncPass.RECENT, "Label sync: ABORTED_ERROR");
         verify(syncTargetProvider, never()).updateSyncTimestamp(eq(77L), eq(SyncType.LABELS), any());
+    }
+
+    /** A group with one project that GitLab hides never has a complete listing. */
+    @ParameterizedTest
+    @EnumSource(GitLabSyncResult.Status.class)
+    void shouldLinkTheOrganizationAndMonitorTheProjectsThatADiscoveryFound(GitLabSyncResult.Status status) {
+        var workspace = new Workspace();
+        var found = new Repository();
+        var groupSync = mock(GitLabGroupSyncService.class);
+        groupSyncService = groupSync;
+        when(groupSync.syncGroupProjects(WORKSPACE_ID, "my-group", "https://gitlab.com"))
+                .thenReturn(new GitLabSyncResult(status, List.of(found), 1, 0, 0, 0));
+        when(workspaceLookup.find(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(organizationLinkService).link(workspace);
+        verify(repositoryMonitors).monitorAllowed(workspace, List.of(found));
+        verify(syncJobHandle, times(status == GitLabSyncResult.Status.COMPLETED ? 0 : 1))
+                .reportWarnings(any());
     }
 
     @Test
@@ -1234,9 +1261,9 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
                 syncTargetProvider,
                 syncContextProvider,
                 deletionSweepService,
-                initializationService,
-                mock(GitLabRepositoryMonitors.class),
-                mock(WorkspaceLookup.class),
+                organizationLinkService,
+                repositoryMonitors,
+                workspaceLookup,
                 repositorySync,
                 groupSyncService,
                 groupMemberSyncService,

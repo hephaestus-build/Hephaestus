@@ -8,6 +8,7 @@ import type {
 import type { ConnectionProblem, IntegrationKind } from "@/api/types.gen";
 import { DocLink } from "@/components/common/DocLink";
 import { definitionFor } from "@/components/common/status-def";
+import { andList } from "@/lib/text";
 
 type ProblemType = (typeof ConnectionProblemTypeSchema)["examples"][number];
 type ProblemAction = (typeof ConnectionProblemActionSchema)["examples"][number];
@@ -56,6 +57,20 @@ export const TOOL_WORDS = {
 	FIGMA: TOKEN,
 } as const satisfies Record<Tool, ToolWords>;
 
+/** `projects` names the projects that have the problem. Without it, the whole connection has it. */
+type DescribeProblem = (tool: NamedTool, projects?: string[]) => ProblemCopy;
+
+const NAMED_PROJECTS = 3;
+
+/** "2 projects: acme/api and acme/web". The list is empty while no project of the report is monitored any more. */
+function projectList(projects: string[]) {
+	if (projects.length === 0) return "some projects";
+	const named = projects.slice(0, NAMED_PROJECTS);
+	const more = projects.length - named.length;
+	const count = projects.length === 1 ? "1 project" : `${projects.length} projects`;
+	return `${count}: ${andList.format(more > 0 ? [...named, `${more} more`] : named)}`;
+}
+
 export const PROBLEM_COPY = {
 	CREDENTIAL_UNREADABLE: ({ name, credential }) => ({
 		title: `The stored ${credential} cannot be read`,
@@ -97,11 +112,20 @@ export const PROBLEM_COPY = {
 		title: `The ${name} ${credential} is about to expire`,
 		happened: `Hephaestus could not renew it, so syncing stops when the ${credential} expires.`,
 	}),
-	WEBHOOK_UNAVAILABLE: ({ name }) => ({
-		title: "New work shows only after a sync",
-		happened: `${name} refused the webhooks that Hephaestus registers, so changes show after the scheduled sync or Sync now.`,
-		afterwards: "Hephaestus tries again every 6 hours.",
-	}),
+	WEBHOOK_UNAVAILABLE: ({ name }, projects) =>
+		projects
+			? {
+					title: "New work in some projects shows only after a sync",
+					happened: `${name} refused the webhook of ${projectList(projects)}. Changes there show after the scheduled sync or Sync now.`,
+					repair:
+						"Give the token the Maintainer role on these projects, or stop monitoring them. If it has the role, ask your instance operator to check the server log.",
+					afterwards: "Hephaestus tries again every 6 hours.",
+				}
+			: {
+					title: "New work shows only after a sync",
+					happened: `${name} refused the webhooks that Hephaestus registers, so changes show after the scheduled sync or Sync now.`,
+					afterwards: "Hephaestus tries again every 6 hours.",
+				},
 	WEBHOOK_AT_OTHER_ADDRESS: ({ name }) => ({
 		title: "New work shows only after a sync",
 		happened: `The webhook in ${name} sends its events to another address of Hephaestus, so Hephaestus does not change or replace it.`,
@@ -117,14 +141,14 @@ export const PROBLEM_COPY = {
 		happened: `Hephaestus answered the webhook with an error status, so changes may show only after a sync. The latest webhook event in ${name} shows the status.`,
 		afterwards: `Then test the webhook again in ${name}.`,
 	}),
-} as const satisfies Record<ProblemType, (tool: NamedTool) => ProblemCopy>;
+} as const satisfies Record<ProblemType, DescribeProblem>;
 
 export const REPAIR_COPY = {
 	REPLACE_TOKEN: ({ replace }) => replace,
 	RECONNECT: ({ name, credential }) => `Reconnect ${name} to get a new ${credential}.`,
 	RESTORE_AT_PROVIDER: ({ name }) => `Unsuspend the app in ${name}.`,
 	GRANT_WEBHOOK_ACCESS: () =>
-		"Give the token the Owner role on the group, or the Maintainer role on its projects.",
+		"Give the token the Owner role on the group, or the Maintainer role on its projects. If it has the role, ask your instance operator to check the server log.",
 	ASK_OPERATOR: () => "Ask your instance operator to fix it.",
 } as const satisfies Record<ProblemAction, (tool: NamedTool) => string>;
 
@@ -141,12 +165,12 @@ export function connectionProblemCopy(
 	notEnabled = false,
 ) {
 	const tool = { name, ...definitionFor(TOOL_WORDS, kind, TOKEN) };
-	const describe = definitionFor<(tool: NamedTool) => ProblemCopy, typeof unknownProblem>(
+	const describe = definitionFor<DescribeProblem, typeof unknownProblem>(
 		PROBLEM_COPY,
 		problem.type,
 		unknownProblem,
 	);
-	const { operatorRepair, ...copy } = describe(tool);
+	const { operatorRepair, ...copy } = describe(tool, problem.projects);
 	if (notEnabled) {
 		return {
 			...copy,

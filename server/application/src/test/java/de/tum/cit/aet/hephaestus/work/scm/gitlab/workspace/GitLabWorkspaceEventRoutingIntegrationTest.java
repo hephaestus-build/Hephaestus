@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventNotifications;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
@@ -812,22 +813,78 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertIssueAndNotePersistedOnce();
     }
 
+    /** The webhook does not wait for the first discovery, so its first deliveries can name a project without a row. */
     @Test
-    void shouldOpenWebhookOnReconcileOnceDiscoveryListsEveryProject() throws Exception {
-        when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
-                .thenAnswer(invocation -> GitLabSyncResult.withErrors(List.of(discoveredRepository()), 1, 0, 0, 0));
+    void shouldHandleEventsDeliveredBeforeTheFirstDiscoveryEnds() throws Exception {
+        gitLabProvider();
+        doReturn(Optional.of(reported(REPOSITORY_NATIVE_ID, REPOSITORY)))
+                .when(projectSyncService)
+                .fetchProject(anyLong(), eq(REPOSITORY));
+        when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL))).thenAnswer(invocation -> {
+            syncBlocked.countDown();
+            releaseSync.await();
+            return GitLabSyncResult.completed(List.of(discoveredRepository()), 1, 0, 0);
+        });
+
+        Workspace connected = connectGroup();
+
+        assertThat(syncBlocked.await(30, SECONDS)).isTrue();
+        assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
+        assertThat(repositoryRepository.findByNameWithOwner(REPOSITORY)).isEmpty();
+        deliver(connected, fixture("gitlab/issue.open.json"), "issue");
+        deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
+        assertIssueAndNotePersistedOnce();
+        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndNameWithOwner(connected.getId(), REPOSITORY))
+                .isTrue();
+    }
+
+    /** The first token check runs beside the registration, and its result changes the connection. */
+    @Test
+    void shouldHoldAWebhookWhenTheTokenCheckEndsDuringItsRegistration() throws Exception {
+        AtomicBoolean checked = new AtomicBoolean();
+        when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
+                .thenAnswer(invocation -> {
+                    if (checked.compareAndSet(false, true)) {
+                        connectionSettings.update(
+                                invocation.<Long>getArgument(0),
+                                IntegrationKind.GITLAB,
+                                config -> ((GitLabConfig) config)
+                                        .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH)));
+                    }
+                    return registerHook(invocation.getArgument(2));
+                });
+
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
 
-        assertThat(webhookId(connected)).isNull();
-        verify(gitLabWebhookClient, never()).registerGroupWebhook(anyLong(), anyLong(), any());
+        assertThat(registeredHooks).hasSize(2);
+        assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID + 1);
+        deliver(connected, fixture("gitlab/issue.open.json"), "issue");
+        deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
+        assertIssueAndNotePersistedOnce();
+    }
+
+    @Test
+    void shouldLinkTheGroupOnTheNextSyncWhenTheFirstDiscoveryFailed() throws Exception {
+        when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
+                .thenReturn(GitLabSyncResult.withErrors(List.of(), 1, 1, 0, 0));
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
+        assertThat(workspaceRepository.findById(connected.getId()).orElseThrow().getOrganizationId())
+                .isNull();
 
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(invocation -> GitLabSyncResult.completed(List.of(discoveredRepository()), 1, 0, 0));
         reconcile(connected);
 
-        assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
-        verify(gitLabWebhookClient, times(1)).registerGroupWebhook(anyLong(), anyLong(), any());
+        assertThat(workspaceRepository.findById(connected.getId()).orElseThrow().getOrganizationId())
+                .isEqualTo(organizationRepository
+                        .findByLoginIgnoreCaseAndProviderId(GROUP, gitLabProviderId())
+                        .orElseThrow()
+                        .getId());
+        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndNameWithOwner(connected.getId(), REPOSITORY))
+                .isTrue();
     }
 
     @Test
@@ -2584,13 +2641,18 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         return saved;
     }
 
+    /** The provider row, which the creation of a workspace stores with its owner before the connection starts. */
+    private IdentityProvider gitLabProvider() {
+        return identityProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
+                .orElseGet(() ->
+                        identityProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, SERVER_URL)));
+    }
+
     /** The rows GitLab project discovery writes for the group's one project. */
     private Repository discoveredRepository() {
         return repositoryRepository.findByNameWithOwner(REPOSITORY).orElseGet(() -> {
-            IdentityProvider provider = identityProviderRepository
-                    .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
-                    .orElseGet(() -> identityProviderRepository.save(
-                            new IdentityProvider(IdentityProviderType.GITLAB, SERVER_URL)));
+            IdentityProvider provider = gitLabProvider();
             Organization organization = new Organization();
             organization.setNativeId(GROUP_ID);
             organization.setLogin(GROUP);
@@ -2676,7 +2738,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 syncTargets,
                 beans.getBean(SyncContextProvider.class),
                 deletionSweepService,
-                initializationService,
+                beans.getBean(GitLabOrganizationLinkService.class),
                 repositoryMonitors,
                 beans.getBean(WorkspaceLookup.class),
                 repositorySync,

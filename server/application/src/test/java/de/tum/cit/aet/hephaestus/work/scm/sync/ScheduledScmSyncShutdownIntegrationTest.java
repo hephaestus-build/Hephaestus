@@ -33,12 +33,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDeletionSweepService
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDataSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabRepositorySync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -479,11 +480,12 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
             scheduledSync.set(Thread.currentThread());
             return sessions;
         });
-        GitLabInitializationService initialization = mock(GitLabInitializationService.class);
-        when(initialization.initializeIfWebhookMissing(sessions.getFirst().scopeId()))
+        GitLabIssueTypeSyncService issueTypes = mock(GitLabIssueTypeSyncService.class);
+        when(issueTypes.syncIssueTypesForGroup(
+                        sessions.getFirst().scopeId(), sessions.getFirst().accountLogin()))
                 .thenAnswer(ignored -> {
                     passGate();
-                    return false;
+                    return 0;
                 });
         GitLabRepositorySync repositorySync = new GitLabRepositorySync(
                 targets,
@@ -513,13 +515,13 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                         targets,
                         contextProvider(),
                         mock(GitLabDeletionSweepService.class),
-                        initialization,
+                        mock(GitLabOrganizationLinkService.class),
                         mock(GitLabRepositoryMonitors.class),
                         workspaceLookup,
                         repositorySync,
                         null,
                         null,
-                        null,
+                        issueTypes,
                         null,
                         null));
     }

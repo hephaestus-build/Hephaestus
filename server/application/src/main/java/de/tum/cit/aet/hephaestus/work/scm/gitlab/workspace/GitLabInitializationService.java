@@ -5,8 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabSyncSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabSyncSetup.HookWork;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRegistrationResult;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
@@ -19,7 +17,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -41,12 +38,9 @@ import org.springframework.stereotype.Service;
  *   <li>Group project sync via GraphQL (discovers all projects in group + subgroups)</li>
  *   <li>Organization linking (workspace → synced Organization entity)</li>
  *   <li>Repository monitor creation (RepositoryToMonitor entries for each project)</li>
- *   <li>Webhook registration (idempotent)</li>
  * </ol>
  *
- * <p>The webhook comes last because provider inbox skips an event published before a consumer's filter
- * covers its repository, and a handler skips an event whose repository has no row yet. Neither is
- * redelivered, so GitLab may only start delivering once both exist.
+ * <p>The webhooks are not part of it: Connections registers them when the connection starts.
  *
  * <p>This service is intentionally in the {@code workspace} package because it bridges
  * workspace lifecycle (creation/activation) with work.scm sync services. The dependency
@@ -101,7 +95,7 @@ public class GitLabInitializationService {
 
     /**
      * Triggers GitLab workspace initialization asynchronously. Returns immediately so the
-     * caller's HTTP response is not blocked; discovery, webhook and full sync run on
+     * caller's HTTP response is not blocked; discovery and full sync run on
      * the monitoring executor, in that order.
      */
     public void initializeAsync(Long workspaceId) {
@@ -134,17 +128,16 @@ public class GitLabInitializationService {
 
     /**
      * Runs the core GitLab initialization sequence for a workspace: project discovery,
-     * organization linking, monitor creation and webhook setup.
+     * organization linking and monitor creation.
      *
      * <p>The lifecycle data sync trigger calls this before the full data sync, including activation
-     * submitted through {@link #initializeAsync(Long)}. The webhook retry also calls this directly.
+     * submitted through {@link #initializeAsync(Long)}.
      *
-     * <p>Each phase is isolated: a failed or partial discovery still monitors and routes the
-     * repositories it found. The webhook opens only after a complete discovery and a confirmed
-     * consumer; otherwise it stays as it was, and {@link #initializeIfWebhookMissing} retries.
+     * <p>Each phase is isolated: a failed or partial discovery still monitors the repositories it found. The next
+     * full sync discovers the others and links an organization that is not linked yet.
      *
      * @param workspace the GITLAB_PAT workspace to initialize
-     * @return discovery and setup outcome, with the number of projects discovered
+     * @return discovery outcome, with the number of projects discovered
      */
     public SyncResult initialize(Workspace workspace) {
         return initialize(workspace, null);
@@ -217,20 +210,6 @@ public class GitLabInitializationService {
                 repositoryMonitors.monitorAll(workspace, syncedRepos);
             }
 
-            // Phase 3: Let GitLab deliver. The receiver stores each delivery for the connection's workspace.
-            boolean discovered = discovery != null && discovery.status() == GitLabSyncResult.Status.COMPLETED;
-            // A refused credential already has its event, so it does not log a second cause.
-            if (!discovered && !credentialRefused) {
-                log.warn(
-                        "Skipped GitLab webhook registration: reason=discoveryIncomplete, workspaceId={}, status={}",
-                        workspace.getId(),
-                        discovery == null ? null : discovery.status());
-            } else if (discovered) {
-                SyncResult webhookResult = registerWebhook(SourceAccount.from(workspace));
-                reportIncomplete(handle, webhookResult, SyncPhase.CONNECTION, "Webhook setup", null);
-                result = SyncResult.merge(result, webhookResult);
-            }
-
             log.info(
                     "Completed GitLab workspace initialization: workspaceId={}, repos={}",
                     workspace.getId(),
@@ -241,32 +220,6 @@ public class GitLabInitializationService {
                 WorkspaceContextHolder.clearContext();
             }
         }
-    }
-
-    /**
-     * Runs {@link #initialize} again when the workspace's webhook should exist but was never registered, because an
-     * earlier initialization found discovery incomplete or the consumer not ready. A workspace on project webhooks
-     * instead registers the webhooks of projects monitored since, and releases those of projects no longer monitored.
-     *
-     * @return whether the webhook is still missing afterwards
-     */
-    public boolean initializeIfWebhookMissing(long workspaceId) {
-        var setup = setupProvider.getIfAvailable();
-        if (setup == null) return false;
-        return switch (setup.beforeSync(workspaceId)) {
-            case NONE -> false;
-            case RECONCILE_PROJECTS ->
-                workspaceLookup
-                        .find(workspaceId)
-                        .map(workspace -> !setup.registerWebhook(SourceAccount.from(workspace))
-                                .registered())
-                        .orElse(false);
-            case INITIALIZE -> {
-                log.info("Retrying GitLab initialization: reason=webhookMissing, workspaceId={}", workspaceId);
-                workspaceLookup.find(workspaceId).ifPresent(this::initialize);
-                yield setup.beforeSync(workspaceId) == HookWork.INITIALIZE;
-            }
-        };
     }
 
     /** Rotates the token when it expires soon; a failed attempt contributes warnings without stopping discovery. */
@@ -284,38 +237,6 @@ public class GitLabInitializationService {
                 handle.reportWarnings(SyncProgress.of(SyncPhase.CONNECTION, "Token rotation did not complete."));
             }
             return SyncResult.completedWithWarnings(0);
-        }
-    }
-
-    /** Registers the group webhook when enabled; a failed attempt contributes a non-clean setup outcome. */
-    private SyncResult registerWebhook(SourceAccount workspace) {
-        var setup = setupProvider.getIfAvailable();
-        if (setup == null) {
-            return SyncResult.completed(0);
-        }
-        try {
-            if (!setup.isRegistrationEnabled()) {
-                return SyncResult.completed(0);
-            }
-            var webhookResult = setup.registerWebhook(workspace);
-            if (webhookResult.registered()) {
-                log.info(
-                        "Webhook setup: workspaceId={}, registered=true, webhookId={}",
-                        workspace.id(),
-                        webhookResult.webhookId());
-                return SyncResult.completed(0);
-            } else {
-                if (webhookResult.status() == GitLabWebhookRegistrationResult.Status.SKIPPED) {
-                    log.warn(
-                            "Webhook setup: workspaceId={}, registered=false, reason={}",
-                            workspace.id(),
-                            webhookResult.reason());
-                }
-                return SyncResult.abortedError(0);
-            }
-        } catch (Exception e) {
-            log.warn("Webhook registration failed (non-fatal): workspaceId={}", workspace.id(), e);
-            return SyncResult.abortedError(0);
         }
     }
 

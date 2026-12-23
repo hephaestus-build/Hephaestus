@@ -834,7 +834,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 targets,
                 syncContextProvider,
                 mock(GitLabDeletionSweepService.class),
-                initialization,
+                organizationLinkService,
                 repositoryMonitors,
                 workspaceLookup,
                 repositorySync,

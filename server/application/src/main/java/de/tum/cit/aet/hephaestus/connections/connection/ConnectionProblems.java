@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /** Decides what is wrong with a connection from the records that it keeps. No reader decides it again. */
@@ -35,11 +36,11 @@ final class ConnectionProblems {
         for (var type : ConnectionProblemType.values()) {
             if (type == ConnectionProblemType.CREDENTIAL_UNREADABLE) {
                 if (facts.unreadableSince() != null && facts.credential().carriesRequests())
-                    problems.add(problem(type, facts, facts.unreadableSince()));
+                    problems.add(problem(type, facts, facts.unreadableSince(), Set.of()));
                 continue;
             }
             var reported = facts.reported().get(type);
-            if (reported != null) problems.add(problem(type, facts, reported.since()));
+            if (reported != null) problems.add(problem(type, facts, reported.since(), reported.projectIds()));
         }
         return List.copyOf(problems);
     }
@@ -49,8 +50,9 @@ final class ConnectionProblems {
         return of(facts).stream().findFirst().orElse(null);
     }
 
-    private static ConnectionProblem problem(ConnectionProblemType type, Facts facts, @Nullable Instant since) {
-        return new ConnectionProblem(type, action(type, facts.credential()), since);
+    private static ConnectionProblem problem(
+            ConnectionProblemType type, Facts facts, @Nullable Instant since, Set<Long> projectIds) {
+        return new ConnectionProblem(type, action(type, facts.credential()), since, projectIds);
     }
 
     /** The only mapping from a problem and the way a connection signs in to what ends the problem. */

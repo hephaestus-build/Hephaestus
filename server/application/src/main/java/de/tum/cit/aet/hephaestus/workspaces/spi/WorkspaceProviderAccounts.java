@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -14,11 +13,7 @@ public interface WorkspaceProviderAccounts {
     /** The source identities of active teams, without handing workspace rows to a provider. */
     List<SourceAccount> activeSourceAccounts();
 
-    record SourceAccount(long id, @Nullable String accountLogin) {
-        public static SourceAccount from(Workspace team) {
-            return new SourceAccount(team.getId(), team.getAccountLogin());
-        }
-    }
+    record SourceAccount(long id, @Nullable String accountLogin) {}
 
     /** Whether any workspace binds the organization. */
     boolean organizationBound(long organizationId);

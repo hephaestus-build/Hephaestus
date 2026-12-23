@@ -152,10 +152,24 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "mentor.slack.sync.SlackDataSyncScheduler.syncDataCron",
                             true)),
             Map.entry(
+                    "connections.provider.outline.webhook.OutlineWebhookSubscriptionRegistrar.onActivated",
+                    new Repair(
+                            RepairKind.POLL,
+                            "OutlineWebhookSubscriptionRegistrar.healRoutes registers the subscription of each active connection that has none.",
+                            "connections.provider.outline.webhook.OutlineWebhookSubscriptionRegistrar.healRoutes",
+                            true)),
+            Map.entry(
+                    "connections.provider.gitlab.webhook.GitLabWebhookScheduler.onActivated",
+                    new Repair(
+                            RepairKind.POLL,
+                            "GitLabWebhookScheduler.registerMissing registers the webhooks of each active connection that has none.",
+                            "connections.provider.gitlab.webhook.GitLabWebhookScheduler.registerMissing",
+                            true)),
+            Map.entry(
                     "work.outline.lifecycle.OutlineConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,
-                            "OutlineDocumentSyncScheduler.syncAll repeats document sync; OutlineDocumentSyncService calls OutlineWebhookSubscriptions.ensureSubscription on a full reconcile.",
+                            "OutlineDocumentSyncScheduler.syncAll repeats document sync.",
                             "work.outline.sync.OutlineDocumentSyncScheduler.syncAll",
                             true)),
             Map.entry(
@@ -184,8 +198,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     "work.scm.gitlab.workspace.GitLabConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,
-                            "GitLabDataSyncScheduler.syncDataCron runs each scope's GitLabScopeSync, which invokes"
-                                    + " initializeIfWebhookMissing before synchronizing repositories.",
+                            "GitLabDataSyncScheduler.syncDataCron runs each scope's GitLabScopeSync, which discovers the projects, links the organization and synchronizes.",
                             "work.scm.gitlab.sync.GitLabDataSyncScheduler.syncDataCron",
                             true)));
 

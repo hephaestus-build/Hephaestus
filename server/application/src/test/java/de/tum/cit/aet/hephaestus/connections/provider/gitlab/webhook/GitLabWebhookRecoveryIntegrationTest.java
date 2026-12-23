@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
@@ -442,8 +441,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
     private String releaseCandidateUrl(String secret) {
         String groupPath = Objects.requireNonNull(
-                SourceAccount.from(workspaces.findById(workspaceId).orElseThrow())
-                        .accountLogin());
+                workspaces.findById(workspaceId).orElseThrow().getAccountLogin());
         var route = new GitLabWebhookRoute(
                 connection.getId(),
                 workspaceId,

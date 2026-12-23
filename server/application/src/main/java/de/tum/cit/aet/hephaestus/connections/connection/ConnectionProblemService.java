@@ -42,6 +42,20 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
         recordChange(connectionId, workspaceId, problem, recovered);
     }
 
+    /**
+     * Reports that the provider refuses webhooks. When only the projects changed since the last report, the page shows the
+     * new ones and no alert goes out.
+     *
+     * @param projectIds the projects without a webhook, or none when the connection has no webhook at all
+     */
+    @Transactional
+    public void reportRefusedWebhooks(long connectionId, long workspaceId, Set<Long> projectIds) {
+        recordChange(connectionId, workspaceId, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
+        connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .ifPresent(connection -> connection.nameProjectsWithoutWebhook(projectIds));
+    }
+
     @Override
     @Transactional
     public void reportEnded(long connectionId, long workspaceId) {

@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -60,7 +61,8 @@ class ConnectionProblemsTest extends BaseUnitTest {
                 .isEqualTo(new ConnectionProblem(
                         ConnectionProblemType.CREDENTIAL_UNREADABLE,
                         ConnectionProblemAction.REPLACE_TOKEN,
-                        UNREADABLE));
+                        UNREADABLE,
+                        Set.of()));
     }
 
     /** The installation runs on its id, so only what GitHub reports about it is a problem. */
@@ -71,7 +73,8 @@ class ConnectionProblemsTest extends BaseUnitTest {
                 .isEqualTo(new ConnectionProblem(
                         ConnectionProblemType.PROVIDER_SUSPENDED,
                         ConnectionProblemAction.RESTORE_AT_PROVIDER,
-                        REPORTED));
+                        REPORTED,
+                        Set.of()));
     }
 
     /** The rows are in the order in which a page shows them, and each one is reported with all that come after it. */
@@ -90,7 +93,7 @@ class ConnectionProblemsTest extends BaseUnitTest {
         var fromFirst =
                 EnumSet.range(first, ConnectionProblemType.WEBHOOK_HTTP_ERROR).toArray(ConnectionProblemType[]::new);
         assertThat(ConnectionProblems.first(reported(GITLAB, null, fromFirst)))
-                .isEqualTo(new ConnectionProblem(first, action, REPORTED));
+                .isEqualTo(new ConnectionProblem(first, action, REPORTED, Set.of()));
     }
 
     @Test
@@ -109,17 +112,23 @@ class ConnectionProblemsTest extends BaseUnitTest {
                 ConnectionState.ACTIVE,
                 CredentialUse.PASTED,
                 null,
-                Map.of(ConnectionProblemType.WEBHOOK_HTTP_ERROR, new ReportedProblem(null, 0)));
+                Map.of(ConnectionProblemType.WEBHOOK_HTTP_ERROR, new ReportedProblem(null, 0, Set.of())));
         assertThat(ConnectionProblems.first(facts))
                 .isEqualTo(new ConnectionProblem(
-                        ConnectionProblemType.WEBHOOK_HTTP_ERROR, ConnectionProblemAction.ASK_OPERATOR, null));
+                        ConnectionProblemType.WEBHOOK_HTTP_ERROR,
+                        ConnectionProblemAction.ASK_OPERATOR,
+                        null,
+                        Set.of()));
     }
 
     @Test
     void shouldAskForANewAuthorizationWhereAnAdminHoldsNoToken() {
         assertThat(ConnectionProblems.first(reported(SLACK, null, ConnectionProblemType.CREDENTIAL_REFUSED)))
                 .isEqualTo(new ConnectionProblem(
-                        ConnectionProblemType.CREDENTIAL_REFUSED, ConnectionProblemAction.RECONNECT, REPORTED));
+                        ConnectionProblemType.CREDENTIAL_REFUSED,
+                        ConnectionProblemAction.RECONNECT,
+                        REPORTED,
+                        Set.of()));
     }
 
     @ParameterizedTest
@@ -150,6 +159,6 @@ class ConnectionProblemsTest extends BaseUnitTest {
 
     private static Map<ConnectionProblemType, ReportedProblem> reports(ConnectionProblemType... problems) {
         return Arrays.stream(problems)
-                .collect(Collectors.toMap(Function.identity(), type -> new ReportedProblem(REPORTED, 1)));
+                .collect(Collectors.toMap(Function.identity(), type -> new ReportedProblem(REPORTED, 1, Set.of())));
     }
 }

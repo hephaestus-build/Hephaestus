@@ -19,6 +19,7 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
@@ -219,7 +220,8 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                     assertThat(row.reported())
                             .containsExactly(entry(
                                     ConnectionProblemType.CREDENTIAL_REFUSED,
-                                    new Connection.ReportedProblem(Instant.parse("2026-09-02T00:00:00Z"), 1)));
+                                    new Connection.ReportedProblem(
+                                            Instant.parse("2026-09-02T00:00:00Z"), 1, Set.of())));
                 });
 
         assertThat(rows)

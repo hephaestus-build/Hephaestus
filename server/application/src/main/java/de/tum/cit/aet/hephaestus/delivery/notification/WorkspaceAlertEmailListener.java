@@ -187,7 +187,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             case RESTORE_AT_PROVIDER ->
                 "First unsuspend the app in %1$s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
             case GRANT_WEBHOOK_ACCESS ->
-                "Give the token the Owner role on the group, or the Maintainer role on its projects.";
+                "Give the token the Owner role on the group, or the Maintainer role on its projects. If it has the role, ask your instance operator to check the server log.";
             case ASK_OPERATOR -> "Ask the operator of your Hephaestus instance to fix it.";
         };
     }
@@ -201,8 +201,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             case CREDENTIAL_REFUSED -> "This alert about the connection to %1$s is closed." + tool.afterReconnect();
             case PROVIDER_SUSPENDED ->
                 "If an admin also suspended the workspace, select Resume workspace in its settings.";
-            case WEBHOOK_UNAVAILABLE ->
-                "If %1$s still refuses a webhook for a project, changes in that project may show only after a sync.";
+            case WEBHOOK_UNAVAILABLE -> "This alert about the webhooks in %1$s is closed.";
             case CREDENTIAL_UNREADABLE, WEBHOOK_AT_OTHER_ADDRESS, WEBHOOK_CONNECTION_ERROR, WEBHOOK_HTTP_ERROR ->
                 throw noEmail(problem);
         };

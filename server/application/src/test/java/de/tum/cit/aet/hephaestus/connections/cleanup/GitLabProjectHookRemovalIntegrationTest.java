@@ -653,17 +653,16 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
             return new WebhookInfo(project + 33, hook.url());
         });
         GitLabWebhookService service = webhookService();
+        var account = new SourceAccount(workspace.getId(), workspace.getAccountLogin());
 
-        assertThat(service.registerWebhook(SourceAccount.from(workspace)).registered())
-                .isTrue();
+        assertThat(service.registerWebhook(account).registered()).isTrue();
 
         assertThat(stops.find(owner.getWorkspaceId()).orElseThrow().excludes(8L))
                 .as("the Stop committed")
                 .isTrue();
         assertThat(projectHooksOf(owner)).containsExactly("7:40", "8:41");
 
-        assertThat(service.registerWebhook(SourceAccount.from(workspace)).registered())
-                .isTrue();
+        assertThat(service.registerWebhook(account).registered()).isTrue();
         operationsOf(owner).forEach(operation -> dispatcher.dispatch(operation.id()));
 
         assertThat(projectHooksOf(owner)).containsExactly("7:40");

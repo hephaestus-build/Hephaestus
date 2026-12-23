@@ -60,7 +60,7 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     @Override
     public List<SourceAccount> activeSourceAccounts() {
         return workspaces.findByStatusAndKind(Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM).stream()
-                .map(SourceAccount::from)
+                .map(workspace -> new SourceAccount(workspace.getId(), workspace.getAccountLogin()))
                 .toList();
     }
 

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -95,7 +94,6 @@ public class OutlineDocumentSyncService {
     private final OutlineContentClient outlineApiClient;
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
-    private final OutlineWebhookSubscriptions webhookSubscriptions;
     private final OutlineProperties properties;
     private final OutlineMirrorWriter mirrorWriter;
     private final OutlineMirrorRetentionService retention;
@@ -110,7 +108,6 @@ public class OutlineDocumentSyncService {
             OutlineContentClient outlineApiClient,
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
-            OutlineWebhookSubscriptions webhookSubscriptions,
             OutlineProperties properties,
             OutlineMirrorWriter mirrorWriter,
             OutlineMirrorRetentionService retention,
@@ -119,7 +116,6 @@ public class OutlineDocumentSyncService {
         this.outlineApiClient = outlineApiClient;
         this.documentRepository = documentRepository;
         this.collectionRepository = collectionRepository;
-        this.webhookSubscriptions = webhookSubscriptions;
         this.properties = properties;
         this.mirrorWriter = mirrorWriter;
         this.retention = retention;
@@ -153,7 +149,6 @@ public class OutlineDocumentSyncService {
         }
         Instant now = Instant.now();
         BooleanSupplier cancelled = cancellationOf(handle);
-        RuntimeException failure = null;
         try {
             Map<String, OutlineCollectionModel> live = refreshCatalog(ctx);
             List<OutlineCollection> collections =
@@ -207,24 +202,6 @@ public class OutlineDocumentSyncService {
                     SyncPhase.COLLECTIONS,
                     "Collection synchronization stopped at the provider rate limit.",
                     null);
-        } catch (RuntimeException e) {
-            failure = e;
-            throw e;
-        } finally {
-            // Self-heal the webhook subscription each reconcile, also one that stopped early (Outline
-            // auto-disables a subscription after repeated delivery failures). Best-effort: a failed heal must not
-            // replace the sync's own outcome, and the registrar's heal tries again within 5 minutes.
-            try {
-                webhookSubscriptions.ensureSubscription(workspaceId);
-            } catch (RuntimeException healFailure) {
-                log.warn(
-                        "outline.webhook: subscription check failed for workspaceId={}: {}",
-                        workspaceId,
-                        healFailure.getClass().getSimpleName());
-                if (failure != null) {
-                    failure.addSuppressed(healFailure);
-                }
-            }
         }
     }
 

@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
@@ -110,9 +109,6 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     private OutlineCollectionRepository collectionRepository;
 
     @Mock
-    private OutlineWebhookSubscriptions webhookSubscriptions;
-
-    @Mock
     private Connection connection;
 
     private OutlineCollection collection;
@@ -144,7 +140,6 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 OutlineClientFixture.content(access, outlineApiClient),
                 documentRepository,
                 collectionRepository,
-                webhookSubscriptions,
                 properties,
                 mirrorWriter,
                 new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties),

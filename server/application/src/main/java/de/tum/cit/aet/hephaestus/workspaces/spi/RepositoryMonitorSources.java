@@ -13,6 +13,9 @@ public interface RepositoryMonitorSources {
     /** Only projects with a provider id can receive a project hook. */
     Set<Long> monitoredNativeIds(long workspaceId);
 
+    /** The names of the monitored projects with these provider ids, in order. */
+    List<String> monitoredNames(long workspaceId, Set<Long> nativeIds);
+
     /** A monitor by the id that a read of its workspace returned. */
     Optional<RepositoryToMonitor> find(long monitorId);
 

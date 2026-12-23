@@ -52,8 +52,8 @@ Hephaestus then makes the changes that waited:
 | Removals at a provider that waited | Usually within a few minutes. A run each minute sends the removals that are due. A removal that was tried before can wait up to an hour more |
 | Requests to GitHub to send missed events again | In the runs every 10 minutes |
 | Replacement of a GitLab webhook | At a webhook check. A check runs 2 minutes after a server start, and then every 6 hours |
-| First GitLab webhook of a workspace that was connected during the stop | At the next scheduled sync. `config.sync.syncCron` sets it, hourly by default |
-| Replacement of an Outline webhook subscription | At the next document sync, by default every 6 hours |
+| First GitLab webhook of a workspace that was connected during the stop | Usually within a few minutes. A check runs every 5 minutes |
+| Replacement of an Outline webhook subscription | At a subscription check. A check runs 5 minutes after a server start, and then every 6 hours |
 | First Outline webhook subscription of a workspace that was connected during the stop | Usually within a few minutes. A check runs every 5 minutes |
 | Replacement of a GitLab token | At the daily token check, when the token comes near its expiry |
 

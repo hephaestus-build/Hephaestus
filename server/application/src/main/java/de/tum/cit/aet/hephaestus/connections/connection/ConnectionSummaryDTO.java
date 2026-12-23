@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Sum
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -32,7 +33,7 @@ public record ConnectionSummaryDTO(
         @NonNull
         @Schema(description = "Names the state of the connection. Send it in `If-Match` to disconnect the connection")
         String etag) {
-    static ConnectionSummaryDTO from(SummaryRow row) {
+    static ConnectionSummaryDTO from(SummaryRow row, @Nullable ConnectionProblemDTO problem) {
         return new ConnectionSummaryDTO(
                 row.id(),
                 row.kind(),
@@ -41,11 +42,12 @@ public record ConnectionSummaryDTO(
                 row.displayName(),
                 row.createdAt(),
                 row.updatedAt(),
-                ConnectionProblemDTO.from(row.problem()),
+                problem,
                 row.eraseAfter(),
                 EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
     }
 
+    /** A connection that just became active: no earlier report about it is left. */
     public static ConnectionSummaryDTO from(Connection c) {
         return new ConnectionSummaryDTO(
                 c.getId(),
@@ -55,7 +57,7 @@ public record ConnectionSummaryDTO(
                 c.getDisplayName(),
                 c.getCreatedAt(),
                 c.getUpdatedAt(),
-                ConnectionProblemDTO.from(c.problem()),
+                ConnectionProblemDTO.from(c.problem(), List.of()),
                 c.getEraseAfter(),
                 EntityTagPrecondition.format(Long.toString(c.getLifecycleGeneration())));
     }
