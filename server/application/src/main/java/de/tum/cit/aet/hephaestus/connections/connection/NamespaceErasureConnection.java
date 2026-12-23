@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.privacy;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.privacy;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
@@ -62,7 +62,7 @@ public class ErasedNamespaceAdminController {
     @ApiResponse(
             responseCode = "409",
             description = "The workspace is not a purged personal workspace with this namespace left, or a connection"
-                    + " is not one of its GitHub or GitLab connections",
+                    + " is not one of its source-control connections",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ErasedNamespaceResultDTO> erase(@Valid @RequestBody ErasedNamespaceDTO request) {
         return ResponseEntity.ok(new ErasedNamespaceResultDTO(

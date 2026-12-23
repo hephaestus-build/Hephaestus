@@ -1,12 +1,13 @@
-package de.tum.cit.aet.hephaestus.work.scm.privacy;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -14,9 +15,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -29,8 +29,10 @@ import tools.jackson.databind.ObjectMapper;
  */
 @RequiredArgsConstructor
 final class InstallationAccountPersonDataStore implements PersonDataContributor, HoldsWorkspaceRows {
-    private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final List<ProviderPersonLookup> people;
+    private final IdentityProviderLookup providers;
+    private final WorkspaceNamespaceErasure workspaces;
     private final SourceConnections sources;
     private final ConnectionQueries connections;
     private final ErasedNamespaces namespaces;
@@ -45,38 +47,30 @@ final class InstallationAccountPersonDataStore implements PersonDataContributor,
         return 195;
     }
 
-    private record OwnWorkspace(long id, String providerType, String serverUrl) {
-        boolean isInstalledBy(SourceConnection connection) {
-            return connection.kind().name().equals(providerType)
-                    && connection.serverUrl().equals(serverUrl);
-        }
-    }
-
-    private record OwnConnection(String id, String workspaceId) {}
-
     @Override
     public PersonDataSelection select(PersonScope person) {
-        List<OwnWorkspace> own = jdbc.query(
-                """
-                SELECT DISTINCT w.id,p.type,p.server_url FROM "user" u
-                JOIN identity_provider p ON p.id=u.provider_id
-                JOIN workspace w ON w.account_type='USER' AND lower(w.account_login)=lower(u.login)
-                WHERE u.id=ANY(:users)
-                """,
-                Map.of("users", new SqlArrayValue("bigint", person.userIds().toArray())),
-                (rs, row) -> new OwnWorkspace(
-                        rs.getLong(1),
-                        Objects.requireNonNull(rs.getString(2)),
-                        Objects.requireNonNull(rs.getString(3))));
-        return new PersonDataSelection(own.stream()
-                .flatMap(workspace -> sources.findAll(workspace.id()).stream()
-                        .filter(workspace::isInstalledBy)
-                        .map(connection -> new OwnConnection(
-                                Long.toString(connection.connectionId()), Long.toString(workspace.id()))))
+        return new PersonDataSelection(people.stream()
+                .flatMap(provider -> provider.logins(person.userIds()).stream())
+                .distinct()
+                .flatMap(this::installedOn)
+                .distinct()
                 // An erasure compares its rows with the preview's in this order: the text order of the other stores.
                 .sorted(Comparator.comparing(OwnConnection::id).thenComparing(OwnConnection::workspaceId))
                 .map(row -> new PersonDataSelection.RowKey(Map.of("id", row.id(), "workspace_id", row.workspaceId())))
                 .toList());
+    }
+
+    private record OwnConnection(String id, String workspaceId) {}
+
+    /** The connections that a workspace with this login as its namespace has, or had, at the login's provider. */
+    private Stream<OwnConnection> installedOn(ProviderLogin account) {
+        var provider = providers.findById(account.providerId()).orElseThrow();
+        return workspaces.findPersonal(account.login()).stream()
+                .flatMap(workspaceId -> sources.findAll(workspaceId).stream()
+                        .filter(connection -> connection.kind() == provider.kind()
+                                && connection.serverUrl().equals(provider.serverUrl()))
+                        .map(connection -> new OwnConnection(
+                                Long.toString(connection.connectionId()), Long.toString(workspaceId))));
     }
 
     @Override

@@ -1,8 +1,7 @@
-package de.tum.cit.aet.hephaestus.work.scm.privacy;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ErasedNamespaceRemedyAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLoginErasure;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGroups;
+import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
@@ -14,6 +13,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -41,8 +41,9 @@ class ErasedNamespaces {
 
     private final NamespaceErasureConnectionRepository pending;
     private final WorkspaceNamespaceErasure workspaces;
-    private final ConnectionLoginErasure connections;
-    private final GitLabGroups groups;
+    private final ConnectionRepository connections;
+    private final List<GroupConnections> groups;
+    private final IntegrationCatalog.Registered providerNames;
     private final WorkspaceSlugService slugs;
     private final ErasedNamespaceRemedyAudit audit;
 
@@ -70,7 +71,7 @@ class ErasedNamespaces {
                 continue;
             }
             if (!workspace.erased()) eraseWorkspace(workspace, entry.getValue());
-            erased += connections.erase(workspace.id(), entry.getValue(), ERASED_CONNECTION_NAME);
+            erased += eraseConnections(workspace.id(), entry.getValue());
         }
         return erased;
     }
@@ -86,14 +87,14 @@ class ErasedNamespaces {
         List<Long> awaiting = pending.findConnectionIds(workspaceId);
         if (awaiting.isEmpty()) return;
         eraseWorkspace(locked.get(), awaiting);
-        connections.erase(workspaceId, awaiting, ERASED_CONNECTION_NAME);
+        eraseConnections(workspaceId, awaiting);
     }
 
     /**
      * The instance admin's remedy for a person erasure that completed before a purge could erase the namespace: erases
      * the namespace of this purged personal workspace and the given connections. Under the workspace lock it checks
-     * again that the workspace is purged, personal, not erased yet and no GitLab group's, and that every id is a GitHub
-     * or GitLab connection of it. A failed check changes nothing, and neither does an erasure that cannot be audited
+     * again that the workspace is purged, personal, not erased yet and no group's, and that every id is a source-control
+     * connection of it. A failed check changes nothing, and neither does an erasure that cannot be audited
      * (#6172).
      */
     @Transactional
@@ -103,16 +104,34 @@ class ErasedNamespaces {
         if (!workspace.purged() || !workspace.personal())
             throw refused("Only a purged personal workspace's namespace can be erased.");
         if (workspace.erased()) throw refused("This workspace's namespace is erased already.");
-        if (groups.belongsToGroup(workspaceId))
-            throw refused("The workspace belongs to a GitLab group, so its namespace is not a person's.");
-        if (!connections.allScm(workspaceId, confirmed))
-            throw refused("Every connection must be a GitHub or GitLab connection of this workspace.");
+        for (GroupConnections provider : groups) {
+            if (provider.belongsToGroup(workspaceId))
+                throw refused("The workspace belongs to a " + providerNames.displayName(provider.kind())
+                        + " group, so its namespace is not a person's.");
+        }
+        if (!areSourceConnections(workspaceId, confirmed))
+            throw refused("Every connection must be a "
+                    + SourceConnectionReader.SOURCE_KINDS.stream()
+                            .map(providerNames::displayName)
+                            .collect(Collectors.joining(" or "))
+                    + " connection of this workspace.");
         eraseWorkspace(workspace, confirmed);
-        int erased = confirmed.isEmpty() ? 0 : connections.erase(workspaceId, confirmed, ERASED_CONNECTION_NAME);
+        int erased = confirmed.isEmpty() ? 0 : eraseConnections(workspaceId, confirmed);
         if (!audit.remedied(actingAccountId, workspaceId, erased)) {
             throw new IllegalStateException("The audit event of a namespace remedy could not be recorded");
         }
         return erased;
+    }
+
+    private boolean areSourceConnections(long workspaceId, List<Long> connectionIds) {
+        return connections.countByWorkspaceIdAndIdInAndKindIn(
+                        workspaceId, connectionIds, SourceConnectionReader.SOURCE_KINDS)
+                == connectionIds.size();
+    }
+
+    /** Returns how many changed. A connection that is erased already is not counted again. */
+    private int eraseConnections(long workspaceId, List<Long> connectionIds) {
+        return connections.eraseLogin(workspaceId, connectionIds.toArray(Long[]::new), ERASED_CONNECTION_NAME);
     }
 
     private static ResponseStatusException refused(String reason) {
@@ -127,7 +146,7 @@ class ErasedNamespaces {
 
     private void eraseWorkspace(WorkspaceNamespaceErasure.State workspace, List<Long> selected) {
         List<String> names = new ArrayList<>(List.of(workspace.login(), workspace.slug()));
-        names.addAll(connections.names(workspace.id(), selected));
+        names.addAll(connections.findDisplayNamesForErasure(workspace.id(), selected.toArray(Long[]::new)));
         workspaces.replace(workspace, replacement(workspace.id(), names), ERASED_DISPLAY_NAME);
         pending.deleteByWorkspace(workspace.id());
     }

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.privacy;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;

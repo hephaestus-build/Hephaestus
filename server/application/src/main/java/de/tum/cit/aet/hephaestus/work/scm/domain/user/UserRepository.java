@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.user;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -37,6 +38,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
         """)
     List<IdentityProfileView> findIdentityProfiles(
             @Param("providerIds") Collection<Long> providerIds, @Param("nativeIds") Collection<Long> nativeIds);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin(u.providerId, u.login)
+        FROM User u WHERE u.id IN :ids
+        """)
+    List<ProviderLogin> findProviderLogins(@Param("ids") Collection<Long> ids);
 
     @Query("""
             SELECT u

@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -14,14 +17,22 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"oauth_state_nonce", "connection_audit"})
+@PersonDataStores({"installation_account", "oauth_state_nonce", "connection_audit"})
 public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final List<ProviderPersonLookup> people;
+    private final IdentityProviderLookup providers;
+    private final WorkspaceNamespaceErasure workspaces;
+    private final SourceConnections sources;
+    private final ConnectionQueries connections;
+    private final ErasedNamespaces namespaces;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
+                new InstallationAccountPersonDataStore(
+                        mapper, people, providers, workspaces, sources, connections, namespaces),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,

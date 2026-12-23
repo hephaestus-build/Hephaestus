@@ -166,6 +166,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             "SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     List<Workspace> findAllByAccountLoginIgnoreCase(@Param("login") String login);
 
+    /** The workspaces, in any status, that are named after the provider account of a person with this login. */
+    @Query("SELECT w.id FROM Workspace w WHERE lower(w.accountLogin) = lower(:login)"
+            + " AND w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.USER")
+    List<Long> findPersonalIdsByAccountLogin(@Param("login") String login);
+
     /**
      * The team workspace with this slug. A personal space has a slug too, but only {@link #findAnyKindByWorkspaceSlug}
      * finds it, so no other path into a workspace reaches one.

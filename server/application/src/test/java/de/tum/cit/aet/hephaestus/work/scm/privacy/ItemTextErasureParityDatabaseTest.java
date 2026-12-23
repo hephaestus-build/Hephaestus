@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -304,11 +301,7 @@ class ItemTextErasureParityDatabaseTest {
 
     private static PersonDataContributor itemStore(JdbcTemplate jdbc, String store) {
         var catalog = new ScmPersonDataCatalog(
-                new NamedParameterJdbcTemplate(jdbc),
-                JsonMapper.builder().build(),
-                mock(SourceConnections.class),
-                mock(ConnectionQueries.class),
-                mock(ErasedNamespaces.class));
+                new NamedParameterJdbcTemplate(jdbc), JsonMapper.builder().build());
         return catalog.contributors().stream()
                 .filter(contributor -> contributor.store().equals(store))
                 .findFirst()
