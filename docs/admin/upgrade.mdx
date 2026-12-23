@@ -63,6 +63,53 @@ Record these results:
 [CI migration checks](/contributor/database-migration#ci-validation) cover empty and seeded databases,
 not your production data. They do not replace this update of the copy.
 
+## Check that a recorded webhook can be read [#recorded-webhooks]
+
+This check applies once, when you upgrade from 1.0.0-rc.31 or earlier.
+It does not block the upgrade.
+
+The release after 1.0.0-rc.31 stores the public address that the webhooks and tokens of the instance belong to.
+If the database records a webhook, the first GitLab or Outline webhook that the server reads at the provider decides the address.
+The server cannot read a webhook in these cases:
+
+- The provider refuses the token of the connection.
+- Somebody deleted the webhook at the provider.
+- The connection is disconnected or suspended, or its workspace is not active.
+
+If the server can read no recorded webhook, it waits until an instance admin [confirms its address](./new-public-address#no-address-is-stored-after-an-update).
+Until then, it creates, replaces and removes no webhook, and it replaces and revokes no stored access token.
+It still reads the providers and posts feedback.
+If a workspace admin saves a working token first, the server reads the webhook of that connection at once.
+
+Count the connections with a recorded webhook before the upgrade.
+The result has only numbers and states.
+If you use an external database, run the same query there.
+
+```bash
+kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
+  sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+BEGIN TRANSACTION READ ONLY;
+SET LOCAL row_security = off;
+SELECT c.kind, c.state, w.status AS workspace,
+       c.attention_problem IS NOT DISTINCT FROM 'CREDENTIAL_REVOKED' AS token_refused,
+       count(*) AS connections
+  FROM connection c JOIN workspace w ON w.id = c.workspace_id
+ WHERE c.config ->> 'webhookSubscriptionId' IS NOT NULL
+    OR c.config ->> 'gitlabWebhookId' IS NOT NULL
+    OR CASE WHEN jsonb_typeof(c.config -> 'projectHooks') = 'array'
+            THEN c.config -> 'projectHooks' <> '[]' ELSE false END
+ GROUP BY 1, 2, 3, 4
+ ORDER BY 1, 2, 3, 4;
+ROLLBACK;
+SQL
+```
+
+| Result | What to expect after the upgrade |
+| --- | --- |
+| No rows | The first server that starts stores its own address |
+| A row with `ACTIVE`, `ACTIVE` and `f` | The server reads one of these webhooks and stores the address. If all of them were deleted at the provider, an instance admin confirms the address |
+| Only other rows | Replace a refused token, or plan the confirmation by an instance admin |
+
 ## Upgrade the release [#upgrade-the-host]
 
 Check the [upgrade path](./compatibility-policy#upgrade-path) before you start.
@@ -72,6 +119,7 @@ Check the [upgrade path](./compatibility-policy#upgrade-path) before you start.
    For a stopped upgrade with bundled PostgreSQL and no backup repository, [prepare a logical restore point](#prepare-a-logical-restore-point).
    For other upgrades, take a verified [database backup](./backup-restore#back-up-the-database).
    Complete [Validate the actual production data](#validate-the-actual-production-data).
+   From 1.0.0-rc.31 or earlier, also [check that a recorded webhook can be read](#recorded-webhooks).
 3. On the running instance, open **Instance administration → Instance settings**.
 4. Select **Turn on silent mode…**, enter the upgrade as the reason, and select **Turn on silent mode**.
 5. Read it back: the **Silent mode** card shows **On**.

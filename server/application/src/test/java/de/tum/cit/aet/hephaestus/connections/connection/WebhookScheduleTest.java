@@ -132,6 +132,16 @@ class WebhookScheduleTest extends BaseUnitTest {
         verify(registrar, never()).isDueAgain(anyLong(), eq(outline));
     }
 
+    @Test
+    void shouldReadTheWebhookAtOnceWhenANewCredentialArrivesWhileNoAddressIsStored() {
+        instance.becomeUndecided();
+
+        schedule.onCredentialsReplaced(new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB));
+
+        verify(registrar).check(eq(1L), eq(gitlab), eq(true), any());
+        verify(registrar, times(1)).check(anyLong(), any(), anyBoolean(), any());
+    }
+
     /** The automatic renewal of a token stores a new credential too. */
     @Test
     void shouldAskTheProviderNothingWhenANewCredentialFindsEveryWebhookConfirmed() {

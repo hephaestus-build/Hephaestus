@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -24,9 +25,11 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrarFixture;
+import de.tum.cit.aet.hephaestus.connections.connection.WebhookSchedule;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -46,6 +49,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.ShippedLogEncoder;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -387,6 +391,34 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(connection.released).extracting(Resource::resourceId).containsExactly("8944");
             assertThat(connection.problems).isEmpty();
             assertThat(connection.restored).isEqualTo(1);
+        }
+
+        /**
+         * An upgrade of a database that stores no address: only the recorded webhook can show it, and GitLab refuses the
+         * token that reads the webhook.
+         */
+        @Test
+        void shouldLearnTheAddressAndReplaceTheHookAsSoonAsAWorkingTokenIsStored() {
+            ActiveWorkspaceIds workspaces = mock();
+            when(workspaces.activeWorkspaceIds()).thenReturn(List.of(1L));
+            var schedule =
+                    new WebhookSchedule(List.of(setup), connection.registrar(), workspaces, installation, installation);
+            installation.becomeUndecided();
+            storeHookWithoutOwnership(8944L, releaseCandidateUrl(KEY, ROUTE));
+            doThrow(answer(HttpStatus.UNAUTHORIZED)).when(webhookClient).getGroupWebhook(1L, 42L, 8944L);
+            schedule.readBack();
+            assertThat(installation.storedAddress()).isNull();
+            assertThat(installation.providerChangesAllowed()).isFalse();
+
+            connection.credentialsGeneration++;
+            fakeGroupHooks();
+            schedule.onCredentialsReplaced(
+                    new ConnectionCredentialsReplacedEvent(CONNECTION_ID, 1L, IntegrationKind.GITLAB));
+
+            assertThat(installation.storedAddress()).isEqualTo(API_ORIGIN);
+            assertThat(installation.providerChangesAllowed()).isTrue();
+            assertThat(groupHookId()).isEqualTo(100L);
+            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("8944");
         }
 
         @Test

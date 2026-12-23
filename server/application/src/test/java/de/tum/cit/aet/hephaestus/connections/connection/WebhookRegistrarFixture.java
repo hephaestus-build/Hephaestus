@@ -155,7 +155,7 @@ public final class WebhookRegistrarFixture {
         return !open.isEmpty();
     }
 
-    private WebhookRegistrar registrar() {
+    public WebhookRegistrar registrar() {
         if (registrar == null) {
             registrar = new WebhookRegistrar(
                     connections, named, registrations, accounts, workspaces, monitors, recorder, locks, clock);

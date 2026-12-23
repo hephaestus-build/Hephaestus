@@ -98,12 +98,15 @@ An update from a version that stored no address has no address to compare.
 If the database records a webhook, the server does not store its own address at the start.
 The first GitLab or Outline webhook that a check reads decides, and Hephaestus stores the address that this webhook posts to.
 The first check runs 30 seconds after a server start, and the next ones run every 5 minutes.
-Until then, the card shows **No address stored**, and webhooks and tokens stay as they are.
+A new token or API key that a workspace admin saves starts a check of that connection at once.
+
+Until a check has read a webhook, the card shows **No address stored**, and webhooks and tokens stay as they are.
 If the webhook posts to another address, the card then shows **New address**, and an instance admin confirms the move.
 
 If the card still shows it after 10 minutes, no check could read a webhook.
 For example, the webhook was deleted at the provider, the token no longer works, or the connection is disconnected.
-Make sure that no other server runs with this data, then select **This server moved here…** and **Confirm the move**.
+If a token no longer works, save a new one in its workspace.
+Otherwise make sure that no other server runs with this data, then select **This server moved here…** and **Confirm the move**.
 
 ### A connection does not finish
 

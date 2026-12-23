@@ -57,17 +57,18 @@ public class WebhookSchedule {
     }
 
     /**
-     * A new credential can end what kept a webhook from its registration. If this check is lost, {@link #registerMissing}
-     * does it.
+     * A new credential can end what kept a webhook from its registration, or what kept the stored one from showing the
+     * address of this instance. If this check is lost, {@link #registerMissing} does it.
      */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void onCredentialsReplaced(ConnectionCredentialsReplacedEvent event) {
-        if (!providerChanges.providerChangesAllowed()) return;
+        boolean undecided = instanceWebhooks.isUndecided();
+        if (!undecided && !providerChanges.providerChangesAllowed()) return;
         for (WebhookSetup setup : setups) {
             if (setup.kind() != event.kind() || !setup.isConfigured()) continue;
             try {
-                if (registrar.isDueAgain(event.workspaceId(), setup))
-                    check(event.workspaceId(), setup, false, START_WAIT);
+                if (undecided || registrar.isDueAgain(event.workspaceId(), setup))
+                    check(event.workspaceId(), setup, undecided, START_WAIT);
             } catch (RuntimeException failure) {
                 logFailure(setup, event.workspaceId(), failure);
             }
