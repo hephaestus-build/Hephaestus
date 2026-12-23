@@ -118,12 +118,18 @@ hephaestus:
     integration:
         github:
             webhook-secret: test-github-webhook-secret-not-real-0123456789
+            # A finished rotation, as for Slack below.
+            webhook-secret-previous: test-retired-github-webhook-secret-not-real-0123456789
+            webhook-secret-previous-until: "2026-01-01T00:00:00Z"
             # A bound installation names its App. Without a signing key, the App stays unconfigured and calls nothing.
             app:
                 id: 1
         slack:
             enabled: true
             signing-secret: test-slack-signing-secret-not-real
+            # A finished rotation: a server that starts after the end time accepts only the present secret.
+            signing-secret-previous: test-retired-slack-signing-secret-not-real
+            signing-secret-previous-until: "2026-01-01T00:00:00Z"
         # Suite-wide so GitLab @ConditionalOnProperty beans load in the base context — the GitLab
         # tests no longer need a per-class @TestPropertySource (which forked a context each).
         gitlab:

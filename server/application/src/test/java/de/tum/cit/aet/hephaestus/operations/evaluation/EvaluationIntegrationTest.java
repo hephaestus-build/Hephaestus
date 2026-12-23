@@ -92,7 +92,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
         properties = {
             "hephaestus.evaluation.controlled-clock.enabled=true",
             "hephaestus.auth.assurance-enforced=false",
-            "hephaestus.integration.slack.signing-secret=hephaestus-evaluation"
+            "hephaestus.integration.slack.signing-secret=hephaestus-evaluation",
+            "hephaestus.integration.slack.signing-secret-previous="
         })
 @ActiveProfiles("test")
 @AutoConfigureWebTestClient(timeout = "30s")

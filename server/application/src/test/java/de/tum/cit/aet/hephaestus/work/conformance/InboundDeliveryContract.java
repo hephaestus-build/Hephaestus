@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -138,8 +139,19 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     /** Events that the tool can send and Hephaestus does not handle, each with the label that counts it. */
     abstract Map<String, String> unhandledEvents();
 
-    /** The delivery {@code id} of {@code event}, signed now. */
-    abstract Delivery delivery(Connection connection, String event, String id);
+    /** The key that the operator configured, which signs each delivery now. */
+    abstract String presentKey();
+
+    /** A key that signed the deliveries before a rotation: its end time has passed, or it is no longer configured. */
+    abstract String retiredKey();
+
+    /** The delivery {@code id} of {@code event}, signed now with {@code key}. */
+    abstract Delivery delivery(Connection connection, String event, String id, String key);
+
+    /** The delivery {@code id} of {@code event}, signed now with the present key. */
+    final Delivery delivery(Connection connection, String event, String id) {
+        return delivery(connection, event, id, presentKey());
+    }
 
     abstract String signatureHeader();
 
@@ -183,6 +195,25 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(storedPayloads(connection))
                 .as("a refused copy must not hide the real delivery")
                 .containsExactly(signed.body());
+    }
+
+    /**
+     * The retired key made the signature. For GitHub and Slack it is the previous secret of a server that started after
+     * its end time. For GitLab and Outline the address names a key that the server does not have.
+     */
+    @Test
+    void shouldStoreOnlyTheDeliveryOfThePresentKeyWhenAnEarlierKeyIsRetired() {
+        var connection = connect(ConnectionState.ACTIVE);
+        String id = UUID.randomUUID().toString();
+        var retired = delivery(connection, handledEvent(), id, retiredKey());
+        var present = delivery(connection, handledEvent(), id, presentKey());
+        assertThat(retired.body()).isEqualTo(present.body());
+
+        assertThat(post(retired)).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(storedPayloads(connection)).isEmpty();
+
+        assertThat(post(present)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(storedPayloads(connection)).containsExactly(present.body());
     }
 
     /**
@@ -498,6 +529,13 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var headers = new LinkedHashMap<>(signed.headers());
         headers.put(signatureHeader(), signature.substring(0, position) + other + signature.substring(position + 1));
         return new Delivery(signed.path(), headers, signed.body());
+    }
+
+    /** What GitLab's and Outline's webhook addresses and keys are derived with. */
+    protected static String routingMac(String key, String text) {
+        return Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(HexFormat.of().parseHex(hmac(key, text)));
     }
 
     protected static String hmac(String secret, String signedText) {

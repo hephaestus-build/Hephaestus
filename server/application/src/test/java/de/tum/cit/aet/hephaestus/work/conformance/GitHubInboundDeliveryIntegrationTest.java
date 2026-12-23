@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -23,14 +22,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 
 class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Autowired
     private RepositoryToMonitorRepository monitors;
 
-    @Autowired
-    private GitHubWebhookProperties webhookProperties;
+    @Value("${hephaestus.integration.github.webhook-secret}")
+    private String presentKey;
+
+    @Value("${hephaestus.integration.github.webhook-secret-previous}")
+    private String retiredKey;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -69,8 +72,18 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Override
-    Delivery delivery(Connection connection, String event, String id) {
-        return signed(event, id, """
+    String presentKey() {
+        return presentKey;
+    }
+
+    @Override
+    String retiredKey() {
+        return retiredKey;
+    }
+
+    @Override
+    Delivery delivery(Connection connection, String event, String id, String key) {
+        return signed(key, event, id, """
                 {"action":"opened","installation":{"id":%s},"repository":{"name":"app","owner":{"login":"%s"}},"private":"%s"}
                 """.formatted(
                         connection.getProviderAccountId(), workspace(connection).getAccountLogin(), id));
@@ -86,17 +99,17 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 IdentityProviderFixtures.gitHub(providers),
                 nativeId,
                 owner + "/app",
-                (title, updatedAt, id) -> signed(
-                        "milestone", id, """
+                (title, updatedAt, id) -> signed(presentKey, "milestone", id, """
                         {"action":"edited","installation":{"id":%d},
                          "repository":{"id":%d,"name":"app","full_name":"%s/app","owner":{"login":"%s"},"private":true},
                          "milestone":{"id":801,"number":1,"title":"%s","state":"open",
                           "created_at":"2026-01-01T00:00:00Z","updated_at":"%s",
                           "html_url":"https://github.com/%s/app/milestone/1","open_issues":0,"closed_issues":0}}
-                        """.formatted(nativeId, nativeId, owner, owner, title, updatedAt, owner)));
+                        """.formatted(
+                                nativeId, nativeId, owner, owner, title, updatedAt, owner)));
     }
 
-    private Delivery signed(String event, String id, String body) {
+    private Delivery signed(String key, String event, String id, String body) {
         return new Delivery(
                 "/webhooks/github",
                 Map.of(
@@ -105,7 +118,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                         "X-GitHub-Delivery",
                         id,
                         signatureHeader(),
-                        "sha256=" + hmac(Objects.requireNonNull(webhookProperties.webhookSecret()), body)),
+                        "sha256=" + hmac(key, body)),
                 body);
     }
 
