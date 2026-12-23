@@ -281,7 +281,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         return persister.persist(details, repositories.findById(repository).orElseThrow(), origin, EventAttempt.none());
     }
 
-    private List<String> filesOf(long commit) {
+    private List<@Nullable String> filesOf(long commit) {
         return jdbc.queryForList("SELECT filename FROM commit_file_change WHERE commit_id = ?", String.class, commit);
     }
 
