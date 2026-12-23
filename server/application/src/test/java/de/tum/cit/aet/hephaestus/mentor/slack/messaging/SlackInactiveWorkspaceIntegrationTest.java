@@ -74,7 +74,8 @@ class SlackInactiveWorkspaceIntegrationTest extends BaseIntegrationTest {
         workspace = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("inactive-" + UUID.randomUUID()))
                 .getId());
-        var connection = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(team, "UBOT", null));
+        var connection =
+                new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(team, "UBOT", null, "Slack", null));
         connection.setCredentials(new BearerToken("xoxb-" + team, null), converter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
