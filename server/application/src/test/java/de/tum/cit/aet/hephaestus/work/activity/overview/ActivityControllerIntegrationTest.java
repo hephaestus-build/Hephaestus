@@ -1252,6 +1252,31 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectBody(Void.class);
         }
 
+        private void setInstancePolicy(boolean allowed) {
+            String etag = Objects.requireNonNull(webTestClient
+                    .get()
+                    .uri("/admin/settings/public-activity")
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .returnResult(Void.class)
+                    .getResponseHeaders()
+                    .getETag());
+            webTestClient
+                    .put()
+                    .uri("/admin/settings/public-activity")
+                    .headers(headers -> {
+                        headers.setBearerAuth("mock-jwt-token-for-admin-user");
+                        headers.setIfMatch(etag);
+                    })
+                    .bodyValue(Map.of("allowed", allowed))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(Void.class);
+        }
+
         @Test
         void shouldReservePublicationChangesForAdministratorsAndApplyBothSwitchesImmediately() {
             ensureAdminMembership(workspace);
@@ -1303,25 +1328,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectHeader()
                     .doesNotExist("X-Robots-Tag")
                     .expectBody(Void.class);
-            webTestClient
-                    .put()
-                    .uri("/admin/settings/public-activity")
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
-                    .bodyValue(Map.of("allowed", false))
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody(Void.class);
+            setInstancePolicy(false);
             error(workspace.getWorkspaceSlug());
-            webTestClient
-                    .put()
-                    .uri("/admin/settings/public-activity")
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
-                    .bodyValue(Map.of("allowed", true))
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody(Void.class);
+            setInstancePolicy(true);
             webTestClient
                     .patch()
                     .uri("/workspaces/{slug}/public-activity", workspace.getWorkspaceSlug())

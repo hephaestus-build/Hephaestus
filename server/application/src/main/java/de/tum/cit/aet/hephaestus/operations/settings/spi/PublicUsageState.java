@@ -28,8 +28,8 @@ public record PublicUsageState(
     }
 
     /**
-     * The state of the saved choice, or of the default without one. Reads the stored withdrawals. One that names no period or no figure, or is no text at all, hides everything; the
-     * readable ones stay listed.
+     * The state of the saved choice, or of the default without one. A stored withdrawal that names no period
+     * or no figure, or is no text at all, hides everything; the readable ones stay listed.
      */
     public static PublicUsageState of(
             @Nullable Boolean choice, boolean defaultAllowed, Collection<? extends @Nullable String> stored) {
