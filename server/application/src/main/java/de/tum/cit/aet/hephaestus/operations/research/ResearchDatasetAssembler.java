@@ -364,7 +364,7 @@ final class ResearchDatasetAssembler {
                 keys.key(Kind.PRACTICE, run.practiceId()),
                 keyOrNull(keys, Kind.PRACTICE_VERSION, run.practiceVersionId()),
                 run.status(),
-                reason == null ? null : CODE.matcher(reason).matches() ? reason : "UNLISTED_CODE");
+                reason == null ? null : CODE.matcher(reason).matches() ? reason : ResearchRows.UNLISTED_CODE);
     }
 
     private static <T> List<T> sortedBy(List<T> values, Function<T, String> key) {

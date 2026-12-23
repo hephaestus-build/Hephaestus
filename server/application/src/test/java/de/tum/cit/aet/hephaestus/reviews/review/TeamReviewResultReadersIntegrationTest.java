@@ -12,9 +12,11 @@ import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
@@ -33,6 +35,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The admin result readers serve a team review's results to the readers that the content audience guard lets read the
@@ -65,6 +69,9 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountRepository accounts;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     private Scenario scm;
     private Scenario teamWork;
@@ -242,6 +249,116 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 if (counted) trace.jsonPath("$.practices[0].results.notMet").isEqualTo(1);
                 else trace.jsonPath("$.practices[0].results").isEmpty();
             }
+        }
+    }
+
+    /** A refusal can name the outcome that the review tried to record, so it stays out as the outcome does. */
+    @Test
+    void shouldTellStaffWhyAResultWasWithheldOnlyWhenTheyReadTheResultsOfTheReview() {
+        var other = data.onOtherWork(scm);
+        var personal = data.result(other, ResultOutcome.NOT_MET, Instant.now());
+        data.withheldAtCreation(other, personal);
+        data.withheldAtCreation(scm, shown);
+        String refusal = CandidateRefusal.PROBLEM_UNCONFIRMED.wireValue();
+        for (var result : List.of(personal, shown)) {
+            for (var update : List.of(
+                    "UPDATE review_item SET reason = :reason WHERE review_id = :review AND state = 'WITHHELD'",
+                    "UPDATE review_practice SET status = 'WITHHELD', reason = :reason"
+                            + " WHERE review_id = :review AND status = 'QUEUED'"))
+                assertThat(jdbc.sql(update)
+                                .param("reason", refusal)
+                                .param("review", result.getReviewId())
+                                .update())
+                        .isEqualTo(1);
+        }
+
+        for (var result : List.of(personal, shown)) {
+            var expected = result.getId().equals(shown.getId()) ? refusal : ReviewStopReason.RESULT_WITHHELD.name();
+            var review = "/practices/reviews/" + result.getReviewId();
+            get(review)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[?(@.status == 'WITHHELD')].reason")
+                    .isEqualTo(expected);
+            get("/practices/reviews?reviewId=" + result.getReviewId())
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].practices[?(@.status == 'WITHHELD')].reason")
+                    .isEqualTo(expected);
+            get(review + "/coverage")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[?(@.item.status == 'WITHHELD')].item.reason")
+                    .isEqualTo(expected);
+            get("/practices/items/" + result.getItemId() + "/trace")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[*].withheldReasons[*].reason")
+                    .isEqualTo(expected);
+        }
+    }
+
+    @Test
+    void shouldLeaveOutWhyAPersonalReviewOrItsScriptStoppedWhenThatIsAboutTheResult() {
+        String error = "met_coverage_incomplete: a MET result needs complete coverage";
+        var personal = data.result(
+                data.onOtherWork(scm),
+                ResultOutcome.NOT_MET,
+                Instant.now(),
+                ReviewStatus.PARTIAL,
+                ReviewStopReason.EVIDENCE_TOO_LARGE);
+        for (var result : List.of(personal, shown)) scriptFailed(result, "INVALID_CANDIDATE", error);
+
+        assertThat(body("/practices/reviews?reviewId=" + shown.getReviewId())).contains("INVALID_CANDIDATE", error);
+        assertThat(body("/practices/reviews/" + shown.getReviewId())).contains("INVALID_CANDIDATE", error);
+        assertThat(body("/practices/reviews?reviewId=" + personal.getReviewId()))
+                .contains(personal.getReviewId().toString(), "\"scriptKind\":\"CUSTOM\"")
+                .doesNotContain("EVIDENCE_TOO_LARGE", "INVALID_CANDIDATE", "met_coverage_incomplete");
+        assertThat(body("/practices/reviews/" + personal.getReviewId()))
+                .contains("\"scriptKind\":\"CUSTOM\"")
+                .doesNotContain("EVIDENCE_TOO_LARGE", "INVALID_CANDIDATE", "met_coverage_incomplete");
+    }
+
+    @Test
+    void shouldShowTheScriptErrorOfATrialOnlyWhenItReadTheRequestersOwnWork() {
+        String error = "Error: the work says so";
+        var trial = data.operationalResult(data.onOtherWork(scm), ResultOutcome.NOT_MET, Instant.now());
+        scriptFailed(trial, "ERROR", error);
+        // A trial has no result; only this fixture turns a review with one into a trial.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.sql("SET LOCAL session_replication_role = replica").update();
+            jdbc.sql("UPDATE review SET origin='TRIAL',requested_by_id=:requester WHERE id=:id AND workspace_id=:ws")
+                    .param("requester", developer)
+                    .param("id", trial.getReviewId())
+                    .param("ws", ws)
+                    .update();
+        });
+        var routes = List.of(
+                "/practices/reviews?reviewId=" + trial.getReviewId(), "/practices/reviews/" + trial.getReviewId());
+
+        for (var route : routes) assertThat(body(route)).contains(error, "\"errorWithheld\":false");
+
+        long other = Objects.requireNonNull(data.member(ws).getId());
+        for (var detail : List.of("{\"developerId\":" + other + "}", "{\"developerId\":null}", "{}")) {
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                jdbc.sql("SET LOCAL session_replication_role = replica").update();
+                assertThat(jdbc.sql(
+                                        "UPDATE review_item SET detail=CAST(:detail AS jsonb) WHERE review_id=:id AND workspace_id=:ws")
+                                .param("detail", detail)
+                                .param("id", trial.getReviewId())
+                                .param("ws", ws)
+                                .update())
+                        .isEqualTo(1);
+            });
+            for (var route : routes)
+                assertThat(body(route))
+                        .as(detail)
+                        .contains("\"stopReason\":\"ERROR\"", "\"errorWithheld\":true")
+                        .doesNotContain(error);
         }
     }
 
@@ -577,6 +694,22 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                         .returnResult()
                         .getResponseBody())
                 .replaceAll("\"requestId\":\"[^\"]*\"", "");
+    }
+
+    private void scriptFailed(Result result, String stop, String error) {
+        assertThat(jdbc.sql("""
+                INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
+                    script_kind,stop_reason,error,finished_at)
+                VALUES(:job,1,:practice,:ws,:version,'FAILED','CUSTOM',:stop,:error,now())
+                """)
+                        .param("job", data.job(result))
+                        .param("practice", result.getPracticeId())
+                        .param("ws", ws)
+                        .param("version", result.getPracticeVersionId())
+                        .param("stop", stop)
+                        .param("error", error)
+                        .update())
+                .isEqualTo(1);
     }
 
     private String body(String path, String token) {

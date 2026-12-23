@@ -134,7 +134,7 @@ record ResearchDataset(
 
     /**
      * One practice run of the review, as the review owner recorded it. {@code reason} is a recorded
-     * code as staff read it, or {@code UNLISTED_CODE} when the stored value is not a code.
+     * code that staff read on every review, or {@code UNLISTED_CODE} for any other stored value.
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     record ReviewPractice(

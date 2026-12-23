@@ -51,9 +51,9 @@ class ResearchReviewsAdapter implements ResearchDatasetSource {
                                 row.getPracticeId(),
                                 row.getPracticeVersionId(),
                                 row.getStatus(),
-                                // The person whose setting held the practice back can be one who gave no research
-                                // consent.
-                                ReviewWithholdings.shownToStaff(row.getReason())))
+                                // The reason can be about a person who gave no research consent. So the file has only
+                                // what staff read on a personal review, whoever reads this one.
+                                ReviewWithholdings.shownOnAPersonalReview(row.getReason(), ResearchRows.UNLISTED_CODE)))
                         .toList());
     }
 }

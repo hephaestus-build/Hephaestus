@@ -31,6 +31,9 @@ public record ResearchRows(
         List<ResponseRow> responses,
         Map<String, Standard> bundled) {
 
+    /** The reason of a practice run when the stored one is not a code, or is one that staff do not read. */
+    public static final String UNLISTED_CODE = "UNLISTED_CODE";
+
     /** The rows before the first part runs. */
     public static final ResearchRows NONE = new ResearchRows(
             List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
@@ -83,7 +86,7 @@ public record ResearchRows(
             Instant orderedAt,
             @Nullable Instant completedAt) {}
 
-    /** {@code reason} is the code that a person on staff may see, or null. */
+    /** {@code reason} is a code that staff read on every review, {@link #UNLISTED_CODE}, or null. */
     public record ReviewPracticeRow(
             UUID reviewId,
             long practiceId,

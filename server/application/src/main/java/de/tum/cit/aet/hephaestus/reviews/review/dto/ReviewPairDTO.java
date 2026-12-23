@@ -15,6 +15,7 @@ public record ReviewPairDTO(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "The stored code of why the pair is withheld, still listed or not reviewed: a candidate"
                         + " refusal, a staging code or the review's stop reason. Null for a judged or reused pair."
+                        + " On a personal review, RESULT_WITHHELD stands for a reason that staff do not read."
                         + " Map each known code to a fixed line and every other code to one generic line. A reason is"
                         + " never a claim about the work.")
         @Nullable

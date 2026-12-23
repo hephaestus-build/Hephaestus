@@ -308,7 +308,8 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
         return Map.copyOf(recorded);
     }
 
-    private static boolean about(ReviewItem row, long developerId) {
+    /** Whether the row names this developer as the one person whose work it reads. */
+    static boolean about(ReviewItem row, long developerId) {
         return attribution(row.getDetail())
                 .filter(named -> Long.valueOf(developerId).equals(named.developerId()))
                 .isPresent();

@@ -224,6 +224,9 @@ const CANDIDATE_REFUSAL_SENTENCE =
 const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	...REVIEW_STOP_REASON_SENTENCES,
 	...Object.fromEntries(CANDIDATE_REFUSALS.map((code) => [code, CANDIDATE_REFUSAL_SENTENCE])),
+	// On a personal review the server gives this for each reason that staff do not read.
+	RESULT_WITHHELD:
+		"Withheld. Hephaestus does not show the reason here. It says nothing about the work.",
 	BOT_AUTHOR: BOT_REVIEW_REFUSAL_SENTENCE,
 	BOT_REVIEWER: BOT_REVIEW_REFUSAL_SENTENCE,
 	ROLE_UNAVAILABLE:

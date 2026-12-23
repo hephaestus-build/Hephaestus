@@ -181,6 +181,20 @@ The line starts with how the script ended:
 | **The review ended before … started** | The attempt ran out of time or budget, or was cancelled, before it reached this practice. | See below. |
 | **… did not finish** | The review's report does not name the script, for example because the sandbox stopped. | See below. If it continues, read the sandbox log that the job keeps. |
 
+For a personal review, the line gives no reason when the script stopped because of the candidate observation or an answer.
+Hephaestus also does not show the script's error.
+The error does not show for a trial of a practice on another person's work either.
+The section **Practice scripts** of the review says so.
+
+To read the error of a custom script, try the practice on your own pull request, merge request or issue:
+
+1. In an [MCP client](./mcp-clients.mdx#read-a-trial) with permission to change practices, run `try_practice` with the practice and the work.
+   If the practice is about the assignee or the person who merged, you must have that role.
+   The trial records no observation and sends no feedback. It counts against the workspace's AI budget.
+2. Open **Practice reviews → Reviews**, and open the review with the origin **Trial**.
+   Only you see your trial there.
+3. Under **Practice scripts**, read the error.
+
 The practices of a review share the timeout of the **Practice reviews** assignment.
 If many practices of one review run out of time, raise that timeout on the **AI models** page.
 Otherwise, make the slow script faster.

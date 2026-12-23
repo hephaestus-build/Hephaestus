@@ -172,8 +172,8 @@ public class ReviewFileCoverageService {
         var status = ReviewPairStatus.of(
                 ReviewItemState.valueOf(row.getState()), review.getStatus().isTerminal());
         var stop = review.getStopReason();
-        var stopReason = stop == null ? null : stop.name();
-        var stored = ReviewWithholdings.shownToStaff(row.getReason());
+        var stopReason = ReviewWithholdings.shownToStaff(review.getAudience(), stop == null ? null : stop.name());
+        var stored = ReviewWithholdings.shownToStaff(review.getAudience(), row.getReason());
         var reason = switch (status) {
             case JUDGED, REUSED -> null;
             case WITHHELD -> stored;

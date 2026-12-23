@@ -28,12 +28,14 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageAttemptDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.FrozenScanReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeScriptRunDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScriptQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -219,7 +221,7 @@ public class ReviewSummaryQueryService {
                             shown ? event : null,
                             hidden ? null : review.getBatchId(),
                             hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
-                            review.getStopReason(),
+                            ReviewWithholdings.stopShownToStaff(review.getAudience(), review.getStopReason()),
                             shown ? practices : List.of(),
                             shown ? reads.resultCounts(review, null) : null,
                             feedback,
@@ -271,6 +273,9 @@ public class ReviewSummaryQueryService {
         final Map<Long, AssignedPractice> practicesById;
         final Map<Long, PracticeVersionFacts> versionById;
         final Map<UUID, List<PracticeScriptRunDTO>> scriptsByReview;
+        /** The trials that did not read only their requester's own work. A script can write what it read in its error. */
+        final Set<UUID> trialsOfOthersWork;
+
         final Map<UUID, Map<Long, ReviewItemRepository.PracticeCounts>> memberCounts = new HashMap<>();
         final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
         final Map<UUID, ReviewFeedbackCountsDTO> feedback;
@@ -304,6 +309,7 @@ public class ReviewSummaryQueryService {
                     .collect(Collectors.toSet());
             versionById = practices.versions(ws, versionIds);
             scriptsByReview = scripts.forReviews(ws, ids);
+            trialsOfOthersWork = trialsOfOthersWork(ws, page);
             members.practiceCounts(ws, ids)
                     .forEach(row -> memberCounts
                             .computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
@@ -339,6 +345,31 @@ public class ReviewSummaryQueryService {
                     : reviews.findSetupRefs(ws, setupIds).stream()
                             .collect(Collectors.toMap(ReviewSetupRefDTO::id, Function.identity()));
             readChanges(ws, page);
+        }
+
+        /** A trial of a team's work is not here: only that team's members read the review. */
+        private Set<UUID> trialsOfOthersWork(long ws, List<Review> page) {
+            var trials = page.stream()
+                    .filter(review ->
+                            review.getOrigin() == ReviewOrigin.TRIAL && review.getAudience() != ReviewAudience.TEAM)
+                    .toList();
+            if (trials.isEmpty()) return Set.of();
+            var rows = members
+                    .findByWorkspaceIdAndReviewIdIn(
+                            ws, trials.stream().map(Review::getId).toList())
+                    .stream()
+                    .collect(Collectors.groupingBy(ReviewItem::getReviewId));
+            return trials.stream()
+                    .filter(trial -> {
+                        var requester = trial.getRequestedById();
+                        // An erasure can remove the rows. Then nobody can say whose work it was.
+                        var read = rows.getOrDefault(trial.getId(), List.of());
+                        return requester == null
+                                || read.isEmpty()
+                                || !read.stream().allMatch(row -> ReviewAssignmentQueryService.about(row, requester));
+                    })
+                    .map(Review::getId)
+                    .collect(Collectors.toSet());
         }
 
         /** The baselines that the frozen reports of the page name, read at once. */
@@ -535,12 +566,16 @@ public class ReviewSummaryQueryService {
                                     : a.getPracticeVersionId().toString(),
                             v == null ? null : v.number(),
                             a.getStatus(),
-                            ReviewWithholdings.shownToStaff(a.getReason()),
+                            ReviewWithholdings.shownToStaff(review.getAudience(), a.getReason()),
                             itemCounts,
                             reads.resultCounts(review, a.getPracticeId()),
                             scriptRows.stream()
                                     .filter(run -> run.practiceId().equals(Long.toString(a.getPracticeId())))
                                     .max(Comparator.comparingInt(PracticeScriptRunDTO::attempt))
+                                    .map(run -> ReviewWithholdings.scriptShownToStaff(review.getAudience(), run))
+                                    .map(run -> reads.trialsOfOthersWork.contains(review.getId())
+                                            ? run.withoutError()
+                                            : run)
                                     .orElse(null),
                             a.getLevel());
                 })

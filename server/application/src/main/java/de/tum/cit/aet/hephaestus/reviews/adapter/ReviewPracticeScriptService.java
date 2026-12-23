@@ -71,6 +71,7 @@ public class ReviewPracticeScriptService implements ReviewScriptQuery {
                 run.getFinishedAt(),
                 run.getDurationMs() == null ? null : run.getDurationMs().longValue(),
                 run.getError(),
+                false,
                 sessions == null ? null : sessions.path("modelCalls").asInt(0));
     }
 

@@ -26,7 +26,11 @@ public record ReviewPracticeDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewPracticeStatus status,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The code of why the practice is withheld or failed. On a personal review,"
+                        + " RESULT_WITHHELD stands for a reason that staff do not read.")
+        @Nullable
         String reason,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewItemCountsDTO itemCounts,

@@ -615,6 +615,20 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(byASetting).isEqualTo(byAnotherCause);
         assertThat(String.join("\n", byASetting))
                 .contains("ROLE_UNAVAILABLE", "NO_ACTIVE_PRACTICE", "No review model was available for this work.");
+
+        String ended = "Its review was cancelled or has ended.";
+        var byItsEnd = staffAnswers(result, job, event, "RESULT_WITHHELD", "NO_ACTIVE_PRACTICE", "REVIEW_ENDED", ended);
+        var byAnErasure = staffAnswers(
+                result,
+                job,
+                event,
+                "COPY_AUTHORITY_UNAVAILABLE",
+                "NO_ACTIVE_PRACTICE",
+                "PERSON_DATA_ERASED",
+                "A personal-data erasure request blocks this job.");
+
+        assertThat(byAnErasure).isEqualTo(byItsEnd);
+        assertThat(String.join("\n", byAnErasure)).contains("RESULT_WITHHELD", ended);
     }
 
     private List<String> staffAnswers(

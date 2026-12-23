@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -124,11 +125,129 @@ public final class ReviewWithholdings {
             .toList());
 
     /**
+     * The reasons that staff read on a personal review as they are stored. Each says nothing about a person's own data
+     * or choice, nor about what the review tried to record. A reason that is not here reads as
+     * {@link ReviewStopReason#RESULT_WITHHELD}, so a new reason stays private until somebody adds it. Two reasons that
+     * describe the run are not here: the runner also stops an attempt to record Met as {@code EVIDENCE_TOO_LARGE}, and
+     * {@code COPY_AUTHORITY_UNAVAILABLE} can follow the erasure of a person.
+     */
+    private static final Set<String> SHOWN_ON_A_PERSONAL_REVIEW = Set.copyOf(Stream.concat(
+                    Stream.of(
+                            ROLE_UNAVAILABLE,
+                            ROLE_AMBIGUOUS,
+                            BOT_AUTHOR,
+                            BOT_REVIEWER,
+                            OUTSIDE_REVIEW_SCOPE,
+                            CHECKS_PENDING,
+                            CHECKS_AWAITING_APPROVAL,
+                            NO_CHECKS_REPORTED,
+                            WORKSPACE_INACTIVE,
+                            VERSION_UNAVAILABLE,
+                            SOURCE_CONTRACT_UNSUPPORTED,
+                            ITEM_CAPABILITY_UNSUPPORTED),
+                    Stream.of(
+                                    ReviewStopReason.TIMED_OUT,
+                                    ReviewStopReason.EXECUTION_FAILED,
+                                    ReviewStopReason.PREPARATION_FAILED,
+                                    ReviewStopReason.PROCESSING_FAILED,
+                                    ReviewStopReason.STALE_ROLLOUT_REVISION,
+                                    ReviewStopReason.CANCELLED_BY_ADMIN,
+                                    ReviewStopReason.REPLACED,
+                                    ReviewStopReason.EXECUTION_INCOMPLETE,
+                                    ReviewStopReason.RESULT_WITHHELD,
+                                    ReviewStopReason.READINESS_REFUSED,
+                                    ReviewStopReason.SUSPECT_LISTING,
+                                    ReviewStopReason.BUDGET,
+                                    ReviewStopReason.USAGE_UNVERIFIABLE,
+                                    ReviewStopReason.DEADLINE,
+                                    ReviewStopReason.CANCELLED,
+                                    ReviewStopReason.ENUMERATION_FAILED,
+                                    ReviewStopReason.ENUMERATION_LIMIT,
+                                    ReviewStopReason.NO_SCAN_PRACTICES,
+                                    ReviewStopReason.MODEL_CHANGED,
+                                    ReviewStopReason.MODEL_UNAVAILABLE,
+                                    ReviewStopReason.ERROR,
+                                    ReviewStopReason.CONTRACT_CHANGED,
+                                    ReviewStopReason.NO_SANDBOX_ROOM,
+                                    ReviewStopReason.COMPOSITION_UNCONFIRMED,
+                                    ReviewStopReason.PROVIDER_UNAVAILABLE,
+                                    ReviewStopReason.SOURCES_MOVED,
+                                    ReviewStopReason.NOT_RUN,
+                                    ReviewStopReason.AUTHORITY_CHANGED,
+                                    ReviewStopReason.TEAM_AI_NOT_PERMITTED,
+                                    ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN)
+                            .map(Enum::name))
+            .toList());
+
+    /**
      * The reason as staff read it. What a person set for themselves is private (ADR 0125 decision 1), so a consent that is
      * not in place reads as a role that no eligible person holds.
      */
     public static @Nullable String shownToStaff(@Nullable String stored) {
         return CONSENT_WITHHELD.equals(stored) ? ROLE_UNAVAILABLE : stored;
+    }
+
+    /**
+     * The reason as staff read it on a review with this audience. Staff do not read the observations of a personal
+     * review (ADR 0125), so they do not read there why one was withheld either: a refusal can say which outcome the
+     * review tried to record.
+     */
+    public static @Nullable String shownToStaff(ReviewAudience audience, @Nullable String stored) {
+        return audience == ReviewAudience.PERSONAL
+                ? shownOnAPersonalReview(stored, ReviewStopReason.RESULT_WITHHELD.name())
+                : shownToStaff(stored);
+    }
+
+    /** The reason as staff read it on a personal review, with {@code hidden} for one that they do not read there. */
+    public static @Nullable String shownOnAPersonalReview(@Nullable String stored, String hidden) {
+        var shown = shownToStaff(stored);
+        return shown == null || SHOWN_ON_A_PERSONAL_REVIEW.contains(shown) ? shown : hidden;
+    }
+
+    /** Why a review stopped, as staff read it: a personal review keeps only the reasons that staff read there. */
+    public static @Nullable ReviewStopReason stopShownToStaff(
+            ReviewAudience audience, @Nullable ReviewStopReason stored) {
+        return stored == null
+                        || audience != ReviewAudience.PERSONAL
+                        || SHOWN_ON_A_PERSONAL_REVIEW.contains(stored.name())
+                ? stored
+                : null;
+    }
+
+    /**
+     * The script stops that staff read on a personal review. Each is about the run. Any other stop is about the
+     * candidate or an answer, and {@code TOO_LARGE} can be an attempt to record Met.
+     */
+    private static final Set<ScriptStopReason> SCRIPT_STOPS_SHOWN_ON_A_PERSONAL_REVIEW = Set.of(
+            ScriptStopReason.UNAVAILABLE,
+            ScriptStopReason.BUDGET,
+            ScriptStopReason.DEADLINE,
+            ScriptStopReason.REFUSED,
+            ScriptStopReason.ERROR,
+            ScriptStopReason.CANCELLED,
+            ScriptStopReason.INVALID_SCRIPT);
+
+    /**
+     * A script run as staff read it. On a personal review it has no error text, because a script writes that text and
+     * the runner puts candidate refusals into it, and no cause of a candidate that was refused.
+     */
+    public static PracticeScriptRunDTO scriptShownToStaff(ReviewAudience audience, PracticeScriptRunDTO run) {
+        if (audience != ReviewAudience.PERSONAL) return run;
+        var stop = run.stopReason();
+        return new PracticeScriptRunDTO(
+                run.jobId(),
+                run.attempt(),
+                run.practiceId(),
+                run.practiceVersionId(),
+                run.status(),
+                run.scriptKind(),
+                stop != null && SCRIPT_STOPS_SHOWN_ON_A_PERSONAL_REVIEW.contains(stop) ? stop : null,
+                null,
+                run.finishedAt(),
+                run.durationMs(),
+                null,
+                true,
+                run.reviewModelCalls());
     }
 
     private ReviewWithholdings() {}
