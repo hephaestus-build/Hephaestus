@@ -5,12 +5,12 @@ inputs:
     description: Restore and save GitHub Actions cache archives; disable in signing jobs
     default: "true"
   install-syft:
-    description: Install Syft and Grype, and download the Grype database; Cosign and Trivy are always installed
+    description: Install Syft and Grype, with the database that grype-database selects; Cosign and Trivy are always installed
     default: "true"
   grype-database:
     description: >-
-      newest, or pinned for the Grype database in security/advisory-database.json (ADR 0190). Read only
-      with install-syft.
+      newest, or pinned for the Grype database in security/advisory-database.json (ADR 0190). With separate,
+      the job runs scripts/download-scan-databases.ts itself, beside other work. Read only with install-syft.
     default: "newest"
 runs:
   using: composite

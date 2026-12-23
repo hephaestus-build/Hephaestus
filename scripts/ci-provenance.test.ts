@@ -442,6 +442,76 @@ process.exit(calls <= Number(process.env.FAILURES) ? 1 : 0);
 	},
 );
 
+void test(
+	"one image whose signature or verification fails is named and fails the job, whichever image it is",
+	{ skip: process.platform === "win32" },
+	async (t) => {
+		const workflow = parseDocument(
+			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
+		);
+		const steps = workflow.getIn(["jobs", "merge", "steps"]);
+		assert.ok(isSeq(steps));
+		const directory = await mkdtemp(path.join(tmpdir(), "parallel-images-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
+		// FAILED_TOOL fails for the image in FAILED_IMAGE only, and the others take longer.
+		for (const tool of ["cosign", "gh"]) {
+			await writeFile(
+				path.join(directory, tool),
+				`#!/bin/bash
+case "\${0##*/} $*" in "$FAILED_TOOL "*"/$FAILED_IMAGE@"*) exit 1 ;; esac
+/bin/sleep 0.2
+`,
+			);
+			await chmod(path.join(directory, tool), 0o755);
+		}
+		await writeFile(path.join(directory, "sleep"), "#!/bin/sh\n");
+		await chmod(path.join(directory, "sleep"), 0o755);
+		const images = ["server", "agent", "postgres"];
+		const unverified = (subject: string) =>
+			`::error::The signature or attestation of image ${images.indexOf(subject) + 1} of`;
+		for (const [name, tool, message] of [
+			[
+				"Sign images with cosign",
+				"cosign",
+				(subject: string) => `::error::Signing ${subject} failed`,
+			],
+			["Verify signatures + attestations", "cosign", unverified],
+			["Verify signatures + attestations", "gh", unverified],
+		] as const) {
+			const found: unknown = steps.items.find((item) => isMap(item) && item.get("name") === name);
+			assert.ok(isMap(found), name);
+			const script = String(found.get("run"))
+				.replaceAll(`\${{ github.repository }}`, repository)
+				.replaceAll(`\${{ github.repository_owner }}`, owner);
+			for (const failed of ["none", ...images]) {
+				const result = spawnSync("bash", ["-e", "-c", script], {
+					encoding: "utf8",
+					env: {
+						...process.env,
+						PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+						FAILED_TOOL: tool,
+						FAILED_IMAGE: failed,
+						IMAGES: JSON.stringify(images),
+						DIGESTS: JSON.stringify(Object.fromEntries(images.map((entry) => [entry, digest]))),
+						INPUTS_REGISTRY: "ghcr.io",
+					},
+				});
+				assert.equal(
+					result.status === 0,
+					failed === "none",
+					`${name}, ${tool} ${failed}: ${result.stderr}`,
+				);
+				const errors = result.stdout.split("\n").filter((line) => line.startsWith("::error::"));
+				assert.deepEqual(
+					errors.map((line) => line.slice(0, message(failed).length)),
+					failed === "none" ? [] : [message(failed)],
+					result.stdout,
+				);
+			}
+		}
+	},
+);
+
 for (const [captured, reused] of [
 	[digest, ""],
 	["invalid", ""],
