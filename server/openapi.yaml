@@ -23736,8 +23736,8 @@ components:
           type: string
         hasOwner:
           type: boolean
-          description: Whether the workspace has a current owner whose account is active.
-            An instance admin appoints one where it has none
+          description: Whether the workspace has a current owner whose account is
+            active. An instance admin appoints one where it has none
         id:
           type: integer
           format: int64
