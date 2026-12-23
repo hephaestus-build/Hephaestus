@@ -257,6 +257,9 @@ With a token of another account, Hephaestus may be unable to change or remove co
 A new GitLab group token always has a new account. To keep the account, rotate the group token in GitLab while it is still active.
 If you must change the account, withdraw the feedback that you no longer want first, while the old token still works.
 
+If another workspace uses the same GitLab token, do not rotate it in GitLab, because that ends it for every workspace that uses it.
+Create a separate token for this workspace instead.
+
 1. Under **Administration → Integrations**, select **Replace token** on the card of GitHub or GitLab.
    If the card has no **Replace token**, open the page of GitHub or GitLab.
 2. Enter the token in **New personal access token** for GitHub, or **New access token** for GitLab.
