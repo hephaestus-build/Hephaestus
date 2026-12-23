@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LONG;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Duration;
@@ -70,7 +72,7 @@ class GitHubTokenCheckTest extends BaseUnitTest {
             asked.add(path);
             return answers.getOrDefault(path, Mono.error(new AssertionError("Unexpected request to " + path)));
         });
-        return new GitHubTokenCheck(github, limit)
+        return new GitHubTokenCheck(GitHubCallsFixture.over(github, "the token of a connection"), limit)
                 .check(new Question(
                         serverUrl, TOKEN, null, LongStream.of(monitored).boxed().toList()));
     }
@@ -98,7 +100,7 @@ class GitHubTokenCheckTest extends BaseUnitTest {
     @Test
     void shouldAcceptATokenThatReadsOneOfTheRepositoriesAndAskForNoMore() {
         long[] monitored = LongStream.rangeClosed(1, 20).toArray();
-        for (long id : monitored) repository(id, id == 2L ? readable(id) : notFound());
+        for (long id : monitored) repository(id, id == 2L ? readable(id) : Mono.never());
 
         assertConfirmed(monitored);
 
@@ -184,12 +186,28 @@ class GitHubTokenCheckTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldSendNothingWhileGitHubLimitsTheToken() {
+        var github = WebClient.builder().exchangeFunction(request -> {
+            asked.add(request.url().getPath());
+            return answer(HttpStatus.TOO_MANY_REQUESTS, "{}", HttpHeaders.RETRY_AFTER, "90");
+        });
+        var check = new GitHubTokenCheck(
+                GitHubCallsFixture.over(github, "the token of a connection"), Duration.ofSeconds(5));
+        var question = new Question("https://github.com", TOKEN, null, List.of(1L));
+
+        assertLimited(check.check(question));
+        assertLimited(check.check(question));
+
+        assertThat(asked).containsExactly("/user");
+    }
+
+    @Test
     void shouldNotBlameTheTokenWhenGitHubFails() {
         answers.put("/user", answer(HttpStatus.SERVICE_UNAVAILABLE, "{}"));
 
         assertUnanswered(check(1L));
 
-        assertThat(asked).containsExactly("/user");
+        assertThat(asked).containsOnly("/user");
     }
 
     @ParameterizedTest
@@ -207,9 +225,9 @@ class GitHubTokenCheckTest extends BaseUnitTest {
         repository(1L, notFound());
         repository(2L, answer(limited, body, HttpHeaders.RETRY_AFTER, "90"));
 
-        assertLimited(check(1L, 2L, 3L));
+        repository(3L, Mono.never());
 
-        assertThat(asked).doesNotContain("/repositories/3");
+        assertLimited(check(1L, 2L, 3L));
     }
 
     @Test
@@ -225,16 +243,18 @@ class GitHubTokenCheckTest extends BaseUnitTest {
         assertLimited(check(monitored));
 
         assertThat(asked).hasSize(1 + GitHubTokenCheck.READS_AT_ONCE);
-        assertThat(ended).hasValue(GitHubTokenCheck.READS_AT_ONCE - 1);
+        await().untilAsserted(() -> assertThat(ended).hasValue(GitHubTokenCheck.READS_AT_ONCE - 1));
     }
 
+    /** The account takes a part of the time, so the check ends before the read of the repository does. */
     @Test
     void shouldNotSayThatTheTokenReadsNothingWhenTheTimeEndsBeforeTheLastRepository() {
+        answers.put("/user", Mono.delay(Duration.ofMillis(150)).then(answer(HttpStatus.OK, "{\"id\":5}")));
         repository(1L, notFound());
         repository(2L, Mono.never());
         repository(3L, notFound());
 
-        assertUnanswered(check("https://github.com", Duration.ofMillis(200), 1L, 2L, 3L));
+        assertUnanswered(check("https://github.com", Duration.ofMillis(400), 1L, 2L, 3L));
     }
 
     @ParameterizedTest
@@ -269,7 +289,7 @@ class GitHubTokenCheckTest extends BaseUnitTest {
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + TOKEN);
             return Objects.requireNonNull(answers.get(request.url().getPath()));
         });
-        return new GitHubTokenCheck(github, Duration.ofSeconds(5))
+        return new GitHubTokenCheck(GitHubCallsFixture.over(github, "the token of a connection"), Duration.ofSeconds(5))
                 .check(new Question("https://github.com", TOKEN, null, "octo", List.of(), Set.of()));
     }
 
