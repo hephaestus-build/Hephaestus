@@ -136,7 +136,7 @@ class GitLabTeamSyncServiceCanonicalReadTest {
 
         assertThat(service.refreshGroupPath(3L)).isFalse();
 
-        verify(clients, never()).forScope(anyLong());
+        verify(clients, never()).forScope(anyLong(), any());
     }
 
     private void listGroups(GitLabDescendantGroupResponse... groups) {
