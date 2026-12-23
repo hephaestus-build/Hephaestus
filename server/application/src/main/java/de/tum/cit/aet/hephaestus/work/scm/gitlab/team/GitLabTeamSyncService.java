@@ -127,7 +127,7 @@ public class GitLabTeamSyncService {
      * @param scopeId       the workspace/scope ID
      * @param groupFullPath the root group full path (e.g., "training.fixture.invalid/workshop")
      * @return the teams synced, and whether GitLab listed the whole team graph and every team's members
-     * @throws ConnectionEndedException when the connection ended or its token was replaced; no later answer is stored
+     * @throws ConnectionEndedException as {@link SourceWrites#againAfterRenewal} throws it; no later answer is stored
      */
     public Result syncTeamsForGroup(Long scopeId, String groupFullPath) {
         if (groupFullPath == null || groupFullPath.isBlank()) {
@@ -142,7 +142,11 @@ public class GitLabTeamSyncService {
             log.warn("Skipped team sync: reason=groupNotThisScopes, scopeId={}, groupPath={}", scopeId, groupFullPath);
             return Result.INCOMPLETE;
         }
+        return sourceWrites.againAfterRenewal(
+                scopeId, IntegrationKind.GITLAB, () -> syncTeams(scopeId, groupFullPath, providerId));
+    }
 
+    private Result syncTeams(Long scopeId, String groupFullPath, Long providerId) {
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITLAB);
         Long groupId = organizationLinkService.connectedGroupId(scopeId).orElse(null);
         if (groupId == null) {
