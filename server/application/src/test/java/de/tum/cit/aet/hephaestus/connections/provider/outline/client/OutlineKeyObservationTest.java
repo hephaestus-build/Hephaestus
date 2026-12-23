@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -36,7 +37,7 @@ class OutlineKeyObservationTest extends BaseUnitTest {
     void shouldReportARefusedKey(int status, String error) {
         var client = clientAnswering(status, "{\"ok\":false,\"error\":\"" + error + "\"}");
 
-        assertThatThrownBy(() -> GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY)))
+        assertThatThrownBy(() -> GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY, Supplier::get)))
                 .isInstanceOf(OutlineApiException.class);
 
         verify(access).observeKey(eq(GRANT), any(), eq(true));
@@ -56,7 +57,7 @@ class OutlineKeyObservationTest extends BaseUnitTest {
     void shouldReportAnAcceptedKey() {
         var client = clientAnswering(200, "{\"data\":[]}");
 
-        GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY));
+        GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY, Supplier::get));
 
         verify(access).observeKey(eq(GRANT), any(), eq(false));
     }
@@ -66,7 +67,7 @@ class OutlineKeyObservationTest extends BaseUnitTest {
     void shouldSayNothingAboutTheKeyForAnotherFailure(int status, String error) {
         var client = clientAnswering(status, "{\"ok\":false,\"error\":\"" + error + "\"}");
 
-        assertThatThrownBy(() -> GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY)))
+        assertThatThrownBy(() -> GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY, Supplier::get)))
                 .isInstanceOf(RuntimeException.class);
 
         verify(access, never()).observeKey(any(), any(), anyBoolean());

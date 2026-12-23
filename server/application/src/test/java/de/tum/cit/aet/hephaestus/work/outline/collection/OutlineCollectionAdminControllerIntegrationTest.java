@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
@@ -112,14 +113,16 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         // The registration kick runs the real sync service against the mocked client off the request
         // thread; benign empty stubs keep that background pass a harmless no-op. The candidates path
-        // uses the bounded (maxPages) overload, register/sync the plain one — stub both.
+        // uses the bounded (maxPages) overload, register and sync the one that reads each page. Stub both.
         lenient()
-                .when(outlineApiClient.listCollections(any()))
+                .when(outlineApiClient.listCollections(any(), any(PageReader.class)))
                 .thenReturn(List.of(OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null)));
         lenient()
                 .when(outlineApiClient.listCollections(any(), anyInt()))
                 .thenReturn(List.of(OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null)));
-        lenient().when(outlineApiClient.listDocuments(any(), anyString())).thenReturn(List.of());
+        lenient()
+                .when(outlineApiClient.listDocuments(any(), anyString(), any()))
+                .thenReturn(List.of());
         lenient()
                 .when(outlineApiClient.listCollectionDocuments(any(), anyString()))
                 .thenReturn(List.of());

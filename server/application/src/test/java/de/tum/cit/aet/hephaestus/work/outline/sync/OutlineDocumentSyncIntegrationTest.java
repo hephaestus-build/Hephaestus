@@ -248,7 +248,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         // The registered collection is visible to the token unless a test says otherwise.
         lenient()
-                .when(outlineApiClient.listCollections(any()))
+                .when(outlineApiClient.listCollections(any(), any(LimitWaits.class)))
                 .thenReturn(List.of(
                         OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, "Design docs")));
         lenient().when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn("# Alpha");
@@ -1129,7 +1129,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         List.of("user-1", "user-2"),
                         null))
                 .toList();
-        when(outlineApiClient.listDocuments(any(), eq(COLLECTION_ID))).thenReturn(metas);
+        when(outlineApiClient.listDocuments(any(), eq(COLLECTION_ID), any())).thenReturn(metas);
     }
 
     @Test
@@ -1245,7 +1245,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         // listArchivedDocuments — the second per-collection call the reconcile makes.
         stubCollection(List.of(DOC_ONE), T1, T1);
         Instant archivedAt = Instant.parse("2026-03-01T00:00:00Z");
-        when(outlineApiClient.listArchivedDocuments(any(), eq(COLLECTION_ID)))
+        when(outlineApiClient.listArchivedDocuments(any(), eq(COLLECTION_ID), any()))
                 .thenReturn(List.of(OutlineClientModels.document(
                         DOC_TWO,
                         "/doc/" + DOC_TWO,
@@ -1342,7 +1342,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         scheduler.syncAllNow();
 
         // The token loses the collection: collections.list no longer returns it.
-        when(outlineApiClient.listCollections(any())).thenReturn(List.of());
+        when(outlineApiClient.listCollections(any(), any(LimitWaits.class))).thenReturn(List.of());
         scheduler.syncAllNow();
 
         OutlineCollection collection = onlyCollection();

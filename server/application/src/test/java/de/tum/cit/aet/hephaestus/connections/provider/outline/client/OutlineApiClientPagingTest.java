@@ -5,22 +5,39 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
+import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.http.client.reactive.MockClientHttpRequest;
+import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
+import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import reactor.core.publisher.Mono;
 
 /**
@@ -67,7 +84,8 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         var client = clientAnswering(page -> page == 0 ? fullPage(0) : "{\"data\":[]}", calls);
         assertStopsAfterFirstAttempt(client, calls);
         // An independent request must not inherit the previous check.
-        assertThat(client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID)).isEmpty();
+        assertThat(client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get))
+                .isEmpty();
         assertThat(calls).hasValue(2);
     }
 
@@ -94,7 +112,8 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
                 .when(access)
                 .requireCurrent(grant);
 
-        assertThatThrownBy(() -> grant.call(access, () -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID)))
+        assertThatThrownBy(() ->
+                        grant.call(access, () -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get)))
                 .isInstanceOf(ConnectionEndedException.class);
         assertThat(calls).hasValue(1);
     }
@@ -108,7 +127,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
                         : "{\"data\":[{\"id\":\"doc-tail\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]}",
                 calls);
 
-        List<?> metas = client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID);
+        List<?> metas = client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get);
 
         assertThat(metas).hasSize(PAGE_LIMIT + 1);
         assertThat(calls).hasValue(2);
@@ -119,7 +138,8 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         AtomicInteger calls = new AtomicInteger();
         OutlineApiClient client = clientAnswering(call -> "{\"data\":[]}", calls);
 
-        assertThat(client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID)).isEmpty();
+        assertThat(client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get))
+                .isEmpty();
         assertThat(calls).hasValue(1);
     }
 
@@ -130,7 +150,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         AtomicInteger calls = new AtomicInteger();
         OutlineApiClient client = clientAnswering(call -> (call == 0 ? fullPage(0) : "{}"), calls);
 
-        assertThatThrownBy(() -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID))
+        assertThatThrownBy(() -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get))
                 .isInstanceOf(OutlineApiException.class)
                 .hasMessageContaining("documents.list")
                 .hasMessageContaining(COLLECTION_ID);
@@ -141,7 +161,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         AtomicInteger calls = new AtomicInteger();
         OutlineApiClient client = clientAnswering(call -> "{}", calls);
 
-        assertThatThrownBy(() -> client.listArchivedDocuments(SERVER_URL, TOKEN, COLLECTION_ID))
+        assertThatThrownBy(() -> client.listArchivedDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get))
                 .isInstanceOf(OutlineApiException.class)
                 .hasMessageContaining("archived");
     }
@@ -153,8 +173,234 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         AtomicInteger calls = new AtomicInteger();
         OutlineApiClient client = clientAnswering(OutlineApiClientPagingTest::fullPage, calls);
 
-        assertThatThrownBy(() -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID))
+        assertThatThrownBy(() -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get))
                 .isInstanceOf(OutlineApiException.class)
                 .hasMessageContaining("page cap");
+    }
+
+    /** Outline counts requests for each time window, so a long list meets the limit more than once. */
+    @ParameterizedTest
+    @EnumSource(PagedList.class)
+    void shouldAskForTheSamePageAgainWhenALimitStoppedIt(PagedList list) {
+        var clock = MutableClock.atFixedInstant();
+        var outline = new LimitedOutline(clock, 2);
+        var client = OutlineClientFixture.client(outline, clock, SERVER_URL);
+
+        assertThat(list.read(client, waiting(clock))).hasSize(LimitedOutline.ROWS);
+
+        // Two pages fit into each window. The third request of a window is refused, and the next window starts with it.
+        int step = list.step;
+        assertThat(outline.offsets).containsExactly(0, step, 2 * step, 2 * step, 3 * step, 4 * step, 4 * step);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PagedList.class)
+    void shouldReturnNoPartOfAListThatALimitStopped(PagedList list) {
+        var clock = MutableClock.atFixedInstant();
+        var outline = new LimitedOutline(clock, 2);
+        var client = OutlineClientFixture.client(outline, clock, SERVER_URL);
+
+        assertThatThrownBy(() -> list.read(client, Supplier::get)).isInstanceOf(ThrottleException.class);
+    }
+
+    /** The sweep erases an archived document that the list does not name. */
+    @Test
+    void shouldFailWhenADocumentLeavesTheArchiveBetweenTwoPages() {
+        var clock = MutableClock.atFixedInstant();
+        var outline = new LimitedOutline(clock, 1);
+        var client = OutlineClientFixture.client(outline, clock, SERVER_URL);
+
+        assertThatThrownBy(() -> client.listArchivedDocuments(
+                        SERVER_URL, TOKEN, COLLECTION_ID, waiting(clock, () -> outline.restore("row-7"))))
+                .isInstanceOf(OutlineApiException.class)
+                .hasMessageContaining("changed while Hephaestus read them");
+    }
+
+    @Test
+    void shouldReadEachDocumentOnceWhenAnotherIsArchivedBetweenTwoPages() {
+        var clock = MutableClock.atFixedInstant();
+        var outline = new LimitedOutline(clock, 1);
+        var client = OutlineClientFixture.client(outline, clock, SERVER_URL);
+        var expected = outline.rows.stream().map(Row::id).toList();
+        var archived = new AtomicInteger();
+
+        var read = client.listArchivedDocuments(
+                SERVER_URL,
+                TOKEN,
+                COLLECTION_ID,
+                waiting(clock, () -> outline.archive("new-" + archived.getAndIncrement())));
+
+        assertThat(read).extracting(OutlineDocumentModel::getId).containsExactlyElementsOf(expected);
+    }
+
+    /** Outline saves the archived children of a document again when somebody archives it. */
+    @Test
+    void shouldReadAnArchivedDocumentThatChangesBeforeItsPageIsRead() {
+        var clock = MutableClock.atFixedInstant();
+        var outline = new LimitedOutline(clock, 1);
+        var client = OutlineClientFixture.client(outline, clock, SERVER_URL);
+
+        var read = client.listArchivedDocuments(SERVER_URL, TOKEN, COLLECTION_ID, waiting(clock, () -> {
+            outline.archive("parent-" + clock.instant());
+            outline.change("row-350");
+        }));
+
+        assertThat(read).extracting(OutlineDocumentModel::getId).contains("row-350");
+    }
+
+    /** Imported documents can have the same time of creation, and the database orders those as it likes. */
+    @Test
+    void shouldReadEachArchivedDocumentWhenSomeHaveTheSameTimeOfCreation() {
+        var clock = MutableClock.atFixedInstant();
+        var outline = new LimitedOutline(clock, Integer.MAX_VALUE);
+        outline.createTogether(90, PAGE_LIMIT - 2);
+        var client = OutlineClientFixture.client(outline, clock, SERVER_URL);
+
+        var read = client.listArchivedDocuments(SERVER_URL, TOKEN, COLLECTION_ID, waiting(clock));
+
+        assertThat(read)
+                .extracting(OutlineDocumentModel::getId)
+                .containsExactlyInAnyOrderElementsOf(
+                        outline.rows.stream().map(Row::id).toList());
+    }
+
+    @Test
+    void shouldFailWhenTooManyArchivedDocumentsHaveTheSameTimeOfCreation() {
+        var clock = MutableClock.atFixedInstant();
+        var outline = new LimitedOutline(clock, Integer.MAX_VALUE);
+        outline.createTogether(90, PAGE_LIMIT - 1);
+        var client = OutlineClientFixture.client(outline, clock, SERVER_URL);
+
+        assertThatThrownBy(() -> client.listArchivedDocuments(SERVER_URL, TOKEN, COLLECTION_ID, waiting(clock)))
+                .isInstanceOf(OutlineApiException.class)
+                .hasMessageContaining("same time of creation");
+    }
+
+    private enum PagedList {
+        COLLECTIONS(PAGE_LIMIT) {
+            @Override
+            List<?> read(OutlineApiClient client, PageReader pages) {
+                return client.listCollections(SERVER_URL, TOKEN, pages);
+            }
+        },
+        DOCUMENTS(PAGE_LIMIT) {
+            @Override
+            List<?> read(OutlineApiClient client, PageReader pages) {
+                return client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, pages);
+            }
+        },
+        /** Each page starts with the last two rows of the page before it. */
+        ARCHIVED_DOCUMENTS(PAGE_LIMIT - 2) {
+            @Override
+            List<?> read(OutlineApiClient client, PageReader pages) {
+                return client.listArchivedDocuments(SERVER_URL, TOKEN, COLLECTION_ID, pages);
+            }
+        };
+
+        private final int step;
+
+        PagedList(int step) {
+            this.step = step;
+        }
+
+        abstract List<?> read(OutlineApiClient client, PageReader pages);
+    }
+
+    /** Waits as a job does, on the clock of the test. */
+    private static PageReader waiting(MutableClock clock) {
+        return waiting(clock, () -> {});
+    }
+
+    private static PageReader waiting(MutableClock clock, Runnable meanwhile) {
+        return new PageReader() {
+            @Override
+            public <T extends @Nullable Object> T read(Supplier<T> page) {
+                try {
+                    return page.get();
+                } catch (ThrottleException limited) {
+                    clock.advance(Duration.between(clock.instant(), limited.until()));
+                    meanwhile.run();
+                    return page.get();
+                }
+            }
+        };
+    }
+
+    /** A higher number is a later time. */
+    private record Row(String id, int createdAt, int updatedAt) {}
+
+    /** Answers the page at the offset and in the order of the request, and refuses more requests than one minute allows. */
+    private static final class LimitedOutline implements ExchangeFunction {
+        private static final int ROWS = 401;
+
+        private final List<Row> rows = IntStream.range(0, ROWS)
+                .mapToObj(row -> new Row("row-" + row, -row, -row))
+                .collect(Collectors.toCollection(ArrayList::new));
+        private final List<Integer> offsets = new ArrayList<>();
+        private final Clock clock;
+        private final int allowed;
+        private Instant windowEnd = Instant.MIN;
+        private int used;
+        private int now;
+
+        LimitedOutline(Clock clock, int allowed) {
+            this.clock = clock;
+            this.allowed = allowed;
+        }
+
+        @Override
+        public Mono<ClientResponse> exchange(ClientRequest request) {
+            var body = new MockClientHttpRequest(request.method(), request.url());
+            return request.writeTo(body, ExchangeStrategies.withDefaults())
+                    .then(Mono.defer(body::getBodyAsString))
+                    .map(json -> answer(JsonPath.<Integer>read(json, "$.offset"), json.contains("\"createdAt\"")));
+        }
+
+        /** Gives {@code count} rows from {@code first} on the same time of creation. */
+        void createTogether(int first, int count) {
+            for (int row = first; row < first + count; row++) rows.set(row, new Row("row-" + row, -first, -row));
+        }
+
+        void archive(String id) {
+            now++;
+            rows.add(new Row(id, now, now));
+        }
+
+        void restore(String id) {
+            rows.removeIf(row -> row.id().equals(id));
+        }
+
+        void change(String id) {
+            now++;
+            rows.replaceAll(row -> row.id().equals(id) ? new Row(id, row.createdAt(), now) : row);
+        }
+
+        private ClientResponse answer(int offset, boolean byCreation) {
+            offsets.add(offset);
+            if (!clock.instant().isBefore(windowEnd)) {
+                windowEnd = clock.instant().plusSeconds(60);
+                used = 0;
+            }
+            if (used++ >= allowed) {
+                return ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+                        .header("Retry-After", "60")
+                        .build();
+            }
+            // Outline gives rows with the same time in no fixed order, so each request turns it around.
+            Comparator<Row> byId = Comparator.comparing(Row::id);
+            String page = rows.stream()
+                    .sorted(Comparator.<Row>comparingInt(byCreation ? Row::createdAt : Row::updatedAt)
+                            .reversed()
+                            .thenComparing(offsets.size() % 2 == 0 ? byId : byId.reversed()))
+                    .skip(offset)
+                    .limit(PAGE_LIMIT)
+                    .map(row -> "{\"id\":\"%s\",\"createdAt\":\"%s\"}"
+                            .formatted(row.id(), Instant.EPOCH.plusSeconds(row.createdAt())))
+                    .collect(Collectors.joining(","));
+            return ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json")
+                    .body("{\"data\":[" + page + "]}")
+                    .build();
+        }
     }
 }

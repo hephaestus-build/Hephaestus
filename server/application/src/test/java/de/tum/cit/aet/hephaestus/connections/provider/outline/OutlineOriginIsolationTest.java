@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleExce
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
@@ -39,10 +40,11 @@ class OutlineOriginIsolationTest extends BaseUnitTest {
                 healthy);
 
         for (int attempt = 0; attempt < 5; attempt++) {
-            assertThatThrownBy(() -> client.listDocuments(failing, "refused", "first"))
+            assertThatThrownBy(() -> client.listDocuments(failing, "refused", "first", Supplier::get))
                     .isInstanceOf(status == 429 ? ThrottleException.class : OutlineApiException.class);
         }
-        assertThat(client.listDocuments(healthy, "valid", "second")).isEmpty();
+        assertThat(client.listDocuments(healthy, "valid", "second", Supplier::get))
+                .isEmpty();
         int refused = switch (status) {
             case 429 -> 1; // the others wait for the limit
             case 503 -> 15; // three attempts each

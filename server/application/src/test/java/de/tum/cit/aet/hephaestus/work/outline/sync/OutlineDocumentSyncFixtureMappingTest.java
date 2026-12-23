@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
@@ -172,12 +173,14 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 .filter(c -> COLLECTION_ID.equals(c.getId()))
                 .findFirst()
                 .orElseThrow();
-        lenient().when(outlineApiClient.listCollections(SERVER_URL, "token")).thenReturn(List.of(engineeringDocs));
+        lenient()
+                .when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))
+                .thenReturn(List.of(engineeringDocs));
 
         OutlineResponse<List<OutlineDocumentModel>> documentsList =
                 readFixture("/outline-api/documents.list.json", new TypeReference<>() {});
         lenient()
-                .when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
                 .thenReturn(documentsList.data());
 
         OutlineResponse<List<OutlineNavigationNode>> tree =
@@ -202,7 +205,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_mapsTheRealParentDocument_slugTimestampsAndAuthor() {
-        service().syncWorkspace(REF, EventAttempt.none());
+        service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventAttempt.none());
 
         OutlineDocument parent = savedDocument(PARENT_DOC_ID);
         assertThat(parent.getCollectionId()).isEqualTo(COLLECTION_ID);
@@ -222,7 +225,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_mapsTheRealNestedChildDocument_parentIdAndSlugFromTheRealTree() {
-        service().syncWorkspace(REF, EventAttempt.none());
+        service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventAttempt.none());
 
         OutlineDocument child = savedDocument(CHILD_DOC_ID);
         assertThat(child.getTitle()).isEqualTo("Fixture Capture Child 2");
@@ -236,7 +239,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_refreshesTheCollectionCatalogFieldsFromTheRealCollectionsListFixture() {
-        service().syncWorkspace(REF, EventAttempt.none());
+        service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventAttempt.none());
 
         assertThat(collection.getName()).isEqualTo("Engineering Docs");
         assertThat(collection.getUrlId()).isEqualTo("j4Gxqv1NCn");

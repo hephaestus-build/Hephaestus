@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -160,7 +161,7 @@ public class OutlineCollectionAdminService {
             return new RegistrationOutcome(false, toDto(grant, existing.get()));
         }
 
-        OutlineCollectionModel live = outlineApiClient.listCollections(grant).stream()
+        OutlineCollectionModel live = outlineApiClient.listCollections(grant, Supplier::get).stream()
                 .filter(c -> collectionId.equals(c.getId()))
                 .findFirst()
                 .orElseThrow(() -> new UnknownOutlineCollectionException(collectionId));

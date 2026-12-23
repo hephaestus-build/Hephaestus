@@ -22,6 +22,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -55,7 +56,7 @@ class GrantedOutlineContentTest extends BaseUnitTest {
     void shouldSendTheKeyOfTheGrantAndReportTheAnswer() {
         when(keys.keyOf(GRANT)).thenReturn(Optional.of(new BearerToken("stored", null)));
 
-        content.listDocuments(GRANT, "col-1");
+        content.listDocuments(GRANT, "col-1", Supplier::get);
 
         assertThat(sent).containsExactly("Bearer stored");
         verify(access).observeKey(eq(GRANT), any(), eq(false));
@@ -74,7 +75,8 @@ class GrantedOutlineContentTest extends BaseUnitTest {
     void shouldSendNothingWithoutAReadableKey() {
         when(keys.keyOf(GRANT)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> content.listCollections(GRANT)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> content.listCollections(GRANT, Supplier::get))
+                .isInstanceOf(EntityNotFoundException.class);
 
         assertThat(sent).isEmpty();
     }

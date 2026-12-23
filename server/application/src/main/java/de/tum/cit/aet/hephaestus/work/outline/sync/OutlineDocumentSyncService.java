@@ -590,8 +590,7 @@ public class OutlineDocumentSyncService {
 
     private Map<String, OutlineCollectionModel> refreshCatalog(SyncContext ctx, EventAttempt attempt) {
         Map<String, OutlineCollectionModel> live = new LinkedHashMap<>();
-        for (OutlineCollectionModel collection :
-                ctx.limitWaits().read(() -> outlineApiClient.listCollections(ctx.grant()))) {
+        for (OutlineCollectionModel collection : outlineApiClient.listCollections(ctx.grant(), ctx.limitWaits())) {
             if (collection.getId() != null) {
                 live.put(collection.getId(), collection);
             }
@@ -676,8 +675,7 @@ public class OutlineDocumentSyncService {
         String collectionId = collection.getCollectionId();
         // documents.list is newest-first, so the budget is spent on the most recently edited documents.
         // A truncated enumeration throws rather than returning a short list — see OutlineApiClient.
-        List<OutlineDocumentModel> metas =
-                ctx.limitWaits().read(() -> outlineApiClient.listDocuments(ctx.grant(), collectionId));
+        List<OutlineDocumentModel> metas = outlineApiClient.listDocuments(ctx.grant(), collectionId, ctx.limitWaits());
         Map<String, OutlineSyncMapping.FlatNode> nodeById = new LinkedHashMap<>();
         List<OutlineSyncMapping.FlatNode> flat = new ArrayList<>();
         OutlineSyncMapping.flatten(
@@ -944,8 +942,8 @@ public class OutlineDocumentSyncService {
             BooleanSupplier cancelled,
             EventAttempt attempt) {
         int skipped = 0;
-        List<OutlineDocumentModel> archived = ctx.limitWaits()
-                .read(() -> outlineApiClient.listArchivedDocuments(ctx.grant(), collection.getCollectionId()));
+        List<OutlineDocumentModel> archived =
+                outlineApiClient.listArchivedDocuments(ctx.grant(), collection.getCollectionId(), ctx.limitWaits());
         archived.stream()
                 .map(OutlineDocumentModel::getId)
                 .filter(Objects::nonNull)
