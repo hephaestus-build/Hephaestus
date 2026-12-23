@@ -517,6 +517,30 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .isZero();
     }
 
+    @Test
+    void aMonitoredRepositoryThatTakesThePrivateNameLeavesTheSyncWhileTheIdIsNotKnown() {
+        jdbc.update(
+                "UPDATE repository_to_monitor SET name_with_owner = 'acme/old-reports'"
+                        + " WHERE workspace_id = ? AND native_id = ?",
+                workspace.getId(),
+                PRIVATE_ID);
+        stored(null);
+
+        monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, null, true);
+
+        assertThat(number(
+                        "SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ? AND native_id = ?"
+                                + " AND name_with_owner = ?",
+                        workspace.getId(),
+                        PRIVATE_ID,
+                        PRIVATE))
+                .isOne();
+        var synced = syncTargets.getSyncTargetsForScope(workspace.getId()).stream()
+                .map(target -> target.nativeId())
+                .toList();
+        assertThat(synced).contains(PUBLIC_ID).doesNotContain(PRIVATE_ID);
+    }
+
     /** Every number that a repair must leave alone once the repository is out. */
     private List<Long> rowCounts() {
         return List.of(
