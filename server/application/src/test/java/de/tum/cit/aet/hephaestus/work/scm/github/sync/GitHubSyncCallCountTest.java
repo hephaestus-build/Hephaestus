@@ -1,10 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -64,7 +68,9 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
 
     private static final int ISSUES = 60;
 
-    /** One count of the changed issues, then pages of 25. */
+    private static final int PAGE = 25;
+
+    /** One count of the changed issues, then the pages. */
     private static final int CALLS = 4;
 
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(1);
@@ -73,6 +79,8 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     private final MeterRegistry metrics = new SimpleMeterRegistry();
     private final MockWebServer server = new MockWebServer();
     private final List<Integer> stored = new ArrayList<>();
+    private ConnectionFencingToken connection = new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, 0L);
+    private ConnectionFencingToken connectionAfterTheFirstPage = connection;
 
     @BeforeEach
     void start() throws Exception {
@@ -136,6 +144,28 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
                 .isBetween(READ_TIMEOUT.minusMillis(200), READ_TIMEOUT.multipliedBy(2));
     }
 
+    @Test
+    void shouldGoOnAfterTheFirstPageWithARenewedToken() {
+        connectionAfterTheFirstPage = new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, 1L);
+
+        assertThat(sync()).isEqualTo(SyncResult.Status.COMPLETED);
+
+        assertEveryIssueStoredOnce();
+        assertThat(github.askedAt).hasSize(CALLS);
+    }
+
+    @Test
+    void shouldAskForNoSecondPageAfterAReconnect() {
+        connectionAfterTheFirstPage = new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 1L, 1L);
+
+        assertThatThrownBy(this::sync).isInstanceOf(ConnectionEndedException.class);
+
+        assertThat(stored)
+                .containsExactlyElementsOf(
+                        IntStream.rangeClosed(1, PAGE).boxed().toList());
+        assertThat(github.askedAt).hasSize(2);
+    }
+
     private void assertEveryIssueStoredOnce() {
         assertThat(stored)
                 .containsExactlyElementsOf(
@@ -153,6 +183,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         var issues = mock(GitHubIssueProcessor.class);
         when(issues.process(any(), any())).thenAnswer(call -> {
             stored.add(call.<GitHubIssueDTO>getArgument(0).number());
+            if (stored.size() == PAGE) connection = connectionAfterTheFirstPage;
             return null;
         });
         var manager = mock(PlatformTransactionManager.class);
@@ -165,7 +196,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
                 issues,
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
-                SourceWritesFixture.over(new TransactionTemplate(manager)),
+                SourceWritesFixture.over(new TransactionTemplate(manager), () -> connection),
                 new GitHubSyncProperties(
                         READ_TIMEOUT, READ_TIMEOUT, READ_TIMEOUT, Duration.ZERO, Duration.ofMinutes(5), 10),
                 new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),

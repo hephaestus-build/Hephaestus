@@ -239,6 +239,7 @@ public class GitHubIssueSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = pageCount;
 
+                SourceGrant pageGrant = sourceWrites.renewed(grant);
                 Instant observedAt = Instant.now();
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
                         Mono.defer(() -> {
@@ -313,7 +314,7 @@ public class GitHubIssueSyncService {
 
                 // Process the page within its own transaction to keep transactions short
                 final Long repoId = repositoryId;
-                PageResult pageResult = sourceWrites.write(grant, () -> {
+                PageResult pageResult = sourceWrites.write(pageGrant, () -> {
                     Repository repo = repositoryRepository
                             .findByIdWithOrganization(repoId)
                             .orElse(null);

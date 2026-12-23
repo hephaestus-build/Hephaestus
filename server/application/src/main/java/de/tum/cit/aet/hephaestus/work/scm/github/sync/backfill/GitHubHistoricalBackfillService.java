@@ -659,6 +659,7 @@ public class GitHubHistoricalBackfillService {
                 // just the HTTP exchange: WebClient's ExchangeFilterFunction retries only cover the
                 // exchange, and PrematureCloseException occurs during body consumption.
                 final String currentCursor = cursor;
+                SourceGrant pageGrant = sourceWrites.renewed(grant);
                 Instant fetchedAt = Instant.now();
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
                         Mono.defer(() -> client.documentName(ISSUES_HISTORICAL_QUERY)
@@ -740,7 +741,13 @@ public class GitHubHistoricalBackfillService {
                 // both are rolled back together, preventing duplicate processing on restart.
                 // Pass repositoryId, not the entity, to avoid LazyInitializationException.
                 IssuePageResult pageResult = processIssuesPage(
-                        grant, connection, scopeId, repositoryId, syncTargetId, hasMore ? nextCursor : null, fetchedAt);
+                        pageGrant,
+                        connection,
+                        scopeId,
+                        repositoryId,
+                        syncTargetId,
+                        hasMore ? nextCursor : null,
+                        fetchedAt);
                 totalIssuesSynced += pageResult.issueCount();
                 totalCommentsSynced += pageResult.commentCount();
                 // Track min/max across pages (sync goes newest to oldest by CREATED_AT DESC)
@@ -862,6 +869,7 @@ public class GitHubHistoricalBackfillService {
                 // Use Mono.defer() to wrap the entire execute() call so retries cover body streaming.
                 final String currentCursor = cursor;
                 final int prPageSize = resolveBackfillPrPageSize(scopeId, syncTargetId);
+                SourceGrant pageGrant = sourceWrites.renewed(grant);
                 final Instant fetchedAt = Instant.now();
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
                         Mono.defer(() -> client.documentName(PRS_HISTORICAL_QUERY)
@@ -940,7 +948,7 @@ public class GitHubHistoricalBackfillService {
                 // both are rolled back together, preventing duplicate processing on restart.
                 // Pass repositoryId, not the entity, to avoid LazyInitializationException.
                 PullRequestPageResult pageResult = processPullRequestsPage(
-                        grant,
+                        pageGrant,
                         connection,
                         scopeId,
                         repositoryId,
@@ -1121,7 +1129,7 @@ public class GitHubHistoricalBackfillService {
      * If data processing succeeds but cursor update fails (or vice versa), both are rolled back.
      * This prevents duplicate processing on restart.
      *
-     * @param grant        the connection that authorized the read
+     * @param grant        the connection that authorized the page
      * @param connection   the GraphQL connection with issue nodes
      * @param scopeId      the scope ID for processing context
      * @param repositoryId the repository ID (NOT the entity, to avoid detached entity issues)
@@ -1205,7 +1213,7 @@ public class GitHubHistoricalBackfillService {
      * If data processing succeeds but cursor update fails (or vice versa), both are rolled back.
      * This prevents duplicate processing on restart.
      *
-     * @param grant        the connection that authorized the read
+     * @param grant        the connection that authorized the page
      * @param connection   the GraphQL connection with PR nodes
      * @param scopeId      the scope ID for processing context
      * @param repositoryId the repository ID (NOT the entity, to avoid detached entity issues)

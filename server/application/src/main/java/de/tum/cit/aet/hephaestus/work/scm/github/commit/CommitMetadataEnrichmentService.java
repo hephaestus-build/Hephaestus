@@ -276,8 +276,8 @@ public class CommitMetadataEnrichmentService {
                 }
             }
 
-            BatchProcessingResult result =
-                    fetchAndProcessBatch(grant, owner, repoName, scopeId, batch, repositoryId, nameWithOwner);
+            BatchProcessingResult result = fetchAndProcessBatch(
+                    sourceWrites.renewed(grant), owner, repoName, scopeId, batch, repositoryId, nameWithOwner);
             enriched += result.processedCount();
             allAuthorOverflows.addAll(result.authorOverflows());
             allPrOverflows.addAll(result.prOverflows());
@@ -290,7 +290,7 @@ public class CommitMetadataEnrichmentService {
                     nameWithOwner,
                     allAuthorOverflows.size());
             for (CommitWithAuthorCursor overflow : allAuthorOverflows) {
-                fetchRemainingAuthors(grant, owner, repoName, scopeId, overflow, nameWithOwner);
+                fetchRemainingAuthors(sourceWrites.renewed(grant), owner, repoName, scopeId, overflow, nameWithOwner);
             }
         }
 
@@ -301,7 +301,8 @@ public class CommitMetadataEnrichmentService {
                     nameWithOwner,
                     allPrOverflows.size());
             for (CommitWithPrCursor overflow : allPrOverflows) {
-                fetchRemainingPullRequests(grant, owner, repoName, scopeId, overflow, nameWithOwner);
+                fetchRemainingPullRequests(
+                        sourceWrites.renewed(grant), owner, repoName, scopeId, overflow, nameWithOwner);
             }
         }
 

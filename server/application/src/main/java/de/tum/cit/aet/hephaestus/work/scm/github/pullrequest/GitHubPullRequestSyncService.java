@@ -276,6 +276,7 @@ public class GitHubPullRequestSyncService {
                 // not body consumption, and PrematureCloseException occurs during body streaming.
                 final String currentCursor = cursor;
                 final int currentPage = pageCount;
+                SourceGrant pageGrant = sourceWrites.renewed(grant);
                 final Instant fetchedAt = Instant.now();
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
                         Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
@@ -369,7 +370,7 @@ public class GitHubPullRequestSyncService {
 
                 // Process the page within its own transaction to keep transactions short.
                 final Long repoId = repositoryId;
-                PageSyncResult pageResult = sourceWrites.write(grant, () -> {
+                PageSyncResult pageResult = sourceWrites.write(pageGrant, () -> {
                     // Re-fetch repository within transaction to ensure it's attached to session
                     Repository repo = repositoryRepository.findById(repoId).orElse(null);
                     if (repo == null) {

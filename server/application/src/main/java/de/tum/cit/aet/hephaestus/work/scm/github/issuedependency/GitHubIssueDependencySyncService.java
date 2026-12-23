@@ -316,6 +316,7 @@ public class GitHubIssueDependencySyncService {
             final String currentAfter = after;
             final int currentPage = pageCount;
 
+            SourceGrant pageGrant = sourceWrites.renewed(grant);
             ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
                     Mono.defer(() -> client.documentName(GET_DEPENDENCIES_DOCUMENT)
                                     .variable("owner", owner)
@@ -401,7 +402,7 @@ public class GitHubIssueDependencySyncService {
             retryAttempt = 0;
 
             totalSynced += sourceWrites.write(
-                    grant, () -> processIssueDependencies(issueConnection, repo, scopeId, providerId));
+                    pageGrant, () -> processIssueDependencies(issueConnection, repo, scopeId, providerId));
         }
 
         // Raw issue nodes received (not dependency relationships synced) vs issues.totalCount.

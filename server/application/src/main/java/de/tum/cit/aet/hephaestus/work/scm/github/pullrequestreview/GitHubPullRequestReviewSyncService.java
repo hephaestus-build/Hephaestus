@@ -184,6 +184,7 @@ public class GitHubPullRequestReviewSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = pageCount;
 
+                SourceGrant pageGrant = sourceWrites.renewed(grant);
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
                         Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
                                         .variable("owner", ownerAndName.owner())
@@ -280,7 +281,7 @@ public class GitHubPullRequestReviewSyncService {
 
                 // Persist the page in its own transaction with deadlock retry
                 int pageSynced = persistReviewPageWithRetry(
-                        grant,
+                        pageGrant,
                         connection.getNodes(),
                         pullRequest.getId(),
                         scopeId,

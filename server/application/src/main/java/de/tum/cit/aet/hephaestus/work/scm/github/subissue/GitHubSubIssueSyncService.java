@@ -356,6 +356,7 @@ public class GitHubSubIssueSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = pageCount;
 
+                SourceGrant pageGrant = sourceWrites.renewed(grant);
                 ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
                         Mono.defer(() -> client.documentName(GET_SUB_ISSUES_DOCUMENT)
                                         .variable("owner", owner)
@@ -460,7 +461,8 @@ public class GitHubSubIssueSyncService {
                         ? issueConnection.getNodes().size()
                         : 0;
 
-                linkedCount += sourceWrites.write(grant, () -> processIssueNodes(issueConnection, repository, scopeId));
+                linkedCount +=
+                        sourceWrites.write(pageGrant, () -> processIssueNodes(issueConnection, repository, scopeId));
             } catch (InstallationNotFoundException | ConnectionEndedException e) {
                 // Re-throw to abort the entire sync operation
                 throw e;
