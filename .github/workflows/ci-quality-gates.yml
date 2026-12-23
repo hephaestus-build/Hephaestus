@@ -39,7 +39,7 @@ on:
         type: string
         default: "false"
       windows_changed:
-        description: "Whether the pull request changes Windows inputs or requests the queue tier"
+        description: "Whether the run selects the Windows leg"
         required: false
         type: string
         default: "true"
@@ -516,10 +516,10 @@ jobs:
       NODE_TEST_SHARD: "2/2"
     steps: *quality-steps
 
-  # The merge queue leaves this leg to the pull request that changes its inputs and to quality-nightly.yml.
+  # cicd.yml leaves this leg out of a merge group. quality-nightly.yml runs it on main.
   windows:
     name: Windows
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || inputs.windows_changed != 'false')
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.windows_changed != 'false'
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -648,10 +648,10 @@ jobs:
         working-directory: ios/Hephaestus
 
   # Generates a Swift and a Kotlin client from server/openapi.yaml, compiles both and decodes the
-  # fixtures. docs/contributor/ci-cd.mdx § API compatibility. The merge queue leaves it out, as the Windows leg.
+  # fixtures. docs/contributor/ci-cd.mdx § API compatibility.
   client-generators:
     name: "Client generators"
-    if: inputs.should_skip != 'true' && inputs.client_generators_changed == 'true' && github.event_name != 'merge_group' && !contains(inputs.verified_legs, '"Quality / Client generators"')
+    if: inputs.should_skip != 'true' && inputs.client_generators_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Client generators"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

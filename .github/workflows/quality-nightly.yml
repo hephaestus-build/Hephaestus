@@ -1,8 +1,8 @@
 name: CI / Quality nightly
 
-# The merge queue runs neither the Windows leg nor the client generators. A pull request runs them only when it
-# changes their inputs. A change elsewhere, or two changes together, can still break them, so both run each night on
-# main. A failure goes to the one issue that CI / Scheduled failures keeps for this workflow.
+# A merge group runs the Windows leg and the client generators only for a release. A pull request selects them mostly
+# by their inputs. A change elsewhere, or two changes together, can still break them, so both run each night on main.
+# A failure goes to the one issue that CI / Scheduled failures keeps for this workflow.
 
 on:
   schedule:

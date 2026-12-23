@@ -37,7 +37,15 @@ function evaluate(expression: unknown, context: unknown): string {
 	return new Evaluator(parsed, dictionary).evaluate().coerceString();
 }
 
-function windows(paths: string[], event = "pull_request", queueTier = "false", selection?: string) {
+function windows(
+	paths: string[],
+	event = "pull_request",
+	{
+		queueTier = event === "pull_request" ? "false" : "true",
+		selection,
+		release = "false",
+	}: { queueTier?: string; selection?: string; release?: string } = {},
+) {
 	// paths-filter uses picomatch; these literal paths and ** globs share minimatch's dotfile semantics.
 	const matches =
 		selection ??
@@ -56,7 +64,12 @@ function windows(paths: string[], event = "pull_request", queueTier = "false", s
 		steps: { filter: { outputs: { windows: matches } } },
 	});
 	const changed = evaluate(cicd.getIn(["jobs", "Quality", "with", "windows_changed"]), {
-		needs: { "detect-changes": { outputs: { windows: output, "queue-tier": queueTier } } },
+		github: { event_name: event },
+		needs: {
+			"detect-changes": {
+				outputs: { windows: output, "queue-tier": queueTier, "release-candidate": release },
+			},
+		},
 	});
 	return evaluate(quality.getIn(["jobs", "windows", "if"]), {
 		github: { event_name: event },
@@ -75,13 +88,15 @@ void test("server, documentation, release notes and instructions leave Windows t
 		"server/CLAUDE.md",
 	];
 	assert.equal(windows(paths), "false");
-	for (const event of ["schedule", "push", "workflow_dispatch"]) {
+	for (const event of ["push", "workflow_dispatch"]) {
 		assert.equal(windows(paths, event), "true", event);
 	}
-	assert.equal(windows([...paths, "scripts/check-toolchain.ts"], "merge_group", "true"), "false");
-	assert.equal(windows(paths, "pull_request", "true"), "true");
-	assert.equal(windows(paths, "pull_request", ""), "true");
-	assert.equal(windows(paths, "pull_request", "false", ""), "true");
+	const merged = [...paths, "scripts/check-toolchain.ts"];
+	assert.equal(windows(merged, "merge_group"), "false");
+	assert.equal(windows(paths, "merge_group", { release: "true" }), "true");
+	assert.equal(windows(paths, "pull_request", { queueTier: "true" }), "true");
+	assert.equal(windows(paths, "pull_request", { queueTier: "" }), "true");
+	assert.equal(windows(paths, "pull_request", { selection: "" }), "true");
 	assert.equal(
 		quality.getIn(["on", "workflow_call", "inputs", "windows_changed", "default"]),
 		"true",
@@ -109,21 +124,25 @@ void test("Windows inputs and unknown paths also select the PR leg in a mixed ch
 	}
 });
 
-void test("the client generators run on a pull request and at night, not in the merge queue", () => {
-	for (const [event, runs] of [
-		["pull_request", "true"],
-		["schedule", "true"],
-		["merge_group", "false"],
+void test("a merge group runs the client generators only for a release", () => {
+	for (const [event, release, runs] of [
+		["pull_request", "false", "true"],
+		["merge_group", "false", "false"],
+		["merge_group", "true", "true"],
 	] as const) {
-		const selected = evaluate(quality.getIn(["jobs", "client-generators", "if"]), {
+		const changed = evaluate(cicd.getIn(["jobs", "Quality", "with", "client_generators_changed"]), {
 			github: { event_name: event },
-			inputs: { should_skip: "false", client_generators_changed: "true", verified_legs: "[]" },
+			needs: {
+				"detect-changes": {
+					outputs: { "client-generators": "true", "release-candidate": release },
+				},
+			},
 		});
-		assert.equal(selected, runs, event);
+		assert.equal(changed, runs, `${event}, release: ${release}`);
 	}
 });
 
-void test("the nightly run on main selects the legs that the merge queue leaves out", async () => {
+void test("the nightly run on main selects the legs that a merge group leaves out", async () => {
 	const nightly = parseDocument(await readFile(".github/workflows/quality-nightly.yml", "utf8"));
 	assert.ok(nightly.hasIn(["on", "schedule"]));
 	const inputs = nightly.getIn(["jobs", "Quality", "with"]);
