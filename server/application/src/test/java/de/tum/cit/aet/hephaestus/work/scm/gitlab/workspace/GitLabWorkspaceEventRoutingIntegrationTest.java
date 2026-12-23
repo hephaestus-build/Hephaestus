@@ -838,7 +838,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
-    /** The first token check runs beside the registration, and its result changes the connection. */
+    /** Another run can check the token beside the registration, and its result changes the connection. */
     @Test
     void shouldHoldAWebhookWhenTheTokenCheckEndsDuringItsRegistration() throws Exception {
         AtomicBoolean checked = new AtomicBoolean();

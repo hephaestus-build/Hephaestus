@@ -187,7 +187,18 @@ public class WebhookRegistrar {
                 .orElse(Outcome.IN_PROGRESS);
     }
 
+    /**
+     * A webhook that was created before another writer changed the connection is not kept. That writer checked no
+     * webhook, so the check runs once more at once. A new connection would otherwise wait for its first webhook, and
+     * nothing would read what happened meanwhile.
+     */
     private Outcome checkLocked(long workspaceId, WebhookSetup setup, boolean readBack) {
+        Outcome first = checkOnce(workspaceId, setup, readBack, false);
+        return first == Outcome.SUPERSEDED ? checkOnce(workspaceId, setup, readBack, true) : first;
+    }
+
+    /** @param last whether nothing repeats this check at once, so a change by another writer leaves it for later */
+    private Outcome checkOnce(long workspaceId, WebhookSetup setup, boolean readBack, boolean last) {
         Connection connection = findActive(workspaceId, setup).orElse(null);
         if (connection == null) return Outcome.NOT_USABLE;
         Binding binding = bind(connection);
@@ -208,8 +219,7 @@ public class WebhookRegistrar {
             // The stored webhooks stay as they are, and the connection has no problem of its own.
             return Outcome.PUBLIC_ADDRESS_NOT_CONFIRMED;
         }
-        // The other writer changed the connection, but it checked no webhook.
-        if (outcome == Outcome.SUPERSEDED) postpone(connection, binding);
+        if (outcome == Outcome.SUPERSEDED && last) postpone(connection, binding);
         if (readBack && (outcome == Outcome.COMPLETE || outcome == Outcome.PARTLY_REFUSED)) {
             readDeliveries(workspaceId, setup, connection.getId());
         }

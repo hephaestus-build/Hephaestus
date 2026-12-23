@@ -337,14 +337,19 @@ class WebhookRegistrarTest extends BaseUnitTest {
         connection.held = projects(REGISTRATION, 1L, 2L, 3L);
         tool.plan = projectsPlan(REGISTRATION, Set.of(3L), 1L, 2L);
         tool.answer = webhook -> {
-            if (Objects.equals(webhook.projectId(), 2L)) connection.credentialsGeneration++;
+            if (Objects.equals(webhook.projectId(), 2L)) {
+                connection.credentialsGeneration++;
+                tool.plan = projectsPlan(REGISTRATION, Set.of(1L, 3L), 2L);
+            }
             return created(webhook);
         };
 
         assertThat(connection.readBack(tool)).isEqualTo(Outcome.SUPERSEDED);
 
         assertThat(connection.restored).isEqualTo(1);
-        assertThat(connection.released).extracting(Resource::resourceId).containsExactly("stored-1", "webhook-2");
+        assertThat(connection.released)
+                .extracting(Resource::resourceId)
+                .containsExactly("stored-1", "webhook-2", "webhook-2");
     }
 
     @Test
@@ -412,7 +417,23 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.check(tool)).isEqualTo(Outcome.SUPERSEDED);
 
         assertThat(connection.held.single()).contains(ACCOUNT_WEBHOOK);
-        assertThat(connection.released).extracting(Resource::resourceId).containsExactly("webhook-1");
+        assertThat(connection.released).extracting(Resource::resourceId).containsExactly("webhook-1", "webhook-1");
+    }
+
+    @Test
+    void shouldCreateTheWebhookAgainAtOnceWhenTheConnectionChangedDuringTheFirstCreation() {
+        tool.plan = Plan.Change.of(Target.GROUP, webhook(null));
+        tool.answer = webhook -> {
+            if (tool.created.size() == 1) connection.credentialsGeneration++;
+            return new Creation.Created("account-" + tool.created.size());
+        };
+
+        assertThat(connection.check(tool)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(connection.held.single()).map(Hook::nativeId).contains("account-2");
+        assertThat(connection.released).extracting(Resource::resourceId).containsExactly("account-1");
+        assertThat(connection.isDue(tool)).isFalse();
+        assertThat(connection.problems).isEmpty();
     }
 
     /** What changed the connection asks nothing about its webhooks, and the stored one looks complete. */

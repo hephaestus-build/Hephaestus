@@ -669,7 +669,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                         return hook;
                     });
 
-            assertThat(connection.check(setup)).isEqualTo(Outcome.SUPERSEDED);
+            assertThat(connection.check(setup))
+                    .as("the second try finds the webhook of the newer key")
+                    .isEqualTo(Outcome.LEFT_ALONE);
 
             assertThat(groupHookId()).isEqualTo(555L);
             // Only the webhook that this registration created is removed.
@@ -682,16 +684,16 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             // doAnswer, because the shared stub cannot answer the null arguments of a `when` call.
             doAnswer(inv -> {
                         // The other registration recorded its webhook first; this write conflicts.
-                        connection.held = groupHook(100L, "newer-hash");
+                        storeHook(555L, connectionUrl(credential(NEXT_KEY, KEY)));
                         throw new ObjectOptimisticLockingFailureException(Connection.class, 1L);
                     })
                     .when(connection.registrations)
                     .completeRegistrations(eq(1L), eq(CONNECTION_ID), any(), any());
 
-            assertThat(connection.check(setup)).isEqualTo(Outcome.SUPERSEDED);
+            assertThat(connection.check(setup)).isEqualTo(Outcome.LEFT_ALONE);
 
-            assertThat(groupHookId()).isEqualTo(100L);
-            assertThat(hooks).extracting(WebhookInfo::id).containsExactlyInAnyOrder(99L, 100L);
+            assertThat(groupHookId()).isEqualTo(555L);
+            assertThat(hooks).extracting(WebhookInfo::id).containsExactlyInAnyOrder(99L, 100L, 555L);
         }
 
         @Test
@@ -1491,7 +1493,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldRemoveOnlyTheNewHookWhenTheConnectionChangesDuringItsCreation() {
+        void shouldCreateTheHookAgainAtOnceWhenTheConnectionChangesDuringItsCreation() {
             monitor(7L, 8L);
             connection.check(setup);
             when(webhookClient.registerProjectWebhook(eq(1L), eq(8L), any(WebhookConfig.class)))
@@ -1509,9 +1511,12 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             Outcome result = connection.check(setup(credential(NEXT_KEY, KEY)));
 
-            assertThat(result).isEqualTo(Outcome.SUPERSEDED);
-            assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 102L, 8L, 101L));
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactlyInAnyOrder("100", "103");
+            assertThat(result).isEqualTo(Outcome.COMPLETE);
+            assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 102L, 8L, 104L));
+            assertThat(connection.released)
+                    .extracting(Resource::resourceId)
+                    .as("the replaced ones, and the one that no record names")
+                    .containsExactlyInAnyOrder("100", "101", "103");
         }
 
         @Test
@@ -1598,21 +1603,21 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
         void shouldRegisterNothingMoreWhenAnotherReconcileChangedTheHooks() {
             monitor(7L);
             connection.check(setup);
-            WebhookSet newer = connection.held.withProjectHook(
-                    Objects.requireNonNull(connection.held.registration()),
-                    new WebhookSet.Hook(UUID.randomUUID(), 8L, "77", "hash"));
+            UUID registration = Objects.requireNonNull(connection.held.registration());
             monitor(7L, 9L);
             var stored =
                     Optional.of(Objects.requireNonNull(projectHooks.get(7L)).getFirst());
+            // During the second try too.
             when(webhookClient.getProjectWebhook(1L, 7L, 100L)).thenAnswer(inv -> {
-                connection.held = newer;
+                connection.held = connection.held.withProjectHook(
+                        registration, new WebhookSet.Hook(UUID.randomUUID(), 8L, "77", "hash"));
                 return stored;
             });
 
             Outcome result = connection.readBack(setup);
 
             assertThat(result).isEqualTo(Outcome.SUPERSEDED);
-            assertThat(connection.held).isEqualTo(newer);
+            assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 100L, 8L, 77L));
             assertThat(registeredOn).containsExactly(7L);
             assertThat(connection.released).isEmpty();
         }
@@ -1621,21 +1626,21 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
         void shouldKeepANewerHookOfAProjectThatAStaleReconcileReleases() {
             monitor(7L, 8L);
             connection.check(setup);
-            WebhookSet newer = connection.held.withProjectHook(
-                    Objects.requireNonNull(connection.held.registration()),
-                    new WebhookSet.Hook(UUID.randomUUID(), 7L, "77", "hash"));
+            UUID registration = Objects.requireNonNull(connection.held.registration());
             monitor(8L);
             var stored =
                     Optional.of(Objects.requireNonNull(projectHooks.get(8L)).getFirst());
+            // During the second try too.
             when(webhookClient.getProjectWebhook(1L, 8L, 101L)).thenAnswer(inv -> {
-                connection.held = newer;
+                connection.held = connection.held.withProjectHook(
+                        registration, new WebhookSet.Hook(UUID.randomUUID(), 7L, "77", "hash"));
                 return stored;
             });
 
             Outcome result = connection.readBack(setup);
 
             assertThat(result).isEqualTo(Outcome.SUPERSEDED);
-            assertThat(connection.held).isEqualTo(newer);
+            assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 77L, 8L, 101L));
             assertThat(connection.released).isEmpty();
         }
 
