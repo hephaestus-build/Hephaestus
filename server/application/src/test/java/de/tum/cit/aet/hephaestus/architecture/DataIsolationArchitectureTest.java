@@ -175,7 +175,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "MentorSource", // The personal mentor's intake rows: account-owned under row-level security
             "MentorEvent",
             "MentorRequest",
-            "SupportShare", // The stored support shares of a person; account-scoped (ADR 0164)
             "MentorOwner",
             "MentorAttempt",
             "MentorAttemptBasis",

@@ -43,7 +43,7 @@ This ADR accepts that cost for the route. An operator still reads the state and 
 
 Option 3.
 
-1. **No staff route returns a person's words, Hephaestus's words to them, or their private results.** No person can grant an exception. No staff route lists a person's turns. A team's space is not private content: [ADR 0167](0167-a-project-has-one-reviews-workflow.md) decides who reads it.
+1. **No staff route returns a person's words, Hephaestus's words to them, or their private results.** No staff route lists a person's turns. A team's space is not private content: [ADR 0167](0167-a-project-has-one-reviews-workflow.md) decides who reads it.
 2. **View as user stays removed.**
    - A request that carries `X-User-View-Workspace` or `X-User-View-Account` is refused.
    - Earlier `USER_VIEW` audit rows stay. They are the record of the reads that happened.
