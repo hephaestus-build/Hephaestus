@@ -740,7 +740,7 @@ Its `CI Status Gate` job ends in the verdict instead.
 Thus, no image is built or published from a tree that the scan refused ([ADR 0174](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)).
 
 The other legs run beside `Security`, because a wait adds the time of the scan to every run.
-They get no secret and no permission to write.
+`Quality`, `Server package`, `Build`, `Test` and `Browser tests` get no secret and no permission to write.
 `CI Status Gate` needs `Security`, so a refused change does not merge.
 In a merge group, a failed scan also cancels the other legs. In a pull request, they run to their end.
 
@@ -788,7 +788,7 @@ The failed job was a top-level job, a stage with one server, or the last integra
 - No workflow, action or script force-cancels a run.
 - Only the cancel jobs, and the listed exceptions, have `actions: write`.
 - The image legs wait for `Security`, and the gate needs it in every event.
-- The other legs run beside `Security` without a secret and without a permission to write.
+- `Quality`, `Server package`, `Build`, `Test` and `Browser tests` run beside `Security` without a secret and without a permission to write.
 - The reporter reads the gate's `verdict` output.
 
 ## Security and supply-chain controls

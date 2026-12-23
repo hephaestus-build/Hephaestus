@@ -87,7 +87,6 @@ void test("artifact checks have no registry publishing permissions", async () =>
 	assert.deepEqual(permissions.toJSON(), {
 		contents: "read",
 		actions: "read",
-		checks: "write",
 		packages: "read",
 	});
 });
