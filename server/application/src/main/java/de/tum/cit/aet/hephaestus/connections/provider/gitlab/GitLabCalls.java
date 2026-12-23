@@ -27,7 +27,7 @@ public interface GitLabCalls {
     Access ofWorkspace(long workspaceId);
 
     /**
-     * A token that is no stored credential of a connection. If GitLab refuses it, no connection hears of it.
+     * A token that the caller holds, also one that GitLab has not seen yet. If GitLab refuses it, no connection hears of it.
      *
      * @throws IllegalArgumentException if the server may not be asked
      */

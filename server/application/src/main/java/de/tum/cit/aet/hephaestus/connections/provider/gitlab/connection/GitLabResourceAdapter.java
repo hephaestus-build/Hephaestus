@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
@@ -66,9 +67,13 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
                         || answer.getStatusCode().value() == 403);
     }
 
-    /** Whether {@code failure} is a request that failed or timed out, or an answer that the client cannot read. */
+    /**
+     * Whether {@code failure} is a request that failed, timed out or waits for the end of a limit, or an answer that the
+     * client cannot read.
+     */
     private static boolean isUnconfirmed(RuntimeException failure) {
         return failure instanceof WebClientException
+                || failure instanceof ProviderReply.ThrottleException
                 || failure instanceof CodecException
                 // Reactor's block(Duration) has no exception type of its own for its timeout.
                 || (failure instanceof IllegalStateException && failure.getCause() instanceof TimeoutException);

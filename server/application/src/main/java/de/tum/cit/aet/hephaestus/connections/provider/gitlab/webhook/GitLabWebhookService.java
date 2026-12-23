@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
@@ -40,6 +41,8 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -317,21 +320,26 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             // The stored webhooks stay as they are, and the connection has no problem of its own.
             return GitLabWebhookRegistrationResult.skipped(
                     GitLabWebhookRegistrationResult.Reason.PUBLIC_ADDRESS_NOT_CONFIRMED);
+        } catch (ProviderReply.ThrottleException limited) {
+            return registrationFailed(scopeId, HttpStatus.TOO_MANY_REQUESTS);
         } catch (WebClientResponseException e) {
-            int status = e.getStatusCode().value();
-            // A provider error response can echo the webhook secret or private request data.
-            log.atWarn()
-                    .addKeyValue("event.name", "integration.webhook.registration.failed")
-                    .addKeyValue("integration.kind", IntegrationKind.GITLAB)
-                    .addKeyValue("workspace.id", scopeId)
-                    .addKeyValue("http.response.status_code", status)
-                    .log("GitLab webhook registration failed");
-            return GitLabWebhookRegistrationResult.failed(
-                    GitLabWebhookClient.isPermissionOrNotFoundError(e.getStatusCode())
-                            ? GitLabWebhookRegistrationResult.Reason.PERMISSION_DENIED
-                            : GitLabWebhookRegistrationResult.Reason.API_ERROR,
-                    status);
+            return registrationFailed(scopeId, e.getStatusCode());
         }
+    }
+
+    /** A provider error response can echo the webhook secret or private request data, so only its status is used. */
+    private static GitLabWebhookRegistrationResult registrationFailed(long scopeId, HttpStatusCode status) {
+        log.atWarn()
+                .addKeyValue("event.name", "integration.webhook.registration.failed")
+                .addKeyValue("integration.kind", IntegrationKind.GITLAB)
+                .addKeyValue("workspace.id", scopeId)
+                .addKeyValue("http.response.status_code", status.value())
+                .log("GitLab webhook registration failed");
+        return GitLabWebhookRegistrationResult.failed(
+                GitLabWebhookClient.isPermissionOrNotFoundError(status)
+                        ? GitLabWebhookRegistrationResult.Reason.PERMISSION_DENIED
+                        : GitLabWebhookRegistrationResult.Reason.API_ERROR,
+                status.value());
     }
 
     /**

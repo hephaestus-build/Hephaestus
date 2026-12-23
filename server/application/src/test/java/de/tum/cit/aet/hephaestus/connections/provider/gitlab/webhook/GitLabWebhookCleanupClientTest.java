@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -31,7 +32,6 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -42,12 +42,16 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     private final Map<Long, String> hooks = new LinkedHashMap<>();
     private final List<Long> deleted = new ArrayList<>();
     private boolean denyReads;
+    private boolean limited;
     private boolean losePermissionDuringDelete;
     private boolean misleadingDelete404;
     private @Nullable String nextPage;
 
     private GitLabWebhookClient client() {
-        WebClient.Builder builder = WebClient.builder().exchangeFunction(request -> {
+        return new GitLabWebhookClient(GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), request -> {
+            if (limited)
+                return Mono.just(
+                        ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS).build());
             if (request.method().equals(HttpMethod.DELETE)) {
                 String path = request.url().getPath();
                 long id = Long.parseLong(path.substring(path.lastIndexOf('/') + 1));
@@ -74,8 +78,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
                     .header("X-Next-Page", nextPage != null ? nextPage : to < all.size() ? "2" : "")
                     .body(JsonMapper.builder().build().writeValueAsString(all.subList(from, to)))
                     .build());
-        });
-        return new GitLabWebhookClient(mock(SourceCredentials.class), () -> builder);
+        }));
     }
 
     private GitLabResourceAdapter adapter() {
@@ -154,6 +157,16 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         misleadingDelete404 = true;
 
         assertThat(adapter().remove(target(), OWNERS, () -> true))
+                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
+        assertThat(hooks).containsKey(3L);
+    }
+
+    @Test
+    void shouldTryTheRemovalAgainAfterALimit() {
+        hooks.put(3L, OWN + "key/route");
+        limited = true;
+
+        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> true))
                 .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
         assertThat(hooks).containsKey(3L);
     }

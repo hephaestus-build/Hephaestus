@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.Credentials;
@@ -196,7 +197,8 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             boolean expiry = expiring;
             writes.executeWithoutResult(status -> finish(check, info, result, expiry));
         } catch (RuntimeException failure) {
-            boolean rotationAttempted = attempted;
+            // A limit ends the rotation before GitLab changes the token.
+            boolean rotationAttempted = attempted && !(failure instanceof ProviderReply.ThrottleException);
             boolean expiry = expiring;
             var info = inspected;
             var result = completed;
@@ -211,7 +213,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             log.warn(
                     "GitLab token inspection or rotation failed: workspaceId={}, rotationAttempted={}, status={}",
                     workspaceId,
-                    attempted,
+                    rotationAttempted,
                     httpStatus == null ? "-" : httpStatus);
             writes.executeWithoutResult(status -> recordFailure(check, info, result, rotationAttempted, signal));
         }

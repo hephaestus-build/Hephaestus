@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
@@ -58,7 +59,7 @@ class GitLabWebhookCreation {
 
     /**
      * Sends the creation of a registered webhook and finds the new webhook in {@code listing}. A request that was never sent
-     * or that GitLab refused created nothing, so its registration is cancelled. After any other failure, such as a
+     * or that GitLab refused or limited created nothing, so its registration is cancelled. After any other failure, such as a
      * timeout answer, a webhook can exist, and the registration stays open for discovery.
      */
     Hook create(
@@ -69,9 +70,9 @@ class GitLabWebhookCreation {
             Supplier<List<WebhookInfo>> listing) {
         try {
             request.accept(hookConfig(draft.url(), draft.token()));
-        } catch (GitLabWebhookClient.NotSentException notSent) {
+        } catch (GitLabWebhookClient.NotSentException | ProviderReply.ThrottleException notCreated) {
             registrations.cancelRegistration(target.workspaceId(), target.connectionId(), registration);
-            throw notSent;
+            throw notCreated;
         } catch (WebClientResponseException answer) {
             if (GitLabWebhookClient.isRefusal(answer.getStatusCode())) {
                 registrations.cancelRegistration(target.workspaceId(), target.connectionId(), registration);
