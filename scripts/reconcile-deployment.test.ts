@@ -1435,6 +1435,14 @@ await test(
 			);
 			assert.equal(await readlink(path.join(directory, "tooling")), fixture.bootstrap);
 			assert.deepEqual(await readApplied(path.join(directory, "applied.json")), accepted);
+			await writeFile(fixture.metricsFile, "");
+			await writeFile(path.join(directory, "applied.json"), "{}");
+			assert.match(fixture.run({ cli: true }).stderr, /applied\.release/u);
+			assert.match(
+				await readFile(fixture.metricsFile, "utf8"),
+				/^hephaestus_deploy_reconcile_success 0$/mu,
+				"a record that nobody can read still reports the failure",
+			);
 			// A failed channel check starts no workload and changes no installed unit.
 			assert.doesNotMatch(await fixture.calls(), /docker|systemctl/u);
 		} finally {
@@ -1649,6 +1657,21 @@ await test(
 			assert.equal(steady.status, 0, steady.stderr);
 			const unchangedLog = await log();
 			assert.equal(unchangedLog.length, reapplied.length);
+
+			// A record from before the host had site values applies them once.
+			await writeFile(
+				path.join(directory, "applied.json"),
+				JSON.stringify({ ...recorded, valuesDigest: undefined }),
+			);
+			const added = fixture.run({ channel: "chart", environment });
+			assert.match(added.stdout, /Site values changed: applying .* again/u);
+			const withValues = await readApplied(path.join(directory, "applied.json"));
+			assert.equal(withValues?.valuesDigest, recordedDigest);
+			const { length: applies } = await log();
+			assert.ok(applies > unchangedLog.length, "the added values reach Helm");
+			fixture.run({ channel: "chart", environment });
+			const settledLog = await log();
+			assert.equal(settledLog.length, applies);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}

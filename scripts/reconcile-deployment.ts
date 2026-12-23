@@ -1897,9 +1897,10 @@ async function reportFailure(): Promise<void> {
 	if (!isSet(metricsFile) || !isSet(channel)) {
 		return;
 	}
+	// A record that nobody can read fails the tick, and the metric must still say so.
 	const applied = await readApplied(
 		path.join(process.env.STATE_DIRECTORY ?? "/var/lib/hephaestus", "applied.json"),
-	);
+	).catch(() => undefined);
 	await writeAtomic(
 		metricsFile,
 		renderMetrics({

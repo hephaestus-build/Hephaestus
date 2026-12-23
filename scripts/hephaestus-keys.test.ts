@@ -284,12 +284,19 @@ await test(
 	{ skip },
 	() => {
 		const first = firstRun();
-		const { HEPHAESTUS_SECURITY_ENCRYPTION_KEY: _lost, ...partial } = first.secret;
-		for (const cluster of [{ secret: encoded(partial), volume: true }, { volume: true }]) {
+		for (const lost of [
+			"HEPHAESTUS_SECURITY_ENCRYPTION_KEY",
+			"DATABASE_ADMIN_USERNAME",
+			"DATABASE_ADMIN_PASSWORD",
+			undefined,
+		]) {
+			const { [lost ?? ""]: _lost, ...partial } = first.secret;
+			const cluster =
+				lost === undefined ? { volume: true } : { secret: encoded(partial), volume: true };
 			const result = run({ cluster });
-			assert.notEqual(result.status, 0);
-			assert.match(result.output, /Restore the Secret from your backup/u);
-			assert.deepEqual(result.secret, cluster.secret ? partial : {});
+			assert.notEqual(result.status, 0, lost);
+			assert.match(result.output, /Restore the Secret from your backup/u, lost);
+			assert.deepEqual(result.secret, lost === undefined ? {} : partial, lost);
 		}
 	},
 );

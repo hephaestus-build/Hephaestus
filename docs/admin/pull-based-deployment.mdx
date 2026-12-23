@@ -395,7 +395,7 @@ Record the server count.
 
 Stop the source release as phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) describes.
 Use the verified source chart and your site values with `server.stopped=true`.
-Wait until every source role Pod, sandbox Pod and sandbox Job is gone.
+Wait until every source role Pod and sandbox Pod is gone.
 Record the stopped phase-1 Helm revision from `helm history "$release" --namespace "$namespace"`.
 
 Take the final restore point while the source is stopped.
@@ -640,7 +640,7 @@ On such a host, the database restarts in these cases:
 - The host applies the first commit of a later day.
   That day's security updates arrive within a day of the push that built them.
 - The host has no usable image record.
-  This includes a missing applied commit, missing lock, or checkout unable to resolve the two commits.
+  This includes a missing lock, or a checkout that cannot resolve the two commits.
 - You promote with **refresh-database-image**.
   That takes the commit's image once.
   The next automatic promotion carries it forward again.
