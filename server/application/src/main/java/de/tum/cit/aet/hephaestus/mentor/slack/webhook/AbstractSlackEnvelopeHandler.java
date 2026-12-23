@@ -3,15 +3,15 @@ package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import java.io.IOException;
 import tools.jackson.databind.JsonNode;
 
-abstract class AbstractSlackEnvelopeHandler implements IntegrationMessageHandler {
+abstract class AbstractSlackEnvelopeHandler implements ProviderEventHandler {
 
     private final EventTypeKey key;
     private final EventPayloadDeserializer deserializer;

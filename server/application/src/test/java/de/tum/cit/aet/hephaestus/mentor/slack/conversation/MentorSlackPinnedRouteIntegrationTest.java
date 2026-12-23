@@ -16,21 +16,25 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBots;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -42,9 +46,6 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntakeTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
@@ -71,8 +72,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -151,6 +154,9 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private PublicApiUrls publicApiUrls;
+
+    @Autowired
     private PlatformTransactionManager transactions;
 
     @Autowired
@@ -218,7 +224,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
         if (connectionReplaced) {
             // The workspace's Slack connection changes after the effect was queued.
-            ConnectionFixtures.reachState(admitted, IntegrationState.UNINSTALLED);
+            ConnectionFixtures.reachState(admitted, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(admitted);
             slackConnection(workspace, team + "NEW", "xoxb-replacement");
         }
@@ -281,7 +287,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                         .put("effectId", ref.effectId().toString()),
                 new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
         if (connectionReplaced) {
-            ConnectionFixtures.reachState(admitted, IntegrationState.UNINSTALLED);
+            ConnectionFixtures.reachState(admitted, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(admitted);
             slackConnection(workspace, team + "NEW", "xoxb-replacement");
         }
@@ -368,8 +374,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         link(account, asker, team);
         memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
         long connection = Objects.requireNonNull(connections
-                .saveAndFlush(new Connection(
-                        workspace.getId(), IntegrationKind.SLACK, null, new SlackConfig(null, null, null)))
+                .saveAndFlush(
+                        new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(null, null, null)))
                 .getId());
         install(connection, team, "first-token-" + suffix);
         var binding = new Binding(workspaceId, connection, team);
@@ -385,7 +391,9 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         switch (change) {
             case "reinstalled" -> install(connection, team, "second-token-" + suffix);
             case "disconnected" -> {
-                connectionLifecycle.disconnect(
+                ConnectionFixtures.disconnect(
+                        connectionLifecycle,
+                        context.getBean(ConnectionErasures.class),
                         connections.findById(connection).orElseThrow(),
                         new ConnectionLifecycle.Cause(
                                 "DISCONNECT", "SYSTEM", null, UUID.randomUUID().toString(), "Pinned route"),
@@ -455,9 +463,9 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     private Connection slackConnection(Workspace workspace, String team, String token) {
         var connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "UBOT", null, null, null));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UBOT", null, null, null));
         connection.setCredentials(new BearerToken(token, null), converter);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
 
@@ -509,6 +517,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     /** The product's OAuth completion, which installs the connection or reinstalls it on the same team. */
     private void install(long connection, String team, String token) {
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
         when(oauth.exchangeCode(anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
@@ -534,7 +543,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(slack.getId()));
         identity.setProviderUserKey(slackUser);
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
         identities.saveAndFlush(identity);
     }
@@ -561,8 +570,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     private long guardGeneration(long connection) {
-        return Objects.requireNonNull(
-                owner.queryForObject("SELECT binding_generation FROM connection WHERE id = ?", Long.class, connection));
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT authorization_generation FROM connection WHERE id = ?", Long.class, connection));
     }
 
     private static MockResponse json(String body) {

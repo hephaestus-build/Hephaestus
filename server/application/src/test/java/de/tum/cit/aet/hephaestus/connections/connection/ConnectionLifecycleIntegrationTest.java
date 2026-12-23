@@ -5,15 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation.ReconnectSource;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -45,6 +44,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
+    private static final String TEAM = "lifecycle-team";
+
     @Autowired
     private WorkspaceRepository workspaces;
 
@@ -67,10 +68,10 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private StoreCredential storeCredential;
 
     @Autowired
-    private ConnectWorkspace connect;
+    private ConnectionProvisioning connect;
 
     @Autowired
-    private ConnectionMetadataQuery metadata;
+    private ConnectionActivationQuery metadata;
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
@@ -82,7 +83,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private CredentialBundleConverter credentials;
 
     @Autowired
-    private ConnectionGrants grants;
+    private ConnectionLocks locks;
 
     @Autowired
     private SyncJobService jobs;
@@ -97,20 +98,20 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var stopped = current(original);
         long generation = stopped.getLifecycleGeneration();
         long credentialGeneration = stopped.getCredentialsGeneration();
+        String selectSync = "SELECT status, cancel_requested, finished_at FROM sync_job WHERE id = ?";
+        long syncId = Objects.requireNonNull(sync.job().getId());
+        var closed = jdbc.queryForMap(selectSync, syncId);
+        assertThat(closed).containsEntry("status", "CANCELLED");
         assertThatThrownBy(() -> connectionLifecycle.connectNew(stopped, cause(event, "second", "Invalid")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("cannot change from");
         var current = current(stopped);
-        assertThat(current.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(current.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(current.getLifecycleGeneration()).isEqualTo(generation);
         assertThat(current.getCredentialsGeneration()).isEqualTo(credentialGeneration);
         assertThat(current.getCredentialsEncrypted()).isNull();
         assertThat(reasons(current)).containsExactly("Disconnected");
-        assertThat(jdbc.queryForObject(
-                        "SELECT cancel_requested FROM sync_job WHERE id = ?",
-                        Boolean.class,
-                        sync.job().getId()))
-                .isFalse();
+        assertThat(jdbc.queryForMap(selectSync, syncId)).isEqualTo(closed);
         jobs.failStarted(sync, "The connection ended");
     }
 
@@ -131,7 +132,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
             var row = current(original);
             row.setCredentials(new BearerToken("new-generation", null), credentials);
             return connectionLifecycle.connect(
-                    row, new ConnectFinalization.Completed("pat", null, "Connected again"), null);
+                    row, new ReconnectSource(new BearerToken("new-generation", null), row.getId()), null);
         }));
         assertThat(active.getId()).isEqualTo(original.getId());
         assertThat(active.getLifecycleGeneration()).isEqualTo(original.getLifecycleGeneration() + 2);
@@ -143,7 +144,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                     monitors.deleteById(replacementMonitor.getId());
                 }))
                 .isInstanceOf(OptimisticLockingFailureException.class);
-        assertThat(current(active).getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(current(active).getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(current(active).getLifecycleGeneration()).isEqualTo(generation);
         assertThat(current(active).getCredentialsGeneration()).isEqualTo(credentialGeneration);
         assertThat(service.findActiveBearerToken(active.getWorkspaceId(), IntegrationKind.GITHUB)
@@ -155,32 +156,36 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(auditCount(active)).isEqualTo(2);
     }
 
-    /** A provider names every removal of one installation with the same ID. */
+    /**
+     * A provider names every removal of one account with the same ID. Outline holds nothing here that must be removed
+     * first, so the same account can connect again at once.
+     */
     @Test
     void shouldEndTheConnectionEachTimeTheProviderReportsARemovalWithTheSameId() {
-        var original = connection();
+        var original = connection(IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.test", TEAM));
         assertThat(removedAtProvider(original)).isTrue();
         ConnectionFixtures.connect(connectionLifecycle, current(original));
 
         assertThat(removedAtProvider(original)).isTrue();
 
-        assertThat(current(original).getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(current(original).getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(auditCount(original)).isEqualTo(3);
         assertThat(removedAtProvider(original))
                 .as("a delivery of the removal that already ended it")
                 .isFalse();
     }
 
-    /** The key can have 128 characters, and the ID of a request in the history has at most 64. */
+    /** The team ID can have 128 characters, and the ID of a request in the history has at most 64. */
     @ParameterizedTest
     @ValueSource(ints = {64, 128})
-    void shouldRecordTheConnectWhenTheProviderConfirmsALongKey(int length) {
-        var ended = connection("k".repeat(length));
+    void shouldRecordTheConnectWhenTheProviderConfirmsALongTeamId(int length) {
+        var ended = connection(
+                IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.test", "k".repeat(length)));
         ConnectionFixtures.end(connectionLifecycle, ended);
 
         ConnectionFixtures.connect(connectionLifecycle, current(ended));
 
-        assertThat(current(ended).getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(current(ended).getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(jdbc.queryForList(
                         "SELECT correlation_id FROM connection_audit"
                                 + " WHERE workspace_id = ? AND connection_id = ? AND event_type = 'OAUTH_COMPLETE'",
@@ -194,10 +199,10 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private boolean removedAtProvider(Connection connection) {
         return connectionLifecycle.record(
                 connection.getWorkspaceId(),
-                IntegrationKind.GITHUB,
-                "pat",
+                IntegrationKind.OUTLINE,
+                TEAM,
                 "PROVIDER_UNINSTALLED",
-                "removal-of-one-installation",
+                "removal-of-one-account",
                 "Removed");
     }
 
@@ -219,11 +224,12 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var disconnect = HeldTransaction.holdIn(
                 new TransactionTemplate(transactions), jdbc, () -> disconnect(original, "disconnect-first"));
 
-        var replacement = CompletableFuture.supplyAsync(() -> replaceToken(original, "too-late", original.grant()));
+        var replacement =
+                CompletableFuture.supplyAsync(() -> replaceToken(original, "too-late", original.fencingToken()));
         disconnect.commitAfter(replacement, () -> assertThat(replacement).isNotDone());
 
         assertThat(replacement.get(20, TimeUnit.SECONDS)).isEmpty();
-        assertThat(current(original).getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(current(original).getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(current(original).getCredentialsGeneration()).isEqualTo(original.getCredentialsGeneration());
     }
 
@@ -233,21 +239,22 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var replacement = HeldTransaction.holdIn(
                 new TransactionTemplate(transactions),
                 jdbc,
-                () -> assertThat(replaceToken(original, "replacement", original.grant()))
+                () -> assertThat(replaceToken(original, "replacement", original.fencingToken()))
                         .isPresent());
 
         var disconnect = CompletableFuture.runAsync(() -> disconnect(original, "disconnect-second"));
         replacement.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
 
         disconnect.get(20, TimeUnit.SECONDS);
-        assertThat(current(original).getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(current(original).getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(current(original).getCredentialsGeneration()).isEqualTo(original.getCredentialsGeneration() + 1);
     }
 
     @Test
     void shouldStoreNoCredentialOnAConnectionThatChangedAfterItWasRead() {
         var stale = connection();
-        assertThat(replaceToken(stale, "stored-meanwhile", stale.grant())).isPresent();
+        assertThat(replaceToken(stale, "stored-meanwhile", stale.fencingToken()))
+                .isPresent();
         long entries = auditCount(stale);
 
         assertThatThrownBy(() -> new TransactionTemplate(transactions)
@@ -268,27 +275,27 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         long workspaceId = original.getWorkspaceId();
         var sync = beginSync(original);
 
-        assertThat(replaceToken(original, "replacement", original.grant())).isPresent();
-        assertThatThrownBy(() -> disconnect(original, "during-the-sync")).isInstanceOf(ConnectionBusyException.class);
+        assertThat(replaceToken(original, "replacement", original.fencingToken()))
+                .isPresent();
 
         var replaced = current(original);
-        assertThat(replaced.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(replaceToken(original, "answer-for-the-old-token", original.grant()))
+        assertThat(replaced.getState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(replaceToken(original, "answer-for-the-old-token", original.fencingToken()))
                 .isEmpty();
-        assertThat(isHeld(original, original.grant())).isFalse();
-        assertThat(isHeld(original, replaced.grant())).isTrue();
+        assertThat(isHeld(original, original.fencingToken())).isFalse();
+        assertThat(isHeld(original, replaced.fencingToken())).isTrue();
         assertThat(service.findActiveBearerToken(workspaceId, IntegrationKind.GITHUB)
                         .orElseThrow()
                         .token())
                 .isEqualTo("replacement");
 
-        jobs.failStarted(sync, "Cancelled for the disconnect");
-        disconnect(original, "after-the-sync");
+        disconnect(original, "during-the-sync");
+        jobs.failStarted(sync, "The sync noticed the end late");
 
-        assertThat(replaceToken(original, "answer-after-the-disconnect", replaced.grant()))
+        assertThat(replaceToken(original, "answer-after-the-disconnect", replaced.fencingToken()))
                 .isEmpty();
-        assertThat(isHeld(original, replaced.grant())).isFalse();
-        assertThat(current(original).getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(isHeld(original, replaced.fencingToken())).isFalse();
+        assertThat(current(original).getState()).isEqualTo(ConnectionState.DISCONNECTED);
     }
 
     @Test
@@ -298,7 +305,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         connectionLifecycle.connectNew(original, cause("INSTALL_BIND", "again", "Ignored"));
 
         var current = current(original);
-        assertThat(current.grant()).isEqualTo(original.grant());
+        assertThat(current.fencingToken()).isEqualTo(original.fencingToken());
         assertThat(auditCount(current)).isZero();
     }
 
@@ -323,15 +330,10 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         long workspaceId = original.getWorkspaceId();
 
         assertThatThrownBy(() -> connect.withToken(
-                        workspaceId,
-                        "pat",
-                        new GitHubPatConfig("course", null),
-                        "course",
-                        "second",
-                        "second-connection"))
+                        workspaceId, new GitHubPatConfig(null), "course", "second", "second-connection"))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
-        assertThat(current(original).grant()).isEqualTo(original.grant());
+        assertThat(current(original).fencingToken()).isEqualTo(original.fencingToken());
         assertThat(service.findActiveBearerToken(workspaceId, IntegrationKind.GITHUB)
                         .orElseThrow()
                         .token())
@@ -343,8 +345,8 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
 
-        assertThatThrownBy(() -> connect.withToken(
-                        workspace.getId(), "pat", new GitHubPatConfig("course", null), "course", " ", "blank-token"))
+        assertThatThrownBy(() ->
+                        connect.withToken(workspace.getId(), new GitHubPatConfig(null), "course", " ", "blank-token"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
@@ -352,7 +354,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private Optional<BearerTokenReplacement> replaceToken(
-            Connection connection, String token, ConnectionGrant expected) {
+            Connection connection, String token, ConnectionFencingToken expected) {
         return tokens.replace(
                 connection.getWorkspaceId(),
                 IntegrationKind.GITHUB,
@@ -361,10 +363,10 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 cause("TOKEN_REPLACED", null, "Replaced"));
     }
 
-    private boolean isHeld(Connection connection, ConnectionGrant grant) {
+    private boolean isHeld(Connection connection, ConnectionFencingToken fencingToken) {
         return Boolean.TRUE.equals(new TransactionTemplate(transactions)
                 .execute(status ->
-                        grants.hold(connection.getWorkspaceId(), grant).isPresent()));
+                        locks.hold(connection.getWorkspaceId(), fencingToken).isPresent()));
     }
 
     @Test
@@ -373,7 +375,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         long workspaceId = original.getWorkspaceId();
         var before = Instant.now().minusSeconds(1);
 
-        assertThat(replaceToken(original, "replaced", current(original).grant()))
+        assertThat(replaceToken(original, "replaced", current(original).fencingToken()))
                 .isPresent();
         ConnectionFixtures.connect(connectionLifecycle, current(original));
         ConnectionFixtures.end(connectionLifecycle, current(original));
@@ -390,16 +392,17 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connection() {
-        return connection("pat");
+        return connection(IntegrationKind.GITHUB, new GitHubPatConfig(null));
     }
 
-    private Connection connection(String instanceKey) {
+    private Connection connection(IntegrationKind kind, ConnectionConfig config) {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, instanceKey, new GitHubPatConfig("course", null));
-        connection.setCredentials(new BearerToken("old-generation", null), credentials);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection = new Connection(workspace.getId(), kind, config);
+        if (config.credentialUse() != ConnectionConfig.CredentialUse.NONE) {
+            connection.setCredentials(new BearerToken("old-generation", null), credentials);
+        }
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
 

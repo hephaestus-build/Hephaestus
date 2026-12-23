@@ -7,8 +7,12 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -134,6 +138,7 @@ public class GitHubDeletionSweepService {
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private final GitHubSyncProperties syncProperties;
     private final SyncTargetProvider syncTargetProvider;
+    private final SourceWrites sourceWrites;
 
     public GitHubDeletionSweepService(
             IssueRepository issueRepository,
@@ -141,13 +146,15 @@ public class GitHubDeletionSweepService {
             GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
             GitHubSyncProperties syncProperties,
-            SyncTargetProvider syncTargetProvider) {
+            SyncTargetProvider syncTargetProvider,
+            SourceWrites sourceWrites) {
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.graphQlSyncHelper = graphQlSyncHelper;
         this.syncProperties = syncProperties;
         this.syncTargetProvider = syncTargetProvider;
+        this.sourceWrites = sourceWrites;
     }
 
     /** Which of the two entity classes a listing/diff pass is operating on. */
@@ -277,6 +284,8 @@ public class GitHubDeletionSweepService {
             SweepOutcome outcome;
             try {
                 outcome = sweepRepository(scopeId, repository, handle);
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (RuntimeException e) {
                 // sweepRepository is not expected to throw, but a sweep failure must never abort the
                 // reconciliation job — this is drift repair, not the sync itself.
@@ -362,6 +371,7 @@ public class GitHubDeletionSweepService {
             return SweepOutcome.NOTHING;
         }
 
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         int issuesTombstoned = 0;
         int pullRequestsTombstoned = 0;
         boolean skipped = false;
@@ -410,8 +420,11 @@ public class GitHubDeletionSweepService {
                                 scopeId);
                 continue;
             }
-            int tombstoned = tombstoneMissing(
-                    repository.getId(), entity, localBeforeListing, listing.numbers(), safeNameWithOwner);
+            Set<Integer> upstream = listing.numbers();
+            int tombstoned = sourceWrites.write(
+                    grant,
+                    () -> tombstoneMissing(
+                            repository.getId(), entity, localBeforeListing, upstream, safeNameWithOwner));
             if (entity == SweptEntity.ISSUE) {
                 issuesTombstoned = tombstoned;
             } else {

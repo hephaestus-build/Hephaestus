@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private GitHubPushMessageHandler handler;
+    private GitHubPushEventHandler handler;
 
     @Autowired
     private IdentityProviderRepository providers;

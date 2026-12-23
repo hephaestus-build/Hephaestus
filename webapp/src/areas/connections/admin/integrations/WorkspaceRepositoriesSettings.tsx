@@ -172,7 +172,7 @@ export function WorkspaceRepositoriesSettings({
 	const isValidInput = repositoryInput.includes("/");
 
 	const handleAddRepository = async () => {
-		if (!isValidInput) {
+		if (!isValidInput || isAddingRepository) {
 			return;
 		}
 		const submitted = repositoryInput;
@@ -267,34 +267,39 @@ export function WorkspaceRepositoriesSettings({
 					{list}
 
 					{canAdd && (
-						<Field invalid={Boolean(addRepositoryError)}>
-							<FieldLabel>Add a repository</FieldLabel>
-							<InputGroup>
-								<InputGroupInput
-									value={repositoryInput}
-									onChange={(e) => setRepositoryInput(e.target.value)}
-									disabled={isAddingRepository}
-									autoComplete="off"
-								/>
-								<InputGroupAddon align="inline-end">
-									<InputGroupButton
-										variant="default"
-										onClick={() => {
-											void handleAddRepository();
-										}}
-										disabled={!isValidInput || isAddingRepository}
-									>
-										Add repository
-									</InputGroupButton>
-								</InputGroupAddon>
-							</InputGroup>
-							<FieldDescription>
-								Enter the repository as <code>owner/name</code>.
-							</FieldDescription>
-							{addRepositoryError != null && (
-								<FieldError match>{problemDetailOf(addRepositoryError)}</FieldError>
-							)}
-						</Field>
+						<form
+							onSubmit={(event) => {
+								event.preventDefault();
+								void handleAddRepository();
+							}}
+						>
+							<Field invalid={Boolean(addRepositoryError)}>
+								<FieldLabel>Add a repository</FieldLabel>
+								<InputGroup>
+									<InputGroupInput
+										value={repositoryInput}
+										onChange={(e) => setRepositoryInput(e.target.value)}
+										disabled={isAddingRepository}
+										autoComplete="off"
+									/>
+									<InputGroupAddon align="inline-end">
+										<InputGroupButton
+											type="submit"
+											variant="default"
+											disabled={!isValidInput || isAddingRepository}
+										>
+											Add repository
+										</InputGroupButton>
+									</InputGroupAddon>
+								</InputGroup>
+								<FieldDescription>
+									Enter the repository as <code>owner/name</code>.
+								</FieldDescription>
+								{addRepositoryError != null && (
+									<FieldError match>{problemDetailOf(addRepositoryError)}</FieldError>
+								)}
+							</Field>
+						</form>
 					)}
 				</CardContent>
 			</Card>

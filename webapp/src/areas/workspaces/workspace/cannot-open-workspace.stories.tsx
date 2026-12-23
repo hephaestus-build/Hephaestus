@@ -2,7 +2,6 @@ import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { toast } from "@/lib/toast";
 
 import { noticeCannotOpenWorkspace } from "./cannot-open-workspace";
 
@@ -13,9 +12,6 @@ import { noticeCannotOpenWorkspace } from "./cannot-open-workspace";
 const meta = preview.meta({
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-	beforeEach: () => () => {
-		toast.dismiss();
-	},
 });
 
 const MESSAGE = "You cannot open the workspace “no-such-workspace”.";

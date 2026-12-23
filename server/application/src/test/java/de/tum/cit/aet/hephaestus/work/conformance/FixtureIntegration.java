@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.api.CapabilitiesFixture;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.Capabilities;
+import de.tum.cit.aet.hephaestus.connections.provider.CapabilitiesFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
@@ -180,8 +180,8 @@ final class FixtureIntegration {
         };
     }
 
-    static IntegrationMessageHandler handler(EventTypeKey key) {
-        return new IntegrationMessageHandler() {
+    static ProviderEventHandler handler(EventTypeKey key) {
+        return new ProviderEventHandler() {
             @Override
             public EventTypeKey key() {
                 return key;

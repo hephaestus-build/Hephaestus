@@ -10,8 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -88,7 +88,8 @@ class DocumentItemSourceTest extends BaseUnitTest {
         readyDocument();
         when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected("Full body")));
         var pinned = source.pin(item, null);
-        assertThat(Objects.requireNonNull(pinned.integration()).instanceKey()).isEqualTo("team-a");
+        assertThat(Objects.requireNonNull(pinned.integration()).providerAccountId())
+                .isEqualTo("team-a");
         var capture = source.capture(pinned, request());
         assertThat(new String(
                         Objects.requireNonNull(capture.files().get(DocumentContentSource.BODY_KEY)),

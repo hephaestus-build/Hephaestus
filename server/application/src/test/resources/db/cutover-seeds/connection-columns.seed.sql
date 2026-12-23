@@ -17,32 +17,33 @@ BEGIN
     IF EXISTS (SELECT FROM information_schema.columns
                WHERE table_schema = 'public' AND table_name = 'connection' AND column_name = 'server_url') THEN
         -- A release that already has the columns writes them itself.
-        INSERT INTO connection (id, workspace_id, kind, instance_key, state, attention_problem, server_url, origin,
-                                gitlab_group_id, github_installation_id, github_app_id, slack_team_id, config)
-        VALUES (971801, 971801, 'GITLAB', 'connection-columns', 'ACTIVE', 'CREDENTIAL_REVOKED',
+        INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, server_url, origin,
+                                gitlab_group_id, github_installation_id, github_app_id, provider_team_id, config)
+        VALUES (971801, 971801, 'GITLAB', 'connection-columns', 'ACTIVE',
                 'https://gitlab.com', 'https://gitlab.com', 9718011, NULL, NULL, NULL, '{"mode": "GITLAB"}'),
-               (971802, 971802, 'GITLAB', 'connection-columns', 'UNINSTALLED', NULL,
+               (971802, 971802, 'GITLAB', 'connection-columns', 'DISCONNECTED',
                 'https://gitlab.com/', 'https://gitlab.com', 9718021, NULL, NULL, NULL,
-                '{"mode": "GITLAB", "webhooksRefusedAt": "2026-12-01T10:00:00Z"}'),
-               (971803, 971803, 'OUTLINE', 'connection-columns', 'UNINSTALLED', NULL,
-                'https://outline.upgrade.test', 'https://outline.upgrade.test', NULL, NULL, NULL, NULL,
+                '{"mode": "GITLAB"}'),
+               (971803, 971803, 'OUTLINE', 'connection-columns', 'DISCONNECTED',
+                'https://outline.upgrade.test', 'https://outline.upgrade.test', NULL, NULL, NULL, 'connection-columns',
                 '{"mode": "OUTLINE"}'),
-               (971804, 971804, 'SLACK', 'T971804', 'UNINSTALLED', NULL,
+               (971804, 971804, 'SLACK', 'T971804', 'DISCONNECTED',
                 NULL, 'https://slack.com', NULL, NULL, NULL, 'T971804',
                 '{"mode": "SLACK", "teamName": "Connection columns"}'),
-               (971805, 971805, 'GITHUB', '9718051', 'UNINSTALLED', NULL,
+               (971805, 971805, 'GITHUB', '9718051', 'DISCONNECTED',
                 'https://github.com', 'https://github.com', NULL, 9718051, 9718052, NULL,
-                '{"mode": "GITHUB_APP", "orgLogin": "connection-columns"}'),
-               (971806, 971806, 'GITLAB', 'connection-columns', 'UNINSTALLED', NULL,
+                '{"mode": "GITHUB_APP"}'),
+               (971806, 971806, 'GITLAB', 'connection-columns', 'DISCONNECTED',
                 'https://gitlab.com', 'https://gitlab.com', 9718061, NULL, NULL, NULL, '{"mode": "GITLAB"}'),
-               (971807, 971807, 'GITHUB', '9718071', 'ACTIVE', NULL,
+               (971807, 971807, 'GITHUB', '9718071', 'ACTIVE',
                 'https://github.com', 'https://github.com', NULL, 9718071, NULL, NULL,
-                '{"mode": "GITHUB_APP", "orgLogin": "connection-columns-971807"}');
-        INSERT INTO connection_hook_registration (id, workspace_id, connection_id, target, route)
+                '{"mode": "GITHUB_APP"}');
+        UPDATE connection SET problems = '{"CREDENTIAL_REFUSED": {"since": null, "revision": 0}}' WHERE id = 971801;
+        INSERT INTO connection_webhook_registration (id, workspace_id, connection_id, target, route)
         VALUES ('00000000-0000-4000-8000-000000971801', 971801, 971801, 'GROUP', NULL),
                ('00000000-0000-4000-8000-000000971802', 971802, 971802, 'PROJECT', NULL),
                ('00000000-0000-4000-8000-000000971803', 971803, 971803, 'SUBSCRIPTION', 'upgrade-route');
-        INSERT INTO connection_hook (id, registration_id, workspace_id, target, project_id, native_id, ownership_hash)
+        INSERT INTO connection_webhook (id, registration_id, workspace_id, target, project_id, native_id, ownership_hash)
         VALUES ('00000000-0000-4000-8000-000000971811', '00000000-0000-4000-8000-000000971801', 971801, 'GROUP',
                 NULL, '8944', NULL),
                ('00000000-0000-4000-8000-000000971812', '00000000-0000-4000-8000-000000971802', 971802, 'PROJECT',

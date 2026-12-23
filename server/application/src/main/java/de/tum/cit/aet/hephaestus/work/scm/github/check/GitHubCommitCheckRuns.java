@@ -2,13 +2,17 @@ package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationSuspendedException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
@@ -33,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -53,9 +58,31 @@ public class GitHubCommitCheckRuns {
 
     private final GitHubGraphQlClientProvider clients;
     private final GitHubSyncProperties syncProperties;
-    private final InstallationTokenProvider tokenProvider;
+    private final GitHubInstallationTokens installationTokens;
+    private final SourceWrites sourceWrites;
 
-    public Optional<HeadCheckRuns> read(long scopeId, String nameWithOwner, String sha) {
+    /**
+     * Gives the runs to {@code store}, in one transaction that holds the connection that the read used. A read that gives
+     * nothing, or whose connection ended, stores nothing. A failure of {@code store} reaches the caller.
+     */
+    public void read(long scopeId, String nameWithOwner, String sha, Consumer<HeadCheckRuns> store) {
+        try {
+            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+            HeadCheckRuns runs = fetch(scopeId, nameWithOwner, sha).orElse(null);
+            if (runs == null) return;
+            sourceWrites.write(grant, () -> {
+                store.accept(runs);
+                return runs;
+            });
+        } catch (ConnectionEndedException e) {
+            log.info(
+                    "Check runs not stored: repoName={}, sha={}, reason=connectionEnded",
+                    sanitizeForLog(nameWithOwner),
+                    sha);
+        }
+    }
+
+    private Optional<HeadCheckRuns> fetch(long scopeId, String nameWithOwner, String sha) {
         var name = GitHubRepositoryNameParser.parse(nameWithOwner).orElse(null);
         if (name == null) return Optional.empty();
         try {
@@ -76,7 +103,7 @@ public class GitHubCommitCheckRuns {
                     response.field("repository.object.statusCheckRollup").toEntity(GHStatusCheckRollup.class);
             GHCheckSuiteConnection suites =
                     response.field("repository.object.checkSuites").toEntity(GHCheckSuiteConnection.class);
-            var runs = toRuns(sha, rollup, suites, tokenProvider.appId(), observedAt);
+            var runs = toRuns(sha, rollup, suites, installationTokens.appId(), observedAt);
             if (runs.isEmpty())
                 log.info(
                         "Check runs not stored: repoName={}, sha={}, reason=noRollup",

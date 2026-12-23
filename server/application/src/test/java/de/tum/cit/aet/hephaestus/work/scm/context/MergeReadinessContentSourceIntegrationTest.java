@@ -5,12 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -827,9 +827,8 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         User author = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gh-dev", github));
         Workspace team = createWorkspace("gh-course", "GH course", "gh-course", AccountType.ORG, author);
-        Connection connection =
-                new Connection(team.getId(), IntegrationKind.GITHUB, "pat", new GitHubPatConfig("gh-course", null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection = new Connection(team.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
         Repository app = repository(github, "gh-course/app");
         monitor(team, app);
@@ -1035,9 +1034,9 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void connect(Workspace target, String serverUrl) {
-        Connection connection = new Connection(
-                target.getId(), IntegrationKind.GITLAB, "GITLAB", new GitLabConfig(serverUrl, 42L, null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection =
+                new Connection(target.getId(), IntegrationKind.GITLAB, new GitLabConfig(serverUrl, 42L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
     }
 

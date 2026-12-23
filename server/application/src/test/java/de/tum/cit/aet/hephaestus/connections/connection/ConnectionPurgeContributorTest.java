@@ -13,16 +13,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ConnectionResources;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
-import de.tum.cit.aet.hephaestus.connections.repair.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
@@ -57,9 +57,6 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
-    private ActiveSyncJobFence activeSyncJobs;
-
-    @Mock
     private PlatformTransactionManager transactionManager;
 
     @Mock
@@ -68,9 +65,9 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     private final ConnectionErasures erasures = mock(ConnectionErasures.class);
     private CredentialBundleConverter credentialConverter;
     private ConnectionLifecycle connectionLifecycle;
-    private final ProviderNames.Registered tools = mock(ProviderNames.Registered.class);
+    private final IntegrationCatalog.Registered tools = mock(IntegrationCatalog.Registered.class);
     private final StaticListableBeanFactory teardowns = new StaticListableBeanFactory();
-    private final ProviderResourceRepairs resourceRepairs = mock(ProviderResourceRepairs.class);
+    private final ProviderResourceOperations resourceOperations = mock(ProviderResourceOperations.class);
     private final ProviderResourceRegistrations resourceRegistrations = mock(ProviderResourceRegistrations.class);
     private Workspace workspace;
 
@@ -82,11 +79,10 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 auditRepository,
                 credentialConverter,
                 eventPublisher,
-                activeSyncJobs,
                 mock(SourceProviderNamespaces.class),
                 Clock.systemUTC(),
                 mock(ConnectionResources.class),
-                resourceRepairs,
+                resourceOperations,
                 resourceRegistrations,
                 erasures,
                 tools);
@@ -101,7 +97,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     }
 
     @Test
-    void purge_recordsRemovalBeforeScrubbingCredentialsWithoutConsultingTheSyncFence() throws Exception {
+    void purge_recordsRemovalBeforeScrubbingCredentials() throws Exception {
         Connection connection = activeConnectionWithCredentials();
         when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
         AtomicBoolean tornDownWithCredentials = new AtomicBoolean();
@@ -116,9 +112,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
 
         assertThat(tornDownWithCredentials).isTrue();
         verify(erasures).erase(erasureRef(connection));
-        assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(connection.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
-        verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong(), anyLong());
     }
 
     @Test
@@ -132,7 +127,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("cannot record removal intent");
 
-        assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(connection.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
         verify(erasures, never()).erase(any());
     }
@@ -144,7 +139,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
 
         contributor(List.of()).deleteWorkspaceData(WORKSPACE_ID);
 
-        assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(connection.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
         // Recovery could not disconnect it again without the strategy; the workspace purge fact covers its data.
         verify(erasures, never()).erase(any());
@@ -153,7 +148,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @Test
     void purge_skipsAlreadyUninstalledConnections() throws Exception {
         Connection connection = activeConnectionWithCredentials();
-        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
 
         contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
@@ -192,16 +187,44 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         verify(auditRepository, never()).deleteAllByWorkspaceId(anyLong());
     }
 
-    /** A disconnected connection that keeps its credential, and a teardown that fails with {@code fault}. */
+    /** A disconnected connection that keeps its credential, and a removal that fails with {@code fault}. */
     private void pendingRemoval(@Nullable RuntimeException fault) throws Exception {
         Connection connection = activeConnectionWithCredentials();
-        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
-        connection.requestProviderTeardown(Instant.EPOCH);
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connection.requestProviderResourceCleanup(Instant.EPOCH);
         when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
         if (fault == null) return;
-        var teardown = mock(ProviderTeardown.class);
-        doThrow(fault).when(teardown).tearDownForErasure(connection);
-        teardowns.addBean("providerTeardown", teardown);
+        var removal = mock(ConnectionProviderResourceCleanup.class);
+        doThrow(fault).when(removal).removeForErasure(connection);
+        teardowns.addBean("providerResourceCleanup", removal);
+    }
+
+    @Test
+    void purge_erasesTheDataOfARemovedConnectionAndLeavesNoDate() throws Exception {
+        Connection connection = removedConnection();
+
+        contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
+
+        verify(erasures).erase(erasureRef(connection));
+        assertThat(connection.getEraseAfter()).isNull();
+    }
+
+    @Test
+    void purge_leavesNoDateWhenTheProviderOfARemovedConnectionIsTurnedOff() throws Exception {
+        Connection connection = removedConnection();
+
+        contributor(List.of()).deleteWorkspaceData(WORKSPACE_ID);
+
+        assertThat(connection.getEraseAfter()).isNull();
+        verify(erasures, never()).erase(any());
+    }
+
+    private Connection removedConnection() throws Exception {
+        Connection connection = activeConnectionWithCredentials();
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connection.keepDataUntil(Instant.parse("2026-11-10T12:00:00Z"));
+        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
+        return connection;
     }
 
     private ConnectionPurgeContributor contributor(List<ConnectionStrategy> strategies) {
@@ -210,23 +233,26 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 auditRepository,
                 connectionLifecycle,
                 erasures,
-                teardowns.getBeanProvider(ProviderTeardown.class),
+                teardowns.getBeanProvider(ConnectionProviderResourceCleanup.class),
                 new ConnectionStrategies(strategies),
                 tools);
     }
 
-    private static IntegrationRef erasureRef(Connection connection) {
-        return new IntegrationRef(
-                connection.getKind(), connection.getWorkspaceId(), connection.getInstanceKey(), connection.getId());
+    private static WorkspaceConnectionRef erasureRef(Connection connection) {
+        return new WorkspaceConnectionRef(
+                connection.getKind(),
+                connection.getWorkspaceId(),
+                connection.getProviderAccountId(),
+                connection.getId());
     }
 
     private Connection activeConnectionWithCredentials() throws Exception {
         Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         Field id = Connection.class.getDeclaredField("id");
         id.setAccessible(true);
         id.set(connection, 55L);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken("ghp-secret", null), credentialConverter);
         lenient()
                 .when(connectionRepository.findByIdAndWorkspaceId(55L, WORKSPACE_ID))

@@ -51,7 +51,7 @@
 					"title": "Wait p95, per provider",
 					"description": "From the receipt to the first handling. The alert bound is 5 minutes.",
 					"expr": [
-						"histogram_quantile(0.95, sum by (le, kind) (rate(integration_message_lag_seconds_bucket{job=\"hephaestus\"}[5m])))"
+						"histogram_quantile(0.95, sum by (le, kind) (rate(integration_event_lag_seconds_bucket{job=\"hephaestus\"}[5m])))"
 					],
 					"alias": ["{{kind}}"],
 					"unit": "s",
@@ -62,7 +62,7 @@
 					"title": "Handling p95, per provider",
 					"description": "The handling of one delivery.",
 					"expr": [
-						"histogram_quantile(0.95, sum by (le, kind) (rate(integration_message_process_duration_seconds_bucket{job=\"hephaestus\"}[5m])))"
+						"histogram_quantile(0.95, sum by (le, kind) (rate(integration_event_process_duration_seconds_bucket{job=\"hephaestus\"}[5m])))"
 					],
 					"alias": ["{{kind}}"],
 					"unit": "s",
@@ -78,8 +78,8 @@
 					"title": "Events that wait in the inbox",
 					"description": "Queued and leased, per provider.",
 					"expr": [
-						"max by (provider) (integration_consumer_backlog{job=\"hephaestus\",state=\"QUEUED\"})",
-						"max by (provider) (integration_consumer_backlog{job=\"hephaestus\",state=\"LEASED\"})"
+						"max by (provider) (integration_inbox_backlog{job=\"hephaestus\",state=\"QUEUED\"})",
+						"max by (provider) (integration_inbox_backlog{job=\"hephaestus\",state=\"LEASED\"})"
 					],
 					"alias": ["{{provider}} queued", "{{provider}} leased"],
 					"showLegend": true,
@@ -88,9 +88,7 @@
 				{
 					"title": "Oldest due event",
 					"description": "Per provider. 0 when no event is due.",
-					"expr": [
-						"max by (provider) (integration_consumer_oldest_due_seconds{job=\"hephaestus\"})"
-					],
+					"expr": ["max by (provider) (integration_inbox_oldest_due_seconds{job=\"hephaestus\"})"],
 					"alias": ["{{provider}}"],
 					"unit": "s",
 					"showLegend": true,
@@ -100,8 +98,8 @@
 					"title": "Retries and dead letters, per hour",
 					"description": "A retry waits for its backoff. A dead letter waits for an administrator's replay.",
 					"expr": [
-						"sum(increase(integration_consumer_retry_total{job=\"hephaestus\"}[1h]))",
-						"sum(increase(integration_consumer_poison_total{job=\"hephaestus\"}[1h]))"
+						"sum(increase(integration_inbox_retry_total{job=\"hephaestus\"}[1h]))",
+						"sum(increase(integration_inbox_dead_letters_total{job=\"hephaestus\"}[1h]))"
 					],
 					"alias": ["retry", "dead letter"],
 					"showLegend": true,
@@ -111,7 +109,7 @@
 					"title": "Dead letters",
 					"description": "Per provider, until their retention ends.",
 					"expr": [
-						"max by (provider) (integration_consumer_backlog{job=\"hephaestus\",state=\"DEAD\"})"
+						"max by (provider) (integration_inbox_backlog{job=\"hephaestus\",state=\"DEAD\"})"
 					],
 					"alias": ["{{provider}}"],
 					"showLegend": true,

@@ -111,6 +111,7 @@ export function RestoreBarrierCard({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the held sends"
+						retrySubject="held sends"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -137,7 +138,11 @@ function ReadyBarrier({
 	return (
 		<div className="flex flex-col gap-4">
 			{state.refreshFailure !== undefined && (
-				<QueryErrorAlert title="This list may be out of date" {...state.refreshFailure} />
+				<QueryErrorAlert
+					title="This list may be out of date"
+					retrySubject="held sends"
+					{...state.refreshFailure}
+				/>
 			)}
 			<AlertRegion>{outcome !== undefined && <ChangeOutcome outcome={outcome} />}</AlertRegion>
 			{barrier.state === "NONE" ? (

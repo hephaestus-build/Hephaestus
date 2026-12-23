@@ -5,13 +5,14 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 
+import { DISCONNECT_EFFECTS } from "./disconnect-fixtures";
 import { OutlineConnectCard } from "./outline/OutlineConnectCard";
 import { WorkspaceGitLabDisconnect } from "./WorkspaceGitLabDisconnect";
 import { WorkspaceSlackConnectionSettings } from "./WorkspaceSlackConnectionSettings";
 
 afterEach(cleanup);
 
-type OnDisconnect = (target: DisconnectTarget) => Promise<void>;
+type OnDisconnect = (target: DisconnectTarget) => void;
 
 const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) => ReactNode }[] = [
 	{
@@ -19,6 +20,7 @@ const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) 
 		page: (target, onDisconnect) => (
 			<WorkspaceGitLabDisconnect
 				target={target}
+				disconnectEffects={DISCONNECT_EFFECTS.GITLAB}
 				onDisconnect={onDisconnect}
 				isDisconnecting={false}
 			/>
@@ -33,6 +35,7 @@ const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) 
 				onReconnect={vi.fn()}
 				reconnectPending={false}
 				disconnectTarget={target}
+				disconnectEffects={DISCONNECT_EFFECTS.SLACK}
 				onDisconnect={onDisconnect}
 				disconnectPending={false}
 			/>
@@ -47,9 +50,8 @@ const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) 
 				onConnect={vi.fn()}
 				onReplaceToken={async () => true}
 				disconnectTarget={target}
-				onDisconnect={(confirmed) => {
-					void onDisconnect(confirmed);
-				}}
+				disconnectEffects={DISCONNECT_EFFECTS.OUTLINE}
+				onDisconnect={onDisconnect}
 			/>
 		),
 	},
@@ -59,7 +61,7 @@ it.each(pages)(
 	"confirms the $name connection that the dialog opened with, also after a refresh",
 	async ({ name, page }) => {
 		const user = userEvent.setup();
-		const onDisconnect = vi.fn<OnDisconnect>(async () => undefined);
+		const onDisconnect = vi.fn<OnDisconnect>();
 		const read = { connectionId: 7, etag: '"1"' };
 		const { rerender } = render(page(read, onDisconnect));
 		await user.click(screen.getByRole("button", { name: `Disconnect ${name}…` }));

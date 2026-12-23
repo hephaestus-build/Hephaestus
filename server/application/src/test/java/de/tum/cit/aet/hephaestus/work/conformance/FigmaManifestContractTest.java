@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.figma.manifest.FigmaManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationFrameworkBootstrap;
@@ -42,7 +42,7 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
 
         var rows = mock(ConnectionRepository.class);
         var kind = manifest().kind();
-        var stored = new ConnectionRepository.WorkspaceConfigRow(7L, kind, new FigmaConfig());
+        var stored = new ConnectionRepository.WorkspaceConfigRow(7L, kind, new FigmaConfig(null));
         when(rows.findActiveWorkspaceConfigs(List.of(7L))).thenReturn(List.of(stored));
         assertThat(new ConnectionQuery(rows).hasActiveSourceInstance(7L, kind, "https://www.figma.com"))
                 .isFalse();

@@ -1,22 +1,22 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
-import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ConnectionResources;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
+import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.repair.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
@@ -43,12 +43,11 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private final ConnectionAuditRepository auditRepository;
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher eventPublisher;
-    private final ActiveSyncJobFence activeSyncJobs;
     private final SourceProviderNamespaces sourceNamespaces;
-    private final ProviderNames.Registered tools;
+    private final IntegrationCatalog.Registered tools;
     private final Clock clock;
     private final ConnectionResources resources;
-    private final ProviderResourceRepairs resourceRepairs;
+    private final ProviderResourceOperations resourceOperations;
     private final ProviderResourceRegistrations resourceRegistrations;
     private final ConnectionErasures erasures;
     private final ConnectionLifecycleEffects lifecycleEffects;
@@ -61,23 +60,21 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             ConnectionAuditRepository auditRepository,
             CredentialBundleConverter credentialConverter,
             ApplicationEventPublisher eventPublisher,
-            ActiveSyncJobFence activeSyncJobs,
             SourceProviderNamespaces sourceNamespaces,
             Clock clock,
             ConnectionResources resources,
-            ProviderResourceRepairs resourceRepairs,
+            ProviderResourceOperations resourceOperations,
             ProviderResourceRegistrations resourceRegistrations,
             ConnectionErasures erasures,
-            ProviderNames.Registered tools) {
+            IntegrationCatalog.Registered tools) {
         this.connectionRepository = connectionRepository;
         this.auditRepository = auditRepository;
         this.credentialConverter = credentialConverter;
         this.eventPublisher = eventPublisher;
-        this.activeSyncJobs = activeSyncJobs;
         this.sourceNamespaces = sourceNamespaces;
         this.clock = clock;
         this.resources = resources;
-        this.resourceRepairs = resourceRepairs;
+        this.resourceOperations = resourceOperations;
         this.resourceRegistrations = resourceRegistrations;
         this.erasures = erasures;
         this.tools = tools;
@@ -86,11 +83,16 @@ public class ConnectionLifecycle implements ProviderUninstalls {
 
     /**
      * Connects with a credential that the strategy checked. The result of that check is the authority to connect a
-     * connection again that ended, so it must be about the instance of {@code connection}.
+     * connection again that ended, so it must be about the account of {@code connection}.
      */
     @Transactional
     public Connection connect(Connection connection, ConnectInitiation.Inline checked, @Nullable Long accountId) {
-        requireSameInstance(connection, checked.instanceKey());
+        boolean same = switch (checked) {
+            case ConnectInitiation.Install install ->
+                isAccountOf(connection, install.config().providerAccountId());
+            case ConnectInitiation.ReconnectSource reconnect -> reconnect.connectionId() == connection.getId();
+        };
+        if (!same) throw anotherAccount(connection);
         return activate(
                 connection,
                 Cause.byAccount(
@@ -106,7 +108,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     @Transactional
     public Connection connect(
             Connection connection, ConnectFinalization.Completed confirmed, @Nullable Long accountId) {
-        requireSameInstance(connection, confirmed.instanceKey());
+        if (!isAccountOf(connection, confirmed.providerAccountId())) throw anotherAccount(connection);
         return activate(
                 connection,
                 Cause.byAccount(
@@ -124,60 +126,49 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         return activate(connection, cause, ConnectAuthority.NONE);
     }
 
-    private static void requireSameInstance(Connection connection, String instanceKey) {
-        if (!instanceKey.equals(connection.getInstanceKey())) {
-            throw new IllegalArgumentException(
-                    "The provider confirmed another instance than the one of connection " + connection.getId());
-        }
+    private static boolean isAccountOf(Connection connection, @Nullable String confirmed) {
+        return confirmed != null && confirmed.equals(connection.getProviderAccountId());
+    }
+
+    private static IllegalArgumentException anotherAccount(Connection connection) {
+        return new IllegalArgumentException(
+                "The provider confirmed another account than the one of connection " + connection.getId());
     }
 
     /**
-     * Ends the connection because the workspace now uses another one. It does not wait for a running sync, which fails
-     * on its own: the caller has no person who can try again.
+     * Ends the connection because the workspace now uses another one.
      *
      * @return whether this call ended it
      */
     @Transactional
     public boolean replace(Connection connection, Cause cause) {
-        return end(connection, cause, Ending.REPLACED, locked -> {}, locked -> {});
+        return end(connection, cause, Ending.REPLACED, locked -> {}, locked -> {}, null);
     }
 
     /**
-     * Admin-initiated disconnect: the one door that refuses to uninstall out from under a running sync.
+     * An admin's disconnect. A running sync never refuses it. The end waits only for a write that the sync has begun, stops
+     * the job, and refuses every later write of it.
      *
-     * <p>That check trades availability for tidiness. It is acceptable when an admin clicked a button and can be told
-     * "retry", never for erasure or a vendor-driven uninstall.
+     * <p>This is the first of two steps, and no erasure of another module can fail it. It ends the access, prepares the
+     * removal at a provider from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then erases
+     * in a second transaction, and again after a failure. Both the erasure and the removal run only after this commits,
+     * so a rolled-back disconnect erases nothing and never touches the provider.
      *
-     * <p>It cannot wedge. Under the connection's lifecycle lock we first reap leases the hourly sweep
-     * hasn't reached (so a job stranded by a pod crash frees the connection in minutes, not an hour —
-     * the same inline reap "Sync now" already does), then request the surviving job's cancellation and
-     * report it as a 409 naming that job id. The cancel request is durable even though we throw
-     * ({@code noRollbackFor}), so this is a "retry in a moment", not a dead end: the runner aborts and
-     * the admin's next click succeeds.
-     *
-     * <p>Once the fence and the state check have passed, and while the row lock is still held,
-     * {@link ConnectionErasures} erases the integration's local data in this transaction. An erase failure propagates
-     * and rolls everything back, leaving the connection ACTIVE with its credentials so the admin can
-     * retry. Provider teardown is prepared from the stored credentials before they are cleared, but runs
-     * only after the transition commits, so a rolled-back disconnect never touches the provider. It is
-     * best effort: an unreachable provider must not keep an erased workspace connected.
+     * <p>A connection that ended before and whose data waits for its date becomes due now. A repeat changes nothing.
      *
      * @param strategy absent if this instance does not run the integration. Only a kind that stores no data of its own
      *                 can end without it
-     * @param admit    may refuse the connection by throwing. It sees the row under the lifecycle lock, before a running
-     *                 job is asked to stop and before anything is erased
+     * @param admit    may refuse the connection by throwing. It sees the row under the lifecycle lock
      * @return whether this call ended it
-     * @throws ConnectionBusyException 409 — a sync job still holds the connection; its cancellation has
-     *                                 been requested, so retrying shortly will succeed
      */
-    @Transactional(noRollbackFor = ConnectionBusyException.class)
+    @Transactional
     public boolean disconnect(
             Connection connection, Cause cause, @Nullable ConnectionStrategy strategy, Consumer<Connection> admit) {
         return disconnectAdmitted(connection, cause, strategy, admit);
     }
 
     /** As {@link #disconnect(Connection, Cause, ConnectionStrategy, Consumer)}, for a caller with no condition. */
-    @Transactional(noRollbackFor = ConnectionBusyException.class)
+    @Transactional
     public boolean disconnect(Connection connection, Cause cause, @Nullable ConnectionStrategy strategy) {
         return disconnectAdmitted(connection, cause, strategy, locked -> {});
     }
@@ -185,48 +176,116 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private boolean disconnectAdmitted(
             Connection connection, Cause cause, @Nullable ConnectionStrategy strategy, Consumer<Connection> admit) {
         if (strategy != null) {
-            return end(connection, cause, Ending.DISCONNECTED, admit, locked -> erasures.erase(locked.toRef()));
+            return end(connection, cause, Ending.DISCONNECTED, admit, locked -> {}, clock.instant());
         }
         if (tools.connectableKinds().contains(connection.getKind())) {
             throw new ConnectionModeConflictException(
                     "We could not disconnect this integration because it is turned off on this instance. "
                             + "Ask your instance operator to turn it on, then disconnect again.");
         }
-        return end(connection, cause, Ending.READER_DISCONNECTED, admit, locked -> {});
+        return end(connection, cause, Ending.READER_DISCONNECTED, admit, locked -> {}, null);
     }
 
     /**
-     * Ends the connection for a mandatory erasure, which no sync job may delay. {@code erase} runs in this transaction
-     * under the lifecycle lock, before the connection loses its source authority or credentials. Its failure rolls
-     * everything back.
+     * Ends the connection for a workspace purge or a recovery, which repeat until they succeed. {@code erase} runs in
+     * this one transaction under the lifecycle lock. Its failure rolls everything back. A
+     * connection that ended before and whose data is still stored is erased too.
      *
      * @return whether this call ended it
      */
     @Transactional
     public boolean disconnectForErasure(Connection connection, Cause cause, Runnable erase) {
-        return end(connection, cause, Ending.ERASED, locked -> {}, locked -> erase.run());
+        return disconnectAndErase(connection, cause, erase);
     }
 
-    /** As {@link #disconnectForErasure(Connection, Cause, Runnable)}, if another step of the caller erases the data. */
+    private boolean disconnectAndErase(Connection connection, Cause cause, Runnable erase) {
+        if (end(connection, cause, Ending.ERASED, locked -> {}, locked -> erase.run(), null)) return true;
+        // The call above refreshed the row and holds its lock.
+        Connection ended = ended(connection);
+        if (ended.getEraseAfter() != null) {
+            erase.run();
+            writeHistory(ended, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
+            ended.finishErasure();
+            connectionRepository.save(ended);
+        }
+        return false;
+    }
+
+    /**
+     * As {@link #disconnectForErasure(Connection, Cause, Runnable)}, if another step of the caller erases the data. The
+     * connection keeps no date, so no later pass erases or records anything for it.
+     */
     @Transactional
     public boolean disconnectForErasure(Connection connection, Cause cause) {
-        return end(connection, cause, Ending.ERASED, locked -> {}, locked -> {});
+        return disconnectAndErase(connection, cause, () -> {});
     }
 
     /**
      * The provider no longer accepts the credential that {@code refused} names. A reconnect after that answer changes
-     * the credential, so this compares it under the row lock and asks the caller to check again.
+     * the credential, so this compares it under the row lock and asks the caller to check again. The credential goes now,
+     * and the local data stays until {@code eraseAfter}.
      *
-     * @return whether this call ended the connection. Only then may the caller erase its data
+     * @return whether this call ended the connection
      */
     @Transactional
-    public boolean uninstallFromProvider(Connection connection, Cause cause, ConnectionGrant refused) {
-        return end(connection, cause, Ending.CREDENTIAL_REFUSED, locked -> {}, locked -> {
-            if (!refused.equals(locked.grant())) {
-                throw new OptimisticLockingFailureException(
-                        "Connection " + locked.getId() + " changed after the provider refused its credential");
-            }
-        });
+    public boolean uninstallFromProvider(
+            Connection connection, Cause cause, ConnectionFencingToken refused, Instant eraseAfter) {
+        return end(
+                connection,
+                cause,
+                Ending.CREDENTIAL_REFUSED,
+                locked -> {},
+                locked -> {
+                    if (!refused.equals(locked.fencingToken())) {
+                        throw new OptimisticLockingFailureException(
+                                "Connection " + locked.getId() + " changed after the provider refused its credential");
+                    }
+                },
+                eraseAfter);
+    }
+
+    /**
+     * Ends again a connection that had ended before a database restore brought it back. A restored row whose data still
+     * waits takes this date. A row that ended without a date has no data that waits, so it stays as it is.
+     *
+     * @param removalOwed whether the end also has to remove what the connection installed at the provider. The restored
+     *                    credential stays only for that, as after a disconnect. Otherwise it goes now
+     * @return whether it changed the connection
+     */
+    @Transactional
+    public boolean endAgain(Connection restored, Cause cause, Instant eraseAfter, boolean removalOwed) {
+        Ending ending = removalOwed ? Ending.DISCONNECTED_BEFORE_RESTORE : Ending.CREDENTIAL_REFUSED;
+        if (end(restored, cause, ending, locked -> {}, locked -> {}, eraseAfter)) return true;
+        Connection waiting = ended(restored);
+        Instant stored = waiting.getEraseAfter();
+        if (stored == null || stored.equals(eraseAfter)) return false;
+        waiting.keepDataUntil(eraseAfter);
+        connectionRepository.save(waiting);
+        return true;
+    }
+
+    /**
+     * An admin had connected the connection again before a database restore brought it back as ended. Its data waits until
+     * {@code eraseAfter} at the earliest, so an admin can connect it again. A connection that did not end, or whose data
+     * does not wait, stays as it is.
+     *
+     * @return whether it changed the date
+     */
+    @Transactional
+    public boolean keepAgain(Connection restored, Instant eraseAfter) {
+        connectionRepository.acquireLifecycleLock(restored.getId(), restored.getWorkspaceId());
+        Connection waiting = ended(restored);
+        Instant stored = waiting.getEraseAfter();
+        if (stored == null || !stored.isBefore(eraseAfter)) return false;
+        waiting.keepDataUntil(eraseAfter);
+        connectionRepository.save(waiting);
+        return true;
+    }
+
+    private Connection ended(Connection connection) {
+        return connectionRepository
+                .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
+                .orElseThrow(() -> new EntityNotFoundException("Connection", connection.getId()));
     }
 
     @Override
@@ -234,49 +293,43 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     public boolean record(
             long workspaceId,
             IntegrationKind kind,
-            String instanceKey,
+            String providerAccountId,
             String eventType,
             String correlationId,
             String detail) {
         return connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
+                .findByProviderAccount(workspaceId, kind, providerAccountId)
                 .filter(connection -> end(
                         connection,
                         new Cause(eventType, "PROVIDER", kind.name(), correlationId, detail),
                         Ending.REMOVED_AT_PROVIDER,
                         locked -> {},
-                        locked -> {}))
+                        locked -> {},
+                        null))
                 .isPresent();
     }
 
     /** The ways to end a connection. All take the same locks in the same order. */
     private enum Ending {
-        DISCONNECTED(RunningSync.REFUSES, Footprint.KEPT_UNTIL_REMOVED),
+        DISCONNECTED(Footprint.KEPT_UNTIL_REMOVED),
+        DISCONNECTED_BEFORE_RESTORE(Footprint.KEPT_UNTIL_REMOVED),
         /** The kind keeps no credential and creates nothing at the provider. */
-        READER_DISCONNECTED(RunningSync.REFUSES, Footprint.RELEASED),
-        ERASED(RunningSync.FAILS_ON_ITS_OWN, Footprint.RELEASED_WITH_REMOVAL),
-        REMOVED_AT_PROVIDER(RunningSync.FAILS_ON_ITS_OWN, Footprint.RELEASED_WITH_REMOVAL),
-        CREDENTIAL_REFUSED(RunningSync.FAILS_ON_ITS_OWN, Footprint.RELEASED),
-        REPLACED(RunningSync.FAILS_ON_ITS_OWN, Footprint.RELEASED);
+        READER_DISCONNECTED(Footprint.RELEASED),
+        ERASED(Footprint.RELEASED_WITH_REMOVAL),
+        REMOVED_AT_PROVIDER(Footprint.RELEASED_WITH_REMOVAL),
+        CREDENTIAL_REFUSED(Footprint.RELEASED),
+        REPLACED(Footprint.RELEASED);
 
-        private final RunningSync runningSync;
         private final Footprint footprint;
 
-        Ending(RunningSync runningSync, Footprint footprint) {
-            this.runningSync = runningSync;
+        Ending(Footprint footprint) {
             this.footprint = footprint;
         }
     }
 
-    private enum RunningSync {
-        /** The job is asked to stop, and the person tries again. */
-        REFUSES,
-        FAILS_ON_ITS_OWN
-    }
-
     /** What the connection holds at the provider, and the credential that can remove it. */
     private enum Footprint {
-        /** {@link ProviderTeardown} removes it at the provider with the credential, and then here. */
+        /** {@link ConnectionProviderResourceCleanup} removes it at the provider with the credential, and then here. */
         KEPT_UNTIL_REMOVED,
         /** Its removal is recorded, and the credential goes now. */
         RELEASED_WITH_REMOVAL,
@@ -290,18 +343,20 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         var credential = resources.retainedCredential(requested);
         long seenGeneration = requested.getLifecycleGeneration();
         var identities = resources.held(requested, credential);
-        resourceRepairs.requireAdoptableChange(requested, requested.getConfig(), credential);
+        resourceOperations.requireAdoptableChange(requested, requested.getConfig(), credential);
         Connection connection = lockCurrent(requested, identities, locked -> {});
-        if (connection.getState() == IntegrationState.ACTIVE) return connection;
+        if (connection.getState() == ConnectionState.ACTIVE) return connection;
         requireSeen(connection, seenGeneration);
         connection.requireConnectable(authority);
+        requireNothingToErase(connection.getWorkspaceId(), connection.getKind(), connection.getProviderAccountId());
         resourceRegistrations.forgetHooks(connection);
         sourceNamespaces.ensure(connection.getKind(), connection.getConfig());
         writeHistory(
                 connection,
-                connection.isNeverConnected() ? null : IntegrationState.UNINSTALLED,
-                IntegrationState.ACTIVE,
+                connection.isNeverConnected() ? null : ConnectionState.DISCONNECTED,
+                ConnectionState.ACTIVE,
                 cause);
+        if (connection.getEraseAfter() != null) erasures.recordKept(connection.getWorkspaceId(), connection.getId());
         // The column keeps microseconds, and an event is compared with the stored value.
         connection.connect(authority, clock.instant().truncatedTo(ChronoUnit.MICROS));
         connection.finishProviderCredentialRetention();
@@ -313,48 +368,79 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     /**
      * @param admit may refuse the locked row, also if it already ended
      * @param beforeEnding checks or erases under the row lock, once only it can still stop the ending
+     * @param eraseAfter when a later transaction may erase the local data; null if this ending leaves none to erase
      */
     private boolean end(
             Connection requested,
             Cause cause,
             Ending ending,
             Consumer<Connection> admit,
-            Consumer<Connection> beforeEnding) {
+            Consumer<Connection> beforeEnding,
+            @Nullable Instant eraseAfter) {
         long workspaceId = requested.getWorkspaceId();
         long seenGeneration = requested.getLifecycleGeneration();
         List<Resource> identities = resources.held(requested);
-        resourceRepairs.coordinateEnding(workspaceId, identities);
+        resourceOperations.coordinateEnding(workspaceId, identities);
         Connection connection = lockCurrent(requested, identities, admit);
         long connectionId = connection.getId();
-        if (connection.getState() == IntegrationState.UNINSTALLED) {
-            erasures.confirmPending(workspaceId, connectionId);
+        if (connection.getState() == ConnectionState.DISCONNECTED) {
+            if (ending == Ending.DISCONNECTED) eraseSooner(connection, cause, Objects.requireNonNull(eraseAfter));
+            if (connection.getEraseAfter() == null) erasures.confirmPending(workspaceId, connectionId);
             log.debug("Connection {} already ended, no-op", connectionId);
             return false;
         }
         requireSeen(connection, seenGeneration);
-        if (ending.runningSync == RunningSync.REFUSES) {
-            activeSyncJobs.requestCancelForTeardown(workspaceId, connectionId).ifPresent(activeJobId -> {
-                throw new ConnectionBusyException(connectionId, activeJobId);
-            });
-        }
         // Reads the credential, the provider ids and the stored resources, so it comes before an erasure.
         if (ending.footprint != Footprint.RELEASED) resourceRegistrations.requestRemoval(connection);
         beforeEnding.accept(connection);
-        writeHistory(connection, IntegrationState.ACTIVE, IntegrationState.UNINSTALLED, cause);
+        writeHistory(connection, ConnectionState.ACTIVE, ConnectionState.DISCONNECTED, cause);
         connection.end();
+        if (eraseAfter != null) connection.keepDataUntil(eraseAfter);
         if (ending.footprint == Footprint.KEPT_UNTIL_REMOVED) {
-            connection.requestProviderTeardown(clock.instant());
-            connection.markProviderRepairCaptured();
+            connection.requestProviderResourceCleanup(clock.instant());
+            connection.markProviderOperationCaptured();
         } else {
             resourceRegistrations.forgetHooks(connection);
             connection.releaseProviderFootprint(credentialConverter);
         }
         Connection saved = connectionRepository.save(connection);
+        if (eraseAfter != null) {
+            erasures.recordEnd(workspaceId, connectionId, eraseAfter, ending.footprint != Footprint.RELEASED);
+            eventPublisher.publishEvent(
+                    new ConnectionLifecycleEvent.Removed(connectionId, workspaceId, saved.getKind()));
+        }
         if (ending.footprint == Footprint.KEPT_UNTIL_REMOVED) {
-            eventPublisher.publishEvent(new ProviderTeardownRequested(connectionId, workspaceId));
+            eventPublisher.publishEvent(new ConnectionProviderResourceCleanupRequested(connectionId, workspaceId));
         }
         lifecycleEffects.deactivated(saved);
         return true;
+    }
+
+    /** An admin does not wait for the date of a connection that its provider removed. */
+    private void eraseSooner(Connection ended, Cause cause, Instant now) {
+        Instant eraseAfter = ended.getEraseAfter();
+        if (eraseAfter == null || !eraseAfter.isAfter(now)) return;
+        writeHistory(ended, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
+        ended.keepDataUntil(now);
+        erasures.recordEnd(ended.getWorkspaceId(), ended.getId(), now, false);
+        connectionRepository.save(ended);
+    }
+
+    /**
+     * The owners erase by workspace, so data that waits for its erasure blocks a new connection of the same family. The
+     * same instance keeps its data when it returns before the date.
+     *
+     * @throws ConnectionDataKeptException while such data is stored
+     */
+    public void requireNothingToErase(long workspaceId, IntegrationKind kind, @Nullable String providerAccountId) {
+        Instant now = clock.instant();
+        for (Connection ended : connectionRepository.findByWorkspaceId(workspaceId)) {
+            Instant eraseAfter = ended.getEraseAfter();
+            if (eraseAfter == null || ended.getKind().family() != kind.family()) continue;
+            if (!eraseAfter.isAfter(now)) throw ConnectionDataKeptException.erasing();
+            if (ended.getKind() != kind || !Objects.equals(ended.getProviderAccountId(), providerAccountId))
+                throw ConnectionDataKeptException.otherInstance();
+        }
     }
 
     /** The row as it is now, under the lifecycle lock. The caller's instance can be stale, so it is never changed. */
@@ -374,7 +460,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         // Before the comparison of provider resources: a reconnect changes those too, and the caller then has to read
         // the connection again, not send the same request again.
         admit.accept(connection);
-        resourceRepairs.requireCoordinated(identities, resources.held(connection));
+        resourceOperations.requireCoordinated(identities, resources.held(connection));
         return connection;
     }
 
@@ -386,8 +472,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         }
     }
 
-    private void writeHistory(
-            Connection connection, @Nullable IntegrationState from, IntegrationState to, Cause cause) {
+    private void writeHistory(Connection connection, @Nullable ConnectionState from, ConnectionState to, Cause cause) {
         auditRepository.save(ConnectionAudit.of(connection, from, to, cause));
     }
 

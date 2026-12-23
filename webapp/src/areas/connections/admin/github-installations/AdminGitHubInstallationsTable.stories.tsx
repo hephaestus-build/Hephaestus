@@ -1,34 +1,34 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { GitHubInstallationRequest } from "@/api/types.gen";
+import type { GitHubInstallation } from "@/api/types.gen";
 import { STORY_NOW } from "@/stories/story-clock";
 
 import { AdminGitHubInstallationsTable } from "./AdminGitHubInstallationsTable";
 
 const at = new Date(STORY_NOW);
 
-const pending: GitHubInstallationRequest = {
+const pending: GitHubInstallation = {
 	installationId: 101,
 	accountLogin: "octo-org",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "PENDING",
 	receivedAt: at,
 };
 
-const declined: GitHubInstallationRequest = {
+const declined: GitHubInstallation = {
 	installationId: 102,
 	accountLogin: "mona",
-	accountKind: "USER",
+	accountType: "USER",
 	status: "DECLINED",
 	receivedAt: at,
 	decidedAt: at,
 };
 
-const adopted: GitHubInstallationRequest = {
+const adopted: GitHubInstallation = {
 	installationId: 103,
 	accountLogin: "design-lab",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "ADOPTED",
 	receivedAt: at,
 	decidedAt: at,
@@ -36,18 +36,18 @@ const adopted: GitHubInstallationRequest = {
 };
 
 /** A personal account's adopted installation whose workspace was deleted: its login is removed. */
-const removedPersonalAccount: GitHubInstallationRequest = {
+const removedPersonalAccount: GitHubInstallation = {
 	installationId: 105,
-	accountKind: "USER",
+	accountType: "USER",
 	status: "ADOPTED",
 	receivedAt: at,
 	decidedAt: at,
 };
 
-const adoptedWorkspaceDeleted: GitHubInstallationRequest = {
+const adoptedWorkspaceDeleted: GitHubInstallation = {
 	installationId: 104,
 	accountLogin: "old-course",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "ADOPTED",
 	receivedAt: at,
 	decidedAt: at,

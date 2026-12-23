@@ -14,7 +14,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -261,7 +261,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                                     "integration.mirror.write.conflict",
                                     "error.type",
                                     ObjectOptimisticLockingFailureException.class.getName(),
-                                    "integration.scope.id",
+                                    "workspace.id",
                                     SCOPE_ID));
                     assertThat(event.getArgumentArray()).isNullOrEmpty();
                 });

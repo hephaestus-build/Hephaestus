@@ -62,6 +62,7 @@ The binding ends when the transaction commits or rolls back.
 
 `PersonTableRlsCompletenessTest` checks each owner policy against the migrated schema.
 The changelog check refuses additions to `legacy-owner-policies.txt`.
+If a migration renames a table on that list, change its name there.
 Remove an older table from that list when you add its policy.
 
 For `card_command`, the card read binds the workspace of the person's authorized feedback.

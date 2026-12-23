@@ -72,7 +72,7 @@ final class PersonErasureAllStoresFixture {
                 person.provider(),
                 "provider_user_key",
                 "42",
-                "team_key",
+                "provider_team_id",
                 "",
                 "kind",
                 "HIDE_PUBLIC");

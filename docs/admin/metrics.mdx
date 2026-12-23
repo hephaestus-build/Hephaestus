@@ -568,10 +568,11 @@ The `job` label below names the job.
 | `privacy_job_completed_total` | Counter | `job`, `outcome` | Terminal privacy-job executions              |
 | `privacy_job_affected_total`  | Counter | `job`            | Rows or subjects the run removed or produced |
 
-`job` is one of `account_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, `support_share_retention`, `team_result_cleanup`, or `team_version_expiry`.
+`job` is one of `account_erasure`, `connection_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, `support_share_retention`, `team_result_cleanup`, or `team_version_expiry`.
 A scrape sets its own `job`, so the store keeps this label as `exported_job`.
 `outcome` is `success`, `incomplete`, or `failure`.
 An empty backlog is a `success`.
+`connection_erasure` erases the data of a connection that ended, on its erasure date. It is a `failure` while a connection is past that date and its data is still stored.
 
 `HephaestusPrivacyJobNotRunning` reports an hourly sweep that ended no run.
 `HephaestusPrivacyJobFailing` reports a job that failed or left work at least twice in 26 hours.
@@ -668,15 +669,15 @@ One instance-wide lock orders every removal of team message and team guidance te
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `integration_connection_attention` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin. Each server reads the stored state at most every ten seconds |
+| `integration_connection_problems` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin. Each server reads the stored state at most every ten seconds |
 
 `kind` is `github`, `gitlab`, `slack`, `outline` or `figma`.
-`problem` is `credential_revoked`, `credential_expiring`, `provider_suspended`, `webhook_unavailable` or `webhook_at_other_address`.
-A connection has at most one problem.
+`problem` is `credential_unreadable`, `credential_refused`, `credential_expiring`, `provider_suspended`, `webhook_unavailable`, `webhook_at_other_address`, `webhook_connection_error` or `webhook_http_error`.
+A connection with more than one problem counts once for each.
 The labels name no workspace.
 
 Each server reports the same count, so take the maximum, not the sum.
-If a read fails, the metric keeps its last values and the server logs `integration.attention.count_failed`.
+If a read fails, the metric keeps its last values and the server logs `integration.problem.count_failed`.
 Before the first successful read, the value is `NaN`.
 
 The server records a refused credential from the answers to its own calls:
@@ -684,47 +685,54 @@ The server records a refused credential from the answers to its own calls:
 | `kind` | An answer that counts as a refusal |
 | --- | --- |
 | `github`, `gitlab` | Status `401` for a stored token. The tokens of a GitHub App renew automatically and do not count |
-| `slack` | The error `invalid_auth` or `token_expired` |
+| `slack` | The error `invalid_auth`, `token_expired`, `token_revoked` or `account_inactive` |
 | `outline` | Status `401`, or status `403` with the error `user_suspended` |
 
 The Slack errors `token_revoked` and `account_inactive` mean that the token has ended.
-Hephaestus then asks Slack once more, and disconnects Slack if Slack confirms it.
+Hephaestus then asks Slack once more.
+If Slack gives one of these two answers again, or `invalid_auth`, Hephaestus disconnects Slack.
+If Slack accepts the token, the connection stops counting as refused.
 A disconnected connection does not count.
-If Hephaestus cannot finish this check, the connection counts as refused, and the next refused call starts the check again.
+If Hephaestus cannot finish this check, the next call with one of these two answers starts it again.
 
 After a restore, Hephaestus does not start this check for a connection from before the restore, because the restored token can be an old one.
-The connection then counts as refused, also after the restore [hold on sends](./reconcile-after-restore) ends.
+The connection continues to count as refused, also after the restore [hold on sends](./reconcile-after-restore) ends.
 If an admin holds sends again later, the same applies to each connection from before that hold.
 To start the check again for later refusals, disconnect Slack and connect it again.
 
 The count goes down when an admin replaces the credential.
 For GitLab, Slack and Outline, it also goes down when the provider accepts the old credential again.
 
-`HephaestusConnectionCredentialRefused` reads `credential_revoked`.
+`HephaestusConnectionCredentialRefused` reads `credential_refused`.
 The [alert response](./production-operations-runbook#alert-response) states the action.
 
-## Provider removal repair metrics
+## Provider resource cleanup metrics
 
 Removal records and credential expiry are independent.
-[Provider removals](/admin/instance-admin#provider-removals) gives the repair procedure.
+[Provider resource cleanup](/admin/instance-admin#provider-resource-cleanup) gives the procedure.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `integration_provider_repair_attempts_total` | Counter | `kind`, `outcome` | Ownership checks and removal attempts by their recorded outcome |
-| `integration_provider_repair_open` | Gauge | `kind`, `state` | Unresolved provider identities. Aggregate reads are cached for at most ten seconds |
+| `integration_provider_resource_cleanup_attempts_total` | Counter | `kind`, `outcome` | Ownership checks and removal attempts by their recorded outcome |
+| `integration_provider_resource_cleanup_open` | Gauge | `kind`, `state` | Unresolved provider identities. Aggregate reads are cached for at most ten seconds |
 
 `kind` is `github`, `gitlab`, `slack`, or `outline`.
 `state` is `registering`, `pending`, `checking`, `dispatching`, `awaiting_confirmation`, `needs_authorization`, or `confirmation_required`.
 `outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `needs_authorization`, `terminal_success`, `admin_confirmation`, `cancelled`, `discovery_unconfirmed`, or `internal_error`.
-`needs_authorization` also counts a search for the hooks of a registration that had no usable credential.
+`needs_authorization` also counts a search for the webhooks of a registration that had no usable credential.
 `internal_error` is a fault of Hephaestus, not an answer of the provider. Hephaestus tries the removal again.
 
 An earlier uncertain attempt keeps its block even when a later read shows absence.
 Only a terminal receipt for that exact attempt or explicit admin confirmation can end that uncertainty.
 Metrics contain no workspace, person, token, callback URL or provider resource label.
 
-`HephaestusProviderRemovalNeedsConfirmation` identifies sustained authorization or confirmation needs.
-`HephaestusProviderRemovalFailing` identifies repeated faults of Hephaestus.
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `instance_provider_changes_stopped` | Gauge | none | 1 while this server changes no webhook and no stored access token at a provider, otherwise 0. The value is `NaN` when the server cannot read the setting. [Move to a new public address](./new-public-address) gives the reasons |
+
+`HephaestusProviderChangesStopped` identifies a stop of more than one hour on at least one server.
+`HephaestusProviderResourceCleanupNeedsConfirmation` identifies sustained authorization or confirmation needs.
+`HephaestusProviderResourceCleanupFailing` identifies repeated faults of Hephaestus.
 The [alert response](./production-operations-runbook.mdx#alert-response) states the action.
 
 ## Backup metrics

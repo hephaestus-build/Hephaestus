@@ -4,17 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -28,6 +31,10 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorTransactions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -43,7 +50,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 
-/** One Outline disconnect erases the rows of every owner, or none of them. */
+/** An Outline disconnect ends the access first. Its erasure takes the rows of every owner, or none of them. */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private static final String BLOCK = "test_block_outline_disconnect";
@@ -54,6 +61,12 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
+    private ConnectionDataSweeper sweeper;
 
     @Autowired
     private ConnectionRepository connections;
@@ -69,6 +82,9 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineMirrorTransactions mirror;
+
+    @Autowired
+    private SyncJobService jobs;
 
     @Autowired
     private OutlineDocumentRepository documents;
@@ -92,8 +108,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         pullRequest = data.scenario(new ItemKind("scm.pull_request"), DefinitionTestFixtures.definition());
         workspaceId = pullRequest.workspace().getId();
         var outline = new Connection(
-                workspaceId, IntegrationKind.OUTLINE, "team-9", new OutlineConfig("https://docs.example.test"));
-        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+                workspaceId, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", "team-9"));
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         outline.setCredentials(new BearerToken("outline-token", null), credentials);
         connection = connections.saveAndFlush(outline);
         var collection = new OutlineCollection();
@@ -123,7 +139,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(rows("outline_collection")).isZero();
         assertThat(exists(onDocument)).isFalse();
         assertThat(exists(onPullRequest)).isTrue();
-        assertThat(reloaded().getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
     }
 
     /** The result names the kind of its item, so it goes also when the document that it came from is gone. */
@@ -137,7 +153,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheRowsOfEveryOwnerAndTheConnectionWhenTheLastErasureFails() {
+    void shouldEndAccessAndEraseLaterWhenTheLastErasureFails() {
         Result onDocument = resultOn(document("handbook"));
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disconnect blocked'; END $$");
@@ -146,22 +162,49 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThatThrownBy(this::disconnect).isInstanceOf(DataAccessException.class);
 
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(reloaded().getEraseAfter()).isBeforeOrEqualTo(Instant.now());
         assertThat(exists(onDocument)).isTrue();
         assertThat(rows("outline_document")).isOne();
         assertThat(rows("outline_collection")).isOne();
-        assertThat(reloaded().getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(reloaded().getCredentialsEncrypted()).isNotNull();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM privacy_journal WHERE kind='CONNECTION_ERASED' AND refs->>'workspaceId'=?",
-                        Long.class,
-                        Long.toString(workspaceId)))
-                .isZero();
+        assertThat(facts()).containsExactly("CONNECTION_REMOVED");
+        assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, reloaded()))
+                .isInstanceOf(ConnectionDataKeptException.class);
+
+        dropBlocker();
+        sweeper.sweepNow();
+
+        assertThat(exists(onDocument)).isFalse();
+        assertThat(rows("outline_document")).isZero();
+        assertThat(rows("outline_collection")).isZero();
+        assertThat(reloaded().getEraseAfter()).isNull();
+        assertThat(facts()).containsExactly("CONNECTION_REMOVED", "CONNECTION_ERASED");
+        ConnectionFixtures.connect(connectionLifecycle, reloaded());
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.ACTIVE);
+    }
+
+    private List<String> facts() {
+        return jdbc
+                .queryForList(
+                        "SELECT kind FROM privacy_journal WHERE refs->>'connectionId'=? ORDER BY id",
+                        String.class,
+                        Long.toString(connection.getId()))
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     /** A sync read the document from Outline before the disconnect and writes it after the disconnect committed. */
     @Test
     void shouldWriteNoDocumentWhenTheWholeDisconnectRunsBeforeTheWrite() {
         var grant = access.require(workspaceId).grant();
+        var sync = jobs.beginJob(new SyncJobRequest(
+                workspaceId,
+                connection.getId(),
+                IntegrationKind.OUTLINE,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.SCHEDULED,
+                null));
 
         assertThatThrownBy(() -> mirror.upsertDocument(grant, "late", null, document -> {
                     document.setCollectionId(COLLECTION);
@@ -175,12 +218,20 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 }))
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
-        assertThat(reloaded().getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(rows("outline_document")).isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM sync_job WHERE workspace_id = ? AND id = ?",
+                        String.class,
+                        workspaceId,
+                        sync.job().getId()))
+                .isEqualTo("CANCELLED");
     }
 
     private void disconnect() {
-        connectionLifecycle.disconnect(
+        ConnectionFixtures.disconnect(
+                connectionLifecycle,
+                erasures,
                 reloaded(),
                 Cause.byAccount(
                         "DISCONNECT",

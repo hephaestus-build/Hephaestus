@@ -118,7 +118,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
     public void eraseAccount(long accountId) {
         String identities = jdbc.queryForObject("""
                 SELECT COALESCE(jsonb_agg(jsonb_build_object('providerId', provider_id,
-                    'subject', provider_user_key, 'teamId', NULLIF(team_key, ''))), '[]'::jsonb)::text
+                    'subject', provider_user_key, 'teamId', NULLIF(provider_team_id, ''))), '[]'::jsonb)::text
                 FROM identity WHERE account_id = :account
                 """, Map.of("account", accountId), String.class);
         eraseMatching(Map.of("account", accountId, "identities", Objects.requireNonNull(identities)));

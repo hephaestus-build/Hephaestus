@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderRemoval;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeGuard;
@@ -46,7 +46,7 @@ public class WorkspaceLifecycleService {
     // Repositories for workspace-scoped data cleanup
     private final MembershipRepository workspaceMembershipRepository;
 
-    private final WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
+    private final WorkspaceStoppedRepositories stoppedRepositories;
 
     private final WorkspaceSlugService slugs;
 
@@ -54,8 +54,8 @@ public class WorkspaceLifecycleService {
     private final List<WorkspacePurgeContributor> purgeContributors;
     private final List<WorkspaceResumeGuard> resumeGuards;
 
-    /** Empty in a role without provider removal. */
-    private final List<WorkspaceProviderRemoval> providerRemovals;
+    /** Empty in a role without provider resource cleanup. */
+    private final List<WorkspaceProviderResourceCleanup> providerResourceCleanups;
 
     private final TransactionTemplate transactions;
 
@@ -65,12 +65,12 @@ public class WorkspaceLifecycleService {
     public WorkspaceLifecycleService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository workspaceMembershipRepository,
-            WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository,
+            WorkspaceStoppedRepositories stoppedRepositories,
             WorkspaceSlugService slugs,
             List<WorkspacePurgeGuard> purgeGuards,
             List<WorkspacePurgeContributor> purgeContributors,
             List<WorkspaceResumeGuard> resumeGuards,
-            List<WorkspaceProviderRemoval> providerRemovals,
+            List<WorkspaceProviderResourceCleanup> providerResourceCleanups,
             PlatformTransactionManager transactionManager,
             ConfigAuditPort configAudit,
             PrivacyJournal journal,
@@ -80,12 +80,12 @@ public class WorkspaceLifecycleService {
         this.configAudit = configAudit;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
-        this.workspaceSlugHistoryRepository = workspaceSlugHistoryRepository;
+        this.stoppedRepositories = stoppedRepositories;
         this.slugs = slugs;
         this.purgeGuards = purgeGuards;
         this.purgeContributors = purgeContributors;
         this.resumeGuards = resumeGuards;
-        this.providerRemovals = providerRemovals;
+        this.providerResourceCleanups = providerResourceCleanups;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -208,7 +208,9 @@ public class WorkspaceLifecycleService {
         // delete.
         workspace.getRepositoriesToMonitor().clear();
 
-        workspaceSlugHistoryRepository.deleteAllByWorkspaceId(workspaceId);
+        slugs.forgetEarlier(workspaceId);
+        // Not a purge contributor: the erasure of an account runs those in a transaction that is bound to the person.
+        stoppedRepositories.erase(workspaceId);
         workspace.setOrganizationId(null);
         // The row survives the purge, and an admin's words may name people.
         workspace.setSupportResources(null);
@@ -326,7 +328,7 @@ public class WorkspaceLifecycleService {
     /**
      * The provider half of a workspace removal. Provider calls cannot run inside the purge's transaction, and the purge
      * erases the credentials they need, so a caller runs this first, with no transaction open: the connections
-     * disconnect and send their provider removals, each in its own transaction. A purge without it, from inside a
+     * disconnect and send their removals at a provider, each in its own transaction. A purge without it, from inside a
      * caller's transaction ({@link #purgeWorkspace(String)}), leaves each removal recorded for authorization instead.
      * It does nothing for a purged workspace.
      */
@@ -340,7 +342,7 @@ public class WorkspaceLifecycleService {
                 })
                 .orElse(false)));
         if (!pending) return;
-        providerRemovals.forEach(removal -> removal.removeBeforePurge(workspaceId, stillRemoving));
+        providerResourceCleanups.forEach(removal -> removal.removeBeforePurge(workspaceId, stillRemoving));
     }
 
     /**

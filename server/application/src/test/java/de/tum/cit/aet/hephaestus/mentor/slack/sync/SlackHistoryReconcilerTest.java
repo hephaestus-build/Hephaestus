@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -82,7 +82,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
     private SlackIngestService ingest;
 
     @Mock
-    private SlackBindings connections;
+    private SlackConnections connections;
 
     private SlackChannelHistorySyncService service;
 

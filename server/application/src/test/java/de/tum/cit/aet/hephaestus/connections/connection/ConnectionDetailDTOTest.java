@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Tag;
@@ -20,7 +20,7 @@ class ConnectionDetailDTOTest {
 
     @Test
     void shouldKeepTheStoredConfigurationOutOfTheAnswer() {
-        Connection connection = outlineConnection(new OutlineConfig("https://o.test"));
+        Connection connection = outlineConnection(new OutlineConfig("https://o.test", null));
 
         assertThat(mapper.writeValueAsString(ConnectionDetailDTO.from(connection)))
                 .contains("\"kind\":\"OUTLINE\"")
@@ -34,20 +34,22 @@ class ConnectionDetailDTOTest {
         Connection connection = new Connection(
                 7L,
                 IntegrationKind.GITLAB,
-                "group",
-                new GitLabConfig("https://gitlab.com", 42L, new ConnectionConfig.TokenMetadata(expiry, checked))
-                        .withWebhookFailure(ConnectionConfig.WebhookFailure.CONNECTION_ERROR));
+                new GitLabConfig("https://gitlab.com", 42L, new ConnectionConfig.TokenMetadata(expiry, checked)));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        ConnectionFixtures.report(connection, ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, checked);
         stampPersistenceFields(connection);
         ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection);
         assertThat(dto.tokenExpiresAt()).isEqualTo(expiry);
         assertThat(dto.tokenExpiryCheckedAt()).isEqualTo(checked);
-        assertThat(dto.webhookFailure()).isEqualTo(ConnectionConfig.WebhookFailure.CONNECTION_ERROR);
+        assertThat(dto.problem())
+                .isEqualTo(new ConnectionProblemDTO(
+                        ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemAction.ASK_OPERATOR, checked));
         assertThat(mapper.writeValueAsString(dto)).contains("2026-12-05").doesNotContain("tokenMetadata");
     }
 
     private Connection outlineConnection(ConnectionConfig config) {
-        Connection connection = new Connection(7L, IntegrationKind.OUTLINE, "https://o.test", config);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection = new Connection(7L, IntegrationKind.OUTLINE, config);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         stampPersistenceFields(connection);
         return connection;
     }

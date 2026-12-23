@@ -15,10 +15,11 @@ class PrivacyJournalRepositoryRemovalReferencesTest extends BaseUnitTest {
     private static final PrivacyJournalKind KIND = PrivacyJournalKind.REPOSITORY_REMOVED;
 
     @Test
-    void shouldAdmitAStoppedProjectWithOrWithoutItsNativeIdAndTheOtherShapes() {
+    void shouldAdmitAStoppedProjectWithOrWithoutItsNativeIdAndConnectionAndTheOtherShapes() {
         for (Map<String, Object> references : List.<Map<String, Object>>of(
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 6L, "connectionId", 8L),
+                // A fact that an earlier release recorded has no connection, or no native ID either.
                 Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 6L),
-                // A fact that an earlier release recorded has no native ID.
                 Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L),
                 Map.of("workspaceId", 3L, "repositoryId", 4L),
                 Map.of("workspaceId", 3L, "monitorId", 7L))) {
@@ -29,12 +30,15 @@ class PrivacyJournalRepositoryRemovalReferencesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseANativeIdThatIsNotAPositiveNumberOrHasNoItem() {
+    void shouldRefuseANativeIdOrAConnectionThatIsNotAPositiveNumberOrHasNoItem() {
         for (Map<String, Object> references : List.<Map<String, Object>>of(
                 Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 0L),
                 Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", "6"),
                 Map.of("workspaceId", 3L, "repositoryId", 4L, "nativeId", 6L),
-                Map.of("workspaceId", 3L, "monitorId", 7L, "nativeId", 6L))) {
+                Map.of("workspaceId", 3L, "monitorId", 7L, "nativeId", 6L),
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 6L, "connectionId", 0L),
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "connectionId", 8L),
+                Map.of("workspaceId", 3L, "monitorId", 7L, "connectionId", 8L))) {
             assertThatThrownBy(() -> PrivacyJournalReferences.validate(KIND, references))
                     .as(references.toString())
                     .isInstanceOf(IllegalArgumentException.class);

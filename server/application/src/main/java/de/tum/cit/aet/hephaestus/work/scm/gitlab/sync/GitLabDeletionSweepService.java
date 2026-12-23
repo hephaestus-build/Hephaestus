@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHan
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -136,7 +136,7 @@ public class GitLabDeletionSweepService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabProperties gitLabProperties;
     private final WorkspaceActorSelector actorSelector;
-    private final GitLabWorkspaceLinkService workspaceLinkService;
+    private final GitLabOrganizationLinkService organizationLinkService;
     private final TransactionTemplate transactionTemplate;
 
     public GitLabDeletionSweepService(
@@ -146,7 +146,7 @@ public class GitLabDeletionSweepService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabProperties gitLabProperties,
             WorkspaceActorSelector actorSelector,
-            GitLabWorkspaceLinkService workspaceLinkService,
+            GitLabOrganizationLinkService organizationLinkService,
             TransactionTemplate transactionTemplate,
             GitLabNoteReconciliationService noteReconciliation,
             SyncTargetProvider syncTargetProvider,
@@ -164,7 +164,7 @@ public class GitLabDeletionSweepService {
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
         this.actorSelector = actorSelector;
-        this.workspaceLinkService = workspaceLinkService;
+        this.organizationLinkService = organizationLinkService;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -468,7 +468,7 @@ public class GitLabDeletionSweepService {
             // authority to write is checked again in the transaction that writes.
             UpstreamListing complete = listing;
             Integer tombstoned = transactionTemplate.execute(
-                    status -> admission.hold(read) && workspaceLinkService.mayWriteRepository(scopeId, repository)
+                    status -> admission.hold(read) && organizationLinkService.mayWriteRepository(scopeId, repository)
                             ? tombstoneMissing(
                                     repository.getId(), entity, localBeforeListing, complete.numbers(), safeProjectPath)
                             : null);

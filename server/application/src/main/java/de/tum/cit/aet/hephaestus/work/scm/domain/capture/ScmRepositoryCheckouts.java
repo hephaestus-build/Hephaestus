@@ -105,8 +105,8 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
         String cloneUrl =
                 GitCloneUrl.of(permitted.serverUrl(), path).orElseThrow(() -> unavailable("SCM server is unavailable"));
-        String token =
-                source.accessToken(workspaceId).orElseThrow(() -> unavailable("SCM credentials are unavailable"));
+        String token = source.accessToken(workspaceId, cloneUrl)
+                .orElseThrow(() -> unavailable("SCM credentials are unavailable"));
         return new Remote(new RepositoryKey(workspaceId, repository.id()), cloneUrl, source, token);
     }
 

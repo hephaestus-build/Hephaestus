@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import jakarta.persistence.Column;
 import java.io.Serializable;
 import java.util.HashMap;
@@ -56,7 +58,7 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
         @Nullable
         Map<String, Object> settings;
 
-        @Column(name = "slack_team_id", length = 64)
+        @Column(name = "provider_team_id", length = 128)
         @Nullable
         String teamId;
     }

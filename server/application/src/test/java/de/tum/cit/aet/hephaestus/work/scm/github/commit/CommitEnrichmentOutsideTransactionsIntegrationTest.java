@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
@@ -115,7 +116,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 clients,
                 context.getBean(GitHubGraphQlSyncCoordinator.class),
                 context.getBean(GitHubExceptionClassifier.class),
-                new TransactionTemplate(transactionManager),
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                 new ErasedCommitActors(commits, context.getBean(PersonDataWriteFence.class)));
     }
 

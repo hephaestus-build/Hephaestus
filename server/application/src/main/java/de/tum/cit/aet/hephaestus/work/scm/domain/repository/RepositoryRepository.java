@@ -65,6 +65,14 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     Optional<Long> acquireDeletionClaim(@Param("repositoryId") long repositoryId);
 
+    /** One lock of a removal; {@code UnusedRepositories.lockForRemoval} takes them in their order. */
+    @Query(
+            value = "SELECT count(pg_advisory_xact_lock(hashtextextended("
+                    + "'repository-removal:' || CAST(:repositoryId AS text), 0)))",
+            nativeQuery = true)
+    @Transactional(propagation = Propagation.MANDATORY)
+    long acquireRemovalLock(@Param("repositoryId") long repositoryId);
+
     /** A repository by its full name on any provider. Only tests call it; production code also names the provider. */
     @WorkspaceAgnostic(
             "Reads a shared mirror row by name on any provider; only tests call it, to check what sync stored")
@@ -77,6 +85,10 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
             WHERE LOWER(r.name_with_owner) = LOWER(:nameWithOwner) AND p.type = 'GITHUB'
             """, nativeQuery = true)
     List<Long> findGitHubIdsByNameIgnoringCase(@Param("nameWithOwner") String nameWithOwner);
+
+    /** The mirrored repositories of one provider with these provider-stable ids. */
+    @Query("SELECT r.id FROM Repository r WHERE r.providerId = :providerId AND r.nativeId IN :nativeIds ORDER BY r.id")
+    List<Long> findIdsByProvider(@Param("providerId") long providerId, @Param("nativeIds") Set<Long> nativeIds);
 
     @EntityGraph(attributePaths = {"organization"})
     Optional<Repository> findByNativeIdAndProviderId(Long nativeId, Long providerId);

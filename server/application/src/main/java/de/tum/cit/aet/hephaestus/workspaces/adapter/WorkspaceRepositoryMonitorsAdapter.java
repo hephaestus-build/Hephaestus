@@ -99,8 +99,8 @@ public class WorkspaceRepositoryMonitorsAdapter
     }
 
     @Override
-    public List<Long> withdrawalRepositoryIds(long monitorId) {
-        return monitors.findSourceRepositoryIdsForWithdrawal(monitorId);
+    public List<Long> removalRepositoryIds(long monitorId) {
+        return monitors.findSourceRepositoryIdsForRemoval(monitorId);
     }
 
     @Override

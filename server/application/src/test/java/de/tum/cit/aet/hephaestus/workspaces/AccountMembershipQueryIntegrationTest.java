@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -452,8 +452,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         var connection = connections.saveAndFlush(new Connection(
                 workspace.getId(),
                 IntegrationKind.GITHUB,
-                "eligibility",
-                new GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl())));
+                new GitHubAppConfig(workspace.getId(), provider.getServerUrl())));
         ConnectionFixtures.connect(connectionLifecycle, connection);
         List<Long> ids = List.of(Objects.requireNonNull(linked.getId()), Objects.requireNonNull(unlinked.getId()));
         assertThat(selections.eligibleAccountIds(workspace.getId(), ids)).containsExactly(linked.getId());

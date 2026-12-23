@@ -16,7 +16,7 @@ import { toast } from "@/lib/toast";
 import {
 	createWorkspaceMutation,
 	getProvidersOptions,
-	gitLabPreflightMutation,
+	validateGitLabTokenMutation,
 	listGitLabGroupsMutation,
 	listGitLabProjectsMutation,
 	listIdentityProvidersOptions,
@@ -266,10 +266,10 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 	const navigate = useNavigate();
 	const stepAnnouncement = `Step ${state.step} of 3: ${STEP_META[state.step].title}`;
 
-	const preflight = useMutation({
-		...gitLabPreflightMutation(),
+	const tokenValidation = useMutation({
+		...validateGitLabTokenMutation(),
 		onSuccess: (data, { body }) => {
-			dispatch({ type: "SET_PREFLIGHT_RESULT", result: data, request: body });
+			dispatch({ type: "SET_TOKEN_VALIDATION_RESULT", result: data, request: body });
 		},
 	});
 	const listGroups = useMutation(listGitLabGroupsMutation());
@@ -287,7 +287,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		const cursor = trail.at(-1);
 		listProjects.mutate({
 			body: {
-				personalAccessToken: state.personalAccessToken,
+				accessToken: state.accessToken,
 				serverUrl: state.serverUrl,
 				groupFullPath: state.selectedGroup.fullPath,
 			},
@@ -355,7 +355,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		},
 	});
 
-	const canAdvanceFromStep1 = state.preflightResult?.valid === true;
+	const canAdvanceFromStep1 = state.tokenValidationResult?.valid === true;
 	const canAdvanceFromStep2 = state.selectedGroup !== null;
 	// A name or slug problem does not turn the button off: a press shows every problem and focuses the
 	// first. A turned-off button cannot take focus, so it cannot say what stops it.
@@ -373,7 +373,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 			listGroups.mutate(
 				{
 					body: {
-						personalAccessToken: state.personalAccessToken,
+						accessToken: state.accessToken,
 						serverUrl: state.serverUrl,
 					},
 				},
@@ -423,7 +423,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 				accountLogin: state.selectedGroup.fullPath,
 				accountType: "ORG",
 				kind: "GITLAB",
-				personalAccessToken: state.personalAccessToken,
+				accessToken: state.accessToken,
 				serverUrl: state.serverUrl,
 				...projectSelectionOf(state),
 			},
@@ -465,19 +465,19 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 					</AlertRegion>
 					{state.step === 1 && (
 						<ConnectGitLabStep
-							validating={preflight.isPending}
+							validating={tokenValidation.isPending}
 							checkFailure={
-								preflight.isError && isForCurrentToken(state, preflight.variables.body)
+								tokenValidation.isError && isForCurrentToken(state, tokenValidation.variables.body)
 									? problemDetailOf(
-											preflight.error,
+											tokenValidation.error,
 											"The GitLab instance did not answer. Try again in a moment.",
 										)
 									: undefined
 							}
 							onValidate={(body) => {
 								// A new check drops the answer to an earlier token.
-								preflight.reset();
-								preflight.mutate({ body });
+								tokenValidation.reset();
+								tokenValidation.mutate({ body });
 							}}
 						/>
 					)}

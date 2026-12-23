@@ -133,7 +133,7 @@ erDiagram
         BIGINT account_id FK "NOT NULL"
         BIGINT provider_id FK "NOT NULL"
         VARCHAR(255) provider_user_key "NOT NULL"
-        VARCHAR(255) team_key "NOT NULL"
+        VARCHAR(255) provider_team_id "NOT NULL"
         VARCHAR(16) linked_via "NOT NULL"
         TIMESTAMPTZ linked_at "NOT NULL"
         TIMESTAMPTZ last_login_at
@@ -153,7 +153,7 @@ erDiagram
         UUID id PK
         BIGINT provider_id FK,UK "NOT NULL"
         VARCHAR(255) provider_user_key UK "NOT NULL"
-        VARCHAR(255) team_key UK "NOT NULL"
+        VARCHAR(255) provider_team_id UK "NOT NULL"
         VARCHAR(16) kind UK "NOT NULL"
         UUID active_request_id FK
     }

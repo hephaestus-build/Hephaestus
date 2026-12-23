@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797941700000-1" author="hephaestus">
+        <addColumn tableName="connection">
+            <column name="erase_after" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1797941700000-2" author="hephaestus">
+        <comment>The privacy journal admits the end of a connection, which recovery repeats after a restore, and a reconnect that keeps the data.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.privacy_journal
+    DROP CONSTRAINT ck_privacy_journal_kind,
+    ADD CONSTRAINT ck_privacy_journal_kind CHECK (kind IN (
+        'ACCOUNT_ERASED', 'PERSON_ERASED', 'WORKSPACE_PURGED', 'CONNECTION_ERASED', 'COLLECTION_ERASED',
+        'ENTRY_DELETED', 'SLACK_CHANNEL_ERASED', 'SLACK_MESSAGE_CHANGED', 'SLACK_PARTICIPANT_WITHDRAWN',
+        'REPOSITORY_REMOVED', 'SCOPE_ERASED', 'RECORD_DELETED', 'GROWTH_DELETED', 'SEGMENT_ITEM_FORGOTTEN',
+        'TRANSFER_REVOKED', 'RECORD_KEPT_OUT', 'SPACE_EXCLUDED', 'TRANSFER_RECALLED', 'SUPPORT_SHARE_REVOKED',
+        'DRIVER_BINDING_REVOKED', 'WORKSPACE_POLICY_NARROWED', 'MEMBERSHIP_ENDED', 'ACCOUNT_SUSPENDED',
+        'SESSION_REVOKED', 'CONSENT_WITHDRAWN', 'RESEARCH_DATASET_RELEASED', 'RESEARCH_REMOVAL_OWED',
+        'RESEARCH_REMOVAL_RECORDED', 'RESEARCH_MAPPING_ERASED', 'EXPERIMENT_WITHDRAWN', 'EXPERIMENT_KEY_DESTROYED',
+        'TEAM_VERSION_WITHDRAWN', 'TEAM_REMOVED', 'TEAM_MEMBER_REMOVED', 'SLACK_REPLIES_SETTLED',
+        'TEAM_WORK_END_CHANGED',
+        'CONVERSATION_DELETED', 'CONNECTION_REMOVED', 'CONNECTION_KEPT')) NOT VALID;
+        </sql>
+        <rollback>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.privacy_journal
+    DROP CONSTRAINT ck_privacy_journal_kind,
+    ADD CONSTRAINT ck_privacy_journal_kind CHECK (kind IN (
+        'ACCOUNT_ERASED', 'PERSON_ERASED', 'WORKSPACE_PURGED', 'CONNECTION_ERASED', 'COLLECTION_ERASED',
+        'ENTRY_DELETED', 'SLACK_CHANNEL_ERASED', 'SLACK_MESSAGE_CHANGED', 'SLACK_PARTICIPANT_WITHDRAWN',
+        'REPOSITORY_REMOVED', 'SCOPE_ERASED', 'RECORD_DELETED', 'GROWTH_DELETED', 'SEGMENT_ITEM_FORGOTTEN',
+        'TRANSFER_REVOKED', 'RECORD_KEPT_OUT', 'SPACE_EXCLUDED', 'TRANSFER_RECALLED', 'SUPPORT_SHARE_REVOKED',
+        'DRIVER_BINDING_REVOKED', 'WORKSPACE_POLICY_NARROWED', 'MEMBERSHIP_ENDED', 'ACCOUNT_SUSPENDED',
+        'SESSION_REVOKED', 'CONSENT_WITHDRAWN', 'RESEARCH_DATASET_RELEASED', 'RESEARCH_REMOVAL_OWED',
+        'RESEARCH_REMOVAL_RECORDED', 'RESEARCH_MAPPING_ERASED', 'EXPERIMENT_WITHDRAWN', 'EXPERIMENT_KEY_DESTROYED',
+        'TEAM_VERSION_WITHDRAWN', 'TEAM_REMOVED', 'TEAM_MEMBER_REMOVED', 'SLACK_REPLIES_SETTLED',
+        'TEAM_WORK_END_CHANGED',
+        'CONVERSATION_DELETED')) NOT VALID;
+        </rollback>
+    </changeSet>
+    <changeSet id="1797941700000-3" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.privacy_journal VALIDATE CONSTRAINT ck_privacy_journal_kind;</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1797941700000-4" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="provider_resource_repair" columnName="resource_type"/>
+            <columnExists tableName="connection_provider_repair" columnName="repair_id"/>
+        </preConditions>
+        <comment>A Slack authorization that did not finish leaves no record now. The records that exist held nothing that a removal at Slack needs, and nothing reads them any more. The new check comes first and locks the table, so a server of an earlier version can add none after the deletion. The references to these records go with them.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE provider_resource_repair
+    DROP CONSTRAINT IF EXISTS ck_provider_resource_repair_resource_type,
+    ADD CONSTRAINT ck_provider_resource_repair_resource_type CHECK (resource_type IN ('BOT_TOKEN', 'BOT_USER', 'GROUP_HOOK', 'INSTALLATION', 'PROJECT_HOOK', 'REGISTRATION', 'SUBSCRIPTION')) NOT VALID;
+DELETE FROM connection_provider_repair WHERE repair_id IN (SELECT id FROM provider_resource_repair WHERE resource_type = 'OAUTH_EXCHANGE');
+DELETE FROM provider_resource_repair WHERE resource_type = 'OAUTH_EXCHANGE';
+        </sql>
+        <!-- The records do not come back. An earlier version starts a new one with each authorization. -->
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE provider_resource_repair
+    DROP CONSTRAINT IF EXISTS ck_provider_resource_repair_resource_type,
+    ADD CONSTRAINT ck_provider_resource_repair_resource_type CHECK (resource_type IN ('BOT_TOKEN', 'BOT_USER', 'GROUP_HOOK', 'INSTALLATION', 'OAUTH_EXCHANGE', 'PROJECT_HOOK', 'REGISTRATION', 'SUBSCRIPTION')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797941700000-5" author="hephaestus">
+        <comment>Validation reads every row without blocking reads or writes, and validating a valid check again does nothing.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_resource_repair VALIDATE CONSTRAINT ck_provider_resource_repair_resource_type</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1797941700000-6" author="hephaestus">
+        <comment>Only the record of a Slack authorization used these columns.</comment>
+        <dropColumn tableName="provider_resource_repair">
+            <column name="observed_team_id"/>
+            <column name="observed_bot_user_id"/>
+            <column name="observed_token_fingerprint"/>
+        </dropColumn>
+        <rollback>
+            <addColumn tableName="provider_resource_repair">
+                <column name="observed_team_id" type="varchar(256)"/>
+                <column name="observed_bot_user_id" type="varchar(256)"/>
+                <column name="observed_token_fingerprint" type="varchar(64)"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

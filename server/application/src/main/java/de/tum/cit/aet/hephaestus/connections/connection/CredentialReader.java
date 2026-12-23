@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Clock;
@@ -65,11 +64,11 @@ public class CredentialReader {
     }
 
     /**
-     * The credential for every use but provider teardown. A disconnected connection keeps its credential only
-     * until {@link ProviderTeardown} revokes it at the provider, so for that connection this is empty.
+     * The credential for every use but removal at a provider. A disconnected connection keeps its credential only
+     * until {@link ConnectionProviderResourceCleanup} revokes it at the provider, so for that connection this is empty.
      */
     public Optional<CredentialBundle> credentialsOf(Connection connection) {
-        if (connection.getState() == IntegrationState.UNINSTALLED) {
+        if (connection.getState() == ConnectionState.DISCONNECTED) {
             return Optional.empty();
         }
         return read(connection, true);
@@ -77,22 +76,23 @@ public class CredentialReader {
 
     /** A restore read must leave credential health unchanged, including on failure. */
     public Optional<CredentialBundle> readWithoutRecording(Connection connection) {
-        return connection.getState() == IntegrationState.UNINSTALLED ? Optional.empty() : read(connection, false);
+        return connection.getState() == ConnectionState.DISCONNECTED ? Optional.empty() : read(connection, false);
     }
 
     /** Reads a bearer token for the named installation if it is still active in this workspace. */
     @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
-    public Optional<BearerToken> findActiveBearerToken(long workspaceId, IntegrationKind kind, String instanceKey) {
+    public Optional<BearerToken> findActiveBearerToken(
+            long workspaceId, IntegrationKind kind, String providerAccountId) {
         return connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
-                .filter(connection -> connection.getState() == IntegrationState.ACTIVE)
+                .findByProviderAccount(workspaceId, kind, providerAccountId)
+                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
                 .flatMap(this::credentialsOf)
                 .filter(BearerToken.class::isInstance)
                 .map(BearerToken.class::cast);
     }
 
     /** The credential a disconnect retained, read only to remove what it controls at the provider. */
-    public Optional<CredentialBundle> retainedForTeardown(Connection connection) {
+    public Optional<CredentialBundle> retainedForRemoval(Connection connection) {
         return read(connection, true);
     }
 
@@ -100,7 +100,7 @@ public class CredentialReader {
         byte[] ciphertext = connection.getCredentialsEncrypted();
         try {
             Optional<CredentialBundle> credentials = connection.credentials(converter);
-            if (recordReadability && ciphertext != null && connection.getCredentialsRotationFailedAt() != null) {
+            if (recordReadability && ciphertext != null && connection.getCredentialsReencryptionFailedAt() != null) {
                 Long id = connection.getId();
                 long workspaceId = connection.getWorkspaceId();
                 record(() -> connectionRepository.markCredentialsReadable(id, workspaceId, ciphertext));

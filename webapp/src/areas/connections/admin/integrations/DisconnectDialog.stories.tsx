@@ -1,0 +1,224 @@
+import { useState } from "react";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import type { DisconnectEffects } from "@/api/types.gen";
+import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/lib/toast";
+import {
+	endStandInRequests,
+	expectPendingKeepsFocus,
+	openConfirmByKeyboard,
+	standInRequest,
+} from "@/stories/confirm-by-keyboard";
+import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
+import { expectDialogFitsViewport } from "@/stories/reflow";
+
+import { DISCONNECT_EFFECTS, GITHUB_TOKEN_EFFECTS } from "./disconnect-fixtures";
+import { DisconnectDialog, type DisconnectDialogProps } from "./DisconnectDialog";
+
+const target = { connectionId: 7, etag: '"3"' };
+
+const meta = preview.meta({
+	component: DisconnectDialog,
+	parameters: { layout: "centered" },
+	tags: ["autodocs"],
+	args: {
+		target,
+		tool: "GITLAB",
+		effects: DISCONNECT_EFFECTS.GITLAB,
+		onConfirm: fn(),
+		onClose: fn(),
+	},
+});
+
+export const GitLab = meta.story({
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
+		await expectSettledVisible(dialog);
+		await expect(within(dialog).getByText("Still to do in GitLab")).toBeVisible();
+	},
+});
+
+/** The console has no Disconnect button for GitHub. This is what a disconnect through the API does. */
+export const GitHubApp = meta.story({
+	args: { tool: "GITHUB", effects: DISCONNECT_EFFECTS.GITHUB },
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
+		await expectSettledVisible(dialog);
+		await expect(within(dialog).queryByText("Still to do in GitHub")).toBeNull();
+	},
+});
+
+/** Hephaestus removes only an app installation, so a token stays valid until the admin revokes it. */
+export const GitHubToken = meta.story({
+	args: { tool: "GITHUB", effects: GITHUB_TOKEN_EFFECTS },
+});
+
+export const Slack = meta.story({
+	args: { tool: "SLACK", effects: DISCONNECT_EFFECTS.SLACK },
+});
+
+/** Slack removed the app itself. The data waits for its date, and an admin erases it earlier. */
+export const DataOfAnEndedConnection = meta.story({
+	args: {
+		tool: "SLACK",
+		ended: true,
+		effects: { ...DISCONNECT_EFFECTS.SLACK, atProvider: [] },
+	},
+	play: async ({ args, userEvent }) => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Erase Slack data now?" });
+		await expectSettledVisible(dialog);
+		await expect(within(dialog).queryByText(/stops reading/u)).toBeNull();
+		await expect(within(dialog).queryByText("Still to do in Slack")).toBeNull();
+		await expect(within(dialog).getByText(/connect the same Slack workspace again/u)).toBeVisible();
+		await userEvent.click(within(dialog).getByRole("button", { name: "Erase Slack data" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+		await expect(args.onConfirm).toHaveBeenCalledWith(target);
+	},
+});
+
+export const Outline = meta.story({
+	args: { tool: "OUTLINE", effects: DISCONNECT_EFFECTS.OUTLINE },
+});
+
+export const Dark = meta.story({
+	args: { tool: "SLACK", effects: DISCONNECT_EFFECTS.SLACK },
+	globals: { theme: "dark" },
+});
+
+/** The longest list, at the reflow width. */
+export const Narrow = meta.story({
+	args: { tool: "SLACK", effects: DISCONNECT_EFFECTS.SLACK },
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Slack?" });
+		await expectSettledVisible(dialog);
+		await expectDialogFitsViewport(dialog);
+	},
+});
+
+/** A newer server can erase data that this page has no words for. The list then says that it is not complete. */
+export const UnknownCategory = meta.story({
+	args: {
+		effects: {
+			erased: ["PRACTICE_RESULTS", "A_NEW_CATEGORY", "ANOTHER_NEW_CATEGORY"],
+			kept: ["WORKSPACE"],
+			atProvider: ["A_NEW_STEP"],
+		} satisfies DisconnectEffects,
+	},
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
+		await expectSettledVisible(dialog);
+		await expect(within(dialog).getByText(/^More data than this page can name\./u)).toBeVisible();
+		await expect(
+			within(dialog).getByText(/^Another step that this page cannot name/u),
+		).toBeVisible();
+	},
+});
+
+/** The server gave no list, so the dialog says that it is missing and does not guess one. */
+export const NoList = meta.story({
+	args: { effects: undefined },
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
+		await expectSettledVisible(dialog);
+		await expect(dialog).toHaveAccessibleDescription(/We could not read the list/u);
+		await expect(within(dialog).queryByText("Erased now")).toBeNull();
+	},
+});
+
+/** The caller's part: its button opens the dialog, shows the running disconnect and stays when it fails. */
+function Caller({
+	fails = false,
+	...args
+}: Omit<DisconnectDialogProps, "target"> & { fails?: boolean }) {
+	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
+	const [pending, setPending] = useState(false);
+	return (
+		<>
+			<Button variant="destructive-outline" pending={pending} onClick={() => setConfirming(target)}>
+				{pending ? "Disconnecting…" : "Disconnect GitLab…"}
+			</Button>
+			<DisconnectDialog
+				{...args}
+				target={confirming}
+				onClose={() => {
+					args.onClose();
+					setConfirming(null);
+				}}
+				onConfirm={(confirmed) => {
+					args.onConfirm(confirmed);
+					setPending(true);
+					void standInRequest().then(() => {
+						setPending(false);
+						if (fails) {
+							toast.error("We could not disconnect GitLab", {
+								description: "GitLab did not answer.",
+							});
+						}
+					});
+				}}
+			/>
+		</>
+	);
+}
+
+/** Cancel and Escape start nothing. A confirm closes the dialog, and focus goes to the button that waits. */
+export const ByKeyboard = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: ({ target: _target, ...args }) => <Caller {...args} />,
+	play: async ({ args, canvas, canvasElement, userEvent }) => {
+		const trigger = canvas.getByRole("button", { name: "Disconnect GitLab…" });
+		await openConfirmByKeyboard(trigger, "Disconnect GitLab?");
+		await userEvent.keyboard("{Enter}");
+		await expectDismissed("alertdialog");
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		await expect(args.onConfirm).not.toHaveBeenCalled();
+
+		await userEvent.keyboard("{Enter}");
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
+		await waitFor(async () =>
+			expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
+		);
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Disconnect GitLab" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+		await expect(args.onConfirm).toHaveBeenCalledWith(target);
+		await expectDismissed("alertdialog");
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		await expectPendingKeepsFocus(canvasElement, "Disconnecting…");
+	},
+});
+
+/** While the disconnect runs, the dialog is gone and the button says so. */
+export const Pending = meta.story({
+	render: ({ target: _target, ...args }) => <Caller {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Disconnect GitLab…" }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
+		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect GitLab" }));
+		await expectDismissed("alertdialog");
+		await expect(canvas.getByRole("button", { name: "Disconnecting…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
+/** A disconnect that fails says why in a toast, and the button is ready to try again. */
+export const Failed = meta.story({
+	render: ({ target: _target, ...args }) => <Caller {...args} fails />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Disconnect GitLab…" }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
+		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect GitLab" }));
+		await expectDismissed("alertdialog");
+		endStandInRequests();
+		await expect(await screen.findByText("We could not disconnect GitLab")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Disconnect GitLab…" })).toBeEnabled();
+	},
+});

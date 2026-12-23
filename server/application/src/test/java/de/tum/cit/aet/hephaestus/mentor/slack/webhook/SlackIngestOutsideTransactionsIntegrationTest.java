@@ -10,15 +10,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -69,6 +70,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @DisplayName("Slack ingest outside transactions")
 class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -145,10 +149,11 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
     /** The inbox handler over the real ingest, consent gates and identity resolver; only Slack itself is scripted. */
     private SlackChannelMessageHandler handler(SlackMessageService gateway) {
-        SlackBindings workspaceResolver = mock(SlackBindings.class);
+        SlackStoredConnections workspaceResolver = mock(SlackStoredConnections.class);
         when(workspaceResolver.resolveWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 channels,
                 new SlackChannelConsentGate(channels),
                 new SlackParticipantConsentGate(participantConsent),
@@ -222,7 +227,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         }
         assertThat(jdbc.queryForMap("""
                 SELECT (SELECT count(*) FROM account WHERE display_name = ?) AS accounts,
-                       (SELECT count(*) FROM identity WHERE team_key = ? AND provider_user_key = 'U3') AS identities,
+                       (SELECT count(*) FROM identity WHERE provider_team_id = ? AND provider_user_key = 'U3') AS identities,
                        (SELECT count(*) FROM membership WHERE workspace_id = ?) AS memberships,
                        (SELECT count(*) FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ?) AS messages
                 """, name, team, workspaceId, workspaceId, channel))

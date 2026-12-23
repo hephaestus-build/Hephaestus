@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -54,7 +54,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
     private SlackMessageService client;
 
     @Mock
-    private SlackBindings connections;
+    private SlackConnections connections;
 
     private SlackNoticeAdapter adapter;
 

@@ -102,10 +102,9 @@ it("has Get started read the workspace setup and its provider again after GitLab
 				{
 					kind: "GITLAB",
 					displayName: "GitLab",
-					connectable: true,
+					nextAction: "SYNC",
 					appInstallation: false,
 					credentialsStored: true,
-					connected: true,
 					connectionId: 7,
 					connectionState: "ACTIVE",
 					connectionEtag: '"5"',
@@ -147,9 +146,9 @@ it("has Get started read the workspace setup and its provider again after GitLab
 	});
 	await waitFor(() => expect(result.current.gitLabDisconnectProps).toBeDefined());
 
-	await act(async () => {
+	act(() => {
 		const props = result.current.gitLabDisconnectProps;
-		await props?.onDisconnect(props.target);
+		props?.onDisconnect(props.target);
 	});
 
 	await screen.findByText("GitLab disconnected");

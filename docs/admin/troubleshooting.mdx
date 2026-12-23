@@ -265,11 +265,11 @@ No server claims them, a handler holds the order of a resource, or the workspace
 
 **Fix:**
 
-1. Read `integration.consumer.oldest.due.seconds` for the provider ([What to alert on](./webhook-ingestion-operations#what-to-alert-on)).
+1. Read `integration.inbox.oldest.due.seconds` for the provider ([What to alert on](./webhook-ingestion-operations#what-to-alert-on)).
 2. Check that the server Pods run and are ready, and that `server.inboxClaimers` is above 0.
 3. Do the action of `HephaestusProviderEventsWaiting` in [Respond to an alert](./production-operations-runbook#alert-response).
 
-**Check:** `integration.consumer.oldest.due.seconds` stays below 5 minutes.
+**Check:** `integration.inbox.oldest.due.seconds` stays below 5 minutes.
 
 ## A GitLab sync logs `integration.mirror.write.refused`
 

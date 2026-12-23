@@ -44,7 +44,7 @@ class JSpecifyRequiredModelConverterTest {
         Schema<?> schema = Objects.requireNonNull(resolve(Sample.class).get("Sample"));
 
         // Required iff the member is explicitly @NonNull, or declares @Schema(requiredMode = REQUIRED)
-        // as a primitive does (mirrors the real GitLabPreflightResponseDTO#valid). @Nullable,
+        // as a primitive does (mirrors the real GitLabTokenValidationResponseDTO#valid). @Nullable,
         // unannotated, and *bare* primitive members stay optional.
         assertThat(schema.getRequired()).containsExactlyInAnyOrder("nonNull", "requiredPrimitive", "items", "nested");
     }

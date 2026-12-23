@@ -433,6 +433,7 @@ export type AuthEventEventType =
 	| "ACCOUNT_STATUS_CHANGED"
 	| "RESEARCH_CONSENT_REVOKED"
 	| "WORKSPACE_ELEVATION"
+	| "INSTANCE_EVENT_REPLAYED"
 	| "INSTALLATION_EVENT_REPLAYED"
 	| "GITHUB_INSTALLATION_ADOPTED"
 	| "GITHUB_INSTALLATION_DECLINED"
@@ -456,6 +457,8 @@ export type AuthEventEventType =
 	| "SILENT_MODE_CHANGED"
 	| "RESTORE_CHECKS_STOPPED"
 	| "RESTORE_HOLD_RAISED"
+	| "PUBLIC_ADDRESS_CONFIRMED"
+	| "PROVIDER_CHANGES_HELD"
 	| "OPERATOR_STATEMENT_CHANGED"
 	| "PERSON_DATA_NAMESPACE_REMEDIED"
 	| "PUBLIC_ACTIVITY_CHANGED"
@@ -1052,6 +1055,13 @@ export type ConfigurationRequirement = string;
  */
 export type ConfigurationStatus = string;
 
+export type ConfirmPublicAddressRequest = {
+	/**
+	 * The configuredAddress as read
+	 */
+	address: string;
+};
+
 /**
  * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
  */
@@ -1060,18 +1070,18 @@ export type ConnectGitHubRequest = {
 };
 
 /**
- * Connect or reconnect an Outline team
+ * Connect or reconnect an Outline workspace
  */
 export type ConnectOutlineRequest = {
+	/**
+	 * Outline API key
+	 */
+	apiKey: string;
 	kind: "OUTLINE";
 	/**
 	 * The address of Outline. The instance operator approves each address.
 	 */
 	serverUrl: string;
-	/**
-	 * Outline API key
-	 */
-	token: string;
 };
 
 /**
@@ -1081,15 +1091,11 @@ export type ConnectSlackRequest = {
 	kind: "SLACK";
 };
 
-export type ConnectionConfigWebhookFailure = "CONNECTION_ERROR" | "HTTP_ERROR";
-
 /**
- * A connection, with what is known about its token and its webhook
+ * A connection, with what is known about its token and what is wrong with it
  */
 export type ConnectionDetail = {
-	attentionProblem?: IntegrationAttentionChangedEventProblem;
 	createdAt: string;
-	credentialsUnreadableSince?: string;
 	displayName?: string;
 	/**
 	 * Names the state of the connection. Send it in `If-Match` to disconnect the connection
@@ -1098,11 +1104,14 @@ export type ConnectionDetail = {
 	family: IntegrationFamily;
 	id: number;
 	kind: IntegrationKind;
-	state: IntegrationState;
+	/**
+	 * The problem that an admin acts on first; absent when nothing is wrong
+	 */
+	problem?: ConnectionProblem;
+	state: ConnectionState;
 	tokenExpiresAt?: string;
 	tokenExpiryCheckedAt?: string;
 	updatedAt: string;
-	webhookFailure?: ConnectionConfigWebhookFailure;
 };
 
 export type ConnectionHealth = "HEALTHY" | "DEGRADED" | "FAILED" | "DISCONNECTED";
@@ -1128,13 +1137,42 @@ export type ConnectionNextAction = {
 export type ConnectionNextActionType = string;
 
 /**
+ * What is wrong with a connection, and what an admin does about it
+ */
+export type ConnectionProblem = {
+	action: ConnectionProblemAction;
+	/**
+	 * When Hephaestus found the problem; absent when it has no record of the time
+	 */
+	since?: string;
+	type: ConnectionProblemType;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConnectionProblemAction = string;
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConnectionProblemType = string;
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConnectionState = string;
+
+/**
  * A connection between a workspace and an integration
  */
 export type ConnectionSummary = {
-	attentionProblem?: IntegrationAttentionChangedEventProblem;
 	createdAt: string;
-	credentialsUnreadableSince?: string;
 	displayName?: string;
+	/**
+	 * When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure
+	 */
+	eraseAfter?: string;
 	/**
 	 * Names the state of the connection. Send it in `If-Match` to disconnect the connection
 	 */
@@ -1142,7 +1180,11 @@ export type ConnectionSummary = {
 	family: IntegrationFamily;
 	id: number;
 	kind: IntegrationKind;
-	state: IntegrationState;
+	/**
+	 * The problem that an admin acts on first; absent when nothing is wrong
+	 */
+	problem?: ConnectionProblem;
+	state: ConnectionState;
 	updatedAt: string;
 };
 
@@ -1169,7 +1211,11 @@ export type ConnectionSyncStatus = {
 	/**
 	 * Raw connection lifecycle state
 	 */
-	connectionState: IntegrationState;
+	connectionState: ConnectionState;
+	/**
+	 * How old lastSuccessfulSyncAt is, measured against the schedule
+	 */
+	freshness: SyncFreshness;
 	/**
 	 * Derived health
 	 */
@@ -1203,10 +1249,6 @@ export type ConnectionSyncStatus = {
 	 */
 	resourceCounts: ResourceCounts;
 	/**
-	 * The periodic reconciliation's cadence in seconds, when the schedule has a regular one. This is what makes a resource's lastSyncedAt judgeable: "synced 4h ago" is only stale if the cadence is hourly, and a client cannot know that without this. Null when the schedule is irregular or unparseable — clients must then decline to judge staleness rather than assume a default, exactly as the server's own stale rollup does.
-	 */
-	syncIntervalSeconds?: number;
-	/**
 	 * Whether the vendor webhook registration is present; null if not applicable/unknown
 	 */
 	webhookRegistered?: boolean;
@@ -1223,23 +1265,6 @@ export type ConsentStatus = {
 	 * Organization that runs the optional research program, or null when this instance runs none
 	 */
 	researchOrganization?: string;
-};
-
-/**
- * A provider event that failed for good: its provider, why, and whether someone replayed it.
- */
-export type ConsumerDeadLetter = {
-	/**
-	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
-	 */
-	earliestRetryAt?: string;
-	errorClass: string;
-	failedAt: string;
-	id: number;
-	provider: IntegrationKind;
-	receivedAt: string;
-	replayedAt?: string;
-	replayedBy?: number;
 };
 
 /**
@@ -2117,6 +2142,10 @@ export type CreateWorkspaceLlmModelRequest = {
  */
 export type CreateWorkspaceRequest = {
 	/**
+	 * Access token. Required for both kinds: a GitLab access token or a GitHub personal access token. Stored encrypted at rest.
+	 */
+	accessToken?: string;
+	/**
 	 * Git provider account login (GitHub org/user or GitLab group path)
 	 */
 	accountLogin: string;
@@ -2132,10 +2161,6 @@ export type CreateWorkspaceRequest = {
 	 * Integration kind to provision. SLACK flows through OAuth, not this endpoint.
 	 */
 	kind: IntegrationKind;
-	/**
-	 * Personal Access Token. Required for both kinds (GitLab API or GitHub PAT). Stored encrypted at rest.
-	 */
-	personalAccessToken?: string;
 	/**
 	 * GitLab only. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.
 	 */
@@ -2215,8 +2240,8 @@ export type CursorPageDtoConfigAuditEntryView = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoConsumerDeadLetter = {
-	content: Array<ConsumerDeadLetter>;
+export type CursorPageDtoConversationEntry = {
+	content: Array<ConversationEntry>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -2226,8 +2251,8 @@ export type CursorPageDtoConsumerDeadLetter = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoConversationEntry = {
-	content: Array<ConversationEntry>;
+export type CursorPageDtoDeadLetter = {
+	content: Array<DeadLetter>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -2336,6 +2361,23 @@ export type CursorPageDtoTeamVersion = {
 export type DataHandlingTier = "IN_HOUSE" | "CLOUD" | "UNDECLARED";
 
 /**
+ * A provider event that failed for good: its provider, why, and whether someone replayed it.
+ */
+export type DeadLetter = {
+	/**
+	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
+	 */
+	earliestRetryAt?: string;
+	errorClass: string;
+	failedAt: string;
+	id: number;
+	provider: IntegrationKind;
+	receivedAt: string;
+	replayedAt?: string;
+	replayedBy?: number;
+};
+
+/**
  * A composed copy whose first write did not start by its deadline; its words are kept.
  */
 export type DeadlinePassedCard = {
@@ -2383,6 +2425,39 @@ export type DeliveredWorkFeedbackItem = {
 export type DeliveryEvidence = {
 	deliveryStatus: PracticeDeliveryStatus;
 };
+
+/**
+ * What a disconnect of this connection does to its data. A client that meets a category that it does not know must say that the list is not complete
+ */
+export type DisconnectEffects = {
+	/**
+	 * What the admin must still do at the provider. Empty when nothing is left to do there
+	 */
+	atProvider: Array<DisconnectEffectsProviderStep>;
+	/**
+	 * What Hephaestus erases at once and cannot restore
+	 */
+	erased: Array<DisconnectEffectsErased>;
+	/**
+	 * What stays after the disconnect
+	 */
+	kept: Array<DisconnectEffectsKept>;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type DisconnectEffectsErased = string;
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type DisconnectEffectsKept = string;
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type DisconnectEffectsProviderStep = string;
 
 /**
  * The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.
@@ -3036,7 +3111,26 @@ export type GeneratedPathReview = {
 	withheld: boolean;
 };
 
-export type GitHubInstallationAccountKind = "USER" | "ORGANIZATION";
+export type GitHubAccountType = "USER" | "ORGANIZATION";
+
+/**
+ * A GitHub App installation and an instance admin's decision on it
+ */
+export type GitHubInstallation = {
+	/**
+	 * Absent for a personal account whose adopted workspace was deleted, or whose person was erased
+	 */
+	accountLogin?: string;
+	accountType: GitHubAccountType;
+	decidedAt?: string;
+	installationId: number;
+	receivedAt: string;
+	status: GitHubInstallationStatus;
+	/**
+	 * The workspace that the adoption created; absent once that workspace is deleted
+	 */
+	workspaceSlug?: string;
+};
 
 /**
  * What happens next with the GitHub App installation that the signed-in person set up
@@ -3062,26 +3156,7 @@ export type GitHubInstallationClaimRequest = {
 	code: string;
 };
 
-/**
- * A GitHub App installation and an instance admin's decision on it
- */
-export type GitHubInstallationRequest = {
-	accountKind: GitHubInstallationAccountKind;
-	/**
-	 * Absent for a personal account whose adopted workspace was deleted, or whose person was erased
-	 */
-	accountLogin?: string;
-	decidedAt?: string;
-	installationId: number;
-	receivedAt: string;
-	status: GitHubInstallationRequestStatus;
-	/**
-	 * The workspace that the adoption created; absent once that workspace is deleted
-	 */
-	workspaceSlug?: string;
-};
-
-export type GitHubInstallationRequestStatus = "PENDING" | "DECLINED" | "ADOPTED";
+export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
 
 /**
  * GitHub provider configuration
@@ -3094,7 +3169,7 @@ export type GitHubProvider = {
 };
 
 /**
- * GitLab group accessible to the provided PAT
+ * GitLab group accessible to the provided access token
  */
 export type GitLabGroup = {
 	/**
@@ -3124,47 +3199,7 @@ export type GitLabGroup = {
 };
 
 /**
- * Request to validate a GitLab PAT or list accessible groups before workspace creation
- */
-export type GitLabPreflightRequest = {
-	/**
-	 * GitLab group full path, used to validate the token against the group when /api/v4/user refuses it
-	 */
-	groupFullPath?: string;
-	/**
-	 * GitLab Personal Access Token to validate
-	 */
-	personalAccessToken: string;
-	/**
-	 * The default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.
-	 */
-	serverUrl?: string;
-};
-
-/**
- * Result of GitLab PAT validation
- */
-export type GitLabPreflightResponse = {
-	/**
-	 * Error message if validation failed
-	 */
-	error?: string;
-	/**
-	 * GitLab user ID or group ID
-	 */
-	userId?: number;
-	/**
-	 * Username of the token owner (personal tokens) or group name (group tokens)
-	 */
-	username?: string;
-	/**
-	 * Whether the token is valid
-	 */
-	valid: boolean;
-};
-
-/**
- * GitLab project of a group that the provided PAT can read
+ * GitLab project of a group that the provided access token can read
  */
 export type GitLabProject = {
 	/**
@@ -3209,7 +3244,7 @@ export type GitLabRepositorySelection = {
  * A stopped GitLab project whose synced work the workspace still keeps
  */
 export type GitLabStoppedProject = {
-	nameWithOwner: string;
+	pathWithNamespace: string;
 	/**
 	 * The workspace's repository item that holds the kept work
 	 */
@@ -3221,9 +3256,50 @@ export type GitLabStoppedProject = {
 };
 
 /**
+ * Request to validate a GitLab access token or list accessible groups before workspace creation
+ */
+export type GitLabTokenValidationRequest = {
+	/**
+	 * GitLab access token to validate
+	 */
+	accessToken: string;
+	/**
+	 * GitLab group full path, used to validate the token against the group when /api/v4/user refuses it
+	 */
+	groupFullPath?: string;
+	/**
+	 * The default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.
+	 */
+	serverUrl?: string;
+};
+
+/**
+ * Result of GitLab access token validation
+ */
+export type GitLabTokenValidationResponse = {
+	/**
+	 * Error message if validation failed
+	 */
+	error?: string;
+	/**
+	 * GitLab user ID or group ID
+	 */
+	userId?: number;
+	/**
+	 * Username of the token owner (personal tokens) or group name (group tokens)
+	 */
+	username?: string;
+	/**
+	 * Whether the token is valid
+	 */
+	valid: boolean;
+};
+
+/**
  * The retention and export terms that the person read before they granted.
  */
 export type GrantSlackPersonalContextRequest = {
+	bindingRevision?: string;
 	termsVersion: number;
 };
 
@@ -3626,8 +3702,8 @@ export type HostTeamItem = {
 
 export type Identity = {
 	providerId: number;
+	providerTeamId?: string;
 	subject: string;
-	teamId?: string;
 };
 
 /**
@@ -3727,11 +3803,6 @@ export type InstanceSettings = {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type IntegrationAttentionChangedEventProblem = string;
-
-/**
  * Integration kind availability + connection status for this workspace
  */
 export type IntegrationCatalogEntry = {
@@ -3739,18 +3810,6 @@ export type IntegrationCatalogEntry = {
 	 * Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages
 	 */
 	appInstallation: boolean;
-	/**
-	 * A problem with the connection that an admin should act on; absent while there is none
-	 */
-	attentionProblem?: IntegrationAttentionChangedEventProblem;
-	/**
-	 * Whether this deployment can connect this kind. False when the operator has not enabled it, so a connect request cannot succeed
-	 */
-	connectable: boolean;
-	/**
-	 * Whether this workspace has a (non-UNINSTALLED) connection for this kind
-	 */
-	connected: boolean;
 	/**
 	 * Names the state of the connection that this entry names. Send it in `If-Match` to disconnect the connection
 	 */
@@ -3760,25 +3819,41 @@ export type IntegrationCatalogEntry = {
 	 */
 	connectionId?: number;
 	/**
-	 * State of the selected connection, including UNINSTALLED after disconnect
+	 * State of the selected connection, including DISCONNECTED after disconnect
 	 */
-	connectionState?: IntegrationState;
+	connectionState?: ConnectionState;
 	/**
 	 * Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none
 	 */
 	credentialsStored: boolean;
 	/**
-	 * When the stored credential was first found unreadable with the server's keys; absent while it reads
+	 * What a disconnect does to the data of this connection, or what an erasure before eraseAfter does; absent when no data is stored, or this instance has the kind turned off and cannot disconnect it
 	 */
-	credentialsUnreadableSince?: string;
+	disconnectEffects?: DisconnectEffects;
 	/**
 	 * Human-readable display name
 	 */
 	displayName: string;
 	/**
+	 * When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure
+	 */
+	eraseAfter?: string;
+	/**
 	 * Integration kind
 	 */
 	kind: IntegrationKind;
+	/**
+	 * What an admin of the workspace can do next with this integration
+	 */
+	nextAction: IntegrationNextAction;
+	/**
+	 * Why nextAction is NONE; absent with every other action
+	 */
+	noActionReason?: IntegrationNoActionReason;
+	/**
+	 * The problem that an admin acts on first; absent when nothing is wrong
+	 */
+	problem?: ConnectionProblem;
 };
 
 /**
@@ -3791,10 +3866,13 @@ export type IntegrationFamily = string;
  */
 export type IntegrationKind = string;
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type IntegrationState = string;
+export type IntegrationNextAction = "CONNECT" | "RECONNECT" | "SYNC" | "NONE";
+
+export type IntegrationNoActionReason =
+	| "ERASING"
+	| "NOT_ENABLED"
+	| "CHOSEN_WITH_WORKSPACE"
+	| "PROBLEM";
 
 export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
@@ -4872,8 +4950,8 @@ export type OffsetPageDtoProfileReview = {
 /**
  * One numbered page of a list
  */
-export type OffsetPageDtoProviderResourceRepair = {
-	content: Array<ProviderResourceRepair>;
+export type OffsetPageDtoProviderResourceCleanup = {
+	content: Array<ProviderResourceCleanup>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -5200,6 +5278,32 @@ export type OutcomeVector = {
 };
 
 /**
+ * Live state of the API key behind the workspace's Outline connection
+ */
+export type OutlineApiKeyStatus = {
+	/**
+	 * Whether Outline still accepts the stored key. False means revoked, expired or rejected.
+	 */
+	accepted: boolean;
+	/**
+	 * When the key lapses. Absent for a key created without an expiry.
+	 */
+	expiresAt?: string;
+	/**
+	 * Last four characters of the key, as Outline reports them
+	 */
+	last4?: string;
+	/**
+	 * When Outline last saw the key used
+	 */
+	lastActiveAt?: string;
+	/**
+	 * The key's name in Outline. Absent when the key cannot list itself (a scoped key, or one owned by a user who cannot see it) — sync is unaffected.
+	 */
+	name?: string;
+};
+
+/**
  * A mirrored Outline collection with its sync state and live document count
  */
 export type OutlineCollection = {
@@ -5266,7 +5370,7 @@ export type OutlineCollection = {
 };
 
 /**
- * An Outline collection the token can see, offered in the add-collection picker
+ * An Outline collection the API key can see, offered in the add-collection picker
  */
 export type OutlineCollectionCandidate = {
 	/**
@@ -5302,32 +5406,6 @@ export type OutlineCollectionCandidate = {
 export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED";
 
 export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
-
-/**
- * Live state of the API token behind the workspace's Outline connection
- */
-export type OutlineTokenStatus = {
-	/**
-	 * Whether Outline still accepts the stored token. False means revoked, expired or rejected.
-	 */
-	accepted: boolean;
-	/**
-	 * When the token lapses. Absent for a key created without an expiry.
-	 */
-	expiresAt?: string;
-	/**
-	 * Last four characters of the token, as Outline reports them
-	 */
-	last4?: string;
-	/**
-	 * When Outline last saw the token used
-	 */
-	lastActiveAt?: string;
-	/**
-	 * The token's name in Outline. Absent when the token cannot list its own key (a scoped key, or one owned by a user who cannot see it) — sync is unaffected.
-	 */
-	name?: string;
-};
 
 export type OverviewWindow = {
 	since: string;
@@ -6566,6 +6644,8 @@ export type ProfileReviewRef = {
 	status: ReviewStatus | null;
 };
 
+export type ProviderChangesState = "ALLOWED" | "ADDRESS_CHANGED" | "ADDRESS_UNKNOWN" | "HELD";
+
 export type ProviderIdentityRef = {
 	avatarUrl?: string;
 	displayName?: string;
@@ -6583,13 +6663,12 @@ export type ProviderResourceAdapterResourceType =
 	| "BOT_TOKEN"
 	| "BOT_USER"
 	| "SUBSCRIPTION"
-	| "REGISTRATION"
-	| "OAUTH_EXCHANGE";
+	| "REGISTRATION";
 
 /**
- * A repair's provider identity is pseudonymous security data, never an authorization credential.
+ * A removal's provider identity is pseudonymous security data, never an authorization credential.
  */
-export type ProviderResourceRepair = {
+export type ProviderResourceCleanup = {
 	createdAt: string;
 	id: string;
 	identityHash: string;
@@ -6597,13 +6676,23 @@ export type ProviderResourceRepair = {
 	origin: string;
 	owners: Array<Owner>;
 	parentId: string;
+	/**
+	 * Whether the person who asks can release the removal here
+	 */
+	release: ProviderResourceCleanupRelease;
 	replacementInUse: boolean;
 	resourceId?: string;
 	resourceType: ProviderResourceAdapterResourceType;
-	state: ProviderResourceRepairState;
+	state: ProviderResourceOperationState;
 };
 
-export type ProviderResourceRepairState =
+export type ProviderResourceCleanupRelease =
+	| "AVAILABLE"
+	| "REGISTERING"
+	| "INSTANCE_ADMIN_ONLY"
+	| "AT_CONNECTION";
+
+export type ProviderResourceOperationState =
 	| "REGISTERING"
 	| "PENDING"
 	| "CHECKING"
@@ -6743,6 +6832,26 @@ export type PublicActivityWorkspaceSettings = {
 	 */
 	contributorsWithoutAccount: boolean;
 	enabled: boolean;
+};
+
+/**
+ * Both addresses with the revision that a confirmation must name in <code>If-Match</code>.
+ */
+export type PublicAddress = {
+	/**
+	 * The public address that this server is configured with
+	 */
+	configuredAddress: string;
+	/**
+	 * When an instance admin confirmed storedAddress; absent when a server stored it
+	 */
+	confirmedAt?: string;
+	etag: string;
+	state: ProviderChangesState;
+	/**
+	 * The public address that the database belongs to; absent when none is stored
+	 */
+	storedAddress?: string;
 };
 
 /**
@@ -6918,11 +7027,11 @@ export type ReasoningEffort = "NONE" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | "
  * Reconnect the GitLab group that this workspace was created with. Create a workspace to connect another group.
  */
 export type ReconnectGitLabRequest = {
-	kind: "GITLAB";
 	/**
 	 * A GitLab access token that can read the group
 	 */
-	personalAccessToken: string;
+	accessToken: string;
+	kind: "GITLAB";
 };
 
 export type RecordResearchRemovals = {
@@ -7031,7 +7140,7 @@ export type ReleaseCheckFailure = string;
  */
 export type ReleaseCheckStatus = string;
 
-export type ReleaseProviderResourceRepairRequest = {
+export type ReleaseProviderResourceCleanupRequest = {
 	confirmedGone: boolean;
 	identityHash: string;
 };
@@ -9023,7 +9132,7 @@ export type SlackMonitoredChannel = {
 	 */
 	slackChannelId: string;
 	/**
-	 * Slack team (workspace) id the channel belongs to
+	 * ID of the Slack workspace that the channel belongs to
 	 */
 	slackTeamId: string;
 };
@@ -9065,25 +9174,7 @@ export type SlackScopes = {
 };
 
 export type SlackUserPreferences = {
-	workspaces: Array<SlackUserWorkspacePreferences>;
-};
-
-/**
- * One workspace's Slack preferences of the signed-in person.
- */
-export type SlackUserWorkspacePreferences = {
-	activeMonitoredChannelCount?: number;
-	channelMessagesAllowed?: boolean;
-	personalContext: SlackPersonalContext;
-	/**
-	 * whether the person's Slack account is connected to their account now; after a
-	 * disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them
-	 */
-	slackAccountConnected: boolean;
-	slackTeamId: string;
-	slackTeamName?: string;
-	workspaceName: string;
-	workspaceSlug: string;
+	workspaces: Array<WorkspaceSlackPreferences>;
 };
 
 /**
@@ -9328,6 +9419,8 @@ export type SupportShareTurn = {
 	workspaceSlug: string;
 };
 
+export type SyncFreshness = "NEVER" | "UNKNOWN" | "FRESH" | "STALE" | "VERY_STALE";
+
 /**
  * One sync_job row — a single INITIAL/RECONCILIATION/BACKFILL pass for a connection
  */
@@ -9436,6 +9529,10 @@ export type SyncResourceCount = {
 	 */
 	count: number;
 	/**
+	 * How old lastSyncedAt is, measured against the schedule; absent without lastSyncedAt
+	 */
+	freshness?: SyncFreshness;
+	/**
 	 * Stable machine token for this class
 	 */
 	key:
@@ -9477,6 +9574,10 @@ export type SyncResourceState = {
 	 * Vendor-side identifier
 	 */
 	externalId: string;
+	/**
+	 * How old lastSyncedAt is, measured against the schedule of the connection
+	 */
+	freshness: SyncFreshness;
 	/**
 	 * The integration's own row id
 	 */
@@ -10626,6 +10727,7 @@ export type UpdateSlackChannelConsentRequest = {
 };
 
 export type UpdateSlackUserPreferencesRequest = {
+	bindingRevision?: string;
 	channelMessagesAllowed: boolean;
 };
 
@@ -11795,6 +11897,33 @@ export type WorkspaceReviewScope = {
 };
 
 /**
+ * One workspace's Slack preferences of the signed-in person.
+ */
+export type WorkspaceSlackPreferences = {
+	activeMonitoredChannelCount?: number;
+	/**
+	 * Send this value when you allow channel messages or grant personal context. Reload if it changes.
+	 */
+	bindingRevision?: string;
+	channelMessagesAllowed?: boolean;
+	personalContext: SlackPersonalContext;
+	/**
+	 * whether the Slack connection ended and its data is not erased yet; the person can still turn off the
+	 * use of their channel messages, which erases them now, but cannot allow it
+	 */
+	removed: boolean;
+	/**
+	 * whether the person's Slack account is connected to their account now; after a
+	 * disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them
+	 */
+	slackAccountConnected: boolean;
+	slackTeamId: string;
+	slackTeamName?: string;
+	workspaceName: string;
+	workspaceSlug: string;
+};
+
+/**
  * How the developers with a standing split across one practice group or one practice, counted in developers: a part per verdict, none yet, and their total. A split with a part of 1 to 4, or with every developer in one part, shows only its total
  */
 export type WorkspaceSplit = {
@@ -12238,6 +12367,93 @@ export type AdminGetConfigurationReadinessResponses = {
 export type AdminGetConfigurationReadinessResponse =
 	AdminGetConfigurationReadinessResponses[keyof AdminGetConfigurationReadinessResponses];
 
+export type ListInstanceDeadLettersData = {
+	body?: never;
+	path?: never;
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/admin/dead-letters";
+};
+
+export type ListInstanceDeadLettersErrors = {
+	/**
+	 * The cursor is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListInstanceDeadLettersError =
+	ListInstanceDeadLettersErrors[keyof ListInstanceDeadLettersErrors];
+
+export type ListInstanceDeadLettersResponses = {
+	/**
+	 * A page of dead letters, oldest first
+	 */
+	200: CursorPageDtoDeadLetter;
+};
+
+export type ListInstanceDeadLettersResponse =
+	ListInstanceDeadLettersResponses[keyof ListInstanceDeadLettersResponses];
+
+export type ReplayInstanceDeadLetterData = {
+	body?: never;
+	path: {
+		id: number;
+	};
+	query?: never;
+	url: "/admin/dead-letters/{id}/replays";
+};
+
+export type ReplayInstanceDeadLetterErrors = {
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * No unassigned dead letter has this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * The replay could not be recorded, so nothing changed
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReplayInstanceDeadLetterError =
+	ReplayInstanceDeadLetterErrors[keyof ReplayInstanceDeadLetterErrors];
+
+export type ReplayInstanceDeadLetterResponses = {
+	/**
+	 * The dead letter, which waits to be processed again
+	 */
+	200: DeadLetter;
+};
+
+export type ReplayInstanceDeadLetterResponse =
+	ReplayInstanceDeadLetterResponses[keyof ReplayInstanceDeadLetterResponses];
+
 export type GetEmailStatusData = {
 	body?: never;
 	path?: never;
@@ -12334,7 +12550,7 @@ export type ListGitHubInstallationsResponses = {
 	/**
 	 * Each installation, with its decision
 	 */
-	200: Array<GitHubInstallationRequest>;
+	200: Array<GitHubInstallation>;
 };
 
 export type ListGitHubInstallationsResponse =
@@ -12383,7 +12599,7 @@ export type AdoptGitHubInstallationResponses = {
 	/**
 	 * The installation and its new workspace
 	 */
-	200: GitHubInstallationRequest;
+	200: GitHubInstallation;
 };
 
 export type AdoptGitHubInstallationResponse =
@@ -12428,98 +12644,11 @@ export type DeclineGitHubInstallationResponses = {
 	/**
 	 * The declined installation
 	 */
-	200: GitHubInstallationRequest;
+	200: GitHubInstallation;
 };
 
 export type DeclineGitHubInstallationResponse =
 	DeclineGitHubInstallationResponses[keyof DeclineGitHubInstallationResponses];
-
-export type ListInstallationDeadLettersData = {
-	body?: never;
-	path?: never;
-	query?: {
-		cursor?: string;
-		size?: number;
-	};
-	url: "/admin/integration/dead-letters";
-};
-
-export type ListInstallationDeadLettersErrors = {
-	/**
-	 * The cursor is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListInstallationDeadLettersError =
-	ListInstallationDeadLettersErrors[keyof ListInstallationDeadLettersErrors];
-
-export type ListInstallationDeadLettersResponses = {
-	/**
-	 * A page of dead letters, oldest first
-	 */
-	200: CursorPageDtoConsumerDeadLetter;
-};
-
-export type ListInstallationDeadLettersResponse =
-	ListInstallationDeadLettersResponses[keyof ListInstallationDeadLettersResponses];
-
-export type ReplayInstallationDeadLetterData = {
-	body?: never;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/integration/dead-letters/{id}/replays";
-};
-
-export type ReplayInstallationDeadLetterErrors = {
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * No unassigned dead letter has this ID
-	 */
-	404: ProblemDetail;
-	/**
-	 * The replay could not be recorded, so nothing changed
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReplayInstallationDeadLetterError =
-	ReplayInstallationDeadLetterErrors[keyof ReplayInstallationDeadLetterErrors];
-
-export type ReplayInstallationDeadLetterResponses = {
-	/**
-	 * The dead letter, which waits to be processed again
-	 */
-	200: ConsumerDeadLetter;
-};
-
-export type ReplayInstallationDeadLetterResponse =
-	ReplayInstallationDeadLetterResponses[keyof ReplayInstallationDeadLetterResponses];
 
 export type AdminListLlmCallPoolsData = {
 	body?: never;
@@ -14748,17 +14877,17 @@ export type RetryProductFeedbackFilingResponses = {
 export type RetryProductFeedbackFilingResponse =
 	RetryProductFeedbackFilingResponses[keyof RetryProductFeedbackFilingResponses];
 
-export type ListInstanceProviderRepairsData = {
+export type ListInstanceProviderResourceCleanupsData = {
 	body?: never;
 	path?: never;
 	query?: {
 		page?: number;
 		size?: number;
 	};
-	url: "/admin/provider-resource-repairs";
+	url: "/admin/provider-resource-cleanup";
 };
 
-export type ListInstanceProviderRepairsErrors = {
+export type ListInstanceProviderResourceCleanupsErrors = {
 	/**
 	 * The account is not an instance admin
 	 */
@@ -14773,29 +14902,29 @@ export type ListInstanceProviderRepairsErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListInstanceProviderRepairsError =
-	ListInstanceProviderRepairsErrors[keyof ListInstanceProviderRepairsErrors];
+export type ListInstanceProviderResourceCleanupsError =
+	ListInstanceProviderResourceCleanupsErrors[keyof ListInstanceProviderResourceCleanupsErrors];
 
-export type ListInstanceProviderRepairsResponses = {
+export type ListInstanceProviderResourceCleanupsResponses = {
 	/**
-	 * A page of the provider repairs of this instance
+	 * A page of the provider resources that wait for cleanup on this instance
 	 */
-	200: OffsetPageDtoProviderResourceRepair;
+	200: OffsetPageDtoProviderResourceCleanup;
 };
 
-export type ListInstanceProviderRepairsResponse =
-	ListInstanceProviderRepairsResponses[keyof ListInstanceProviderRepairsResponses];
+export type ListInstanceProviderResourceCleanupsResponse =
+	ListInstanceProviderResourceCleanupsResponses[keyof ListInstanceProviderResourceCleanupsResponses];
 
-export type ReleaseOrphanProviderRepairData = {
-	body: ReleaseProviderResourceRepairRequest;
+export type ReleaseOrphanProviderResourceCleanupData = {
+	body: ReleaseProviderResourceCleanupRequest;
 	path: {
-		repairId: string;
+		cleanupId: string;
 	};
 	query?: never;
-	url: "/admin/provider-resource-repairs/{repairId}/release";
+	url: "/admin/provider-resource-cleanup/{cleanupId}/release";
 };
 
-export type ReleaseOrphanProviderRepairErrors = {
+export type ReleaseOrphanProviderResourceCleanupErrors = {
 	/**
 	 * The account is not an instance admin, or must sign in again
 	 */
@@ -14814,18 +14943,18 @@ export type ReleaseOrphanProviderRepairErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ReleaseOrphanProviderRepairError =
-	ReleaseOrphanProviderRepairErrors[keyof ReleaseOrphanProviderRepairErrors];
+export type ReleaseOrphanProviderResourceCleanupError =
+	ReleaseOrphanProviderResourceCleanupErrors[keyof ReleaseOrphanProviderResourceCleanupErrors];
 
-export type ReleaseOrphanProviderRepairResponses = {
+export type ReleaseOrphanProviderResourceCleanupResponses = {
 	/**
 	 * Hephaestus no longer tracks this resource at the provider
 	 */
 	204: void;
 };
 
-export type ReleaseOrphanProviderRepairResponse =
-	ReleaseOrphanProviderRepairResponses[keyof ReleaseOrphanProviderRepairResponses];
+export type ReleaseOrphanProviderResourceCleanupResponse =
+	ReleaseOrphanProviderResourceCleanupResponses[keyof ReleaseOrphanProviderResourceCleanupResponses];
 
 export type AdminGetReleaseData = {
 	body?: never;
@@ -15299,6 +15428,125 @@ export type UpdatePublicActivityPolicyResponses = {
 
 export type UpdatePublicActivityPolicyResponse =
 	UpdatePublicActivityPolicyResponses[keyof UpdatePublicActivityPolicyResponses];
+
+export type AdminGetPublicAddressData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/settings/public-address";
+};
+
+export type AdminGetPublicAddressErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetPublicAddressError =
+	AdminGetPublicAddressErrors[keyof AdminGetPublicAddressErrors];
+
+export type AdminGetPublicAddressResponses = {
+	/**
+	 * OK
+	 */
+	200: PublicAddress;
+};
+
+export type AdminGetPublicAddressResponse =
+	AdminGetPublicAddressResponses[keyof AdminGetPublicAddressResponses];
+
+export type AdminConfirmPublicAddressData = {
+	body: ConfirmPublicAddressRequest;
+	headers?: {
+		/**
+		 * The ETag of the state that the confirmation starts from
+		 */
+		"If-Match"?: string;
+	};
+	path?: never;
+	query?: never;
+	url: "/admin/settings/public-address";
+};
+
+export type AdminConfirmPublicAddressErrors = {
+	/**
+	 * This server is configured with another address than the one named
+	 */
+	409: ProblemDetail;
+	/**
+	 * The settings changed after they were loaded
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
+	/**
+	 * The audit trail is unavailable, and nothing changed
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminConfirmPublicAddressError =
+	AdminConfirmPublicAddressErrors[keyof AdminConfirmPublicAddressErrors];
+
+export type AdminConfirmPublicAddressResponses = {
+	/**
+	 * Address confirmed
+	 */
+	200: PublicAddress;
+};
+
+export type AdminConfirmPublicAddressResponse =
+	AdminConfirmPublicAddressResponses[keyof AdminConfirmPublicAddressResponses];
+
+export type AdminHoldProviderChangesData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/settings/public-address/hold";
+};
+
+export type AdminHoldProviderChangesErrors = {
+	/**
+	 * The audit trail is unavailable, and nothing changed
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminHoldProviderChangesError =
+	AdminHoldProviderChangesErrors[keyof AdminHoldProviderChangesErrors];
+
+export type AdminHoldProviderChangesResponses = {
+	/**
+	 * Provider changes are held
+	 */
+	200: PublicAddress;
+};
+
+export type AdminHoldProviderChangesResponse =
+	AdminHoldProviderChangesResponses[keyof AdminHoldProviderChangesResponses];
 
 export type GetPublicUsagePolicyData = {
 	body?: never;
@@ -19076,7 +19324,7 @@ export type CreateWorkspaceResponses = {
 export type CreateWorkspaceResponse = CreateWorkspaceResponses[keyof CreateWorkspaceResponses];
 
 export type ListGitLabGroupsData = {
-	body: GitLabPreflightRequest;
+	body: GitLabTokenValidationRequest;
 	path?: never;
 	query?: never;
 	url: "/workspaces/gitlab/groups";
@@ -19120,49 +19368,8 @@ export type ListGitLabGroupsResponses = {
 
 export type ListGitLabGroupsResponse = ListGitLabGroupsResponses[keyof ListGitLabGroupsResponses];
 
-export type GitLabPreflightData = {
-	body: GitLabPreflightRequest;
-	path?: never;
-	query?: never;
-	url: "/workspaces/gitlab/preflight";
-};
-
-export type GitLabPreflightErrors = {
-	/**
-	 * The token is absent, or the server address is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * Only an instance admin may create a workspace here, or GitLab is not enabled
-	 */
-	403: ProblemDetail;
-	/**
-	 * This instance reads another GitLab server
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GitLabPreflightError = GitLabPreflightErrors[keyof GitLabPreflightErrors];
-
-export type GitLabPreflightResponses = {
-	/**
-	 * Validation result
-	 */
-	200: GitLabPreflightResponse;
-};
-
-export type GitLabPreflightResponse2 = GitLabPreflightResponses[keyof GitLabPreflightResponses];
-
 export type ListGitLabProjectsData = {
-	body: GitLabPreflightRequest;
+	body: GitLabTokenValidationRequest;
 	path?: never;
 	query?: {
 		cursor?: string;
@@ -19209,6 +19416,48 @@ export type ListGitLabProjectsResponses = {
 
 export type ListGitLabProjectsResponse =
 	ListGitLabProjectsResponses[keyof ListGitLabProjectsResponses];
+
+export type ValidateGitLabTokenData = {
+	body: GitLabTokenValidationRequest;
+	path?: never;
+	query?: never;
+	url: "/workspaces/gitlab/token-validation";
+};
+
+export type ValidateGitLabTokenErrors = {
+	/**
+	 * The token is absent, or the server address is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Only an instance admin may create a workspace here, or GitLab is not enabled
+	 */
+	403: ProblemDetail;
+	/**
+	 * This instance reads another GitLab server
+	 */
+	422: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ValidateGitLabTokenError = ValidateGitLabTokenErrors[keyof ValidateGitLabTokenErrors];
+
+export type ValidateGitLabTokenResponses = {
+	/**
+	 * Validation result
+	 */
+	200: GitLabTokenValidationResponse;
+};
+
+export type ValidateGitLabTokenResponse =
+	ValidateGitLabTokenResponses[keyof ValidateGitLabTokenResponses];
 
 export type GetProvidersData = {
 	body?: never;
@@ -20826,7 +21075,7 @@ export type CreateConnectionErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * An earlier connection to the same place is not cleaned up yet, or the workspace already has a connection of this kind
+	 * This workspace already has a connection of this kind, or an earlier connection is not cleaned up yet
 	 */
 	409: ProblemDetail;
 	/**
@@ -20906,7 +21155,7 @@ export type GetIntegrationCatalogResponses = {
 export type GetIntegrationCatalogResponse =
 	GetIntegrationCatalogResponses[keyof GetIntegrationCatalogResponses];
 
-export type GetOutlineTokenStatusData = {
+export type GetOutlineApiKeyStatusData = {
 	body?: never;
 	path: {
 		/**
@@ -20915,10 +21164,10 @@ export type GetOutlineTokenStatusData = {
 		workspaceSlug: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/outline/token";
+	url: "/workspaces/{workspaceSlug}/connections/outline/api-key";
 };
 
-export type GetOutlineTokenStatusErrors = {
+export type GetOutlineApiKeyStatusErrors = {
 	/**
 	 * The account is not an admin of this workspace
 	 */
@@ -20937,20 +21186,20 @@ export type GetOutlineTokenStatusErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type GetOutlineTokenStatusError =
-	GetOutlineTokenStatusErrors[keyof GetOutlineTokenStatusErrors];
+export type GetOutlineApiKeyStatusError =
+	GetOutlineApiKeyStatusErrors[keyof GetOutlineApiKeyStatusErrors];
 
-export type GetOutlineTokenStatusResponses = {
+export type GetOutlineApiKeyStatusResponses = {
 	/**
-	 * Token state returned
+	 * API key state returned
 	 */
-	200: OutlineTokenStatus;
+	200: OutlineApiKeyStatus;
 };
 
-export type GetOutlineTokenStatusResponse =
-	GetOutlineTokenStatusResponses[keyof GetOutlineTokenStatusResponses];
+export type GetOutlineApiKeyStatusResponse =
+	GetOutlineApiKeyStatusResponses[keyof GetOutlineApiKeyStatusResponses];
 
-export type ListConnectionProviderRepairsData = {
+export type ListConnectionProviderResourceCleanupsData = {
 	body?: never;
 	path: {
 		/**
@@ -20963,10 +21212,10 @@ export type ListConnectionProviderRepairsData = {
 		page?: number;
 		size?: number;
 	};
-	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs";
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup";
 };
 
-export type ListConnectionProviderRepairsErrors = {
+export type ListConnectionProviderResourceCleanupsErrors = {
 	/**
 	 * The account is not an admin of this workspace
 	 */
@@ -20985,34 +21234,34 @@ export type ListConnectionProviderRepairsErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListConnectionProviderRepairsError =
-	ListConnectionProviderRepairsErrors[keyof ListConnectionProviderRepairsErrors];
+export type ListConnectionProviderResourceCleanupsError =
+	ListConnectionProviderResourceCleanupsErrors[keyof ListConnectionProviderResourceCleanupsErrors];
 
-export type ListConnectionProviderRepairsResponses = {
+export type ListConnectionProviderResourceCleanupsResponses = {
 	/**
-	 * A page of provider repairs
+	 * A page of the provider resources of this connection that wait for cleanup
 	 */
-	200: OffsetPageDtoProviderResourceRepair;
+	200: OffsetPageDtoProviderResourceCleanup;
 };
 
-export type ListConnectionProviderRepairsResponse =
-	ListConnectionProviderRepairsResponses[keyof ListConnectionProviderRepairsResponses];
+export type ListConnectionProviderResourceCleanupsResponse =
+	ListConnectionProviderResourceCleanupsResponses[keyof ListConnectionProviderResourceCleanupsResponses];
 
-export type ReleaseConnectionProviderRepairData = {
-	body: ReleaseProviderResourceRepairRequest;
+export type ReleaseConnectionProviderResourceCleanupData = {
+	body: ReleaseProviderResourceCleanupRequest;
 	path: {
 		/**
 		 * Workspace slug
 		 */
 		workspaceSlug: string;
 		connectionId: number;
-		repairId: string;
+		cleanupId: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs/{repairId}/release";
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release";
 };
 
-export type ReleaseConnectionProviderRepairErrors = {
+export type ReleaseConnectionProviderResourceCleanupErrors = {
 	/**
 	 * The account is not an instance admin, or must sign in again
 	 */
@@ -21035,18 +21284,18 @@ export type ReleaseConnectionProviderRepairErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ReleaseConnectionProviderRepairError =
-	ReleaseConnectionProviderRepairErrors[keyof ReleaseConnectionProviderRepairErrors];
+export type ReleaseConnectionProviderResourceCleanupError =
+	ReleaseConnectionProviderResourceCleanupErrors[keyof ReleaseConnectionProviderResourceCleanupErrors];
 
-export type ReleaseConnectionProviderRepairResponses = {
+export type ReleaseConnectionProviderResourceCleanupResponses = {
 	/**
 	 * Hephaestus no longer tracks this resource at the provider
 	 */
 	204: void;
 };
 
-export type ReleaseConnectionProviderRepairResponse =
-	ReleaseConnectionProviderRepairResponses[keyof ReleaseConnectionProviderRepairResponses];
+export type ReleaseConnectionProviderResourceCleanupResponse =
+	ReleaseConnectionProviderResourceCleanupResponses[keyof ReleaseConnectionProviderResourceCleanupResponses];
 
 export type GetConnectionSyncStatusData = {
 	body?: never;
@@ -21393,7 +21642,7 @@ export type DisconnectConnectionErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * A sync is running and was asked to stop, or the integration is off on this server
+	 * The integration is off on this server, or another change holds the connection
 	 */
 	409: ProblemDetail;
 	/**
@@ -21404,10 +21653,6 @@ export type DisconnectConnectionErrors = {
 	 * If-Match is required
 	 */
 	428: ProblemDetail;
-	/**
-	 * The copied work could not be erased. The connection did not change.
-	 */
-	500: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -21861,6 +22106,98 @@ export type UpdateConversationTurnStatusResponses = {
 export type UpdateConversationTurnStatusResponse =
 	UpdateConversationTurnStatusResponses[keyof UpdateConversationTurnStatusResponses];
 
+export type ListDeadLettersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/dead-letters";
+};
+
+export type ListDeadLettersErrors = {
+	/**
+	 * The cursor is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListDeadLettersError = ListDeadLettersErrors[keyof ListDeadLettersErrors];
+
+export type ListDeadLettersResponses = {
+	/**
+	 * A page of dead letters, oldest first
+	 */
+	200: CursorPageDtoDeadLetter;
+};
+
+export type ListDeadLettersResponse = ListDeadLettersResponses[keyof ListDeadLettersResponses];
+
+export type ReplayDeadLetterData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/dead-letters/{id}/replays";
+};
+
+export type ReplayDeadLetterErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no dead letter with this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReplayDeadLetterError = ReplayDeadLetterErrors[keyof ReplayDeadLetterErrors];
+
+export type ReplayDeadLetterResponses = {
+	/**
+	 * The dead letter, which waits to be processed again
+	 */
+	200: DeadLetter;
+};
+
+export type ReplayDeadLetterResponse = ReplayDeadLetterResponses[keyof ReplayDeadLetterResponses];
+
 export type UpdateFeaturesData = {
 	body: UpdateWorkspaceFeaturesRequest;
 	path: {
@@ -22223,102 +22560,6 @@ export type SubmitHostVersionResponses = {
 
 export type SubmitHostVersionResponse =
 	SubmitHostVersionResponses[keyof SubmitHostVersionResponses];
-
-export type ListConsumerDeadLettersData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		cursor?: string;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/integrations/dead-letters";
-};
-
-export type ListConsumerDeadLettersErrors = {
-	/**
-	 * The cursor is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListConsumerDeadLettersError =
-	ListConsumerDeadLettersErrors[keyof ListConsumerDeadLettersErrors];
-
-export type ListConsumerDeadLettersResponses = {
-	/**
-	 * A page of dead letters, oldest first
-	 */
-	200: CursorPageDtoConsumerDeadLetter;
-};
-
-export type ListConsumerDeadLettersResponse =
-	ListConsumerDeadLettersResponses[keyof ListConsumerDeadLettersResponses];
-
-export type ReplayConsumerDeadLetterData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		id: number;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/integrations/dead-letters/{id}/replays";
-};
-
-export type ReplayConsumerDeadLetterErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no dead letter with this ID
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReplayConsumerDeadLetterError =
-	ReplayConsumerDeadLetterErrors[keyof ReplayConsumerDeadLetterErrors];
-
-export type ReplayConsumerDeadLetterResponses = {
-	/**
-	 * The dead letter, which waits to be processed again
-	 */
-	200: ConsumerDeadLetter;
-};
-
-export type ReplayConsumerDeadLetterResponse =
-	ReplayConsumerDeadLetterResponses[keyof ReplayConsumerDeadLetterResponses];
 
 export type WorkspaceListAvailableLlmModelsData = {
 	body?: never;
@@ -29485,11 +29726,11 @@ export type GrantSlackPersonalContextErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * Slack is not connected for this workspace, or the account has no Slack link for its team
+	 * Slack is not connected for this workspace, or the account has no link to its Slack workspace
 	 */
 	404: ProblemDetail;
 	/**
-	 * The terms changed, or the account or workspace is changing
+	 * Reload if the terms, Slack connection or account changed
 	 */
 	409: ProblemDetail;
 	/**
@@ -29509,7 +29750,7 @@ export type GrantSlackPersonalContextResponses = {
 	/**
 	 * Granted
 	 */
-	200: SlackUserWorkspacePreferences;
+	200: WorkspaceSlackPreferences;
 };
 
 export type GrantSlackPersonalContextResponse =
@@ -29557,7 +29798,7 @@ export type UpdateSlackUserPreferencesResponses = {
 	/**
 	 * The preferences for this workspace
 	 */
-	200: SlackUserWorkspacePreferences;
+	200: WorkspaceSlackPreferences;
 };
 
 export type UpdateSlackUserPreferencesResponse =

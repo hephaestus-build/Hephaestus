@@ -178,7 +178,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(first.sessionCookie()).isTrue();
         IdentityRow identity = onlyIdentity(registration, subject);
         // The tenant claim does not split the issuer's subject namespace.
-        assertThat(identity.teamKey()).isEmpty();
+        assertThat(identity.providerTeamId()).isEmpty();
         assertThat(accounts.findById(identity.accountId()).orElseThrow().getPrimaryEmailVerifiedAt())
                 .isNotNull();
         assertThat(second.location()).doesNotContain("/auth/error");
@@ -945,7 +945,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     private record IdentityRow(
             long accountId,
             long providerId,
-            String teamKey,
+            String providerTeamId,
             String linkedVia,
             @Nullable String identifier) {}
 
@@ -958,7 +958,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     private List<IdentityRow> identitiesOf(String registration, String subject) {
         return jdbc.query(
                 """
-                SELECT i.account_id,i.provider_id,i.team_key,i.linked_via,i.identifier FROM identity i
+                SELECT i.account_id,i.provider_id,i.provider_team_id,i.linked_via,i.identifier FROM identity i
                 JOIN identity_provider p ON p.id=i.provider_id
                 WHERE p.type='OIDC' AND p.server_url=? AND i.provider_user_key=?
                 """,

@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
@@ -51,7 +51,7 @@ public class ConversationTurnContexts {
     private final ConversationContextPathBuilder paths;
     private final TurnSituation situations;
     private final ConversationTurnContextStore turns;
-    private final ConversationEntryService entries;
+    private final ConversationSearch searches;
     private final ConversationService conversations;
     private final WorkspaceContextBuilder contextBuilder;
     private final AssessmentPort assessments;
@@ -65,7 +65,7 @@ public class ConversationTurnContexts {
             ConversationContextPathBuilder paths,
             TurnSituation situations,
             ConversationTurnContextStore turns,
-            ConversationEntryService entries,
+            ConversationSearch searches,
             ConversationService conversations,
             WorkspaceContextBuilder contextBuilder,
             AssessmentPort assessments,
@@ -77,7 +77,7 @@ public class ConversationTurnContexts {
         this.paths = paths;
         this.situations = situations;
         this.turns = turns;
-        this.entries = entries;
+        this.searches = searches;
         this.conversations = conversations;
         this.contextBuilder = contextBuilder;
         this.assessments = assessments;
@@ -310,11 +310,11 @@ public class ConversationTurnContexts {
             UUID entryId, String branch, String createdAt, String surface, String kind, String excerpt) {}
 
     /** The hits of {@code search_conversation}, each bound to the attempt's basis before it answers. */
-    public List<SearchHit> search(TurnAttempt turn, ConversationEntryService.SearchQuery query) {
+    public List<SearchHit> search(TurnAttempt turn, ConversationSearch.SearchQuery query) {
         UUID main =
                 conversations.require(turn.workspaceId(), turn.conversationId()).rootId();
         ZoneId zone = hasFullAccess(turn) ? situations.zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
-        return entries.searchForTurn(turn.workspaceId(), turn.turnId(), query).stream()
+        return searches.searchForTurn(turn.workspaceId(), turn.turnId(), query).stream()
                 .map(hit -> new SearchHit(
                         hit.entryId(),
                         hit.conversationId().equals(turn.conversationId())

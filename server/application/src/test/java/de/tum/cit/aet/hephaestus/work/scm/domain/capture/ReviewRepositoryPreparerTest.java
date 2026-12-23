@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
@@ -16,8 +16,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -63,7 +63,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 .thenReturn(Optional.of(gitHubToken(ScmCaptureFixtures.CONNECTION_ID, "https://scm.example")));
         when(tokens.kind()).thenReturn(IntegrationKind.GITHUB);
         when(tokens.serverUrl(1L)).thenReturn(Optional.of("https://scm.example"));
-        when(tokens.accessToken(1L)).thenReturn(Optional.of("test-token"));
+        when(tokens.accessToken(1L, "https://scm.example/owner/repo.git")).thenReturn(Optional.of("test-token"));
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
@@ -144,15 +144,16 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAPinFromAnotherConnection() {
-        assertRefused(new IntegrationRef(IntegrationKind.GITHUB, 1L, null, ScmCaptureFixtures.CONNECTION_ID + 1));
+        assertRefused(
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, ScmCaptureFixtures.CONNECTION_ID + 1));
     }
 
     @Test
     void shouldRefuseAPinFromAnotherWorkspace() {
-        assertRefused(new IntegrationRef(IntegrationKind.GITHUB, 2L, null, ScmCaptureFixtures.CONNECTION_ID));
+        assertRefused(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 2L, null, ScmCaptureFixtures.CONNECTION_ID));
     }
 
-    private void assertRefused(IntegrationRef integration) {
+    private void assertRefused(WorkspaceConnectionRef integration) {
         var pin = context.pinned();
         var other = new ItemSnapshot(pin.item(), pin.version(), integration, pin.state(), pin.roles(), pin.label());
         assertThatThrownBy(() -> preparer.remote(other, context.work()))

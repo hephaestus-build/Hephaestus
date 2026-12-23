@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import java.time.Instant;

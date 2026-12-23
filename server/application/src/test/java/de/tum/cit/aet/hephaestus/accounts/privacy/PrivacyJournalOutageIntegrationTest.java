@@ -365,7 +365,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         identity.setAccount(account);
         identity.setProviderId(providerId);
         identity.setProviderUserKey(subject);
-        identity.setTeamKey("");
+        identity.setProviderTeamId("");
         identities.saveAndFlush(identity);
         String token = "mock-jwt-member-" + accountId;
         when(bucket.store(any(), any())).thenReturn(false);

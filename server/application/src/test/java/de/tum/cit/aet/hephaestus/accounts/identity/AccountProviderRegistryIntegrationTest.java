@@ -6,11 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -87,15 +87,15 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var mine = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("visible-" + suffix));
         var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("hidden-" + suffix));
         var connection = new Connection(
-                mine.getId(), IntegrationKind.OUTLINE, "team-" + suffix, new OutlineConfig(origin + "/"));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                mine.getId(), IntegrationKind.OUTLINE, new OutlineConfig(origin + "/", "team-" + suffix));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         long id = Objects.requireNonNull(provider.getId());
         assertThat(resolver.visibleInWorkspace(id, mine.getId())).isTrue();
         assertThat(resolver.visibleInWorkspace(id, other.getId())).isFalse();
         assertThat(resolver.visibleInWorkspace(Objects.requireNonNull(wrongKind.getId()), mine.getId()))
                 .isFalse();
-        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(connection);
         assertThat(resolver.visibleInWorkspace(id, mine.getId())).isFalse();
     }

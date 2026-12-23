@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.platform.web.PayloadSizeFilter;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -24,7 +24,7 @@ import org.springframework.http.HttpHeaders;
 
 /**
  * The {@link PayloadSizeFilter} over the public, unauthenticated ingest surface: {@code POST
- * /webhooks/**}, which includes GitHub and Slack Events API callbacks, GitLab and Outline connection hooks, and Slack
+ * /webhooks/**}, which includes GitHub and Slack Events API callbacks, GitLab and Outline connection webhooks, and Slack
  * interactivity callbacks. Any other request falls through untouched, and each refusal is counted per provider.
  */
 public class WebhookPayloadSizeFilter extends PayloadSizeFilter {
@@ -177,7 +177,7 @@ public class WebhookPayloadSizeFilter extends PayloadSizeFilter {
         rejectionCounters
                 .computeIfAbsent(
                         provider + ":" + reason,
-                        key -> Counter.builder(ConnectionMetrics.WEBHOOK_REJECTED)
+                        key -> Counter.builder(ConnectionMetricNames.WEBHOOK_REJECTED)
                                 .tag("provider", provider)
                                 .tag("reason", reason)
                                 .register(meterRegistry))

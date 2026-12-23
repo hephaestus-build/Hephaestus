@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import java.util.Map;
 
 /**

@@ -9,7 +9,7 @@ import com.slack.api.SlackConfig;
 import com.slack.api.methods.MethodsCompletionException;
 import com.slack.api.methods.request.chat.ChatDeleteRequest;
 import com.slack.api.methods.request.chat.ChatPostMessageRequest;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswer;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
 import java.net.ProtocolException;
 import java.util.ArrayList;
 import mockwebserver3.Dispatcher;

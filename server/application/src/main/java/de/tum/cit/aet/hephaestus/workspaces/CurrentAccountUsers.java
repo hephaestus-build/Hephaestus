@@ -42,7 +42,7 @@ public class CurrentAccountUsers {
     public List<String> providerLinks(String providerType) {
         return SecurityUtils.getCurrentAccountId()
                 .map(accountId -> accountIdentityQuery.activeLinksForAccount(accountId).stream()
-                        .filter(link -> link.teamKey().isEmpty()
+                        .filter(link -> link.providerTeamId().isEmpty()
                                 && providerType.equals(providers.providerTypeName(link.providerId())))
                         .map(link -> providers.providerServerUrl(link.providerId()))
                         .filter(Objects::nonNull)

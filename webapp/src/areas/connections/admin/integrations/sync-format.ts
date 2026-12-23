@@ -12,6 +12,7 @@ import { definitionFor, type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components
 import type {
 	ConnectionSyncStatus,
 	IntegrationCatalogEntry,
+	SyncFreshness,
 	SyncJob,
 	TriggerSyncJobRequest,
 } from "@/api/types.gen";
@@ -80,17 +81,6 @@ export function neverSyncedLabel(health: ConnectionHealth): string {
 }
 
 export type ConnectionState = NonNullable<IntegrationCatalogEntry["connectionState"]>;
-
-/**
- * The connection lifecycle as a word rather than a wire token — the {@link HEALTH_LABEL} treatment for
- * `connectionState`: a short label for inline use. Copy that must also explain the *consequence* and
- * the *next action* lives in `WorkspaceConnectionStateNotice`, which is the only thing that should be explaining
- * a blocked state at length.
- */
-export const CONNECTION_STATE_LABEL = {
-	ACTIVE: "connected",
-	UNINSTALLED: "removed",
-} satisfies Record<string, string>;
 
 export const JOB_STATUS_DEFS = {
 	PENDING: {
@@ -223,36 +213,16 @@ export function phaseLabel(token: string): string {
 	return PHASE_LABEL[token] ?? stateLabel(token);
 }
 
-/**
- * A resource is legitimately "one cadence old" for the whole gap between two runs, so 1x would flag
- * the entire fleet right before every scheduled sync. 2x means a run was actually missed — the same
- * multiple `SyncStatusService.rollUp` uses, so a row tinted here is exactly a row counted in
- * `resourceCounts.stale`. 6x is a second band for "long past explaining away".
- */
-const STALE_CADENCE_MULTIPLE = 2;
-const VERY_STALE_CADENCE_MULTIPLE = 6;
+const FRESHNESS_TONE = {
+	NEVER: "never",
+	UNKNOWN: "unknown",
+	FRESH: "fresh",
+	STALE: "stale",
+	VERY_STALE: "veryStale",
+} as const satisfies Record<SyncFreshness, FreshnessTone>;
 
-export function freshnessTone(
-	lastSyncedAt: Date | string | undefined | null,
-	syncIntervalSeconds: number | undefined | null,
-	now: number,
-): FreshnessTone {
-	const date = asDate(lastSyncedAt);
-	if (!date) {
-		return "never";
-	}
-	if (syncIntervalSeconds == null || syncIntervalSeconds <= 0) {
-		return "unknown";
-	}
-	const ageSeconds = (now - date.getTime()) / 1000;
-	if (ageSeconds > syncIntervalSeconds * VERY_STALE_CADENCE_MULTIPLE) {
-		return "veryStale";
-	}
-	if (ageSeconds > syncIntervalSeconds * STALE_CADENCE_MULTIPLE) {
-		return "stale";
-	}
-	return "fresh";
-}
+export const freshnessTone = (freshness: SyncFreshness) =>
+	definitionFor<FreshnessTone, "unknown">(FRESHNESS_TONE, freshness, "unknown");
 
 /**
  * "next run in about 4 hours" for the connection's `nextScheduledSyncAt`. A freshness reading is

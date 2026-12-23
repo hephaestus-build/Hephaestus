@@ -8,7 +8,7 @@ import {
 	getProvidersOptions,
 	listGitHubInstallationsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { GitHubInstallationRequest, WorkspacePropertiesCreationPolicy } from "@/api/types.gen";
+import type { GitHubInstallation, WorkspacePropertiesCreationPolicy } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { AdminGitHubInstallationsTable } from "@/areas/connections/admin/github-installations/AdminGitHubInstallationsTable";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
@@ -36,7 +36,7 @@ const DESCRIPTIONS: Record<WorkspacePropertiesCreationPolicy, string> = {
 		"A new installation of the GitHub App gets its own workspace. While someone connects GitHub to a workspace, it waits here for about 20 minutes. If an admin disconnected GitHub from its workspace, it waits until an admin connects GitHub there again.",
 };
 
-const path = (installation: GitHubInstallationRequest) => ({
+const path = (installation: GitHubInstallation) => ({
 	path: { installationId: installation.installationId },
 });
 

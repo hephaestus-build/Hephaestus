@@ -57,6 +57,16 @@ class PublicApiUrlsTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource({
+        "https://old.example.org:8443/webhooks/provider/route, https://example.org/webhooks/provider/route",
+        "https://old.example.org/webhooks?key=1, https://example.org/webhooks?key=1",
+        "https://old.example.org, https://example.org"
+    })
+    void shouldKeepThePathOfAUrlAtItsOwnOrigin(String url, String expected) {
+        assertThat(EXAMPLE.atOwnOrigin(url)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(
             strings = {

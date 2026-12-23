@@ -9,11 +9,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries.Listing;
 import java.util.List;
@@ -41,8 +41,8 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         new WorkspaceConfigRow(1L, IntegrationKind.SLACK, new SlackConfig("T1", "Team", null)),
                         new WorkspaceConfigRow(
-                                1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.org")),
-                        new WorkspaceConfigRow(2L, IntegrationKind.FIGMA, new FigmaConfig())));
+                                1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.org", null)),
+                        new WorkspaceConfigRow(2L, IntegrationKind.FIGMA, new FigmaConfig(null))));
 
         assertThat(adapter.listings(List.of(1L, 2L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
@@ -87,8 +87,7 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
     }
 
     private static WorkspaceConfigRow gitHub(long workspaceId) {
-        return new WorkspaceConfigRow(
-                workspaceId, IntegrationKind.GITHUB, new GitHubPatConfig("org", "https://github.com"));
+        return new WorkspaceConfigRow(workspaceId, IntegrationKind.GITHUB, new GitHubPatConfig("https://github.com"));
     }
 
     private static WorkspaceConfigRow gitLab(long workspaceId) {

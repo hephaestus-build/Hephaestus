@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -55,10 +55,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     private Connection installation(Workspace workspace, long id) {
-        return connection(
-                workspace,
-                Long.toString(id),
-                new GitHubAppConfig(id, workspace.getAccountLogin(), "https://github.com"));
+        return connection(workspace, new GitHubAppConfig(id, "https://github.com"));
     }
 
     @Override
@@ -76,13 +73,13 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         return signed(event, id, """
                 {"action":"opened","installation":{"id":%s},"repository":{"name":"app","owner":{"login":"%s"}},"private":"%s"}
                 """.formatted(
-                        connection.getInstanceKey(), workspace(connection).getAccountLogin(), id));
+                        connection.getProviderAccountId(), workspace(connection).getAccountLogin(), id));
     }
 
     @Override
     Change change(Connection connection) {
         String owner = Objects.requireNonNull(workspace(connection).getAccountLogin());
-        long nativeId = Long.parseLong(Objects.requireNonNull(connection.getInstanceKey()));
+        long nativeId = Long.parseLong(Objects.requireNonNull(connection.getProviderAccountId()));
         return MilestoneChange.inRepository(
                 jdbc,
                 repositories,
@@ -118,11 +115,11 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @ParameterizedTest
-    @CsvSource({"ACTIVE,UNINSTALLED", "UNINSTALLED,ACTIVE"})
+    @CsvSource({"ACTIVE,DISCONNECTED", "DISCONNECTED,ACTIVE"})
     void shouldFollowTheInstallationInTheSignedBodyWhenAHeaderNamesAnother(
-            IntegrationState signedState, IntegrationState headerState) {
+            ConnectionState signedState, ConnectionState headerState) {
         var connection = connect(signedState);
-        long other = Long.parseLong(Objects.requireNonNull(connection.getInstanceKey())) + 1_000_000;
+        long other = Long.parseLong(Objects.requireNonNull(connection.getProviderAccountId())) + 1_000_000;
         var named = installation(workspace(connection), other);
         ConnectionFixtures.reachState(named, headerState);
         connections.saveAndFlush(named);
@@ -134,12 +131,12 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         assertThat(post(new Delivery(signed.path(), headers, signed.body()))).isEqualTo(HttpStatus.ACCEPTED);
 
         assertThat(storedPayloads(connection))
-                .isEqualTo(signedState == IntegrationState.ACTIVE ? List.of(signed.body()) : List.of());
+                .isEqualTo(signedState == ConnectionState.ACTIVE ? List.of(signed.body()) : List.of());
     }
 
     @Test
     void shouldRefuseAWorkEventThatIsRetaggedAsAnInstallationEvent() {
-        var connection = connect(IntegrationState.ACTIVE);
+        var connection = connect(ConnectionState.ACTIVE);
         String id = UUID.randomUUID().toString();
         double before = rejected("invalid-event-route");
 

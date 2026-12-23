@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
@@ -45,7 +45,7 @@ public class ProviderEventBacklogSampler {
             for (String state : STATES) {
                 AtomicLong count = new AtomicLong();
                 states.put(state, count);
-                Gauge.builder(ConnectionMetrics.INTEGRATION_CONSUMER_BACKLOG, count, AtomicLong::get)
+                Gauge.builder(ConnectionMetricNames.INTEGRATION_INBOX_BACKLOG, count, AtomicLong::get)
                         .description("Provider events that are queued, leased or dead, by provider and state")
                         .tag("provider", provider)
                         .tag("state", state)
@@ -54,24 +54,27 @@ public class ProviderEventBacklogSampler {
             backlog.put(provider, states);
             AtomicLong age = new AtomicLong();
             oldestDue.put(provider, age);
-            Gauge.builder(ConnectionMetrics.INTEGRATION_CONSUMER_OLDEST_DUE_SECONDS, age, AtomicLong::get)
+            Gauge.builder(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS, age, AtomicLong::get)
                     .description("Age in seconds of the oldest due event outside a lock wait, or zero")
                     .tag("provider", provider)
                     .register(meters);
             AtomicLong lockWait = new AtomicLong();
             oldestLockWait.put(provider, lockWait);
-            Gauge.builder(ConnectionMetrics.INTEGRATION_CONSUMER_OLDEST_LOCK_WAIT_SECONDS, lockWait, AtomicLong::get)
+            Gauge.builder(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS, lockWait, AtomicLong::get)
                     .description("Seconds since the first lock refusal in the oldest continuous wait, or zero")
                     .tag("provider", provider)
                     .register(meters);
             AtomicLong deadAt = new AtomicLong();
             newestDead.put(provider, deadAt);
-            Gauge.builder(ConnectionMetrics.INTEGRATION_CONSUMER_NEWEST_DEAD_TIMESTAMP_SECONDS, deadAt, AtomicLong::get)
+            Gauge.builder(
+                            ConnectionMetricNames.INTEGRATION_INBOX_NEWEST_DEAD_TIMESTAMP_SECONDS,
+                            deadAt,
+                            AtomicLong::get)
                     .description("Unix time when the newest dead letter in the inbox ended; 0 when there is none")
                     .tag("provider", provider)
                     .register(meters);
         }
-        failures = Counter.builder(ConnectionMetrics.INTEGRATION_CONSUMER_BACKLOG_SAMPLER_FAILURES)
+        failures = Counter.builder(ConnectionMetricNames.INTEGRATION_INBOX_BACKLOG_SAMPLER_FAILURES)
                 .description("Provider event backlog passes that failed; the gauges kept their last values")
                 .register(meters);
     }

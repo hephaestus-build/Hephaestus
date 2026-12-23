@@ -348,7 +348,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                     .singleElement()
                     .satisfies(identity -> {
                         assertThat(identity.getProviderUserKey()).isEqualTo(id);
-                        assertThat(identity.getTeamKey()).isEmpty();
+                        assertThat(identity.getProviderTeamId()).isEmpty();
                         assertThat(identity.getIdentifier()).isNull();
                     });
             assertThat(jdbc.queryForObject("""
@@ -383,7 +383,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         assertThat(result.identityLinked()).isTrue();
         assertThat(identityRepository.findByAccount_Id(target)).singleElement().satisfies(row -> {
             assertThat(row.getProviderUserKey()).isEqualTo("figma-42");
-            assertThat(row.getTeamKey()).isEmpty();
+            assertThat(row.getProviderTeamId()).isEmpty();
             assertThat(row.getIdentifier()).isNull();
             assertThat(row.getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL);
         });
@@ -451,7 +451,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 .satisfies(row -> {
                     assertThat(row.getId()).isEqualTo(result.linkedIdentityId()).isNotEqualTo(original.getId());
                     assertThat(row.getProviderUserKey()).isEqualTo(principal.getName());
-                    assertThat(row.getTeamKey()).isEmpty();
+                    assertThat(row.getProviderTeamId()).isEmpty();
                 });
     }
 
@@ -500,7 +500,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         long target = persistedId(second.getId());
         String subject = "U" + UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO identity (account_id, provider_id, provider_user_key, team_key, linked_via, disabled_at)
+                INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via, disabled_at)
                 VALUES (?, ?, ?, 'T1', 'MANUAL', now()), (?, ?, ?, 'T2', 'MANUAL', now())
                 """, first, provider, subject, first, provider, subject);
         var principal = new DefaultOAuth2User(
@@ -512,7 +512,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         assertThatThrownBy(() -> service.resolveOrProvision(registration, subject, principal, intent))
                 .isInstanceOf(OAuth2AuthenticationException.class);
         assertThat(identityRepository.findByAccount_Id(first))
-                .extracting(Identity::getTeamKey)
+                .extracting(Identity::getProviderTeamId)
                 .containsExactlyInAnyOrder("T1", "T2");
 
         blocked.unblock();
@@ -523,7 +523,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         assertThat(identityRepository.isActiveLink(target, provider, subject, "T1"))
                 .isTrue();
         assertThat(identityRepository.findByAccount_Id(first)).singleElement().satisfies(row -> {
-            assertThat(row.getTeamKey()).isEqualTo("T2");
+            assertThat(row.getProviderTeamId()).isEqualTo("T2");
             assertThat(row.getDisabledAt()).isNotNull();
         });
     }

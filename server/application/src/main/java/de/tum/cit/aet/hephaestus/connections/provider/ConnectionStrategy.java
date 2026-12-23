@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.SignedState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import java.net.URI;
-import java.util.UUID;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,6 +24,19 @@ public interface ConnectionStrategy extends CapabilityImplementation {
      */
     ConnectInitiation initiate(InitiateRequest request);
 
+    /** Whether {@link #initiate} connects the source again that the workspace had before a disconnect. */
+    default boolean reconnectsSource() {
+        return false;
+    }
+
+    /**
+     * What a disconnect does not do at the provider, so the admin has to.
+     *
+     * @param appInstallation whether the connection is an installation of the provider's app, which Hephaestus asks the
+     *     provider to remove, and not a credential that a person issued
+     */
+    Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation);
+
     record InitiateRequest(
             long workspaceId,
             IntegrationKind kind,
@@ -40,18 +50,16 @@ public interface ConnectionStrategy extends CapabilityImplementation {
 
         sealed interface Inline extends ConnectInitiation {
             CredentialBundle credentials();
-
-            String instanceKey();
         }
 
         /** The adapter supplies the configuration it verified, including on a reinstall. */
-        record Install(CredentialBundle credentials, String instanceKey, ConnectionConfig config) implements Inline {}
+        record Install(CredentialBundle credentials, ConnectionConfig config) implements Inline {}
 
         /**
          * Reuse the disconnected source and its scope. Its settings are read in the transaction that connects it, so a
          * change after the credential check is kept.
          */
-        record ReconnectSource(CredentialBundle credentials, String instanceKey) implements Inline {}
+        record ReconnectSource(CredentialBundle credentials, long connectionId) implements Inline {}
     }
 
     sealed interface ConnectFinalization permits ConnectFinalization.Completed, ConnectFinalization.Failed {
@@ -60,33 +68,24 @@ public interface ConnectionStrategy extends CapabilityImplementation {
          * metadata onto the Connection row; null keeps the config that the row has.
          */
         record Completed(
-                String instanceKey,
+                String providerAccountId,
                 @Nullable CredentialBundle credentials,
                 @Nullable String displayName,
                 @Nullable ConnectionConfig config,
-                @Nullable UUID exchangeAttemptId,
                 @Nullable Evidence evidence)
                 implements ConnectFinalization {
             public Completed(
-                    String instanceKey,
-                    @Nullable CredentialBundle credentials,
-                    @Nullable String displayName,
-                    @Nullable ConnectionConfig config,
-                    @Nullable UUID exchangeAttemptId) {
-                this(instanceKey, credentials, displayName, config, exchangeAttemptId, null);
-            }
-
-            public Completed(
-                    String instanceKey,
+                    String providerAccountId,
                     @Nullable CredentialBundle credentials,
                     @Nullable String displayName,
                     @Nullable ConnectionConfig config) {
-                this(instanceKey, credentials, displayName, config, null);
+                this(providerAccountId, credentials, displayName, config, null);
             }
 
             /** 3-arg overload for strategies that don't need to upgrade the config blob. */
-            public Completed(String instanceKey, @Nullable CredentialBundle credentials, @Nullable String displayName) {
-                this(instanceKey, credentials, displayName, null);
+            public Completed(
+                    String providerAccountId, @Nullable CredentialBundle credentials, @Nullable String displayName) {
+                this(providerAccountId, credentials, displayName, null);
             }
         }
 

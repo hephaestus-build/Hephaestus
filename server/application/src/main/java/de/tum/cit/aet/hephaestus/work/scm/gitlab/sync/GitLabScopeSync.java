@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupMemberSyncService;
@@ -8,9 +9,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncSer
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -47,7 +48,7 @@ public class GitLabScopeSync {
     private final SyncTargetProvider syncTargetProvider;
     private final SyncContextProvider syncContextProvider;
     private final GitLabDeletionSweepService deletionSweepService;
-    private final GitLabWorkspaceInitializationService initializationService;
+    private final GitLabInitializationService initializationService;
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final WorkspaceLookup workspaceLookup;
     private final GitLabRepositorySync repositorySync;
@@ -61,7 +62,7 @@ public class GitLabScopeSync {
             SyncTargetProvider syncTargetProvider,
             SyncContextProvider syncContextProvider,
             GitLabDeletionSweepService deletionSweepService,
-            GitLabWorkspaceInitializationService initializationService,
+            GitLabInitializationService initializationService,
             GitLabRepositoryMonitors repositoryMonitors,
             WorkspaceLookup workspaceLookup,
             GitLabRepositorySync repositorySync,
@@ -353,6 +354,10 @@ public class GitLabScopeSync {
                 GitLabSyncReports.warn(
                         handle, SyncResult.Status.ABORTED_ERROR, SyncPhase.TEAMS, "Team sync", session.accountLogin());
             }
+        } catch (ConnectionEndedException e) {
+            log.info("Stopped GitLab team sync: reason=connectionEnded, scopeId={}", session.scopeId());
+            GitLabSyncReports.warn(
+                    handle, SyncResult.Status.ABORTED_ERROR, SyncPhase.TEAMS, "Team sync", session.accountLogin());
         } catch (Exception e) {
             log.error("Failed GitLab team sync: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(

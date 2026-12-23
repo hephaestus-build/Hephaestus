@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -75,7 +76,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                 graphQlClientProvider,
                 graphQlSyncCoordinator,
                 exceptionClassifier,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 new ErasedCommitActors(commitRepository, fence));
     }
 

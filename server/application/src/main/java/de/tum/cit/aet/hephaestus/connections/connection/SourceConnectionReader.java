@@ -2,13 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Optional;
@@ -25,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class SourceConnectionReader implements SourceConnections {
-    /** A workspace has at most one active connection of these kinds: {@code uq_connection_one_active_scm_per_workspace}. */
+    /** A workspace has at most one active connection of these kinds: {@code uq_connection_one_active_github_or_gitlab_per_workspace}. */
     static final List<IntegrationKind> SOURCE_KINDS = Stream.of(IntegrationKind.values())
             .filter(kind -> kind.family() == IntegrationFamily.SCM)
             .toList();
@@ -48,6 +44,13 @@ class SourceConnectionReader implements SourceConnections {
                 .flatMap(SourceConnectionReader::toSource);
     }
 
+    @Override
+    public List<SourceConnection> findAll(long workspaceId) {
+        return connections.findSourceConnectionsInAnyState(workspaceId, SOURCE_KINDS).stream()
+                .flatMap(row -> toSource(row).stream())
+                .toList();
+    }
+
     /** Two active source connections are corrupt data. No read may choose one of them. */
     static <T> Optional<T> onlyActive(List<T> active) {
         if (active.size() > 1) {
@@ -65,8 +68,8 @@ class SourceConnectionReader implements SourceConnections {
                 connection.getCredentialsGeneration(),
                 connection.getVersion(),
                 connection.getConfig(),
-                connection.getInstanceKey(),
-                connection.getAttentionProblem()));
+                connection.getProviderAccountId(),
+                connection.getProblems()));
     }
 
     /** Empty for a row whose settings belong to another provider: it grants no source. */
@@ -77,18 +80,18 @@ class SourceConnectionReader implements SourceConnections {
 
     private static SourceConnection source(SourceConnectionRow row, SourceAccess access) {
         return new SourceConnection(
-                new ConnectionGrant(row.id(), row.kind(), row.lifecycleGeneration(), row.credentialsGeneration()),
+                new ConnectionFencingToken(
+                        row.id(), row.kind(), row.lifecycleGeneration(), row.credentialsGeneration()),
                 row.state(),
                 row.version(),
                 access.mode(),
                 access.serverUrl(),
                 ScmOrigin.of(access.serverUrl()).orElse(null),
                 access.installationId(),
-                row.config().followedGroupId(),
-                row.instanceKey(),
+                row.config().connectedGroupId(),
+                row.providerAccountId(),
                 new Health(
-                        row.attentionProblem() == Problem.CREDENTIAL_REVOKED,
-                        row.attentionProblem() == Problem.PROVIDER_SUSPENDED,
-                        row.config().webhookFailure() != null));
+                        row.reported().containsKey(ConnectionProblemType.CREDENTIAL_REFUSED),
+                        row.reported().containsKey(ConnectionProblemType.PROVIDER_SUSPENDED)));
     }
 }

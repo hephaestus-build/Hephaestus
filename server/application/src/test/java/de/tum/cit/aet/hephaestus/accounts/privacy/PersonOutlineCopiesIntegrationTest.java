@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -332,8 +332,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     void oldOutlineWritersCannotCreateAnUnselectableConnectionOrProvider() {
         var fixture = fixture(true);
         assertThatThrownBy(() -> jdbc.update("""
-                INSERT INTO connection (workspace_id,kind,state,instance_key,server_url,config,created_at,updated_at,version)
-                VALUES (?, 'OUTLINE','ACTIVE','late-team','https://outline-instance.example.test/','{"mode":"OUTLINE"}',now(),now(),0)
+                INSERT INTO connection (workspace_id,kind,state,credentials_associated_data,provider_team_id,server_url,config,created_at,updated_at,version)
+                VALUES (?, 'OUTLINE','ACTIVE','late-team','late-team','https://outline-instance.example.test/','{"mode":"OUTLINE"}',now(),now(),0)
                 """, fixture.first().document().getWorkspaceId()))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_connection_origin");
@@ -689,7 +689,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         long otherProviderId = Objects.requireNonNull(otherProvider.getId());
         link.setProviderId(otherProviderId);
         link.setProviderUserKey(UUID.randomUUID().toString());
-        link.setTeamKey("team-control");
+        link.setProviderTeamId("team-control");
         identities.saveAndFlush(link);
         long colleagueId = Objects.requireNonNull(colleague.getId());
         String subject = UUID.randomUUID().toString();
@@ -736,7 +736,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         link.setAccount(reader);
         link.setProviderId(provider);
         link.setProviderUserKey(UUID.randomUUID().toString());
-        link.setTeamKey("team-control");
+        link.setProviderTeamId("team-control");
         identities.saveAndFlush(link);
         long accountId = Objects.requireNonNull(reader.getId());
         var membership = new Membership();
@@ -748,9 +748,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     private Example example(
             Workspace workspace, String url, String team, String subject, long accountId, Copies copies) {
-        var connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig(url));
+        var connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(url, team));
 
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var document = new OutlineDocument();
         document.setWorkspaceId(workspace.getId());
@@ -792,7 +792,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                     "UPDATE conversation_turn SET outline_context = jsonb_build_array(jsonb_build_object("
                             + "'origin', CAST(? AS text), 'team', CAST(? AS text))) WHERE id = ?",
                     Objects.requireNonNull(connection.getOrigin()),
-                    Objects.requireNonNull(connection.getInstanceKey()),
+                    Objects.requireNonNull(connection.getProviderAccountId()),
                     turn.getId());
         }
         var tool = ConversationLedgerFixtures.toolResult(
@@ -893,6 +893,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         "https://outline-copy.example.test",
                         "server_url",
                         "https://outline-copy.example.test",
+                        "provider_team_id",
+                        "outline-copy-team",
                         "config",
                         "{\"mode\":\"OUTLINE\"}"));
         for (int n = 0; n < 3; n++) {

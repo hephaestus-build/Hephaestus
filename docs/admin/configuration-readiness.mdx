@@ -76,7 +76,7 @@ Provider webhooks and the Slack callback use the issuer. The chart sets both fro
 It needs at least 32 printable, non-space ASCII characters. Never reuse another application key.
 
 `webhook.routing-secret` checks `WEBHOOK_ROUTING_SECRET`, also on a deployment without GitLab.
-GitLab group hooks and Outline subscriptions use it.
+GitLab group webhooks and Outline webhook subscriptions use it.
 It needs at least 32 printable, non-space ASCII characters, and must differ from `WEBHOOK_SECRET`.
 
 ## Integration connections

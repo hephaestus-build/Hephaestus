@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -19,8 +20,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -249,7 +250,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         when(git.isEnabled()).thenReturn(true);
         when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
         when(tokens.serverUrl(anyLong())).thenReturn(Optional.of(URL));
-        when(tokens.accessToken(anyLong())).thenAnswer(call -> {
+        when(tokens.accessToken(anyLong(), startsWith(URL + "/"))).thenAnswer(call -> {
             transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
             return Optional.of("token");
         });

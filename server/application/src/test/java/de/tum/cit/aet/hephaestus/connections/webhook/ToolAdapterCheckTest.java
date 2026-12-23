@@ -6,24 +6,22 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -37,7 +35,6 @@ class ToolAdapterCheckTest extends BaseUnitTest {
         assertThatCode(() -> check(
                                 Set.of(OWN_ADDRESS),
                                 List.of(implementation(OWN_ADDRESS, Capability.WEBHOOK_INGEST)),
-                                List.of(credentialProvider(OWN_ADDRESS)),
                                 List.of(subjectParser(OWN_ADDRESS)),
                                 List.of(deliveryRoute(OWN_ADDRESS)),
                                 List.of(),
@@ -52,7 +49,6 @@ class ToolAdapterCheckTest extends BaseUnitTest {
         assertThatCode(() -> check(
                                 Set.of(SHARED_ADDRESS),
                                 List.of(verifier),
-                                List.of(credentialProvider(SHARED_ADDRESS)),
                                 List.of(subjectParser(SHARED_ADDRESS)),
                                 List.of(deliveryRoute(SHARED_ADDRESS)),
                                 List.of(verifier),
@@ -69,29 +65,26 @@ class ToolAdapterCheckTest extends BaseUnitTest {
                                 List.of(verifier),
                                 List.of(),
                                 List.of(),
-                                List.of(),
                                 List.of(verifier),
                                 List.of())
                         .validate())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SLACK has no ApiCredentialProvider bean")
                 .hasMessageContaining("SLACK receives deliveries, but has no SubjectParser bean")
                 .hasMessageContaining("SLACK receives deliveries, but has no DeliveryRoute bean")
                 .hasMessageContaining("SLACK receives deliveries on the shared address, but has no SubjectKeyDeriver");
     }
 
     @Test
-    void shouldAskAToolWithoutDeliveriesOnlyForItsCredentials() {
-        assertThatThrownBy(() -> check(
+    void shouldAskAToolWithoutDeliveriesForNothing() {
+        assertThatCode(() -> check(
                                 Set.of(OWN_ADDRESS),
                                 List.of(implementation(OWN_ADDRESS, Capability.CONNECT)),
                                 List.of(),
                                 List.of(),
                                 List.of(),
-                                List.of(),
                                 List.of())
                         .validate())
-                .hasMessageEndingWith("- OUTLINE has no ApiCredentialProvider bean");
+                .doesNotThrowAnyException();
     }
 
     @Test
@@ -99,7 +92,6 @@ class ToolAdapterCheckTest extends BaseUnitTest {
         assertThatCode(() -> check(
                                 Set.of(),
                                 List.of(implementation(OWN_ADDRESS, Capability.WEBHOOK_INGEST)),
-                                List.of(),
                                 List.of(),
                                 List.of(),
                                 List.of(),
@@ -111,35 +103,14 @@ class ToolAdapterCheckTest extends BaseUnitTest {
     private static ToolAdapterCheck check(
             Set<IntegrationKind> enabled,
             List<CapabilityImplementation> implementations,
-            List<ApiCredentialProvider> credentialProviders,
             List<SubjectParser> subjectParsers,
             List<DeliveryRoute> deliveryRoutes,
             List<WebhookSignatureVerifier> signatureVerifiers,
             List<SubjectKeyDeriver> subjectKeyDerivers) {
-        var tools = mock(ProviderNames.Registered.class);
+        var tools = mock(IntegrationCatalog.Registered.class);
         when(tools.enabledKinds()).thenReturn(enabled);
         return new ToolAdapterCheck(
-                tools,
-                implementations,
-                credentialProviders,
-                subjectParsers,
-                deliveryRoutes,
-                signatureVerifiers,
-                subjectKeyDerivers);
-    }
-
-    private static ApiCredentialProvider credentialProvider(IntegrationKind kind) {
-        return new ApiCredentialProvider() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
-
-            @Override
-            public Optional<CredentialBundle> resolve(IntegrationRef ref) {
-                return Optional.empty();
-            }
-        };
+                tools, implementations, subjectParsers, deliveryRoutes, signatureVerifiers, subjectKeyDerivers);
     }
 
     private static SubjectKeyDeriver subjectKeyDeriver(IntegrationKind kind) {
@@ -174,7 +145,8 @@ class ToolAdapterCheckTest extends BaseUnitTest {
             }
 
             @Override
-            public boolean matches(ConnectionConfig config, IntegrationRef connection, Map<String, String> headers) {
+            public boolean matches(
+                    ConnectionConfig config, WorkspaceConnectionRef connection, Map<String, String> headers) {
                 return false;
             }
         };

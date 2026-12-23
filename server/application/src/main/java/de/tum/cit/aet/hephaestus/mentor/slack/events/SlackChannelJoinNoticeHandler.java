@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Optional;
@@ -37,24 +36,24 @@ public class SlackChannelJoinNoticeHandler {
 
     private static final Logger log = LoggerFactory.getLogger(SlackChannelJoinNoticeHandler.class);
 
-    private final SlackBindings workspaceResolver;
+    private final SlackConnections workspaceResolver;
     private final SlackChannelConsentGate consentGate;
     private final SlackParticipantConsentGate participantConsentGate;
-    private final SlackMessageService messageService;
+    private final SlackConnections slackConnections;
     private final SlackInteractiveReplyAdapter replies;
     private final SlackChannelConsentService consentService;
 
     public SlackChannelJoinNoticeHandler(
-            SlackBindings workspaceResolver,
+            SlackConnections workspaceResolver,
             SlackChannelConsentGate consentGate,
             SlackParticipantConsentGate participantConsentGate,
-            SlackMessageService messageService,
+            SlackConnections slackConnections,
             SlackInteractiveReplyAdapter replies,
             SlackChannelConsentService consentService) {
         this.workspaceResolver = workspaceResolver;
         this.consentGate = consentGate;
         this.participantConsentGate = participantConsentGate;
-        this.messageService = messageService;
+        this.slackConnections = slackConnections;
         this.replies = replies;
         this.consentService = consentService;
     }
@@ -83,9 +82,8 @@ public class SlackChannelJoinNoticeHandler {
 
         // Adding the app to a channel is Slack-native discovery. Register PENDING only; an admin still has to
         // activate the channel before anything is read.
-        if (messageService
-                .resolveBot(workspaceId)
-                .map(SlackMessageService.BotIdentity::userId)
+        if (slackConnections
+                .findBotUserId(workspaceId)
                 .filter(joinerUserId::equals)
                 .isPresent()) {
             consentService.register(workspaceId, channelId, null);

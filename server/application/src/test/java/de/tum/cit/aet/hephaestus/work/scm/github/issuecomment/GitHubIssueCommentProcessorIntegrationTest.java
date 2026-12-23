@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityScope;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityWorkCursor;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -642,7 +643,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                     githubProvider.getId(),
                     "erased-assignee"));
             jdbc.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
                     githubProvider.getId(),
@@ -889,7 +890,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 applicationContext.getBean(GitHubExceptionClassifier.class),
                 applicationContext.getBean(GitHubGraphQlSyncCoordinator.class),
                 repositoryRepository,
-                transactionTemplate);
+                SourceWritesFixture.over(transactionTemplate));
 
         Integer count = transactionTemplate.execute(
                 status -> service.syncRemainingComments(testWorkspace.getId(), detachedIssue, "embedded-page")

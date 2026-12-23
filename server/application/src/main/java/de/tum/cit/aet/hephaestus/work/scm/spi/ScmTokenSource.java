@@ -12,15 +12,16 @@ import java.util.Optional;
  * Optional#empty()} means "no token available for this scope on this kind" — either the workspace
  * has no active connection of this kind, or its credential blob is unset.
  *
- * <p>This is intentionally narrower than {@code ApiCredentialProvider}: it only exposes the
- * bearer-token-shaped path that external (agent/) code can use, never App JWTs or
- * installation-minted tokens that require kind-specific minting.
+ * <p>It gives external (agent/) code a bearer token, never an App JWT or the identity from which the adapter mints a
+ * token.
  */
 public interface ScmTokenSource {
     IntegrationKind kind();
 
     /**
-     * Returns a bearer access token for the given workspace scope, if available.
+     * Returns a bearer access token for the given workspace scope, if its connection is on the server of
+     * {@code cloneUrl}. One read of the connection gives the token and the server, so a connection that
+     * moves to another server after the caller built the URL gives no token.
      *
      * <p>The token semantics depend on the kind:
      *
@@ -29,7 +30,7 @@ public interface ScmTokenSource {
      *   <li>GitHub PAT / GitLab PAT: the stored personal access token
      * </ul>
      */
-    Optional<String> accessToken(long scopeId);
+    Optional<String> accessToken(long scopeId, String cloneUrl);
 
     /**
      * Returns the resolved server URL the token authenticates against (e.g. {@code

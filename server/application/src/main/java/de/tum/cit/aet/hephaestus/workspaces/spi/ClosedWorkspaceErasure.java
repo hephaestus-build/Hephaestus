@@ -14,7 +14,7 @@ public interface ClosedWorkspaceErasure {
 
     /**
      * Erases a closed workspace as an owner's deletion does, if it is still due under its lock. The caller has no
-     * transaction open: the provider removals run first, each in its own transaction.
+     * transaction open: the removals at a provider run first, each in its own transaction.
      *
      * @return whether it erased the workspace
      */

@@ -69,9 +69,7 @@ public class GitHubHeadCheckRunsReread {
         }
         var context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
         for (String sha : heads) {
-            checkRuns
-                    .read(scopeId, nameWithOwner, sha)
-                    .ifPresent(runs -> recorder.observe(repository.getId(), runs, context));
+            checkRuns.read(scopeId, nameWithOwner, sha, runs -> recorder.observe(repository.getId(), runs, context));
         }
     }
 }

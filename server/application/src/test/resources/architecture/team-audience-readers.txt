@@ -90,15 +90,12 @@ ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops TEAM review
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated results and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
 PracticesPersonDataCatalog#conversationCopies ALL_ROWS NEVER_SERVED the person-data stores find the conversation entries that hold the person's feedback copies; workspace and entry ids only
 PracticesPersonDataCatalog$4#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
-PracticesPrivacyRepository#conversationResultIds ALL_ROWS NEVER_SERVED erasure of conversation-derived results, every audience
-PracticesPrivacyRepository#conversationResultIdsForDeveloper ALL_ROWS NEVER_SERVED erasure of one person's conversation-derived results, every audience
-PracticesPrivacyRepository#conversationResultIdsForThreads ALL_ROWS NEVER_SERVED erasure of the results of erased conversation threads, every audience
-PracticesPrivacyRepository#documentResultIds ALL_ROWS NEVER_SERVED erasure of document-derived results, every audience
 PracticesPrivacyRepository#hasAccountResults ALL_ROWS NEVER_SERVED account absorption checks that no result still names the absorbed account
 PracticesPrivacyRepository#lockAccountResults ALL_ROWS NEVER_SERVED account absorption locks both accounts' results
 PracticesPrivacyRepository#lockAccountReviews ALL_ROWS NEVER_SERVED account absorption locks both accounts' reviews
+PracticesPrivacyRepository#lockReviews ALL_ROWS NEVER_SERVED an erasure locks every review of the work that it removes, every audience
 PracticesPrivacyRepository#lockWorkspaceResults ALL_ROWS NEVER_SERVED the workspace purge locks every result before it deletes them
-PracticesPrivacyRepository#scmResultIds ALL_ROWS NEVER_SERVED erasure of SCM-derived results when a mirror is erased, every audience
+PracticesPrivacyRepository#resultIds ALL_ROWS NEVER_SERVED erasure of the results of removed work, every audience
 ProblemLineageRepository#findByWorkspaceIdAndResultId ALL_ROWS NEVER_SERVED no production caller; ResultAdmissionIntegrationTest reads the lineage that the admission wrote
 ProblemLineageRepository#namesAny ALL_ROWS NEVER_SERVED the thread resolver job asks whether a result proved a cited problem gone; a boolean within one practice, item and person
 ProblemRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA callers show a problem only through its result: history through its readable results, review lineage through findForStaff, the result route after ResultQueryFilter.forStaff; the preparation store reads one of the review being written

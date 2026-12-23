@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
@@ -188,7 +188,7 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
         ScopeStamp admitted = storedStamp(opened);
         assertThat(currentIn(admitted, connection)).isTrue();
 
-        owner.update("UPDATE identity SET team_key = ? WHERE id = ?", external, linked);
+        owner.update("UPDATE identity SET provider_team_id = ? WHERE id = ?", external, linked);
 
         assertThat(currentIn(admitted, connection))
                 .as("the link now proves only another team")
@@ -303,7 +303,7 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
 
     private long slackConnection(String team) {
         var created = connections.saveAndFlush(
-                new Connection(home.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "Engineering", null)));
+                new Connection(home.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Engineering", null)));
         ConnectionFixtures.connect(connectionLifecycle, created);
         return Objects.requireNonNull(created.getId());
     }
@@ -316,7 +316,7 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(to).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(slack.getId()));
         identity.setProviderUserKey(slackUser);
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
         return Objects.requireNonNull(identities.saveAndFlush(identity).getId());
     }

@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -198,11 +199,11 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
     private void connect(Workspace workspace, IdentityProviderType providerType, String serverUrl) {
         IntegrationKind kind = IntegrationKind.valueOf(providerType.name());
         ConnectionConfig config = kind == IntegrationKind.GITHUB
-                ? new GitHubAppConfig(1L, "example", serverUrl)
+                ? new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE), serverUrl)
                 : new GitLabConfig(serverUrl, 42L, null);
-        var connection = new Connection(workspace.getId(), kind, serverUrl, config);
+        var connection = new Connection(workspace.getId(), kind, config);
 
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
 
@@ -240,7 +241,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = ScmCaptureFixtures.context(metadata, workspaceId, true);
         var pinned = ItemFixtures.snapshot(fixture.pinned().item(), Map.of())
                 .version(revisions.of(ScmEventPayload.IssueData.from(issue)))
-                .integration(new IntegrationRef(IntegrationKind.valueOf(providerType.name()), workspaceId, null, 1L))
+                .integration(
+                        new WorkspaceConnectionRef(IntegrationKind.valueOf(providerType.name()), workspaceId, null, 1L))
                 .build();
         return source.capture(
                 new ScmCaptureContext(

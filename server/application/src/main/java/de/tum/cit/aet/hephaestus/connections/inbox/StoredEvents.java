@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import org.springframework.modulith.NamedInterface;
 
 /** Erases stored deliveries for the module that owns their content. */
-@NamedInterface(name = "api", propagate = false)
+@NamedInterface(name = "inbox", propagate = false)
 public interface StoredEvents {
     /**
      * Deletes every event of one provider resource, including leased events, in the caller's transaction.

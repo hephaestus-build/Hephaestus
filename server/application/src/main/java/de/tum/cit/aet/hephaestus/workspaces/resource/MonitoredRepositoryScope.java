@@ -5,11 +5,10 @@ import org.hibernate.boot.model.FunctionContributor;
 import org.hibernate.type.StandardBasicTypes;
 
 /**
- * Whether a workspace's {@code repository_to_monitor} row covers a {@code repository} row of the
- * same {@code name_with_owner}.
+ * Whether a workspace's {@code repository_to_monitor} row covers a {@code repository} row. The
+ * provider and the provider's id identify the repository. A path can move before both rows record it.
  *
- * <p>Repositories are unique per {@code (provider_id, name_with_owner)}. A monitor covers a repository
- * only when, besides the name:
+ * <p>A monitor covers a repository only when:
  *
  * <ul>
  *   <li>the monitor's native id is the repository's, and
@@ -22,7 +21,8 @@ import org.hibernate.type.StandardBasicTypes;
  *
  * <p>JPQL calls {@value #FUNCTION}{@code (monitor.workspace.id, monitor.nativeId,
  * repository.nativeId, repository.providerId) = true}; native SQL appends {@link #NATIVE_RTM_R}.
- * Keep the join's name match: it is what the indexes serve.
+ * A query that reads the work of a workspace also joins by name. The count of the monitors of a
+ * repository and the set of a removal join by the native id instead, so a moved repository is found.
  */
 public final class MonitoredRepositoryScope implements FunctionContributor {
 

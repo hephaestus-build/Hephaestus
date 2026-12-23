@@ -70,7 +70,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
         ArchRule rule = noConstructors()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage(BASE_PACKAGE + "..scm.gitlab..")
+                .resideInAPackage(BASE_PACKAGE + "..gitlab..")
                 .should()
                 .haveRawParameterTypes(DescribedPredicate.describe(
                         "a WebClient.Builder parameter",
@@ -251,6 +251,10 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                             || javaClass.getSimpleName().endsWith("Adapter")
                             || javaClass.getSimpleName().endsWith("Provider")
                             || javaClass.getSimpleName().endsWith("Tracker")
+                            // The owner of the instance settings answers for the silent mode itself.
+                            || javaClass.getSimpleName().equals("InstanceSettingsService")
+                            // So does the owner of the restore barrier for its last hold.
+                            || javaClass.getSimpleName().equals("RestoreBarrier")
                             || // Rate limit trackers implement RateLimitTracker SPI
                             javaClass.getSimpleName().endsWith("Manifest")
                             || // Per-kind IntegrationManifest impls

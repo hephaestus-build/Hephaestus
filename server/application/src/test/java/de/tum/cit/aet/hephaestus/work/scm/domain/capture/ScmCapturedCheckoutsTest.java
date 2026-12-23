@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -182,7 +183,7 @@ class ScmCapturedCheckoutsTest {
                 .copyCheckout(any(), any(), any(), any(), any());
         var repository = new ReviewRepositoryPreparer.CheckoutRepository(KEY.repositoryId(), "owner/repo", null);
         var source = mock(ScmTokenSource.class);
-        when(source.accessToken(WORKSPACE)).thenReturn(Optional.of(""));
+        when(source.accessToken(eq(WORKSPACE), any())).thenReturn(Optional.of(""));
         var permitted = new ReviewRepositoryPreparer.PermittedRepositories(
                 IntegrationKind.GITHUB, temporary.resolve("srv").toUri().toString(), List.of(repository));
         when(preparer.permittedRepositories(WORKSPACE)).thenReturn(Optional.of(permitted));

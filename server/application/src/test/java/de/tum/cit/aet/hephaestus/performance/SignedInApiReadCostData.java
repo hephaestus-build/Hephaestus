@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
@@ -285,12 +285,9 @@ class SignedInApiReadCostData {
 
     private long connect(Workspace workspace) {
         long workspaceId = workspace.getId();
-        var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "sweep-" + workspaceId,
-                new GitHubAppConfig(workspaceId, workspace.getAccountLogin(), null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(workspaceId, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
 

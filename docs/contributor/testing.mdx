@@ -639,9 +639,9 @@ Set `HEPHAESTUS_LIVE_GITLAB_WEBHOOK_HOST` to the container's address on that net
 GitLab refuses a hook to a local address, so the test adds that address and the server's port to the instance's outbound allowlist.
 It restores the earlier allowlist, and deletes the hook, the token and the group, also when the test fails.
 
-The test registers a project hook.
-Hephaestus itself registers a group hook, but GitLab offers group hooks only in its Premium and Ultimate tiers, so CE cannot prove that step.
-A project hook sends the same project events to the same connection route.
+The test registers a project webhook.
+Hephaestus itself registers a group webhook, but GitLab offers group webhooks only in its Premium and Ultimate tiers, so CE cannot prove that step.
+A project webhook sends the same project events to the same connection route.
 
 ### Authoring a new live test
 

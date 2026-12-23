@@ -8,11 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -100,8 +100,8 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
     private OutlineDocument document(String team) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("outline-team-" + UUID.randomUUID()));
         var connection = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig("https://wiki.example.com"));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://wiki.example.com", team));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var doc = new OutlineDocument();
         doc.setWorkspaceId(workspace.getId());

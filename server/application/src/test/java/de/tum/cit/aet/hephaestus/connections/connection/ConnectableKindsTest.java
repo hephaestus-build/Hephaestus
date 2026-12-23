@@ -30,6 +30,21 @@ class ConnectableKindsTest extends BaseUnitTest {
                 .containsExactlyInAnyOrder(IntegrationKind.GITLAB, IntegrationKind.SLACK);
     }
 
+    @Test
+    void shouldReconnectOnlyAnEnabledSourceWhoseStrategyCanDoIt() {
+        var gitlab = mock(WorkspaceProviderAvailability.class);
+        when(gitlab.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(gitlab.hintUrl()).thenReturn(Optional.of("https://gitlab.example.org"));
+        var strategies = strategies(IntegrationKind.GITLAB, IntegrationKind.SLACK);
+        when(strategies.require(IntegrationKind.GITLAB).reconnectsSource()).thenReturn(true);
+
+        var offered = new ConnectableKinds(strategies, List.of(gitlab));
+        assertThat(offered.reconnects(IntegrationKind.GITLAB)).isTrue();
+        assertThat(offered.reconnects(IntegrationKind.SLACK)).isFalse();
+        assertThat(new ConnectableKinds(strategies, List.of()).reconnects(IntegrationKind.GITLAB))
+                .isFalse();
+    }
+
     private static ConnectionStrategies strategies(IntegrationKind... kinds) {
         return new ConnectionStrategies(List.of(kinds).stream()
                 .<ConnectionStrategy>map(kind -> {

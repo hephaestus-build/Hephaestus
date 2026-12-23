@@ -78,9 +78,9 @@ public class PersonDataAdminController {
             long providerId,
 
             @NonNull @Size(min = 1, max = 255) String subject,
-            @Nullable @Size(min = 1, max = 255) String teamId) {
+            @Nullable @Size(min = 1, max = 255) String providerTeamId) {
         PersonIdentity identity() {
-            return new PersonIdentity(providerId, subject, teamId);
+            return new PersonIdentity(providerId, subject, providerTeamId);
         }
     }
 
@@ -227,8 +227,8 @@ public class PersonDataAdminController {
             resolvedScope = new PersonDataScopeDTO(
                     scope.accountId(),
                     scope.identities().stream()
-                            .map(identity ->
-                                    new IdentityDTO(identity.providerId(), identity.subject(), identity.teamId()))
+                            .map(identity -> new IdentityDTO(
+                                    identity.providerId(), identity.subject(), identity.providerTeamId()))
                             .toList());
         }
         var locations = snapshot.copies().stream()

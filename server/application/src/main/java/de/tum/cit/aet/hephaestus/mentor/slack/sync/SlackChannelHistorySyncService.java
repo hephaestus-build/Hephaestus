@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -76,7 +76,7 @@ public class SlackChannelHistorySyncService {
     private final SlackThreadRepository threadRepository;
     private final SlackMessageService slackMessageService;
     private final SlackIngestService ingestService;
-    private final SlackBindings bindings;
+    private final SlackConnections slackConnections;
     private final SlackHistoryReconciler reconciler;
     private final SlackSyncProperties properties;
     private final Clock clock;
@@ -86,7 +86,7 @@ public class SlackChannelHistorySyncService {
             SlackThreadRepository threadRepository,
             SlackMessageService slackMessageService,
             SlackIngestService ingestService,
-            SlackBindings bindings,
+            SlackConnections slackConnections,
             SlackHistoryReconciler reconciler,
             SlackSyncProperties properties,
             Clock clock) {
@@ -94,7 +94,7 @@ public class SlackChannelHistorySyncService {
         this.threadRepository = threadRepository;
         this.slackMessageService = slackMessageService;
         this.ingestService = ingestService;
-        this.bindings = bindings;
+        this.slackConnections = slackConnections;
         this.reconciler = reconciler;
         this.properties = properties;
         this.clock = clock;
@@ -126,7 +126,7 @@ public class SlackChannelHistorySyncService {
     }
 
     private WorkspaceSyncSummary sync(long workspaceId, BooleanSupplier cancelled, @Nullable Long channelRowId) {
-        var teamId = bindings.findActiveTeamId(workspaceId).filter(team -> !team.isBlank());
+        var teamId = slackConnections.findActiveTeamId(workspaceId).filter(team -> !team.isBlank());
         if (teamId.isEmpty()) return WorkspaceSyncSummary.notConnected();
         SlackSyncBudget historyBudget =
                 new SlackSyncBudget(properties.historyRequestBudget(), properties.historyRequestInterval());
@@ -490,7 +490,7 @@ public class SlackChannelHistorySyncService {
     private record ReplySync(long ingested, boolean complete, boolean leftChannel) {}
 
     private int retentionWindowDays(long workspaceId) {
-        int configured = bindings.retentionDays(workspaceId);
+        int configured = slackConnections.retentionDays(workspaceId);
         return Math.min(configured, SlackRetentionSweeper.MAX_RETENTION_DAYS);
     }
 

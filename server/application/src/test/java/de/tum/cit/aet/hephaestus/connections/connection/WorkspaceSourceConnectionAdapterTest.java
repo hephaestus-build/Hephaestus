@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -10,18 +10,13 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
@@ -36,7 +31,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     private static final long WORKSPACE = 5L;
     private static final String SELF_HOSTED_GITLAB = "https://gitlab.example.org";
 
-    private static final Health HEALTHY = new Health(false, false, false);
+    private static final Health HEALTHY = new Health(false, false);
 
     @Mock
     private SourceConnections sources;
@@ -59,10 +54,10 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     @Test
     void onlyARefusedCredentialIsARefusal() {
-        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(true, false, false)));
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(true, false)));
         assertThat(adapter.credentialRefused(WORKSPACE)).isTrue();
 
-        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(false, true, true)));
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(false, true)));
         assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
 
         active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, HEALTHY));
@@ -157,7 +152,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     @Test
     void anActiveGitLabConnectionSyncsMembers() {
         when(connectionQueries.findByWorkspaceId(WORKSPACE))
-                .thenReturn(List.of(view(IntegrationKind.GITLAB, IntegrationState.ACTIVE)));
+                .thenReturn(List.of(view(IntegrationKind.GITLAB, ConnectionState.ACTIVE)));
 
         assertThat(adapter.syncsMembers(WORKSPACE)).isTrue();
     }
@@ -166,8 +161,8 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     void anUninstalledSourceAndAnActiveSlackConnectionSyncNoMembers() {
         when(connectionQueries.findByWorkspaceId(WORKSPACE))
                 .thenReturn(List.of(
-                        view(IntegrationKind.GITHUB, IntegrationState.UNINSTALLED),
-                        view(IntegrationKind.SLACK, IntegrationState.ACTIVE)));
+                        view(IntegrationKind.GITHUB, ConnectionState.DISCONNECTED),
+                        view(IntegrationKind.SLACK, ConnectionState.ACTIVE)));
 
         assertThat(adapter.syncsMembers(WORKSPACE)).isFalse();
     }
@@ -176,9 +171,9 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(source));
     }
 
-    private static ConnectionView view(IntegrationKind kind, IntegrationState state) {
+    private static ConnectionView view(IntegrationKind kind, ConnectionState state) {
         ConnectionConfig config = switch (kind) {
-            case GITHUB -> new GitHubAppConfig(7L, 1L, "org", null);
+            case GITHUB -> new GitHubAppConfig(7L, 1L, null);
             case GITLAB -> new GitLabConfig(SELF_HOSTED_GITLAB, 3L, null);
             case SLACK -> new SlackConfig("T1", "Team", null);
             default -> throw new IllegalArgumentException("No fixture for " + kind);

@@ -9,6 +9,7 @@ import {
 	installState,
 	receivedCalls,
 	slackSignature,
+	slackTs,
 } from "./lib/slack-turn.ts";
 import {
 	conforms,
@@ -215,6 +216,14 @@ await test("Slack's signature is the v0 HMAC over the timestamp and the exact bo
 		),
 		"v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503",
 	);
+});
+
+await test("a message sent after an activation of the same second has a later ts", () => {
+	const activated = 1_760_000_000_419;
+	const ts = slackTs(activated + 400);
+	assert.equal(ts, "1760000000.819000");
+	assert.ok(Number(ts) * 1000 > activated);
+	assert.equal(slackTs(1_760_000_000_007), "1760000000.007000");
 });
 
 await test("a direct message event names its team, member, channel and delivery", () => {

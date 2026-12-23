@@ -726,7 +726,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         link.setAccount(account);
         link.setProviderId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey(subject);
-        link.setTeamKey(teamId == null ? "" : teamId);
+        link.setProviderTeamId(teamId == null ? "" : teamId);
 
         return links.saveAndFlush(link);
     }

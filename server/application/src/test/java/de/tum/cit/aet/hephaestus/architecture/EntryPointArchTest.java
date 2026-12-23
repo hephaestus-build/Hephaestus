@@ -22,7 +22,7 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
 
     /** The code of the providers and their families translates a provider's own doors. The neutral ports do not. */
     private static final Pattern ADAPTER = Pattern.compile(Pattern.quote(BASE_PACKAGE)
-            + "\\.[a-z]+\\.(?:scm|slack|outline|figma|apollon|chat|docs|submission)(?:\\..*)?");
+            + "\\.[a-z]+\\.(?:provider\\.[a-z]+|scm|slack|outline|figma|apollon|chat|docs|submission)(?:\\..*)?");
 
     private static final List<String> DOMAIN_MODULES = List.of(
             "practices",

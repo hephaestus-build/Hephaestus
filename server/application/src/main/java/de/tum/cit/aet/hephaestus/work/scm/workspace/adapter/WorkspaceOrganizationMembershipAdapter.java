@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
@@ -49,7 +49,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     private final OrganizationRepository organizationRepository;
     private final TeamMembershipRepository teamMembershipRepository;
     private final WorkspaceActorSelector actorSelector;
-    private final ConnectionGrants grants;
+    private final ConnectionLocks locks;
     private final SourceConnections sources;
     private final GitProviderRegistry providers;
     private final OtherLinks otherLinks;
@@ -66,7 +66,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
             OrganizationRepository organizationRepository,
             TeamMembershipRepository teamMembershipRepository,
             WorkspaceActorSelector actorSelector,
-            ConnectionGrants grants,
+            ConnectionLocks locks,
             SourceConnections sources,
             GitProviderRegistry providers,
             OtherLinks otherLinks) {
@@ -78,7 +78,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         this.organizationRepository = organizationRepository;
         this.teamMembershipRepository = teamMembershipRepository;
         this.actorSelector = actorSelector;
-        this.grants = grants;
+        this.locks = locks;
         this.sources = sources;
         this.providers = providers;
         this.otherLinks = otherLinks;
@@ -107,7 +107,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         }
         Workspace workspace = sync.workspace();
         long workspaceId = workspace.getId();
-        if (grants.holdActive(workspaceId, IntegrationKind.GITLAB).isEmpty()) {
+        if (locks.holdActive(workspaceId, IntegrationKind.GITLAB).isEmpty()) {
             return false;
         }
         // Read what the lock now guards, not what this transaction loaded before it.
@@ -143,6 +143,14 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
                         .isPresent();
     }
 
+    /** A whole roster decides who belongs to the workspace only while the workspace is connected to its provider. */
+    private boolean holdConnection(long workspaceId, Organization organization) {
+        IdentityProviderType provider =
+                IdentityProviderType.valueOf(providers.providerTypeName(organization.getProviderId()));
+        return locks.holdActive(workspaceId, Objects.requireNonNull(provider.kind()))
+                .isPresent();
+    }
+
     private boolean mayApplyGroupGrants(ProviderSync sync, Organization organization) {
         return mayApplyGroupGrants(
                 sync,
@@ -175,10 +183,12 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
             return;
         }
 
-        Workspace workspace = workspaceOpt.get();
-        Optional<ProviderSync> sync = syncLocks.lockUsers(workspace.getId(), grantedUsers(event.organizationId()));
-        if (sync.isEmpty() || !mayApplyGroupGrants(sync.get(), organization.get())) {
-            log.debug("Skipped member sync: reason=noGroupGrantAuthority, workspaceId={}", workspace.getId());
+        long workspaceId = workspaceOpt.get().getId();
+        Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, grantedUsers(event.organizationId()));
+        if (sync.isEmpty()
+                || !holdConnection(workspaceId, organization.get())
+                || !mayApplyGroupGrants(sync.get(), organization.get())) {
+            log.debug("Skipped member sync: reason=noGroupGrantAuthority, workspaceId={}", workspaceId);
             return;
         }
 
@@ -187,13 +197,13 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
             log.info(
                     "Synced workspace members after scheduled org sync: workspaceId={},"
                             + " organizationId={}, memberCount={}",
-                    workspace.getId(),
+                    workspaceId,
                     event.organizationId(),
                     synced);
         } catch (Exception e) {
             log.error(
                     "Failed to sync workspace members after scheduled sync: workspaceId={}, organizationId={}",
-                    workspace.getId(),
+                    workspaceId,
                     event.organizationId(),
                     e);
         }

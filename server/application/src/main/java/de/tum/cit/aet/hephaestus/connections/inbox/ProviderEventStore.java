@@ -2,11 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Duration;
@@ -28,7 +24,8 @@ import tools.jackson.databind.ObjectMapper;
  * The provider event inbox in PostgreSQL. A claim leases the oldest open event of a scope with {@code SKIP LOCKED}, on
  * the database clock, fenced by the event's lease epoch, as {@code agent_run} does. A scope is one workspace and one
  * subject without its event token, so the events of one repository, connection, team or subscription run in order and
- * the scopes run side by side. Each statement runs in its caller's transaction, or in its own.
+ * the scopes run side by side. A Slack removal notice has a scope of its own and is claimed in a suspended workspace too,
+ * where every other event waits. Each statement runs in its caller's transaction, or in its own.
  */
 @Component
 @ConditionalOnServerRole

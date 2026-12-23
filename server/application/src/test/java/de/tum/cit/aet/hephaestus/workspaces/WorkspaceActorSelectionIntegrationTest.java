@@ -10,13 +10,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Member
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.List;
@@ -52,7 +52,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
 
         Workspace workspace = createWorkspace("actor-github", "GitHub", "acme", AccountType.ORG, gitlabActor);
         ensureMembership(workspace, githubActor, Membership.WorkspaceRole.MEMBER);
-        connect(workspace, IntegrationKind.GITHUB, new GitHubPatConfig("acme", null));
+        connect(workspace, IntegrationKind.GITHUB, new GitHubPatConfig(null));
         assertThat(actors.select(
                         workspace.getId(),
                         List.of(
@@ -126,8 +126,8 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private void connect(Workspace workspace, IntegrationKind kind, ConnectionConfig config) {
-        Connection connection = new Connection(workspace.getId(), kind, kind.name(), config);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection = new Connection(workspace.getId(), kind, config);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
 }

@@ -10,8 +10,10 @@ import java.util.List;
  * workspace purge ends the workspace's connections first, as a disconnect does, so it publishes for them too.
  *
  * @param documentIds {@code outline_document.id} of each document
+ * @param removed whether an admin removed the documents from the mirror; false for a tombstone, which a later sync can
+ *     take back (ADR 0094)
  */
-public record OutlineDocumentsErasedEvent(long workspaceId, List<Long> documentIds) {
+public record OutlineDocumentsErasedEvent(long workspaceId, List<Long> documentIds, boolean removed) {
     public OutlineDocumentsErasedEvent {
         documentIds = List.copyOf(documentIds);
     }

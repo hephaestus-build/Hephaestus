@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
@@ -40,7 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Mock
-    private SlackBindings workspaceResolver;
+    private SlackConnections workspaceResolver;
 
     @Mock
     private SlackConversationIdentityResolver identityResolver;

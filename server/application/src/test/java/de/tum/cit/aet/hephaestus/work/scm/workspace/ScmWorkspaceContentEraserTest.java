@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -13,9 +12,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -36,6 +41,7 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryReposi
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +54,8 @@ import org.springframework.context.ApplicationEventPublisher;
 class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     private static final long WORKSPACE_ID = 42L;
+    private static final SourceConnection CONNECTION =
+            SourceConnectionFixtures.gitLab(7L, 99L, "https://gitlab.example.test");
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -59,7 +67,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     private RepositoryRepository repositoryRepository;
 
     @Mock
-    private WorkspaceRepositoryMonitorService repositoryMonitorService;
+    private UnusedRepositories unusedRepositories;
 
     @Mock
     private TeamRepository teamRepository;
@@ -76,6 +84,12 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     @Mock
     private ConversationContextLocks context;
 
+    @Mock
+    private SourceConnections connections;
+
+    @Mock
+    private IdentityProviderLookup identityProviders;
+
     private ScmWorkspaceContentEraser eraser;
 
     @BeforeEach
@@ -91,35 +105,55 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
                         mock(ReviewScopeRepositoryRepository.class),
                         mock(WorkspaceQueryService.class)),
                 organizations,
-                monitors,
+                new WorkspaceMirrorSources(monitors, repositoryRepository, connections, identityProviders),
                 monitors,
                 repositoryRepository,
-                repositoryMonitorService,
+                unusedRepositories,
                 teamRepository,
                 organizationMembershipRepository,
                 eventPublisher,
                 context);
     }
 
+    /** A workspace with an active connection whose monitors read the repositories 101, 102 and so on. */
     private Workspace workspaceWithMonitors(String... namesWithOwner) {
+        when(connections.findAll(WORKSPACE_ID)).thenReturn(List.of(CONNECTION));
+        return monitoring(namesWithOwner);
+    }
+
+    private Workspace monitoring(String... namesWithOwner) {
         Workspace workspace = newWorkspace();
-        List<RepositoryToMonitor> monitors = List.of(namesWithOwner).stream()
-                .map(name -> {
+        List<RepositoryToMonitor> monitors = LongStream.rangeClosed(1L, namesWithOwner.length)
+                .mapToObj(nativeId -> {
                     RepositoryToMonitor monitor = new RepositoryToMonitor();
-                    monitor.setNativeId(1L);
-                    monitor.setNameWithOwner(name);
+                    monitor.setNativeId(nativeId);
+                    monitor.setNameWithOwner(namesWithOwner[(int) nativeId - 1]);
                     monitor.setWorkspace(workspace);
                     return monitor;
                 })
                 .toList();
         workspace.getRepositoriesToMonitor().addAll(monitors);
         when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
-        lenient().when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
-        when(repositoryToMonitorRepository.findSourceRepositoryIds(WORKSPACE_ID))
-                .thenReturn(LongStream.range(101L, 101L + namesWithOwner.length)
+        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+        mirror(monitors);
+        return workspace;
+    }
+
+    private void mirror(List<RepositoryToMonitor> monitors) {
+        when(repositoryToMonitorRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(monitors);
+        when(identityProviders.findId(IdentityProviderType.GITLAB, CONNECTION.serverUrl()))
+                .thenReturn(Optional.of(3L));
+        when(repositoryRepository.findIdsByProvider(
+                        3L,
+                        monitors.stream().map(RepositoryToMonitor::getNativeId).collect(Collectors.toSet())))
+                .thenReturn(LongStream.rangeClosed(101L, 100L + monitors.size())
                         .boxed()
                         .toList());
-        return workspace;
+    }
+
+    private void endConnection() {
+        when(connections.find(WORKSPACE_ID, CONNECTION.connectionId()))
+                .thenReturn(Optional.of(SourceConnectionFixtures.withState(CONNECTION, ConnectionState.DISCONNECTED)));
     }
 
     @Test
@@ -128,8 +162,8 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
-        verify(repositoryMonitorService).deleteRepositoryIfOrphaned(101L);
-        verify(repositoryMonitorService).deleteRepositoryIfOrphaned(102L);
+        verify(unusedRepositories).deleteIfUnused(101L);
+        verify(unusedRepositories).deleteIfUnused(102L);
     }
 
     @Test
@@ -141,23 +175,28 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         assertThat(workspace.getRepositoriesToMonitor()).isEmpty();
         // saveAndFlush, not save: a pending orphanRemoval DELETE is invisible to
         // countForRepository.
-        InOrder order = inOrder(workspaceRepository, repositoryMonitorService);
+        InOrder order = inOrder(workspaceRepository, unusedRepositories);
         order.verify(workspaceRepository).saveAndFlush(workspace);
-        order.verify(repositoryMonitorService).deleteRepositoryIfOrphaned(101L);
+        order.verify(unusedRepositories).deleteIfUnused(101L);
     }
 
-    /** The event's listeners run in no fixed order: each finds the context fence held. */
+    /**
+     * The event's listeners run in no fixed order: each finds the context fence held. An eraser that waits for another
+     * removal holds no fence yet.
+     */
     @Test
     void erase_publishesTheDerivedRowEventBeforeDroppingTheItemsItPointsAt() {
         workspaceWithMonitors("acme/alpha");
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
-        InOrder order = inOrder(context, eventPublisher, repositoryMonitorService);
+        InOrder order = inOrder(workspaceRepository, unusedRepositories, context, eventPublisher);
+        order.verify(workspaceRepository).findByIdForUpdate(WORKSPACE_ID);
+        order.verify(unusedRepositories).lockForRemoval(List.of(101L));
         order.verify(context).exclude(List.of(WORKSPACE_ID));
         order.verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID));
         order.verify(eventPublisher).publishEvent(new RepositoryMonitoringChangedEvent(WORKSPACE_ID, List.of(101L)));
-        order.verify(repositoryMonitorService).deleteRepositoryIfOrphaned(101L);
+        order.verify(unusedRepositories).deleteIfUnused(101L);
     }
 
     @Test
@@ -167,11 +206,11 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
-        InOrder order = inOrder(eventPublisher, repositoryMonitorService);
+        InOrder order = inOrder(eventPublisher, unusedRepositories);
         order.verify(eventPublisher)
                 .publishEvent(new RepositoryMonitoringChangedEvent(WORKSPACE_ID, List.of(101L, 300L)));
-        order.verify(repositoryMonitorService).deleteRepositoryIfOrphaned(101L);
-        order.verify(repositoryMonitorService).deleteRepositoryIfOrphaned(300L);
+        order.verify(unusedRepositories).deleteIfUnused(101L);
+        order.verify(unusedRepositories).deleteIfUnused(300L);
     }
 
     @ParameterizedTest
@@ -182,25 +221,42 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     @Test
     void shouldEraseTheMirrorOnlyUnderTheContextFenceWhenAConnectionEnds() {
-        var ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "group-99", 7L);
+        var ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "group-99", 7L);
         doThrow(new IllegalStateException("no fence")).when(context).requireExcluded(WORKSPACE_ID);
 
         assertThatThrownBy(() -> eraser.erase(ref)).hasMessage("no fence");
-        verifyNoInteractions(repositoryMonitorService, eventPublisher);
+        verifyNoInteractions(unusedRepositories, eventPublisher);
 
         doNothing().when(context).requireExcluded(WORKSPACE_ID);
-        workspaceWithMonitors("acme/alpha");
+        endConnection();
+        monitoring("acme/alpha");
         eraser.erase(ref);
-        verify(repositoryMonitorService).deleteRepositoryIfOrphaned(101L);
+        verify(unusedRepositories).deleteIfUnused(101L);
+    }
+
+    /** Connections takes the context fence between the two steps. */
+    @Test
+    void shouldWaitForOtherRemovalsBeforeTheContextFenceWhenAConnectionEnds() {
+        var ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "group-99", 7L);
+        endConnection();
+        var monitor = new RepositoryToMonitor();
+        monitor.setNativeId(1L);
+        mirror(List.of(monitor));
+        when(repositoryRepository.findIndexedRepositoryIds(WORKSPACE_ID)).thenReturn(List.of(300L));
+
+        eraser.hold(ref);
+
+        verify(unusedRepositories).lockForRemoval(List.of(101L, 300L));
+        verifyNoInteractions(context, eventPublisher);
     }
 
     @Test
     void erase_onMissingWorkspace_isASilentNoOp() {
-        when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.empty());
+        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.empty());
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
-        verifyNoInteractions(eventPublisher, repositoryMonitorService, teamRepository);
+        verifyNoInteractions(eventPublisher, unusedRepositories, teamRepository);
     }
 
     @Test

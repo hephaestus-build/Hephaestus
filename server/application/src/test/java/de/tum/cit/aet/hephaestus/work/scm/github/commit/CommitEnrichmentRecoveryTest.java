@@ -15,10 +15,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -98,7 +100,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
         provider = spy(new GitHubGraphQlClientProvider(
                 mock(HttpGraphQlClient.class),
                 mock(SourceCredentials.class),
-                mock(InstallationTokenProvider.class),
+                mock(GitHubInstallationTokens.class),
                 rateLimitTracker,
                 mock(GitHubRestRateLimitSeeder.class),
                 mock(ProviderGraphQlClientFactory.class)));
@@ -187,6 +189,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
                 coordinator,
                 exceptionClassifier,
                 userProcessor,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
                 eventPublisher,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(REPO_ID))
@@ -287,7 +290,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
                 provider,
                 coordinator,
                 exceptionClassifier,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 new ErasedCommitActors(commitRepository, mock(PersonDataWriteFence.class)));
     }
 

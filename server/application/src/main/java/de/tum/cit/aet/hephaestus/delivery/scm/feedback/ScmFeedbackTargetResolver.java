@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
@@ -80,8 +80,8 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
                 .findActive(item.workspaceId(), provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
         if (target.integration().connectionId() != connection.connectionId()
-                || (target.integration().instanceKey() != null
-                        && !target.integration().instanceKey().equals(connection.instanceKey())))
+                || (target.integration().providerAccountId() != null
+                        && !target.integration().providerAccountId().equals(connection.providerAccountId())))
             throw new FeedbackNotSentException("SCM connection changed");
         if (!connection.isAt(instance.serverUrl()))
             throw new FeedbackNotSentException("Feedback target belongs to another provider instance");

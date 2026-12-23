@@ -6,8 +6,12 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.adaptPageSize;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -22,7 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabMemberUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
@@ -41,8 +45,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Service for synchronizing GitLab group memberships via GraphQL API.
@@ -57,8 +59,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>
  * <b>Concurrency:</b> User upserts follow the same pattern as
  * {@code GitHubUserProcessor}: advisory lock → free login conflicts → native SQL
- * upsert, all within an isolated REQUIRES_NEW transaction to prevent unique
- * constraint violations on login renames.
+ * upsert, in one transaction for each person, to prevent unique constraint
+ * violations on login renames.
  */
 @Service
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -79,12 +81,11 @@ public class GitLabGroupMemberSyncService {
     private final OrganizationMembershipRepository organizationMembershipRepository;
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
-    private final GitLabWorkspaceLinkService workspaceLinkService;
+    private final GitLabOrganizationLinkService organizationLinkService;
     private final WorkspaceActorSelector actorSelector;
     private final GitLabProperties gitLabProperties;
     private final @Nullable OrganizationMembershipListener organizationMembershipListener;
-    private final TransactionTemplate transactionTemplate;
-    private final TransactionTemplate requiresNewTransaction;
+    private final SourceWrites sourceWrites;
 
     public GitLabGroupMemberSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
@@ -93,26 +94,22 @@ public class GitLabGroupMemberSyncService {
             OrganizationMembershipRepository organizationMembershipRepository,
             UserRepository userRepository,
             ErasedScmPeople erased,
-            GitLabWorkspaceLinkService workspaceLinkService,
+            GitLabOrganizationLinkService organizationLinkService,
             WorkspaceActorSelector actorSelector,
             GitLabProperties gitLabProperties,
             @Nullable OrganizationMembershipListener organizationMembershipListener,
-            TransactionTemplate transactionTemplate) {
+            SourceWrites sourceWrites) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.organizationRepository = organizationRepository;
         this.organizationMembershipRepository = organizationMembershipRepository;
         this.userRepository = userRepository;
         this.erased = erased;
-        this.workspaceLinkService = workspaceLinkService;
+        this.organizationLinkService = organizationLinkService;
         this.actorSelector = actorSelector;
         this.gitLabProperties = gitLabProperties;
         this.organizationMembershipListener = organizationMembershipListener;
-        this.transactionTemplate = transactionTemplate;
-        // Isolated transaction for each user upsert — matches GitHubUserProcessor pattern.
-        this.requiresNewTransaction =
-                new TransactionTemplate(Objects.requireNonNull(transactionTemplate.getTransactionManager()));
-        this.requiresNewTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -140,7 +137,7 @@ public class GitLabGroupMemberSyncService {
      * each user's highest grant and the removal of stale memberships land in one short transaction, followed by
      * the organization-synced event. An incomplete listing writes nothing; a user that cannot be resolved, or
      * ownership lost before the role transaction, can leave already upserted users but no membership change. Only
-     * the scope whose reading of the group is authoritative, per {@link GitLabWorkspaceLinkService#mayWriteGroup},
+     * the scope whose reading of the group is authoritative, per {@link GitLabOrganizationLinkService#mayWriteGroup},
      * writes.
      * <p>
      * Each page checks the rate limit,
@@ -162,7 +159,7 @@ public class GitLabGroupMemberSyncService {
         }
 
         String safeGroupPath = sanitizeForLog(groupFullPath);
-        if (!workspaceLinkService.mayWriteGroup(scopeId, organization)) {
+        if (!organizationLinkService.mayWriteGroup(scopeId, organization)) {
             log.warn(
                     "Skipped group membership sync: reason=groupNotThisScopes, scopeId={}, groupPath={}",
                     scopeId,
@@ -181,6 +178,7 @@ public class GitLabGroupMemberSyncService {
         boolean everyMemberIdentified = true;
 
         try {
+            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITLAB);
             do {
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
@@ -273,7 +271,7 @@ public class GitLabGroupMemberSyncService {
                     // An erased person is resolved and excluded: no profile, no membership, and the listing stays
                     // complete, so stale removal deletes a membership that a sync stored again (#6185).
                     if (erased.erased(providerId, listed.nativeId())) continue;
-                    Long userId = upsertUser(listed.user(), providerId);
+                    Long userId = sourceWrites.write(grant, () -> upsertUser(listed.user(), providerId));
                     if (userId == null) {
                         complete = false;
                         break;
@@ -285,8 +283,8 @@ public class GitLabGroupMemberSyncService {
             if (complete) {
                 // One short transaction: the roster's roles and removals land together or not at all, and only while
                 // this scope still owns the group on the instance it was read from.
-                complete = Boolean.TRUE.equals(transactionTemplate.execute(status -> {
-                    if (!workspaceLinkService.mayWriteGroup(scopeId, organization)) {
+                complete = sourceWrites.write(grant, () -> {
+                    if (!organizationLinkService.mayWriteGroup(scopeId, organization)) {
                         return false;
                     }
                     // A row the database refused for an erasure is not kept, so stale removal deletes a stored one.
@@ -301,7 +299,7 @@ public class GitLabGroupMemberSyncService {
                     });
                     removeStaleMemberships(organization, kept);
                     return true;
-                }));
+                });
             }
             if (!complete) {
                 log.warn(
@@ -332,6 +330,9 @@ public class GitLabGroupMemberSyncService {
             Thread.currentThread().interrupt();
             log.warn("Interrupted during group membership sync: groupPath={}", safeGroupPath);
             return -1;
+        } catch (ConnectionEndedException e) {
+            log.info("Stopped group membership sync: reason=connectionEnded, scopeId={}", scopeId);
+            return -1;
         } catch (ProviderReply.ThrottleException throttle) {
             log.info("Group membership sync deferred until {}", throttle.until());
             return -1;
@@ -344,8 +345,9 @@ public class GitLabGroupMemberSyncService {
     /**
      * Upserts a User entity for the given GitLab member using native SQL.
      * <p>
-     * Runs in a REQUIRES_NEW transaction following the concurrency-safe pattern
-     * from {@code GitHubUserProcessor}: advisory lock → free login conflicts → upsert.
+     * The caller's transaction writes this person only: the advisory lock on the login lasts
+     * until it commits. The steps are those of {@code GitHubUserProcessor}: advisory lock →
+     * free login conflicts → upsert.
      * This prevents unique constraint violations when a GitLab user renames their
      * username and another user previously held that login.
      *
@@ -371,29 +373,25 @@ public class GitLabGroupMemberSyncService {
         String avatarUrl = memberUser.avatarUrl() != null ? memberUser.avatarUrl() : "";
         String htmlUrl = memberUser.webUrl() != null ? memberUser.webUrl() : "";
 
-        requiresNewTransaction.executeWithoutResult(status -> {
-            boolean locked = userRepository.tryAcquireLoginLock(login, providerId);
-            if (locked) {
-                userRepository.freeLoginConflicts(login, nativeId, providerId);
-            } else {
-                log.debug("Could not acquire advisory lock for userNativeId={}, proceeding with upsert", nativeId);
-            }
-            userRepository.upsertUser(
-                    nativeId,
-                    providerId,
-                    login,
-                    name,
-                    avatarUrl,
-                    htmlUrl,
-                    GitLabUserClassifier.nativeType(memberUser.bot()),
-                    GitLabUserClassifier.insertionType(login, memberUser.bot()),
-                    null,
-                    null,
-                    null);
-        });
+        if (userRepository.tryAcquireLoginLock(login, providerId)) {
+            userRepository.freeLoginConflicts(login, nativeId, providerId);
+        } else {
+            log.debug("Could not acquire advisory lock for userNativeId={}, proceeding with upsert", nativeId);
+        }
+        userRepository.upsertUser(
+                nativeId,
+                providerId,
+                login,
+                name,
+                avatarUrl,
+                htmlUrl,
+                GitLabUserClassifier.nativeType(memberUser.bot()),
+                GitLabUserClassifier.insertionType(login, memberUser.bot()),
+                null,
+                null,
+                null);
 
         // Load the persisted entity to get the database-assigned ID.
-        // The REQUIRES_NEW transaction has committed, so this query sees the upserted row.
         return userRepository
                 .findByNativeIdAndProviderId(nativeId, providerId)
                 .map(User::getId)

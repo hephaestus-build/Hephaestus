@@ -5,8 +5,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type {
 	CreateWorkspaceRequest,
-	GitLabPreflightRequest,
-	GitLabPreflightResponse,
+	GitLabTokenValidationRequest,
+	GitLabTokenValidationResponse,
 	GitLabProject,
 	CursorPageDtoGitLabProject,
 } from "@/api/types.gen";
@@ -73,22 +73,22 @@ function consistentSelection({ repositorySelection, selectedProjectIds }: Create
 
 /**
  * The server creates GitLab workspaces on `instance`. Every token validates; the first validation
- * answers only once `firstPreflightHeld` settles, and the first project list once
+ * answers only once `firstTokenValidationHeld` settles, and the first project list once
  * `firstProjectsHeld` does.
  */
 function serveGitLab({
 	instance = lrz,
-	firstPreflightHeld,
+	firstTokenValidationHeld,
 	firstProjectsHeld,
 }: {
 	instance?: string;
-	firstPreflightHeld?: Promise<void>;
+	firstTokenValidationHeld?: Promise<void>;
 	firstProjectsHeld?: Promise<void>;
 } = {}) {
 	const requests = {
-		preflight: [] as GitLabPreflightRequest[],
-		groups: [] as GitLabPreflightRequest[],
-		projects: [] as { body: GitLabPreflightRequest; url: URL }[],
+		tokenValidation: [] as GitLabTokenValidationRequest[],
+		groups: [] as GitLabTokenValidationRequest[],
+		projects: [] as { body: GitLabTokenValidationRequest; url: URL }[],
 		create: [] as CreateWorkspaceRequest[],
 	};
 	server.use(
@@ -98,20 +98,20 @@ function serveGitLab({
 				gitlab: { defaultServerUrl: instance },
 			}),
 		),
-		http.post<PathParams, GitLabPreflightRequest>(
-			"*/workspaces/gitlab/preflight",
+		http.post<PathParams, GitLabTokenValidationRequest>(
+			"*/workspaces/gitlab/token-validation",
 			async ({ request }) => {
-				requests.preflight.push(await request.json());
-				if (requests.preflight.length === 1) {
-					await firstPreflightHeld;
+				requests.tokenValidation.push(await request.json());
+				if (requests.tokenValidation.length === 1) {
+					await firstTokenValidationHeld;
 				}
 				return HttpResponse.json({
 					valid: true,
 					username: "hephaestus",
-				} satisfies GitLabPreflightResponse);
+				} satisfies GitLabTokenValidationResponse);
 			},
 		),
-		http.post<PathParams, GitLabPreflightRequest>(
+		http.post<PathParams, GitLabTokenValidationRequest>(
 			"*/workspaces/gitlab/groups",
 			async ({ request }) => {
 				requests.groups.push(await request.json());
@@ -121,7 +121,7 @@ function serveGitLab({
 				]);
 			},
 		),
-		http.post<PathParams, GitLabPreflightRequest>(
+		http.post<PathParams, GitLabTokenValidationRequest>(
 			"*/workspaces/gitlab/projects",
 			async ({ request }) => {
 				const body = await request.json();
@@ -205,7 +205,7 @@ describe("GitLab workspace wizard", () => {
 			expect(router.state.location.pathname).toBe("/w/hephaestus/activity");
 		});
 		expect(
-			[...requests.preflight, ...requests.groups, ...requests.create].map((r) => r.serverUrl),
+			[...requests.tokenValidation, ...requests.groups, ...requests.create].map((r) => r.serverUrl),
 		).toStrictEqual([lrz, lrz, lrz]);
 	});
 
@@ -233,7 +233,7 @@ describe("GitLab workspace wizard", () => {
 		const user = userEvent.setup();
 		serveGitLab();
 		server.use(
-			http.post("*/workspaces/gitlab/preflight", () =>
+			http.post("*/workspaces/gitlab/token-validation", () =>
 				HttpResponse.json(
 					{
 						title: "Too many requests",
@@ -257,7 +257,7 @@ describe("GitLab workspace wizard", () => {
 	it("ignores a validation that answers after the token was edited", async () => {
 		const user = userEvent.setup();
 		const firstAnswer = deferred();
-		const requests = serveGitLab({ firstPreflightHeld: firstAnswer.promise });
+		const requests = serveGitLab({ firstTokenValidationHeld: firstAnswer.promise });
 		renderRouteAt("/workspaces/new/gitlab");
 
 		const token = await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT);
@@ -279,7 +279,7 @@ describe("GitLab workspace wizard", () => {
 		await user.click(screen.getByRole("button", { name: "Next" }));
 
 		await waitFor(() => {
-			expect(requests.groups.map((r) => r.personalAccessToken)).toStrictEqual(["glpat-new"]);
+			expect(requests.groups.map((r) => r.accessToken)).toStrictEqual(["glpat-new"]);
 		});
 	});
 
@@ -541,7 +541,7 @@ describe("GitLab workspace wizard: projects to monitor", () => {
 		});
 		expect(
 			requests.projects.map(({ body, url }) => ({
-				token: body.personalAccessToken,
+				token: body.accessToken,
 				group: body.groupFullPath,
 				cursor: url.searchParams.get("cursor"),
 				search: url.searchParams.get("search"),

@@ -246,7 +246,8 @@ If your workspace had it on, the upgrade turned it off and recorded that once in
 
 Hephaestus checks GitLab tokens daily and rotates them, as [Create a workspace](#create-a-workspace) describes.
 The connection page shows the expiry date, or says that the token has no expiry.
-When GitHub or GitLab refuses a token, **Administration → Integrations** says, for example, **GitHub no longer accepts this token**.
+When GitHub or GitLab refuses a token, its card under **Administration → Integrations** and its page say, for example, **GitHub no longer accepts this token**.
+[When a connection needs attention](./integrations#when-a-connection-needs-attention) lists the other notices.
 Sync cannot continue until you replace the token.
 
 Use a token of the same account as before.
@@ -255,8 +256,9 @@ With a token of another account, Hephaestus may be unable to change or remove co
 A new GitLab group token always has a new account. To keep the account, rotate the group token in GitLab while it is still active.
 If you must change the account, withdraw the feedback that you no longer want first, while the old token still works.
 
-1. Under **Administration → Integrations**, open GitHub or GitLab.
-2. Enter the token in **New personal access token**.
+1. Under **Administration → Integrations**, select **Replace token** on the card of GitHub or GitLab.
+   If the card has no **Replace token**, open the page of GitHub or GitLab.
+2. Enter the token in **New personal access token** for GitHub, or **New access token** for GitLab.
 3. Select **Replace token**.
 
 Hephaestus checks the new token with GitHub or GitLab first.
@@ -292,7 +294,8 @@ If the workspace does not need the repository, remove it as [Repositories](#repo
 
 A suspended workspace syncs nothing, runs no practice reviews, and sends no feedback.
 Its members cannot open it, and its data stays.
-Only its Slack data can go: Hephaestus erases it when someone [removes the app in Slack](./integrations#disconnect-an-integration).
+Data still goes when its [retention period](/admin/data-retention) ends, or when a person deletes their own data.
+If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
 
 Only its admins and owners still see it in the workspace switcher.
@@ -357,13 +360,13 @@ A suspended workspace can be deleted too.
 
 Hephaestus also removes what it installed at each provider: the GitHub App installation, the GitLab webhooks and the Outline webhook subscription.
 It removes the Slack bot token too, if no other Hephaestus workspace uses the same Slack workspace.
-If a provider does not confirm a removal, an instance admin sees it under **Provider removals**.
+If a provider does not confirm a removal, an instance admin sees it under **Provider resource cleanup**.
 If Hephaestus then refuses the deletion, the integrations stay disconnected. Delete the workspace again.
 
 These survive the deletion:
 
 - Comments and messages that Hephaestus posted on GitHub, GitLab, or Slack.
-- Access tokens at GitHub, GitLab, and Outline. Revoke them there if you no longer need them.
+- Access tokens at GitHub and GitLab, and API keys at Outline. Revoke them there if you no longer need them.
 - The Slack app installation.
 - Security, audit, and accounting records.
 - The short name. No new workspace can use it.

@@ -7,19 +7,16 @@ import java.util.Optional;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * The keys of {@code hephaestus.webhook.routing.secret} for one purpose: the current key signs, and the previous key is
  * still accepted while a rotation completes. A key id names a key in a URL without revealing it, and each purpose
- * derives its own ids, so a GitLab hook's key id never names an Outline route's key.
+ * derives its own ids, so a GitLab webhook's key id never names an Outline route's key.
  */
-@NamedInterface(name = "api", propagate = false)
 public final class RoutingKeys {
 
     /** One routing key and the id that names it. */
     @SuppressWarnings("ArrayRecordComponent") // HMAC key bytes; never compared, hashed or printed
-    @NamedInterface(name = "api", propagate = false)
     public record Key(String id, byte[] secret) {
 
         /** HMAC-SHA256 of {@code message} under this key, base64url without padding. */

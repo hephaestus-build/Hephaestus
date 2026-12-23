@@ -266,14 +266,14 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * What a hook did to its merge request.
+     * What a webhook did to its merge request.
      *
-     * @param before the state the merge request was stored in before this hook, read under its lock; null when none
+     * @param before the state the merge request was stored in before this webhook, read under its lock; null when none
      *     was stored
      */
     private record Processed(PullRequest pr, Issue.@Nullable State before) {}
 
-    /** Null when the hook is skipped, or refused because its number holds another merge request. */
+    /** Null when the webhook is skipped, or refused because its number holds another merge request. */
     @Nullable
     private Processed processInternal(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         var attrs = event.objectAttributes();
@@ -335,7 +335,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                             attrs.id(),
                             existing.getUpdatedAt(),
                             eventUpdatedAt);
-                    // A sync can store a push before its hook arrives; the push is still this hook's event.
+                    // A sync can store a push before its webhook arrives; the push is still this webhook's event.
                     String head =
                             attrs.lastCommit() != null ? attrs.lastCommit().id() : null;
                     if (attrs.oldrev() != null && head != null && head.equals(existing.getHeadRefOid())) {
@@ -464,7 +464,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
     /**
      * Process a merged event: stores the merge and announces the close. The merge is offered for review by
-     * {@link #offerMerge}, after the read that follows the hook.
+     * {@link #offerMerge}, after the read that follows the webhook.
      */
     @Transactional
     @Nullable
@@ -483,8 +483,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * Offers the merge of merge request {@code iid} for review, as a merge hook received in {@code context} reported
-     * it: after the hook was stored and the read after it recorded what it could, successful or not, in the caller's
+     * Offers the merge of merge request {@code iid} for review, as a merge webhook received in {@code context} reported
+     * it: after the webhook was stored and the read after it recorded what it could, successful or not, in the caller's
      * transaction under the delivery's still-active route. The merge request is read with its row locked and offered
      * only while it is stored as merged, also when a sync stored it so first — that sync only recorded the merge, and
      * this delivery is what may review it; the signal ledger settles a redelivery. A merger still unknown then holds
@@ -506,8 +506,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * Approval hooks refresh readiness; only the native approval snapshot owns current membership and dates.
-     * GitLab's asynchronous hook worker reloads the current merge request, so its head is not the approved commit
+     * Approval webhooks refresh readiness; only the native approval snapshot owns current membership and dates.
+     * GitLab's asynchronous webhook worker reloads the current merge request, so its head is not the approved commit
      * (<a href="https://gitlab.com/gitlab-org/gitlab/-/blob/v19.4.1-ee/app/workers/merge_requests/execute_approval_hooks_worker.rb">provider source</a>).
      */
     @Transactional
@@ -538,10 +538,10 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     /**
      * Whether one person's approval act, or GitLab's reset, in {@code event} is about the merge request as stored now:
      * the version it describes, GitLab's {@code updated_at}, is not older than the stored one, and the head it names is
-     * the stored head. A hook delayed past a later event still arrives after it, so when it came says nothing about
+     * the stored head. A webhook delayed past a later event still arrives after it, so when it came says nothing about
      * either: a stored newer version was written by an event whose readiness read, or by a sync, that read the approvals
      * after this act, and an act on another head is not about this one. A version equal to the stored one applies. A
-     * hook whose version cannot be read does not apply over a stored one; one that names no head is judged by its
+     * webhook whose version cannot be read does not apply over a stored one; one that names no head is judged by its
      * version alone. {@link #processInternal} returning the stored merge request says neither: it returns it for an
      * older event too.
      */
@@ -562,7 +562,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * Withdrawal and reset hooks refresh readiness through the same native snapshot as approval hooks.
+     * Withdrawal and reset webhooks refresh readiness through the same native snapshot as approval webhooks.
      * A reset's actor is the pusher, and delayed withdrawal may follow a new approval; neither identifies
      * whose approvals still stand.
      */
@@ -887,8 +887,9 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 changedFields.add(ScmItemEvents.CLOSING_ISSUES_FIELD);
             }
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(prData, changedFields, eventCtx));
-            // A push this sync stored is the push its hook reports, under the same identity: the hook that arrives
-            // later records nothing new, and a lost hook loses no review.
+            // A push this sync stored is the push its webhook reports, under the same identity: the webhook that
+            // arrives
+            // later records nothing new, and a lost webhook loses no review.
             if (headMoved) {
                 eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
                         prData,

@@ -43,16 +43,16 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -1381,8 +1381,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin(login);
         workspace.setAccountType(type);
         workspace = workspaces.saveAndFlush(workspace);
-        var connection =
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, slug, new GitHubAppConfig(1L, login, null));
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(1L, null));
         connection.setDisplayName(login);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
@@ -2244,7 +2243,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             String team = "T" + index;
             Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-" + index));
             connections.saveAndFlush(
-                    new Connection(workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, null, null)));
+                    new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null)));
             link(targetAccount, slack, "UTARGET", team);
             link(otherAccount, slack, "UOTHER", team);
             membership(workspace, target);
@@ -2337,8 +2336,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // GitHub App installations: the target's own that no admin adopted, the target's adopted one, a decision
         // that the target made as an admin, and another person's own.
         String installationRow = """
-            INSERT INTO github_installation_request
-              (installation_id, account_id, account_login, account_kind, status, received_at, decided_by_account_id)
+            INSERT INTO github_installation
+              (installation_id, account_id, account_login, account_type, status, received_at, decided_by_account_id)
             VALUES (?, ?, ?, ?, ?, now(), ?)
             """;
         jdbc.update(installationRow, 991001L, 4242L, "target-github", "USER", "PENDING", null);
@@ -2349,8 +2348,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.OUTLINE, "https://privacy-outline.example.test"));
         String outlineSubject = "00000000-0000-4000-8000-000000000042";
         link(targetAccount, outline, outlineSubject, null);
-        var outlineConnection = connections.saveAndFlush(
-                new Connection(firstWorkspace, IntegrationKind.OUTLINE, "", new OutlineConfig(outline.getServerUrl())));
+        var outlineConnection = connections.saveAndFlush(new Connection(
+                firstWorkspace, IntegrationKind.OUTLINE, new OutlineConfig(outline.getServerUrl(), "privacy-team")));
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
         otherSourceRows.seedScm(other.getId(), Objects.requireNonNull(scm.getId()), 997100L);
@@ -2800,19 +2799,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         .getStatus())
                 .isEqualTo(Account.Status.DELETED);
         assertThat(jdbc.queryForList(
-                        "SELECT installation_id FROM github_installation_request WHERE installation_id BETWEEN 991001"
+                        "SELECT installation_id FROM github_installation WHERE installation_id BETWEEN 991001"
                                 + " AND 991004 ORDER BY installation_id",
                         Long.class))
                 .as("the target's unadopted installation goes; the adopted one and another person's stay")
                 .containsExactly(991002L, 991003L, 991004L);
         assertThat(jdbc.queryForObject(
-                        "SELECT decided_by_account_id IS NULL AND status = 'DECLINED' FROM github_installation_request"
+                        "SELECT decided_by_account_id IS NULL AND status = 'DECLINED' FROM github_installation"
                                 + " WHERE installation_id = 991003",
                         Boolean.class))
                 .isTrue();
         assertThat(jdbc.queryForObject(
                         "SELECT account_login IS NULL AND account_id IS NULL AND status = 'ADOPTED'"
-                                + " FROM github_installation_request WHERE installation_id = 991002",
+                                + " FROM github_installation WHERE installation_id = 991002",
                         Boolean.class))
                 .as("the target's adopted installation keeps only what stops a replay")
                 .isTrue();
@@ -3265,7 +3264,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         link.setAccount(account);
         link.setProviderId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey(subject);
-        link.setTeamKey(Objects.requireNonNullElse(team, ""));
+        link.setProviderTeamId(Objects.requireNonNullElse(team, ""));
         links.saveAndFlush(link);
     }
 

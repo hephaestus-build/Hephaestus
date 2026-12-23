@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackAppUninstalledEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackTokensRevokedEventHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
@@ -93,23 +95,23 @@ class SlackManifestTemplateTest extends BaseUnitTest {
     private static Set<String> handlerEventTypes() {
         EventPayloadDeserializer deserializer = mock(EventPayloadDeserializer.class);
         SlackChannelLifecycleService lifecycle = mock(SlackChannelLifecycleService.class);
-        SlackRemoval uninstall = mock(SlackRemoval.class);
-        List<IntegrationMessageHandler> handlers = List.of(
+        SlackBotTokenRevocationService botTokenRevocation = mock(SlackBotTokenRevocationService.class);
+        List<ProviderEventHandler> handlers = List.of(
                 new SlackChannelMessageHandler(
                         mock(SlackIngestService.class), deserializer, mock(TransactionTemplate.class)),
                 new SlackConversationDmMessageHandler(mock(SlackConversationService.class), deserializer),
-                new SlackAppHomeOpenedMessageHandler(mock(SlackAppHomeService.class), deserializer),
-                new SlackMemberJoinedChannelMessageHandler(mock(SlackChannelJoinNoticeHandler.class), deserializer),
-                new SlackAppUninstalledMessageHandler(uninstall, deserializer),
-                new SlackTokensRevokedMessageHandler(uninstall, deserializer),
-                new SlackChannelLeftMessageHandler(lifecycle, deserializer),
-                new SlackGroupLeftMessageHandler(lifecycle, deserializer),
-                new SlackChannelArchiveMessageHandler(lifecycle, deserializer),
-                new SlackGroupArchiveMessageHandler(lifecycle, deserializer),
-                new SlackChannelDeletedMessageHandler(lifecycle, deserializer),
-                new SlackGroupDeletedMessageHandler(lifecycle, deserializer),
-                new SlackChannelRenameMessageHandler(lifecycle, deserializer),
-                new SlackGroupRenameMessageHandler(lifecycle, deserializer));
+                new SlackAppHomeOpenedEventHandler(mock(SlackAppHomeService.class), deserializer),
+                new SlackMemberJoinedChannelEventHandler(mock(SlackChannelJoinNoticeHandler.class), deserializer),
+                new SlackAppUninstalledEventHandler(botTokenRevocation, deserializer),
+                new SlackTokensRevokedEventHandler(botTokenRevocation, deserializer),
+                new SlackChannelLeftEventHandler(lifecycle, deserializer),
+                new SlackGroupLeftEventHandler(lifecycle, deserializer),
+                new SlackChannelArchiveEventHandler(lifecycle, deserializer),
+                new SlackGroupArchiveEventHandler(lifecycle, deserializer),
+                new SlackChannelDeletedEventHandler(lifecycle, deserializer),
+                new SlackGroupDeletedEventHandler(lifecycle, deserializer),
+                new SlackChannelRenameEventHandler(lifecycle, deserializer),
+                new SlackGroupRenameEventHandler(lifecycle, deserializer));
         return handlers.stream().map(h -> h.key().eventType()).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 

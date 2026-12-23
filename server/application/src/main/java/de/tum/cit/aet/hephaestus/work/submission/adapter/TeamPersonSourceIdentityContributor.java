@@ -75,7 +75,7 @@ public class TeamPersonSourceIdentityContributor implements PersonSourceIdentity
             for (var submitter : submitters) {
                 var named = Objects.requireNonNull(people.get(submitter.getItemId()));
                 for (var link : links.getOrDefault(submitter.getAccountId(), List.of()))
-                    named.add(PersonIdentity.of(link.providerId(), link.providerUserKey(), link.teamKey()));
+                    named.add(PersonIdentity.of(link.providerId(), link.providerUserKey(), link.providerTeamId()));
             }
         }
         Map<Long, List<PersonIdentity>> identities = new LinkedHashMap<>();

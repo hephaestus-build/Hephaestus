@@ -9,11 +9,11 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /** Stores a verified delivery for a module that decides about it in the transaction of the receiver. */
-@NamedInterface(name = "api", propagate = false)
+@NamedInterface(name = "inbox", propagate = false)
 public interface EventIntake {
     /** A delivery for one workspace, or for the installation when {@code workspaceId} is null. */
     @SuppressWarnings("ArrayRecordComponent") // Written once into the row; no caller compares arrivals.
-    @NamedInterface(name = "api", propagate = false)
+    @NamedInterface(name = "inbox", propagate = false)
     record Arrival(
             @Nullable Long workspaceId,
             IntegrationKind provider,
@@ -23,7 +23,7 @@ public interface EventIntake {
             byte[] payload) {}
 
     /** The stored row of one delivery. */
-    @NamedInterface(name = "api", propagate = false)
+    @NamedInterface(name = "inbox", propagate = false)
     record Receipt(long id, Instant receivedAt) {}
 
     /** Queues a delivery for its handler. Returns the number of new rows, so 0 when it was stored before. */

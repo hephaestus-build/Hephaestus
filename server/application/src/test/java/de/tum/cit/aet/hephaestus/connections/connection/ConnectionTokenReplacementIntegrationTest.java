@@ -4,10 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRows;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -238,10 +237,9 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
         User owner = persistUser("pat-token-app-owner");
         Workspace workspace = createWorkspace("pat-token-app", "App", "pat-token-app", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        Connection app = new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, "200", new GitHubAppConfig(200L, "pat-token-app", null));
+        Connection app = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null));
         app.setDisplayName("pat-token-app");
-        ConnectionFixtures.reachState(app, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(app, ConnectionState.ACTIVE);
         connectionRepository.save(app);
 
         replaceToken(workspace, "ghp_replacement_token")
@@ -255,7 +253,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
 
         Connection stored = scmConnection(workspace);
         assertThat(stored.getConfig()).isInstanceOf(GitHubAppConfig.class);
-        assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(stored.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(credentialReader.credentialsOf(stored)).isEmpty();
         assertThat(tokenAudits(workspace)).isEmpty();
     }

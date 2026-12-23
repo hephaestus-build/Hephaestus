@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 import com.slack.api.Slack;
 import com.slack.api.SlackConfig;
 import com.slack.api.util.http.SlackHttpClient;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswer;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
 import java.io.IOException;
 import java.net.ProtocolException;
 import java.util.function.BooleanSupplier;

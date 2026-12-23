@@ -263,7 +263,7 @@ management:
                 add-additional-paths: true
             # Readiness answers whether this Pod can serve, never whether a remote dependency is up: an
             # outage would take every Pod out of rotation at once, and a receiver out of rotation cannot
-            # answer a provider's delivery with the 503 that makes the provider retry. `integrationConsumer`
+            # answer a provider's delivery with the 503 that makes the provider retry. `inbox`
             # stays in /actuator/health and the metrics.
             #
             # `practiceReview` and `llmModelLimits` stay out too: the server serves its API whether or not it may

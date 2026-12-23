@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issue;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -248,7 +248,7 @@ public class GitLabIssueSyncService {
             log.atWarn()
                     .addKeyValue("event.name", "integration.mirror.write.conflict")
                     .addKeyValue("error.type", conflict.getClass().getName())
-                    .addKeyValue("integration.scope.id", scopeId)
+                    .addKeyValue("workspace.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             errorAborted = true;
         } catch (ProviderReply.ThrottleException throttle) {
@@ -446,7 +446,7 @@ public class GitLabIssueSyncService {
             log.atWarn()
                     .addKeyValue("event.name", "integration.mirror.write.conflict")
                     .addKeyValue("error.type", conflict.getClass().getName())
-                    .addKeyValue("integration.scope.id", scopeId)
+                    .addKeyValue("workspace.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             return BackfillBatchResult.abortedWithError();
         } catch (Exception e) {

@@ -98,14 +98,14 @@ public class ProviderEventClaimers implements SmartLifecycle {
     /** One pool per server. PostgreSQL counts workspace leases across all pools. */
     static final class Slots {
         private final int count;
-        private final IntegrationMessageDispatcher dispatcher;
+        private final ProviderEventHandlerResolver resolver;
         private ProviderEventStore.Scan scan = new ProviderEventStore.Scan();
         private final Map<String, Integer> running = new HashMap<>();
         private final Map<String, Set<String>> served = new HashMap<>();
         private Optional<String> previous = Optional.empty();
 
-        Slots(int count, IntegrationMessageDispatcher dispatcher) {
-            this.dispatcher = dispatcher;
+        Slots(int count, ProviderEventHandlerResolver resolver) {
+            this.resolver = resolver;
             this.count = count;
         }
 
@@ -120,7 +120,7 @@ public class ProviderEventClaimers implements SmartLifecycle {
             try {
                 assignment = store.claim(
                         lease,
-                        dispatcher.claimableKeys(),
+                        resolver.claimableKeys(),
                         new ProviderEventStore.Turn(Math.max(1, count / 4), fullProvider, previous, served),
                         scan);
                 scan.nextClaim();

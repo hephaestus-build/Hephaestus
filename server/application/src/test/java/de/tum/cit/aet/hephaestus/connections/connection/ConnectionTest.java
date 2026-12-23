@@ -4,13 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class ConnectionTest extends BaseUnitTest {
 
@@ -28,7 +31,7 @@ class ConnectionTest extends BaseUnitTest {
 
         connection.setCredentials(TOKEN, rotatingConverter);
 
-        assertThat(connection.getCredentialsRotationFailedAt()).isNull();
+        assertThat(connection.getCredentialsReencryptionFailedAt()).isNull();
         assertThat(connection.getCredentialsKeyVersion()).isEqualTo(2);
     }
 
@@ -47,18 +50,47 @@ class ConnectionTest extends BaseUnitTest {
     @Test
     void shouldReportTheMarkOnlyForAConnectionThatRunsOnItsStoredCredential() {
         Instant failedAt = Instant.parse("2026-09-05T08:00:00Z");
-        Connection pat = new Connection(1L, IntegrationKind.GITHUB, "acme", new GitHubPatConfig("x", null));
+        Connection pat = new Connection(1L, IntegrationKind.GITHUB, new GitHubPatConfig(null));
         pat.markCredentialRotationFailed(failedAt);
-        Connection app = new Connection(1L, IntegrationKind.GITHUB, "acme", new GitHubAppConfig(100L, null, null));
+        Connection app = new Connection(1L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         app.markCredentialRotationFailed(failedAt);
 
-        assertThat(pat.credentialsUnreadableSince()).isEqualTo(failedAt);
+        ConnectionFixtures.reachState(pat, ConnectionState.ACTIVE);
+        ConnectionFixtures.reachState(app, ConnectionState.ACTIVE);
+
+        assertThat(pat.problem())
+                .isEqualTo(new ConnectionProblem(
+                        ConnectionProblemType.CREDENTIAL_UNREADABLE, ConnectionProblemAction.REPLACE_TOKEN, failedAt));
         // The App connection runs on its installation, not on the stored blob.
-        assertThat(app.credentialsUnreadableSince()).isNull();
-        assertThat(app.getCredentialsRotationFailedAt()).isEqualTo(failedAt);
+        assertThat(app.problem()).isNull();
+        assertThat(app.getCredentialsReencryptionFailedAt()).isEqualTo(failedAt);
+    }
+
+    /** The text belongs to the row, not to the account, so nothing that names the account can make a credential unreadable. */
+    @Test
+    void shouldReadItsCredentialAfterItsSettingsChanged() {
+        var converter = new CredentialBundleConverter(OLD_KEY);
+        Connection first = new Connection(7L, IntegrationKind.SLACK, new SlackConfig("T1", "Before", null));
+        first.setCredentials(TOKEN, converter);
+
+        first.setConfig(new SlackConfig("T1", "U1", null, "After", 7));
+
+        assertThat(first.credentials(converter)).contains(TOKEN);
+    }
+
+    @Test
+    void shouldNotReadTheCredentialOfAnotherConnectionToTheSameAccount() {
+        var converter = new CredentialBundleConverter(OLD_KEY);
+        Connection first = connection();
+        first.setCredentials(TOKEN, converter);
+        Connection second = connection();
+        ReflectionTestUtils.setField(second, "credentialsEncrypted", first.getCredentialsEncrypted());
+        ReflectionTestUtils.setField(second, "credentialsKeyVersion", first.getCredentialsKeyVersion());
+
+        assertThatThrownBy(() -> second.credentials(converter)).isInstanceOf(EncryptionException.class);
     }
 
     private static Connection connection() {
-        return new Connection(7L, IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
+        return new Connection(7L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
     }
 }

@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
@@ -98,7 +98,7 @@ public class SyncStatusService {
     public ConnectionSyncStatusDTO getStatus(long workspaceId, long connectionId) {
         var connection = requireSource(workspaceId, connectionId);
         ConnectionSyncStateProvider provider = providerFor(connection.kind());
-        IntegrationRef ref = connection.toRef();
+        WorkspaceConnectionRef ref = connection.toRef();
         // Same predicate triggerSync guards BACKFILL with, so the UI offers the action exactly when the
         // request would be accepted. No runner registered for this kind → no backfill.
         IntegrationSyncRunner runner = runnerFor(connection.kind());
@@ -119,27 +119,26 @@ public class SyncStatusService {
                 syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
                         workspaceId, connectionId, SyncJobStatus.SUCCESSFUL);
 
+        Instant lastSuccessfulSyncAt =
+                lastSuccessfulJob.map(SyncJob::getFinishedAt).orElse(null);
+        Instant now = Instant.now();
         long erroredResources =
                 resources.stream().filter(r -> r.lastError() != null).count();
-        ResourceCountsDTO resourceCounts = rollUp(resources, erroredResources, providerDetails.syncInterval());
-        ConnectionHealth health = deriveHealth(
-                connection.state(), lastFinishedJob, erroredResources, providerDetails.vendorHealthDegraded());
+        ResourceCountsDTO resourceCounts = rollUp(resources, erroredResources, providerDetails.syncInterval(), now);
+        boolean needsAttention = providerDetails.vendorHealthDegraded()
+                || syncConnections.findProblem(workspaceId, connectionId).isPresent();
+        ConnectionHealth health = deriveHealth(connection.state(), lastFinishedJob, erroredResources, needsAttention);
 
         return new ConnectionSyncStatusDTO(
                 connectionId,
                 connection.kind(),
                 connection.state(),
                 health,
-                lastSuccessfulJob.map(SyncJob::getFinishedAt).orElse(null),
+                lastSuccessfulSyncAt,
+                SyncFreshness.of(lastSuccessfulSyncAt, providerDetails.syncInterval(), now),
                 activeJob.map(SyncJobDTO::from).orElse(null),
                 lastFinishedJob.map(SyncJobDTO::from).orElse(null),
                 providerDetails.nextScheduledSyncAt(),
-                // The same cadence the stale rollup above judges against. Sent so the client can make the
-                // per-resource judgement the rollup only makes in aggregate; null stays null, so a client
-                // that can't know the cadence declines to judge rather than guessing one.
-                providerDetails.syncInterval() == null
-                        ? null
-                        : providerDetails.syncInterval().toSeconds(),
                 providerDetails.webhookRegistered(),
                 activity.map(ConnectionActivity::getLastEventAt).orElse(null),
                 providerDetails.rateLimit() == null ? null : RateLimitSnapshotDTO.from(providerDetails.rateLimit()),
@@ -149,30 +148,17 @@ public class SyncStatusService {
     }
 
     /**
-     * Multiplier on the scheduled cadence past which a resource counts as stale. One cadence is not
-     * enough — a resource is legitimately "one cadence old" for the entire interval between two runs,
-     * so flagging at 1x would show the whole fleet stale right before every scheduled sync. Two means a
-     * resource has to have missed a full run to be called out.
-     */
-    private static final int STALE_CADENCE_MULTIPLE = 2;
-
-    /**
      * The overview's honest headline. Note the three subsets overlap (an errored resource is usually
      * also stale) — they are counted independently and must not be summed into "total".
      */
     private static ResourceCountsDTO rollUp(
-            List<SyncResourceState> resources, long erroredResources, @Nullable Duration syncInterval) {
+            List<SyncResourceState> resources, long erroredResources, @Nullable Duration syncInterval, Instant now) {
         long pending = resources.stream().filter(r -> r.lastSyncedAt() == null).count();
 
-        // No known cadence → no staleness judgement. Guessing a default would either flag healthy
-        // resources or hide real ones, and both are worse than the UI simply not making the claim.
-        long stale = 0;
-        if (syncInterval != null && !syncInterval.isZero() && !syncInterval.isNegative()) {
-            Instant staleBefore = Instant.now().minus(syncInterval.multipliedBy(STALE_CADENCE_MULTIPLE));
-            stale = resources.stream()
-                    .filter(r -> r.lastSyncedAt() != null && r.lastSyncedAt().isBefore(staleBefore))
-                    .count();
-        }
+        long stale = resources.stream()
+                .filter(r ->
+                        SyncFreshness.of(r.lastSyncedAt(), syncInterval, now).missedARun())
+                .count();
 
         return new ResourceCountsDTO((long) resources.size(), erroredResources, pending, stale);
     }
@@ -187,8 +173,10 @@ public class SyncStatusService {
         if (provider == null) {
             return List.of();
         }
+        Duration interval = provider.describe(connection.toRef(), connectionId).syncInterval();
+        Instant now = Instant.now();
         return provider.resources(connection.toRef(), connectionId).stream()
-                .map(SyncResourceStateDTO::from)
+                .map(resource -> SyncResourceStateDTO.from(resource, interval, now))
                 .toList();
     }
 
@@ -212,7 +200,7 @@ public class SyncStatusService {
     public TriggerOutcome triggerSync(
             long workspaceId, long connectionId, SyncJobType type, @Nullable Long triggeredByAccountId) {
         var connection = requireSource(workspaceId, connectionId);
-        if (connection.state() != IntegrationState.ACTIVE) {
+        if (connection.state() != ConnectionState.ACTIVE) {
             throw new SyncStateConflictException("Cannot trigger a sync. Connection " + connectionId
                     + " is not ACTIVE. Its state is "
                     + connection.state()
@@ -233,7 +221,7 @@ public class SyncStatusService {
             throw new SyncNotSupportedException(connection.kind());
         }
 
-        IntegrationRef ref = connection.toRef();
+        WorkspaceConnectionRef ref = connection.toRef();
         try {
             SyncJobService.Started started = syncJobService.beginJob(new SyncJobRequest(
                     workspaceId, connectionId, connection.kind(), type, SyncJobTrigger.MANUAL, triggeredByAccountId));
@@ -297,16 +285,14 @@ public class SyncStatusService {
     }
 
     /**
-     * Connection health derivation: UNINSTALLED maps directly;
-     * ACTIVE folds in the last finished job's outcome, errored resources, and vendor-reported degradation.
+     * Connection health derivation: DISCONNECTED maps directly;
+     * ACTIVE folds in the last finished job's outcome, errored resources, and what needs attention. Every connection
+     * problem degrades and none fails: a failure is the outcome of a job, and a job can still succeed beside each one.
      */
     private static ConnectionHealth deriveHealth(
-            IntegrationState state,
-            Optional<SyncJob> lastFinishedJob,
-            long erroredResources,
-            boolean vendorHealthDegraded) {
+            ConnectionState state, Optional<SyncJob> lastFinishedJob, long erroredResources, boolean needsAttention) {
         return switch (state) {
-            case UNINSTALLED -> ConnectionHealth.DISCONNECTED;
+            case DISCONNECTED -> ConnectionHealth.DISCONNECTED;
             case ACTIVE -> {
                 if (lastFinishedJob
                         .map(SyncJob::getStatus)
@@ -318,7 +304,7 @@ public class SyncStatusService {
                         .map(SyncJob::getStatus)
                         .filter(s -> s == SyncJobStatus.SUCCEEDED_WITH_WARNINGS)
                         .isPresent();
-                if (erroredResources > 0 || warningsJob || vendorHealthDegraded) {
+                if (erroredResources > 0 || warningsJob || needsAttention) {
                     yield ConnectionHealth.DEGRADED;
                 }
                 yield ConnectionHealth.HEALTHY;

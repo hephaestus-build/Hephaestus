@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -43,8 +44,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.transaction.TransactionStatus;
-import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
@@ -95,10 +94,6 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
         repository.setId(2L);
         repository.setNameWithOwner("test-org/test-repo");
         when(repositories.findById(2L)).thenReturn(Optional.of(repository));
-        when(transactions.execute(any())).thenAnswer(invocation -> {
-            TransactionCallback<?> callback = invocation.getArgument(0);
-            return callback.doInTransaction(mock(TransactionStatus.class));
-        });
         when(clients.forScope(1L)).thenReturn(client);
         when(client.documentName(anyString())).thenAnswer(invocation -> {
             documents.add(invocation.getArgument(0));
@@ -236,7 +231,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
                 mock(GitHubIssueProcessor.class),
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
-                transactions,
+                SourceWritesFixture.over(transactions),
                 SYNC,
                 SCHEDULE,
                 mock(GitHubExceptionClassifier.class),
@@ -254,7 +249,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
                 mock(GitHubPullRequestReviewCommentSyncService.class),
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
-                transactions,
+                SourceWritesFixture.over(transactions),
                 SYNC,
                 SCHEDULE,
                 mock(GitHubExceptionClassifier.class),

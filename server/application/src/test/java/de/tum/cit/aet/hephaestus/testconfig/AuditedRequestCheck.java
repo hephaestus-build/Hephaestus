@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -126,7 +126,12 @@ public class AuditedRequestCheck {
                 case AuthEvent row ->
                     window.rows.add(
                             new Row(AuditLedger.AUTH_EVENT, row.getEventType().name()));
-                case ConnectionAudit ignored -> window.rows.add(new Row(AuditLedger.CONNECTION_AUDIT, ""));
+                case ConnectionAudit row -> {
+                    // The server erases the data of an ended connection in a step of its own. Tests run that step
+                    // inside the request that ended it, but its row records what the server did, not the person.
+                    if (!row.getActorKind().equals("SYSTEM"))
+                        window.rows.add(new Row(AuditLedger.CONNECTION_AUDIT, ""));
+                }
                 default -> {
                     // Not an audit row.
                 }

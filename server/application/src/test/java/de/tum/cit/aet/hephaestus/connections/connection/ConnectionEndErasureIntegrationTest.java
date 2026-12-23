@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -39,6 +38,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionLifecycle service;
+
+    @Autowired
+    private ConnectionErasures erasures;
 
     @Autowired
     private List<ConnectionStrategy> strategies;
@@ -78,7 +80,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
         disconnect(active);
 
-        assertThat(connection(IntegrationKind.GITLAB).getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(connection(IntegrationKind.GITLAB).getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(monitors.findByWorkspaceId(workspace.getId())).isEmpty();
         assertThat(repositories.findById(repository)).isEmpty();
         assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
@@ -88,7 +90,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void disconnect(Connection connection) {
-        service.disconnect(
+        ConnectionFixtures.disconnect(
+                service,
+                erasures,
                 connection,
                 new Cause("DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
                 strategies.stream()

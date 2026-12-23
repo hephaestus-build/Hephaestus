@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -22,20 +21,27 @@ import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CompositeType;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Formula;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The central integration aggregate.
  *
- * <p>One row per (workspace, kind, instance_key). The comment of the column says what the key is for each provider. A
- * workspace keeps the rows of tools that it disconnected, and at most one GitHub or GitLab row is active
- * ({@code uq_connection_one_active_scm_per_workspace}).
+ * <p>A workspace has one row for each account at a provider ({@link #getProviderAccountId}). It keeps the rows of tools
+ * that it disconnected, and at most one GitHub or GitLab row is active
+ * ({@code uq_connection_one_active_github_or_gitlab_per_workspace}).
  *
  * <p>Config is a sealed type. {@link ConnectionConfigType} stores it. Credentials are an opaque AES-GCM-encrypted blob.
  */
@@ -44,8 +50,8 @@ import org.jspecify.annotations.Nullable;
         name = "connection",
         uniqueConstraints = {
             @UniqueConstraint(
-                    name = "uq_connection",
-                    columnNames = {"workspace_id", "kind", "instance_key"}),
+                    name = "uq_connection_workspace_provider_team",
+                    columnNames = {"workspace_id", "kind", "provider_team_id"}),
             @UniqueConstraint(
                     name = "ux_connection_id_workspace",
                     columnNames = {"id", "workspace_id"}),
@@ -62,15 +68,21 @@ public class Connection {
     @Column(nullable = false, length = 48)
     private IntegrationKind kind;
 
+    /** Only {@link #encryptionContext} reads this. A change makes the credential unreadable. */
     @Column(
-            name = "instance_key",
+            name = "credentials_associated_data",
+            nullable = false,
+            updatable = false,
             length = 128,
-            comment = "Tells two connections of one provider in one workspace apart: "
-                    + "the installation ID of a GitHub App, pat for a GitHub token, the server URL of GitLab, the team ID of Slack or Outline. "
-                    + "An old GitLab row adds a colon and its group ID. "
-                    + "NULL only in an old row whose first sign-in never ended.")
-    @Nullable
-    private String instanceKey;
+            comment = "Input of the encryption of credentials_encrypted (associated data, RFC 5116). "
+                    + "Never change it: the credential becomes unreadable. "
+                    + "It names nothing, and only the encryption reads it.")
+    private String credentialsAssociatedData = UUID.randomUUID().toString();
+
+    /** For queries. {@link #getProviderAccountId} answers for the settings that this object has now. */
+    @Formula("COALESCE(cast(github_installation_id as text), cast(gitlab_group_id as text), provider_team_id)")
+    @SuppressWarnings("UnusedVariable") // JPQL names it
+    private @Nullable String providerAccountId;
 
     /** The canonical origin of the server that the config names, for comparisons. Null when it names none. */
     @Column(length = 512)
@@ -82,7 +94,7 @@ public class Connection {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
-    private IntegrationState state = IntegrationState.UNINSTALLED;
+    private ConnectionState state = ConnectionState.DISCONNECTED;
 
     /** Only this object, and never its stored row, says so: the transaction that creates a connection activates it. */
     @Transient
@@ -103,9 +115,9 @@ public class Connection {
     @Nullable
     private Integer credentialsKeyVersion;
 
-    @Column(name = "credentials_rotation_failed_at")
+    @Column(name = "credentials_reencryption_failed_at")
     @Nullable
-    private Instant credentialsRotationFailedAt;
+    private Instant credentialsReencryptionFailedAt;
 
     /** When the connection last became active. A credential change or a disconnect leaves it. */
     @Column(name = "activated_at")
@@ -125,17 +137,22 @@ public class Connection {
      * The authorization generation of a Slack connection (ADR 0134). Database triggers raise it in the write that
      * changes the state, the lifecycle, the credential or the team, or that takes the workspace out of ACTIVE.
      */
-    @Column(name = "binding_generation", nullable = false, insertable = false, updatable = false)
+    @Column(name = "authorization_generation", nullable = false, insertable = false, updatable = false)
     @ColumnDefault("1")
-    private long bindingGeneration;
+    private long authorizationGeneration;
 
     // The lifecycle generation whose provider resources were captured for removal.
-    @Column(name = "provider_repair_capture_generation")
-    private @Nullable Long providerRepairCaptureGeneration;
+    @Column(name = "provider_resource_cleanup_recorded_for_generation")
+    private @Nullable Long providerResourceCleanupsRecordedForGeneration;
 
     // Set by a disconnect that left a credential, an installation or a webhook at the provider; cleared once removed.
-    @Column(name = "provider_teardown_requested_at")
-    private @Nullable Instant providerTeardownRequestedAt;
+    @Column(name = "provider_resource_cleanup_requested_at")
+    private @Nullable Instant providerResourceCleanupRequestedAt;
+
+    // Set when the connection ends: the local data stays until this date, and the erasure or a reconnect clears it.
+    // An older server can leave it on a connection that it reconnected, so it counts only while DISCONNECTED.
+    @Column(name = "erase_after")
+    private @Nullable Instant eraseAfter;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -154,59 +171,70 @@ public class Connection {
     @ColumnDefault("0")
     private long version;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "attention_problem", length = 32)
-    private @Nullable Problem attentionProblem;
+    /** What was reported about this connection, at most once for each type. The types do not exclude each other. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb", nullable = false)
+    @ColumnDefault("'{}'")
+    private Map<ConnectionProblemType, ReportedProblem> problems = Map.of();
 
-    @Column(name = "attention_revision", nullable = false)
+    @Column(name = "problems_revision", nullable = false)
     @ColumnDefault("0")
-    private long attentionRevision;
+    private long problemsRevision;
 
-    public @Nullable Problem getAttentionProblem() {
-        return attentionProblem;
+    /**
+     * @param since when Hephaestus found the problem, or {@code null} when an earlier release did not record it
+     * @param revision tells an alert about this report from an alert about an earlier one of the same type
+     */
+    public record ReportedProblem(@Nullable Instant since, long revision) {}
+
+    public boolean hasReported(ConnectionProblemType type) {
+        return problems.containsKey(type);
     }
 
-    public long getAttentionRevision() {
-        return attentionRevision;
+    Map<ConnectionProblemType, ReportedProblem> getProblems() {
+        return problems;
     }
 
-    void changeAttention(@Nullable Problem problem) {
-        attentionProblem = problem;
-        attentionRevision++;
+    public long getProblemsRevision() {
+        return problemsRevision;
+    }
+
+    void reportProblem(ConnectionProblemType type, Instant since) {
+        var next = new HashMap<>(problems);
+        next.put(type, new ReportedProblem(since, ++problemsRevision));
+        problems = Map.copyOf(next);
+    }
+
+    void endProblems(ConnectionProblemType... types) {
+        var next = new HashMap<>(problems);
+        if (!next.keySet().removeAll(Set.of(types))) return;
+        problemsRevision++;
+        problems = Map.copyOf(next);
+    }
+
+    /** What the provider said about its deliveries is about one registration of its webhooks. A new one starts without it. */
+    public void endDeliveryProblems() {
+        endProblems(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemType.WEBHOOK_HTTP_ERROR);
+    }
+
+    /** What is wrong with this connection now, or {@code null}. */
+    public @Nullable ConnectionProblem problem() {
+        return ConnectionProblems.first(
+                new ConnectionProblems.Facts(state, config.credentialUse(), credentialsReencryptionFailedAt, problems));
     }
 
     protected Connection() {}
 
-    public Connection(long workspaceId, IntegrationKind kind, @Nullable String instanceKey, ConnectionConfig config) {
+    public Connection(long workspaceId, IntegrationKind kind, ConnectionConfig config) {
         this.workspaceId = workspaceId;
         this.kind = kind;
-        this.instanceKey = instanceKey;
         this.config = config;
         this.origin = config.sourceOrigin(kind).orElse(null);
         this.neverConnected = true;
     }
 
-    /**
-     * Bind a vendor-supplied {@code instance_key} on a row that didn't have one yet. Throws if the row already
-     * carries a different key — reconnecting an installation must reuse the existing
-     * row to preserve audit history, not fork.
-     */
-    public void bindInstanceKey(String instanceKey) {
-        if (instanceKey == null || instanceKey.isBlank()) {
-            throw new IllegalArgumentException("instanceKey must be non-blank");
-        }
-        if (this.instanceKey == null) {
-            this.instanceKey = instanceKey;
-            return;
-        }
-        if (!this.instanceKey.equals(instanceKey)) {
-            throw new IllegalStateException(
-                    "Cannot rebind Connection " + id + " from instance_key=" + this.instanceKey + " to " + instanceKey);
-        }
-    }
-
-    public IntegrationRef toRef() {
-        return new IntegrationRef(kind, workspaceId, instanceKey, getId());
+    public WorkspaceConnectionRef toRef() {
+        return new WorkspaceConnectionRef(kind, workspaceId, getProviderAccountId(), getId());
     }
 
     public Long getId() {
@@ -221,9 +249,10 @@ public class Connection {
         return kind;
     }
 
+    /** The account at the provider, or null while the settings name none, as for a GitHub token. */
     @Nullable
-    public String getInstanceKey() {
-        return instanceKey;
+    public String getProviderAccountId() {
+        return config.providerAccountId();
     }
 
     @Nullable
@@ -236,7 +265,7 @@ public class Connection {
         return displayName;
     }
 
-    public IntegrationState getState() {
+    public ConnectionState getState() {
         return state;
     }
 
@@ -264,19 +293,8 @@ public class Connection {
     }
 
     @Nullable
-    public Instant getCredentialsRotationFailedAt() {
-        return credentialsRotationFailedAt;
-    }
-
-    /**
-     * When the credential this connection runs on was first found unreadable, or null while it reads
-     * or while nothing runs on it. A connection that stores its credential only as an identity runs on
-     * another key. The rotation job may quarantine that credential, but no request needs it, so it is
-     * never reported as a state of the connection.
-     */
-    @Nullable
-    public Instant credentialsUnreadableSince() {
-        return config.credentialUse().carriesRequests() ? credentialsRotationFailedAt : null;
+    public Instant getCredentialsReencryptionFailedAt() {
+        return credentialsReencryptionFailedAt;
     }
 
     public Instant getCreatedAt() {
@@ -300,40 +318,68 @@ public class Connection {
      * new check at the provider.
      */
     void requireConnectable(ConnectAuthority authority) {
-        if (state == IntegrationState.ACTIVE
-                || (!neverConnected && authority != ConnectAuthority.CHECKED_AT_PROVIDER)) {
+        if (state == ConnectionState.ACTIVE || (!neverConnected && authority != ConnectAuthority.CHECKED_AT_PROVIDER)) {
             throw new IllegalStateException("Connection " + id + " cannot change from " + state + " to ACTIVE.");
         }
     }
 
-    void connect(ConnectAuthority authority, Instant now) {
+    public void connect(ConnectAuthority authority, Instant now) {
         requireConnectable(authority);
-        changeState(IntegrationState.ACTIVE);
+        changeState(ConnectionState.ACTIVE);
         activatedAt = now;
         neverConnected = false;
     }
 
     void end() {
-        if (state == IntegrationState.UNINSTALLED) {
+        if (state == ConnectionState.DISCONNECTED) {
             throw new IllegalStateException("Connection " + id + " is not active.");
         }
-        changeState(IntegrationState.UNINSTALLED);
+        changeState(ConnectionState.DISCONNECTED);
     }
 
-    private void changeState(IntegrationState next) {
+    private void changeState(ConnectionState next) {
         state = next;
+        eraseAfter = null;
         lifecycleGeneration++;
         // An alert that still waits for delivery asks for a repair that a disconnected connection no longer offers.
-        if (next == IntegrationState.UNINSTALLED) attentionRevision++;
+        if (next == ConnectionState.DISCONNECTED) problems = Map.of();
+    }
+
+    /** When the data of the ended connection is due for its erasure; null when nothing waits for an erasure. */
+    public @Nullable Instant getEraseAfter() {
+        return state == ConnectionState.DISCONNECTED ? eraseAfter : null;
+    }
+
+    void keepDataUntil(Instant date) {
+        if (state != ConnectionState.DISCONNECTED)
+            throw new IllegalStateException("Only an ended connection waits for its erasure");
+        eraseAfter = date;
+    }
+
+    void finishErasure() {
+        eraseAfter = null;
     }
 
     public void setConfig(ConnectionConfig config) {
-        String next = config.sourceOrigin(kind).orElse(null);
-        if (instanceKey != null && origin != null && next != null && !origin.equals(next))
+        if (!admitsServerOf(config))
             throw new IllegalStateException(
                     "A bound connection cannot change its provider instance. Create a new connection.");
         this.config = config;
-        origin = next;
+        origin = config.sourceOrigin(kind).orElse(null);
+    }
+
+    /**
+     * Whether this connection may take the server address of {@code next}. A connection keeps its address. A
+     * disconnected connection to a team may take a new one: the team keeps its ID when its server moves. It connects
+     * again only after everything that came from the old address is erased: such a connection never gets a later erasure
+     * date, so {@link ConnectionLifecycle#requireNothingToErase} refuses it until then.
+     */
+    public boolean admitsServerOf(ConnectionConfig next) {
+        boolean toATeam =
+                config.accountLink().map(ConnectionConfig.AccountLink::teamId).isPresent();
+        if (toATeam && state == ConnectionState.DISCONNECTED) return true;
+        String server = next.sourceOrigin(kind).orElse(null);
+        return origin == null || server == null || origin.equals(server);
     }
 
     /** Encrypts or clears this connection's credentials. */
@@ -345,39 +391,39 @@ public class Connection {
             this.credentialsEncrypted = null;
             this.credentialsAlg = null;
             this.credentialsKeyVersion = null;
-            this.credentialsRotationFailedAt = null;
+            this.credentialsReencryptionFailedAt = null;
             return;
         }
         this.credentialsEncrypted = converter.encrypt(bundle, encryptionContext());
         this.credentialsAlg = CredentialBundleConverter.ALGORITHM_TAG;
         this.credentialsKeyVersion = converter.activeKeyVersion();
-        this.credentialsRotationFailedAt = null;
+        this.credentialsReencryptionFailedAt = null;
     }
 
-    /** Keeps the credential and the provider ids until {@link ProviderTeardown} has removed them at the provider. */
-    void requestProviderTeardown(Instant requestedAt) {
-        this.providerTeardownRequestedAt = requestedAt;
+    /** Keeps the credential and the provider ids until {@link ConnectionProviderResourceCleanup} has removed them at the provider. */
+    void requestProviderResourceCleanup(Instant requestedAt) {
+        this.providerResourceCleanupRequestedAt = requestedAt;
     }
 
     void finishProviderCredentialRetention() {
-        this.providerTeardownRequestedAt = null;
+        this.providerResourceCleanupRequestedAt = null;
     }
 
-    public void markProviderRepairCaptured() {
-        this.providerRepairCaptureGeneration = lifecycleGeneration;
+    public void markProviderOperationCaptured() {
+        this.providerResourceCleanupsRecordedForGeneration = lifecycleGeneration;
     }
 
-    public boolean providerRepairWasCaptured() {
-        return Objects.equals(providerRepairCaptureGeneration, lifecycleGeneration);
+    public boolean providerOperationWasCaptured() {
+        return Objects.equals(providerResourceCleanupsRecordedForGeneration, lifecycleGeneration);
     }
 
-    public @Nullable Instant getProviderTeardownRequestedAt() {
-        return providerTeardownRequestedAt;
+    public @Nullable Instant getProviderResourceCleanupRequestedAt() {
+        return providerResourceCleanupRequestedAt;
     }
 
-    /** Clears the credential that a disconnect retained. Its hooks go with {@code ProviderResourceRegistrations}. */
+    /** Clears the credential that a disconnect retained. Its webhooks go with {@code ProviderResourceRegistrations}. */
     void releaseProviderFootprint(CredentialBundleConverter converter) {
-        this.providerTeardownRequestedAt = null;
+        this.providerResourceCleanupRequestedAt = null;
         setCredentials(null, converter);
     }
 
@@ -386,12 +432,12 @@ public class Connection {
         this.credentialsEncrypted = converter.encrypt(bundle, encryptionContext());
         this.credentialsAlg = CredentialBundleConverter.ALGORITHM_TAG;
         this.credentialsKeyVersion = converter.activeKeyVersion();
-        this.credentialsRotationFailedAt = null;
+        this.credentialsReencryptionFailedAt = null;
     }
 
-    /** What this row authorizes as it was loaded. {@link ConnectionGrants#hold} compares it with the stored row. */
-    public ConnectionGrant grant() {
-        return new ConnectionGrant(getId(), kind, lifecycleGeneration, credentialsGeneration);
+    /** What this row authorizes as it was loaded. {@link ConnectionLocks#hold} compares it with the stored row. */
+    public ConnectionFencingToken fencingToken() {
+        return new ConnectionFencingToken(getId(), kind, lifecycleGeneration, credentialsGeneration);
     }
 
     @Nullable
@@ -409,7 +455,7 @@ public class Connection {
 
     /** The stored credential could not be read with the configured keys; cleared when it is replaced. */
     void markCredentialRotationFailed(Instant failedAt) {
-        this.credentialsRotationFailedAt = failedAt;
+        this.credentialsReencryptionFailedAt = failedAt;
     }
 
     /**
@@ -430,7 +476,7 @@ public class Connection {
     }
 
     private EncryptionContext encryptionContext() {
-        return EncryptionContext.forConnectionCredentials(workspaceId, kind, instanceKey);
+        return EncryptionContext.forConnectionCredentials(workspaceId, kind, credentialsAssociatedData);
     }
 
     /**

@@ -25,7 +25,13 @@ class RestoredPersonErasuresTest extends BaseUnitTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final AccountDeletion accounts = mock(AccountDeletion.class);
     private final RestoredPersonErasures restored = new RestoredPersonErasures(
-            service, requests, jdbc, accounts, new TransactionTemplate(mock(PlatformTransactionManager.class)));
+            service,
+            requests,
+            jdbc,
+            accounts,
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
+            mock(PersonDataScopeResolver.class),
+            mock(PersonDataRegistry.class));
 
     @Test
     void shouldMarkTheAccountThroughAccountsAfterTheRestoredRequestIsLocked() {

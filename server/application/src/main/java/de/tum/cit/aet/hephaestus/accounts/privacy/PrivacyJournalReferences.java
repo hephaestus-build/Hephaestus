@@ -65,6 +65,7 @@ final class PrivacyJournalReferences {
             "removedAt",
             "closedAt",
             "erasedAt",
+            "eraseAfter",
             "copiesErasedThrough");
     private static final Set<String> LONGS = Set.of(
             "workspaceId",
@@ -78,8 +79,12 @@ final class PrivacyJournalReferences {
             "consentId",
             "endsOnDay",
             "keepUntilDay");
-    private static final Set<String> BOOLEANS =
-            Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected", "cleared");
+    private static final Set<String> BOOLEANS = Set.of(
+            "externalCopiesRemoved",
+            "externalCopiesUnconfirmed",
+            "collected",
+            "cleared",
+            "providerResourceCleanupOwed");
     private static final Set<String> TEXTS = Set.of(
             "scope",
             "target",
@@ -184,10 +189,11 @@ final class PrivacyJournalReferences {
         }
     }
 
-    /** A use deadline and the exclusive end of today's UTC period are not times when an event happened. */
+    /** An erasure date, a use deadline and the exclusive end of today's UTC period are not times when an event happened. */
     static boolean hasFutureEvent(PrivacyJournalKind kind, Map<String, Object> refs, Instant now) {
         for (var entry : refs.entrySet()) {
             if (!(entry.getValue() instanceof Instant time) || !time.isAfter(now)) continue;
+            if (kind == PrivacyJournalKind.CONNECTION_REMOVED && entry.getKey().equals("eraseAfter")) continue;
             if (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED) {
                 if (entry.getKey().equals("useUntil")) continue;
                 if (entry.getKey().equals("windowTo")
@@ -220,9 +226,9 @@ final class PrivacyJournalReferences {
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
-            // A fact that an earlier release recorded has no nativeId; recovery cannot stop a project that the restore
-            // lacks.
-            case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId");
+            // A fact that an earlier release recorded has no nativeId or no connectionId; recovery then stops only a
+            // project that the restore names, on the server of its active connection.
+            case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
             // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
             case MEMBERSHIP_ENDED -> Set.of("endedBy");
             // One decision withdraws the Slack users that it lists. A fact that an earlier release recorded names one.
@@ -244,8 +250,10 @@ final class PrivacyJournalReferences {
     }
 
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {
-        // The native ID of a stopped project comes with its item: a removal of kept work or of a monitor has none.
-        if (refs.containsKey("nativeId") && !refs.containsKey("itemId")) return false;
+        // The native ID and the connection of a stopped project come with its item: a removal of kept work or of a
+        // monitor has neither.
+        if ((refs.containsKey("nativeId") || refs.containsKey("connectionId")) && !refs.containsKey("itemId"))
+            return false;
         if (refs.containsKey("repositoryId")) return !refs.containsKey("monitorId");
         return refs.containsKey("monitorId") && !refs.containsKey("itemId");
     }
@@ -295,6 +303,7 @@ final class PrivacyJournalReferences {
                     "removedAt",
                     "closedAt",
                     "erasedAt",
+                    "eraseAfter",
                     "copiesErasedThrough" -> value instanceof Instant;
             case "scope" -> "MONITORED_CHANNELS".equals(value);
             case "beforeRevision" -> value instanceof Long revision && revision > 0 && revision <= Integer.MAX_VALUE;
@@ -353,7 +362,8 @@ final class PrivacyJournalReferences {
                     "grantId",
                     "versionId",
                     "teamId" -> value instanceof UUID;
-            case "externalCopiesRemoved", "collected", "cleared" -> value instanceof Boolean;
+            case "externalCopiesRemoved", "collected", "cleared", "providerResourceCleanupOwed" ->
+                value instanceof Boolean;
             // At least one listed copy is not confirmed gone; never written as a removal.
             case "externalCopiesUnconfirmed" -> Boolean.TRUE.equals(value);
             case "identities" ->

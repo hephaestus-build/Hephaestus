@@ -11,16 +11,14 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -61,7 +59,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore store;
 
     @Autowired
-    private IntegrationMessageDispatcher dispatcher;
+    private ProviderEventHandlerResolver resolver;
 
     @Autowired
     private ProviderEventDispatch inbox;
@@ -157,11 +155,11 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 laterDelivery);
         long laterId = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key=?", Long.class, laterDelivery));
-        var claimed = StoredEventHandling.claim(store, dispatcher, Duration.ofMinutes(2))
+        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
                 .orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(first.getId());
         String copy = "fixture/" + unique;
-        var handler = mock(IntegrationMessageHandler.class);
+        var handler = mock(ProviderEventHandler.class);
         when(handler.key()).thenReturn(new EventTypeKey(kind, "message"));
         doAnswer(invocation -> {
                     Long workspaceId =
@@ -224,12 +222,12 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                         .isZero();
                 assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
                 assertThat(captureLogs.messagesAtLeast(Level.WARN)).isEmpty();
-                assertThat(registry.get(ConnectionMetrics.INTEGRATION_CONSUMER_RETRY)
+                assertThat(registry.get(ConnectionMetricNames.INTEGRATION_INBOX_RETRY)
                                 .tag("kind", provider)
                                 .counter()
                                 .count())
                         .isEqualTo(1);
-                assertThat(registry.get(ConnectionMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
+                assertThat(registry.get(ConnectionMetricNames.INTEGRATION_EVENT_PROCESS_DURATION)
                                 .tags("kind", provider, "outcome", "retried")
                                 .timer()
                                 .count())
@@ -241,7 +239,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo("DONE");
                 assertThat(copies(first, copy)).isEqualTo(1);
                 assertThat(copies(other, copy)).isEqualTo(1);
-                var later = StoredEventHandling.claim(store, dispatcher, Duration.ofMinutes(2))
+                var later = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
                         .orElseThrow();
                 assertThat(later.id()).isEqualTo(laterId);
                 assertThat(store.complete(later.id(), later.leaseEpoch())).isTrue();
@@ -258,7 +256,11 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private void captureCopy(Workspace target, String copy, String sha) {
         var commits = mock(CommitRepository.class);
         when(commits.findByShaAndRepositoryId(sha, 42L)).thenReturn(Optional.of(TestEntities.commit(42L, sha)));
-        var persister = new CommitDetailsPersister(commits, transactions, mock(ApplicationEventPublisher.class));
+        var persister = new CommitDetailsPersister(
+                commits,
+                transactions,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
+                mock(ApplicationEventPublisher.class));
         var details = new CommitDetails(
                 sha,
                 "fixture",
@@ -282,7 +284,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 value -> value,
                 email -> null,
                 (commit, captured, author, committer) ->
-                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42)));
+                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42)),
+                null);
         persister.persist(details, TestEntities.repository(42L, "fixture/repo", "main"), origin);
     }
 
@@ -295,10 +298,10 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         String subject = "github.fixture." + unique + ".issues";
         long id = StoredEventHandling.stored(store, jdbc, target.getId(), subject);
         jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", id);
-        var claimed = StoredEventHandling.claim(store, dispatcher, Duration.ofMinutes(2))
+        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
                 .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
-        var handler = mock(IntegrationMessageHandler.class);
+        var handler = mock(ProviderEventHandler.class);
         when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
         doAnswer(call -> {
                     transactions.executeWithoutResult(status -> {
@@ -343,10 +346,10 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 "UPDATE provider_event SET available_at='-infinity'::timestamptz, attempt=? WHERE id=?",
                 earlierAttempts,
                 id);
-        var claimed = StoredEventHandling.claim(store, dispatcher, Duration.ofMinutes(2))
+        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
                 .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
-        var handler = mock(IntegrationMessageHandler.class);
+        var handler = mock(ProviderEventHandler.class);
         when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
         RuntimeException lockTimeout = translated
                 ? new CannotAcquireLockException("canceling statement due to lock timeout")
@@ -380,19 +383,18 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 name));
     }
 
-    private ProviderEventConsumer consumer(
-            IntegrationMessageHandler handler, String subject, SimpleMeterRegistry registry) {
-        var dispatcher = mock(IntegrationMessageDispatcher.class);
-        when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
-        when(dispatcher.claimableKeys()).thenAnswer(call -> this.dispatcher.claimableKeys());
+    private ProviderEventConsumer consumer(ProviderEventHandler handler, String subject, SimpleMeterRegistry registry) {
+        var resolver = mock(ProviderEventHandlerResolver.class);
+        when(resolver.dispatch(subject)).thenReturn(Optional.of(handler));
+        when(resolver.claimableKeys()).thenAnswer(call -> this.resolver.claimableKeys());
         return new ProviderEventConsumer(
                 store,
-                dispatcher,
+                resolver,
                 List.of(),
                 inbox,
-                new IntegrationPoisonHandler(properties, registry, store, clock),
+                new ProviderEventErrorHandler(properties, registry, store, clock),
                 traceContext,
-                new IntegrationMessageMeters(registry, clock),
+                new ProviderEventMetrics(registry, clock),
                 mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 properties,

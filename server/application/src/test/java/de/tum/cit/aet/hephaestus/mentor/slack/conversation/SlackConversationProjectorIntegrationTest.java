@@ -20,15 +20,16 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
@@ -54,7 +56,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
@@ -63,7 +64,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -138,6 +139,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ConversationEntryService entries;
+
+    @Autowired
+    private ConversationSearch searches;
 
     @Autowired
     private ConversationSlackMessages messages;
@@ -946,12 +950,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var where = inThread ? conversations.openThread(workspace.getId(), read) : main;
         var asked = ask(where, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
-        assertThat(entries.searchForTurn(
+        assertThat(searches.searchForTurn(
                         workspace.getId(),
                         running.getId(),
-                        new ConversationEntryService.SearchQuery(
-                                "reviews", ConversationEntryService.SearchScope.ALL, null, null, 20)))
-                .extracting(ConversationEntryService.SearchHit::entryId)
+                        new ConversationSearch.SearchQuery(
+                                "reviews", ConversationSearch.SearchScope.ALL, null, null, 20)))
+                .extracting(ConversationSearch.SearchHit::entryId)
                 .contains(read);
         end(running, "Reply that repeats the earlier message");
         Runnable delete = () -> entries.deleteMessage(workspace.getId(), read);
@@ -1385,7 +1389,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         end(running, "Private complete answer");
         var id = action(asked);
 
-        if (disconnect) context.getBean(SlackWorkspaceContentEraser.class).eraseWorkspace(workspace.getId());
+        if (disconnect) context.getBean(SlackDataEraser.class).eraseWorkspace(workspace.getId());
         else entries.deleteMessage(workspace.getId(), asked.question().getId());
         attempt(asked);
 
@@ -1526,9 +1530,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private Result readableFeedbackSupport() {
         long workspaceId = workspace.getId();
         String team = "T" + workspaceId;
-        var connection =
-                new Connection(workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, null, null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         return new SlackThreadTestSupport(jdbc)
                 .readableFeedbackSupport(practiceRows, workspace, team, account, FEEDBACK_TEXT);

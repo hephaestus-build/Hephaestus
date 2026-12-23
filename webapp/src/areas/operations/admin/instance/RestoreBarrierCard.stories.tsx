@@ -129,7 +129,7 @@ export const Failed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the held sends")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retry (held sends)" })).toBeVisible();
 	},
 });
 

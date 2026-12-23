@@ -3,16 +3,15 @@ package de.tum.cit.aet.hephaestus.work.outline;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -41,10 +40,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * With the integration enabled, Outline becomes a registered kind — which means
- * {@code IntegrationFrameworkBootstrap} demands an {@link ApiCredentialProvider} for it or the context fails
- * to start. This test booting at all is the proof those beans land together; the assertions pin the
- * registration.
+ * With the integration enabled, Outline is a registered kind, and the start of the server checks that it has the beans
+ * that it declares. That this test starts proves that those beans land together.
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
@@ -52,13 +49,9 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private List<IntegrationManifest> manifests;
 
-    @Autowired
-    private List<ApiCredentialProvider> credentialProviders;
-
     @Test
     void outlineIsRegisteredWithTheRequiredFrameworkBeans() {
         assertThat(manifests).anyMatch(m -> m.kind() == IntegrationKind.OUTLINE);
-        assertThat(credentialProviders).anyMatch(p -> p.kind() == IntegrationKind.OUTLINE);
     }
 
     @Autowired
@@ -74,10 +67,10 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
     private ApplicationContext context;
 
     @Autowired
-    private OutlineRouteCredential outlineRoutes;
+    private OutlineWebhookSigningSecret outlineRoutes;
 
     @Autowired
-    private ConnectionHooks connectionHooks;
+    private ConnectionWebhooks connectionWebhooks;
 
     @Autowired
     private MeterRegistry meters;
@@ -98,17 +91,16 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         var connection = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
-                "https://outline.example",
-                new OutlineConfig("https://outline.example"));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                new OutlineConfig("https://outline.example", "https://outline.example"));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
-        ConnectionHookFixtures.store(
+        ConnectionWebhookFixtures.store(
                 transactions,
                 connections,
-                connectionHooks,
+                connectionWebhooks,
                 workspaceId,
                 id,
-                ConnectionHookFixtures.subscription(subscription, originalRoute.route()));
+                ConnectionWebhookFixtures.subscription(subscription, originalRoute.route()));
         String body = """
                 {"id":"%s","webhookSubscriptionId":"%s","event":"documents.update",
                  "payload":{"id":"private-document","text":"private work"}}
@@ -117,17 +109,17 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         var headers = Map.of(
                 "Outline-Signature", "t=" + time + ",s=" + hmac(originalRoute.signingSecret(), time + ".", body));
         var mismatch = meters.counter(
-                ConnectionMetrics.WEBHOOK_REJECTED, "provider", "outline", "reason", "connection-route-mismatch");
+                ConnectionMetricNames.WEBHOOK_REJECTED, "provider", "outline", "reason", "connection-route-mismatch");
         double mismatches = mismatch.count();
         HeldTransaction changing = HeldTransaction.holdIn(transactions, jdbc, () -> {
             connections.acquireLifecycleLock(id, workspaceId);
-            ConnectionHookFixtures.store(
+            ConnectionWebhookFixtures.store(
                     transactions,
                     connections,
-                    connectionHooks,
+                    connectionWebhooks,
                     workspaceId,
                     id,
-                    ConnectionHookFixtures.subscription(UUID.randomUUID().toString(), replacementRoute.route()));
+                    ConnectionWebhookFixtures.subscription(UUID.randomUUID().toString(), replacementRoute.route()));
         });
         var receiving =
                 CompletableFuture.runAsync(() -> post("/webhooks/outline/" + originalRoute.route(), headers, body)

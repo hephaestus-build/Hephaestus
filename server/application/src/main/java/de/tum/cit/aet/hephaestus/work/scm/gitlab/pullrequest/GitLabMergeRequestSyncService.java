@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -245,7 +245,7 @@ public class GitLabMergeRequestSyncService {
                             log.atWarn()
                                     .addKeyValue("event.name", "integration.mirror.write.refused")
                                     .addKeyValue("error.type", "erased_reviewer")
-                                    .addKeyValue("integration.scope.id", scopeId)
+                                    .addKeyValue("workspace.id", scopeId)
                                     .addKeyValue("repository.id", repository.getId())
                                     .addKeyValue("merge_request.number", String.valueOf(mrNode.get("iid")))
                                     .log("Merge request sync refused the review of an erased reviewer");
@@ -293,7 +293,7 @@ public class GitLabMergeRequestSyncService {
             log.atWarn()
                     .addKeyValue("event.name", "integration.mirror.write.conflict")
                     .addKeyValue("error.type", conflict.getClass().getName())
-                    .addKeyValue("integration.scope.id", scopeId)
+                    .addKeyValue("workspace.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             errorAborted = true;
         } catch (ProviderReply.ThrottleException throttle) {
@@ -554,7 +554,7 @@ public class GitLabMergeRequestSyncService {
             log.atWarn()
                     .addKeyValue("event.name", "integration.mirror.write.conflict")
                     .addKeyValue("error.type", conflict.getClass().getName())
-                    .addKeyValue("integration.scope.id", scopeId)
+                    .addKeyValue("workspace.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             return BackfillBatchResult.abortedWithError();
         } catch (Exception e) {

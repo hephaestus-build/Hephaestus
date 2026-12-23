@@ -201,17 +201,17 @@ class OpenAPIConfigurationTest {
     void shouldListEachOperationTagOnceWithItsOneDescription() {
         var account = new Operation().tags(List.of("Account"));
         // The operation carries the stripped name; springdoc's tag list keeps the controller suffix.
-        var preflight = new Operation().tags(List.of("git-lab-preflight"));
+        var validation = new Operation().tags(List.of("git-lab-token-validation"));
         var api = new OpenAPI()
                 .paths(new Paths()
                         .addPathItem("/user", new PathItem().get(account))
                         .addPathItem("/user/sessions", new PathItem().get(new Operation().tags(List.of("Account"))))
-                        .addPathItem("/workspaces/gitlab", new PathItem().get(preflight)))
+                        .addPathItem("/workspaces/gitlab", new PathItem().get(validation)))
                 .tags(List.of(
                         new io.swagger.v3.oas.models.tags.Tag().name("Account").description("The signed-in account"),
                         new io.swagger.v3.oas.models.tags.Tag().name("Account"),
                         new io.swagger.v3.oas.models.tags.Tag()
-                                .name("git-lab-preflight-controller")
+                                .name("git-lab-token-validation-controller")
                                 .description("GitLab checks"),
                         new io.swagger.v3.oas.models.tags.Tag().name("Unused").description("No operation")));
 
@@ -221,7 +221,7 @@ class OpenAPIConfigurationTest {
                 .extracting(
                         io.swagger.v3.oas.models.tags.Tag::getName, io.swagger.v3.oas.models.tags.Tag::getDescription)
                 .containsExactly(
-                        tuple("Account", "The signed-in account"), tuple("git-lab-preflight", "GitLab checks"));
+                        tuple("Account", "The signed-in account"), tuple("git-lab-token-validation", "GitLab checks"));
     }
 
     @Test

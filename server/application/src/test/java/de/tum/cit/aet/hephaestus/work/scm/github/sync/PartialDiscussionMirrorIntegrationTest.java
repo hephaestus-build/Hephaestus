@@ -16,14 +16,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
@@ -221,7 +222,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         properties,
                         classifier,
                         coordinator,
-                        transactionManager));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
         reviewComments = transactional(
                 GitHubPullRequestReviewCommentSyncService.class,
                 new GitHubPullRequestReviewCommentSyncService(
@@ -232,7 +233,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         properties,
                         classifier,
                         coordinator,
-                        new TransactionTemplate(transactionManager)));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
         var issueComments = transactional(
                 GitHubIssueCommentSyncService.class,
                 new GitHubIssueCommentSyncService(
@@ -242,7 +243,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         classifier,
                         coordinator,
                         repositories,
-                        new TransactionTemplate(transactionManager)));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
         var transactions = new TransactionTemplate(transactionManager);
         sync = new GitHubPullRequestSyncService(
                 repositories,
@@ -254,7 +255,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 reviewComments,
                 context.getBean(GitHubIssueCommentProcessor.class),
                 issueComments,
-                transactions,
+                SourceWritesFixture.over(transactions),
                 properties,
                 context.getBean(SyncSchedulerProperties.class),
                 classifier,
@@ -275,7 +276,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 issueComments,
                 pullRequests,
                 repositories,
-                transactions,
+                SourceWritesFixture.over(transactions),
                 context.getBean("monitoringExecutor", Executor.class),
                 context.getBean(ActivityLedgerRepair.class),
                 context.getBean(GitHubBackfillRepair.class));
@@ -393,7 +394,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 reviewComments,
                 pullRequests,
                 context.getBean(IssueRepository.class),
-                new TransactionTemplate(transactionManager));
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)));
     }
 
     @Test
@@ -885,12 +886,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The connection of the workspace, which a review pins and compares before it reads the repository. */
-    private IntegrationRef integration() {
+    private WorkspaceConnectionRef integration() {
         long connectionId = Objects.requireNonNull(connections
                 .findActive(workspaceId, IntegrationKind.GITHUB)
                 .orElseThrow()
                 .getId());
-        return new IntegrationRef(IntegrationKind.GITHUB, workspaceId, null, connectionId);
+        return new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, null, connectionId);
     }
 
     private CaptureContribution threadCapture(long pullRequestId) {

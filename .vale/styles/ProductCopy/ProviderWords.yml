@@ -1,0 +1,8 @@
+# Slack and Outline call their tenant a workspace. Only their APIs call it a team, and code spans may quote that.
+extends: substitution
+message: "Write '%s' instead of '%s'. A team is our project team or a GitHub team."
+level: error
+ignorecase: false
+swap:
+  Slack teams?: Slack workspace
+  Outline teams?: Outline workspace

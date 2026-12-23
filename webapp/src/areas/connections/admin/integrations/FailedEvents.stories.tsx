@@ -1,12 +1,12 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ConsumerDeadLetter } from "@/api/types.gen";
-import { hoursBefore } from "@/stories/story-clock";
+import type { DeadLetter } from "@/api/types.gen";
+import { hoursBefore, minutesAfter } from "@/stories/story-clock";
 
 import { FailedEvents } from "./FailedEvents";
 
-const failed: ConsumerDeadLetter = {
+const failed: DeadLetter = {
 	id: 4821,
 	provider: "GITHUB",
 	errorClass: "tools.jackson.databind.exc.MismatchedInputException",
@@ -14,7 +14,7 @@ const failed: ConsumerDeadLetter = {
 	failedAt: hoursBefore(30),
 };
 
-const failedAgain: ConsumerDeadLetter = {
+const failedAgain: DeadLetter = {
 	id: 4907,
 	provider: "SLACK",
 	errorClass: "java.lang.IllegalStateException",
@@ -25,7 +25,7 @@ const failedAgain: ConsumerDeadLetter = {
 };
 
 /** The answer to a replay: the old failure, with the time of the replay after it. */
-const replayed: ConsumerDeadLetter = {
+const replayed: DeadLetter = {
 	id: 4915,
 	provider: "GITLAB",
 	errorClass: "de.tum.cit.aet.hephaestus.connections.inbox.HandlerTimeoutException",
@@ -65,6 +65,29 @@ export const Default = meta.story({
 		await expect(waiting.getByText("Replayed", { exact: true })).toBeVisible();
 		await expect(waiting.getByText("HandlerTimeoutException")).toBeVisible();
 		await expect(waiting.queryByRole("button", { name: /Replay event/u })).toBeNull();
+	},
+});
+
+/** A rate limit holds the replay back, so the row says when Hephaestus tries again. */
+export const WaitsForProvider = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			events: [
+				{ ...replayed, earliestRetryAt: minutesAfter(120) },
+				{ ...replayed, id: 4916, earliestRetryAt: hoursBefore(1) },
+			],
+			...paging,
+		},
+	},
+	play: async ({ canvas }) => {
+		const waiting = within(canvas.getByRole("row", { name: /event 4915/u }));
+		await expect(waiting.getByText(/GitLab limits requests/u)).toHaveTextContent(
+			/Hephaestus tries again in about 2 hours/u,
+		);
+		// The limit of the other event is over.
+		const running = within(canvas.getByRole("row", { name: /event 4916/u }));
+		await expect(running.queryByText(/limits requests/u)).toBeNull();
 	},
 });
 

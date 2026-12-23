@@ -9,12 +9,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -131,7 +131,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
     }
 
     private void connectSource(Workspace scope, IntegrationKind kind, ConnectionConfig config) {
-        Connection connection = connections.saveAndFlush(new Connection(scope.getId(), kind, kind.name(), config));
+        Connection connection = connections.saveAndFlush(new Connection(scope.getId(), kind, config));
         ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 
@@ -169,7 +169,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             connectSource(
                     gitHub.scope(),
                     IntegrationKind.GITHUB,
-                    new GitHubAppConfig(880_000L, workspace.getAccountLogin(), gitHubProvider.getServerUrl()));
+                    new GitHubAppConfig(880_000L, gitHubProvider.getServerUrl()));
             listReader(gitLab);
             listReader(gitHub);
         }

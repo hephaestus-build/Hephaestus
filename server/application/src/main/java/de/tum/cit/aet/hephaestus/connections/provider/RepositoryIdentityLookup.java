@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Optional;
+import org.springframework.modulith.NamedInterface;
 
 /** Reads a repository's provider-reported identity without creating or changing its mirror. */
+@NamedInterface(name = "spi", propagate = false)
 public interface RepositoryIdentityLookup {
     IntegrationKind kind();
 

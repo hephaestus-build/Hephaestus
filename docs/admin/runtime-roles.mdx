@@ -130,6 +130,7 @@ While the barrier is up, a server starts no new work of these kinds:
 
 - It claims no practice review, conversation turn, outbox action or provider event, and reserves no sync job.
 - It starts no repository lookup for product feedback, and no registration or removal of a provider resource.
+- It finishes no connection that a person starts at GitHub or Slack. The person starts it again after the migration.
 - It requests no sandbox. A sandbox that asks for its next run gets none.
 - A request that must send an outbox action at once gets `503` with `Retry-After: 60`, and sends nothing.
   A test email and a move of a report's issue are such requests. Try them again after the migration.

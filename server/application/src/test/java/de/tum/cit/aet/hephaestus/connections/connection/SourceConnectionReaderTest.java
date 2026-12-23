@@ -6,19 +6,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.WebhookFailure;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -29,8 +27,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 class SourceConnectionReaderTest extends BaseUnitTest {
     private static final String GITLAB = "https://gitlab.example.test";
-    private static final GitHubPatConfig PAT = new GitHubPatConfig("acme", null);
-    private static final GitHubAppConfig APP = new GitHubAppConfig(101L, "acme", null);
+    private static final GitHubPatConfig PAT = new GitHubPatConfig(null);
+    private static final GitHubAppConfig APP = new GitHubAppConfig(101L, null);
     private static final GitLabConfig GROUP = new GitLabConfig(GITLAB, 41L, null);
 
     private final ConnectionRepository connections = mock(ConnectionRepository.class);
@@ -88,31 +86,29 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                                 gitHub,
                                 101L,
                                 null,
-                                new Health(false, false, false))),
+                                new Health(false, false))),
                 Arguments.of(
                         IntegrationKind.GITHUB,
                         PAT,
                         source(
                                 IntegrationKind.GITHUB,
-                                AuthMode.PERSONAL_ACCESS_TOKEN,
+                                AuthMode.ACCESS_TOKEN,
                                 gitHub,
                                 null,
                                 null,
-                                new Health(false, false, false))),
-                Arguments.of(IntegrationKind.GITLAB, GROUP, gitLab(false)),
-                Arguments.of(
-                        IntegrationKind.GITLAB, GROUP.withWebhookFailure(WebhookFailure.HTTP_ERROR), gitLab(true)));
+                                new Health(false, false))),
+                Arguments.of(IntegrationKind.GITLAB, GROUP, gitLab()));
     }
 
     @ParameterizedTest
-    @EnumSource(Problem.class)
-    void shouldTellARefusedCredentialAndASuspendedInstallationFromEveryOtherProblem(Problem problem) {
+    @EnumSource(ConnectionProblemType.class)
+    void shouldTellARefusedCredentialAndASuspendedInstallationFromEveryOtherProblem(ConnectionProblemType problem) {
         active(row(IntegrationKind.GITHUB, APP, problem));
 
         var health = sources.findActive(42L).orElseThrow().health();
 
-        assertThat(health.credentialRefused()).isEqualTo(problem == Problem.CREDENTIAL_REVOKED);
-        assertThat(health.providerSuspended()).isEqualTo(problem == Problem.PROVIDER_SUSPENDED);
+        assertThat(health.credentialRefused()).isEqualTo(problem == ConnectionProblemType.CREDENTIAL_REFUSED);
+        assertThat(health.providerSuspended()).isEqualTo(problem == ConnectionProblemType.PROVIDER_SUSPENDED);
     }
 
     private void active(SourceConnectionRow... rows) {
@@ -120,18 +116,15 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 .thenReturn(List.of(rows));
     }
 
-    private static SourceConnectionRow row(IntegrationKind kind, ConnectionConfig config, @Nullable Problem problem) {
-        return new SourceConnectionRow(7L, kind, IntegrationState.ACTIVE, 2L, 3L, 5L, config, "instance", problem);
+    private static SourceConnectionRow row(
+            IntegrationKind kind, ConnectionConfig config, @Nullable ConnectionProblemType problem) {
+        Map<ConnectionProblemType, ReportedProblem> reported =
+                problem == null ? Map.of() : Map.of(problem, new ReportedProblem(null, 1));
+        return new SourceConnectionRow(7L, kind, ConnectionState.ACTIVE, 2L, 3L, 5L, config, "instance", reported);
     }
 
-    private static SourceConnection gitLab(boolean webhookFailed) {
-        return source(
-                IntegrationKind.GITLAB,
-                AuthMode.PERSONAL_ACCESS_TOKEN,
-                GITLAB,
-                null,
-                41L,
-                new Health(false, false, webhookFailed));
+    private static SourceConnection gitLab() {
+        return source(IntegrationKind.GITLAB, AuthMode.ACCESS_TOKEN, GITLAB, null, 41L, new Health(false, false));
     }
 
     private static SourceConnection source(
@@ -142,8 +135,8 @@ class SourceConnectionReaderTest extends BaseUnitTest {
             @Nullable Long groupId,
             Health health) {
         return new SourceConnection(
-                new ConnectionGrant(7L, kind, 2L, 3L),
-                IntegrationState.ACTIVE,
+                new ConnectionFencingToken(7L, kind, 2L, 3L),
+                ConnectionState.ACTIVE,
                 5L,
                 authMode,
                 serverUrl,

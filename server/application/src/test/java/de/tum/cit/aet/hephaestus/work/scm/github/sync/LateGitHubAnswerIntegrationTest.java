@@ -1,0 +1,626 @@
+package de.tum.cit.aet.hephaestus.work.scm.github.sync;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
+import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabelConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganization;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganizationMemberConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganizationMemberEdge;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganizationMemberRole;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewThreadConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestState;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeam;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamMemberConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamMemberEdge;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamMemberRole;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamPrivacy;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHUser;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubClosingIssueClient;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullRequestReviewSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import java.math.BigInteger;
+import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.ClientResponseField;
+import org.springframework.graphql.client.GraphQlClient.RequestSpec;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Mono;
+
+/**
+ * GitHub answers after the workspace disconnected or replaced its token. Another workspace still monitors the repository, so its row is still
+ * there and only the connection can refuse the answer.
+ */
+class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
+    private static final int NUMBER = 42;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private SourceWrites sourceWrites;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private GitHubConnectionStrategy strategy;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private PullRequestRepository pullRequests;
+
+    @Autowired
+    private LabelRepository labels;
+
+    @Autowired
+    private OrganizationRepository organizations;
+
+    @Autowired
+    private OrganizationMembershipRepository members;
+
+    @Autowired
+    private TeamRepository teams;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
+    private final HttpGraphQlClient client = mock(HttpGraphQlClient.class);
+    private GitHubPullRequestSyncService sync;
+    private Repository repository;
+    private long workspaceId;
+
+    @BeforeEach
+    void repositoryOfTwoWorkspaces() {
+        repository = mirror();
+        workspaceId = workspaceMonitoring(repository);
+        workspaceMonitoring(repository);
+        lenient().when(clients.forScope(workspaceId)).thenReturn(client);
+        lenient().when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
+        // The probe for updates gets no usable answer, so the sync reads the page.
+        lenient().when(client.documentName(anyString())).thenAnswer(invocation -> mock(RequestSpec.class));
+        var properties = context.getBean(GitHubSyncProperties.class);
+        var coordinator = context.getBean(GitHubGraphQlSyncCoordinator.class);
+        sync = new GitHubPullRequestSyncService(
+                repositories,
+                pullRequests,
+                clients,
+                context.getBean(GitHubPullRequestProcessor.class),
+                new GitHubClosingIssueClient(clients, properties, new GraphQlPaginationHelper(clients, coordinator)),
+                mock(GitHubPullRequestReviewSyncService.class),
+                mock(GitHubPullRequestReviewCommentSyncService.class),
+                context.getBean(GitHubIssueCommentProcessor.class),
+                mock(GitHubIssueCommentSyncService.class),
+                sourceWrites,
+                properties,
+                context.getBean(SyncSchedulerProperties.class),
+                context.getBean(GitHubExceptionClassifier.class),
+                coordinator);
+    }
+
+    @Test
+    void shouldStoreThePullRequestAndItsActivityWhileTheWorkspaceIsConnected() {
+        answerPageAfter(() -> {});
+
+        sync.syncForRepository(workspaceId, repositoryId(), null, null);
+
+        assertThat(pullRequests.findByRepositoryIdAndNumber(repositoryId(), NUMBER))
+                .isPresent();
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(activities()).isOne());
+    }
+
+    @Test
+    void shouldStoreNoPullRequestPageAndNoActivityWhenTheWorkspaceDisconnectsDuringTheRead() {
+        answerPageAfter(this::disconnect);
+
+        assertThatThrownBy(() -> sync.syncForRepository(workspaceId, repositoryId(), null, null))
+                .isInstanceOf(ConnectionEndedException.class);
+
+        assertNothingStored();
+    }
+
+    @Test
+    void shouldStoreNoRefreshedPullRequestWhenTheWorkspaceDisconnectsDuringTheRead() {
+        answerAfter(
+                this::disconnect,
+                "GetPullRequestByNumber",
+                "repository.pullRequest",
+                GHPullRequest.class,
+                pullRequest());
+
+        assertThat(sync.refreshPullRequest(workspaceId, repository, NUMBER)).isFalse();
+
+        assertNothingStored();
+    }
+
+    @Test
+    void shouldStoreTheLabelsWhileTheConnectionKeepsItsToken() {
+        answerLabelsAfter(() -> {});
+
+        assertThat(labelSync().syncLabelsForRepository(workspaceId, repositoryId()))
+                .isOne();
+
+        assertThat(labels.findAllByRepository_Id(repositoryId()))
+                .extracting(Label::getName)
+                .containsExactly("late");
+    }
+
+    @Test
+    void shouldStoreNoLabelWhenTheTokenIsReplacedDuringTheRead() {
+        answerLabelsAfter(this::replaceToken);
+        var labelSync = labelSync();
+
+        assertThatThrownBy(() -> labelSync.syncLabelsForRepository(workspaceId, repositoryId()))
+                .isInstanceOf(ConnectionEndedException.class);
+
+        assertThat(labels.findAllByRepository_Id(repositoryId())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreTheOrganizationAndItsMembersOnlyWhileTheWorkspaceIsConnected(boolean disconnects) {
+        var organization = organization();
+        String login = organization.getLogin();
+        answerAfter(
+                disconnects ? this::disconnect : () -> {},
+                "GetOrganization",
+                "organization",
+                GHOrganization.class,
+                organization);
+        var organizationSync = organizationSync(context.getBean(GitHubUserProcessor.class));
+
+        if (disconnects) {
+            assertThatThrownBy(() -> organizationSync.syncOrganization(workspaceId, login))
+                    .isInstanceOf(ConnectionEndedException.class);
+        } else {
+            organizationSync.syncOrganization(workspaceId, login);
+        }
+
+        var stored = organizations.findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId());
+        assertThat(stored.isPresent()).isEqualTo(!disconnects);
+        stored.ifPresent(found ->
+                assertThat(members.findUserIdsByOrganizationId(found.getId())).hasSize(1));
+    }
+
+    @Test
+    void shouldStoreTheMemberInANewTransactionWhenAnotherTransactionHoldsTheLoginFirst() {
+        var organization = organization();
+        String login = organization.getLogin();
+        answerAfter(() -> {}, "GetOrganization", "organization", GHOrganization.class, organization);
+        var separately = new TransactionTemplate(transactions);
+        separately.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var users = context.getBean(GitHubUserProcessor.class);
+        var stored = context.getBean(UserRepository.class);
+        var observed = mock(GitHubUserProcessor.class);
+        List<Long> attempts = new ArrayList<>();
+        when(observed.ensureExists(any(), any())).thenAnswer(invocation -> {
+            GitHubUserDTO member = invocation.getArgument(0);
+            long providerId = invocation.<Long>getArgument(1);
+            attempts.add(Objects.requireNonNull(jdbc.queryForObject("SELECT txid_current()", Long.class)));
+            if (attempts.size() > 1) return users.ensureExists(member, providerId);
+            return separately.execute(status -> {
+                assertThat(stored.tryAcquireLoginLock(member.login(), providerId))
+                        .isTrue();
+                return users.ensureExists(member, providerId);
+            });
+        });
+
+        assertThat(organizationSync(observed).syncOrganization(workspaceId, login))
+                .isNotNull();
+
+        assertThat(attempts).hasSize(2).doesNotHaveDuplicates();
+        var found = organizations
+                .findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId())
+                .orElseThrow();
+        assertThat(members.findUserIdsByOrganizationId(found.getId())).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreTheTeamsOnlyWhileTheWorkspaceIsConnected(boolean disconnects) {
+        String login = storedOrganization();
+        answerTeamsAfter(disconnects ? this::disconnect : () -> {}, List.of(team(login, "late")));
+        var teamSync = teamSync(context.getBean(GitHubUserProcessor.class));
+
+        if (disconnects) {
+            assertThatThrownBy(() -> teamSync.syncTeamsForOrganization(workspaceId, login))
+                    .isInstanceOf(ConnectionEndedException.class);
+        } else {
+            assertThat(teamSync.syncTeamsForOrganization(workspaceId, login)).isOne();
+        }
+
+        assertThat(teams.findAllByOrganizationIgnoreCaseAndProviderId(login, repository.getProviderId()))
+                .hasSize(disconnects ? 0 : 1);
+    }
+
+    @Test
+    void shouldCommitTheMembersOfOneTeamBeforeItStoresTheNext() {
+        String login = storedOrganization();
+        answerTeamsAfter(() -> {}, List.of(teamWithMember(login, "first"), teamWithMember(login, "second")));
+        var separately = new TransactionTemplate(transactions);
+        separately.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var users = context.getBean(GitHubUserProcessor.class);
+        var observed = mock(GitHubUserProcessor.class);
+        List<Long> committed = new ArrayList<>();
+        when(observed.ensureExists(any(), any())).thenAnswer(invocation -> {
+            committed.add(Objects.requireNonNull(separately.execute(status -> jdbc.queryForObject(
+                    "SELECT count(*) FROM team_membership m JOIN team t ON t.id = m.team_id WHERE t.organization = ?",
+                    Long.class,
+                    login))));
+            return users.ensureExists(invocation.getArgument(0), invocation.getArgument(1));
+        });
+
+        assertThat(teamSync(observed).syncTeamsForOrganization(workspaceId, login))
+                .isEqualTo(2);
+
+        // A disconnect waits for one team's write, not for those of the whole organization.
+        assertThat(committed).containsExactly(0L, 1L);
+    }
+
+    private String storedOrganization() {
+        String login = "late-teams-" + UUID.randomUUID();
+        var organization = new Organization();
+        organization.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        organization.setProviderId(repository.getProviderId());
+        organization.setLogin(login);
+        organization.setCreatedAt(Instant.now());
+        organization.setUpdatedAt(Instant.now());
+        organization.setAvatarUrl("");
+        organizations.saveAndFlush(organization);
+        return login;
+    }
+
+    private static GHTeam team(String login, String slug) {
+        var team = new GHTeam();
+        team.setId("T_" + slug);
+        team.setDatabaseId(ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE));
+        team.setName(slug);
+        team.setSlug(slug);
+        team.setPrivacy(GHTeamPrivacy.VISIBLE);
+        team.setUrl(URI.create("https://github.com/orgs/" + login + "/teams/" + slug));
+        return team;
+    }
+
+    private static GHTeam teamWithMember(String login, String slug) {
+        var edge = new GHTeamMemberEdge();
+        edge.setNode(member());
+        edge.setRole(GHTeamMemberRole.MEMBER);
+        var listed = new GHTeamMemberConnection();
+        listed.setEdges(List.of(edge));
+        listed.setTotalCount(1);
+        listed.setPageInfo(lastPage());
+        var team = team(login, slug);
+        team.setMembers(listed);
+        return team;
+    }
+
+    private void answerTeamsAfter(Runnable event, List<GHTeam> listed) {
+        var page = new GHTeamConnection();
+        page.setNodes(listed);
+        page.setTotalCount(listed.size());
+        page.setPageInfo(lastPage());
+        answerAfter(event, "GetOrganizationTeams", "organization.teams", GHTeamConnection.class, page);
+    }
+
+    private static GHUser member() {
+        var member = new GHUser();
+        int memberId = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
+        member.setDatabaseId(memberId);
+        member.setLogin("member-" + memberId);
+        member.setUrl(URI.create("https://github.com/member-" + memberId));
+        member.setAvatarUrl(URI.create("https://github.com/member-" + memberId + ".png"));
+        return member;
+    }
+
+    private static GHOrganization organization() {
+        var edge = new GHOrganizationMemberEdge();
+        edge.setNode(member());
+        edge.setRole(GHOrganizationMemberRole.MEMBER);
+        var listed = new GHOrganizationMemberConnection();
+        listed.setEdges(List.of(edge));
+        listed.setTotalCount(1);
+        listed.setPageInfo(lastPage());
+        int organizationId = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
+        var at = OffsetDateTime.of(2025, 1, 3, 10, 0, 0, 0, ZoneOffset.UTC);
+        var organization = new GHOrganization();
+        organization.setId("O_" + organizationId);
+        organization.setDatabaseId(organizationId);
+        organization.setLogin("late-members-" + organizationId);
+        organization.setName("Late members");
+        organization.setUrl(URI.create("https://github.com/late-members-" + organizationId));
+        organization.setAvatarUrl(URI.create("https://github.com/late-members-" + organizationId + ".png"));
+        organization.setCreatedAt(at);
+        organization.setUpdatedAt(at);
+        organization.setMembersWithRole(listed);
+        return organization;
+    }
+
+    private GitHubOrganizationSyncService organizationSync(GitHubUserProcessor users) {
+        return new GitHubOrganizationSyncService(
+                clients,
+                context.getBean(GitHubOrganizationProcessor.class),
+                users,
+                context.getBean(ErasedScmPeople.class),
+                members,
+                context.getBean(GitHubSyncProperties.class),
+                context.getBean(GitHubExceptionClassifier.class),
+                context.getBean(GitHubGraphQlSyncCoordinator.class),
+                context.getBean(IdentityProviderLookup.class),
+                sourceWrites);
+    }
+
+    private GitHubTeamSyncService teamSync(GitHubUserProcessor users) {
+        return new GitHubTeamSyncService(
+                teams,
+                context.getBean(TeamMembershipRepository.class),
+                repositories,
+                organizations,
+                clients,
+                context.getBean(GitHubTeamProcessor.class),
+                users,
+                context.getBean(ErasedScmPeople.class),
+                context.getBean(GitHubSyncProperties.class),
+                context.getBean(GitHubExceptionClassifier.class),
+                context.getBean(GitHubGraphQlSyncCoordinator.class),
+                sourceWrites);
+    }
+
+    private GitHubLabelSyncService labelSync() {
+        return new GitHubLabelSyncService(
+                repositories,
+                clients,
+                context.getBean(GitHubLabelProcessor.class),
+                sourceWrites,
+                labels,
+                context.getBean(GitHubSyncProperties.class),
+                context.getBean(GitHubExceptionClassifier.class),
+                new GraphQlPaginationHelper(clients, context.getBean(GitHubGraphQlSyncCoordinator.class)));
+    }
+
+    private void answerLabelsAfter(Runnable event) {
+        var label = new GHLabel();
+        label.setId("LA_late");
+        label.setName("late");
+        label.setColor("ededed");
+        var page = new GHLabelConnection();
+        page.setNodes(List.of(label));
+        page.setTotalCount(1);
+        page.setPageInfo(lastPage());
+        answerAfter(event, "GetRepositoryLabels", "repository.labels", GHLabelConnection.class, page);
+    }
+
+    private void assertNothingStored() {
+        assertThat(repositories.existsById(repositoryId())).isTrue();
+        assertThat(pullRequests.findByRepositoryIdAndNumber(repositoryId(), NUMBER))
+                .isEmpty();
+        assertThat(activities()).isZero();
+    }
+
+    private long activities() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM activity_event WHERE workspace_id = ? AND repository_id = ?",
+                Long.class,
+                workspaceId,
+                repositoryId()));
+    }
+
+    private void answerPageAfter(Runnable event) {
+        var page = new GHPullRequestConnection();
+        page.setNodes(List.of(pullRequest()));
+        page.setTotalCount(1);
+        page.setPageInfo(lastPage());
+        answerAfter(event, "GetRepositoryPullRequests", "repository.pullRequests", GHPullRequestConnection.class, page);
+    }
+
+    /** GitHub has read the data when {@code event} runs, and answers after it. */
+    private <T> void answerAfter(Runnable event, String document, String path, Class<T> type, T entity) {
+        var field = mock(ClientResponseField.class);
+        when(field.toEntity(type)).thenReturn(entity);
+        var response = mock(ClientGraphQlResponse.class);
+        when(response.isValid()).thenReturn(true);
+        lenient().when(response.getErrors()).thenReturn(List.of());
+        when(response.field(path)).thenReturn(field);
+        var spec = mock(RequestSpec.class);
+        when(client.documentName(document)).thenReturn(spec);
+        when(spec.variable(anyString(), any())).thenReturn(spec);
+        when(spec.execute()).thenAnswer(invocation -> {
+            event.run();
+            return Mono.just(response);
+        });
+    }
+
+    private void disconnect() {
+        connectionLifecycle.disconnect(
+                connections.findByWorkspaceId(workspaceId).getFirst(),
+                Cause.byAccount("DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null),
+                strategy);
+    }
+
+    /** The connection stays active and keeps its row; only its credential is another one. */
+    private void replaceToken() {
+        var connection = connections.findByWorkspaceId(workspaceId).getFirst();
+        connection.setCredentials(new BearerToken("replaced", null), credentials);
+        connections.saveAndFlush(connection);
+    }
+
+    private long repositoryId() {
+        return Objects.requireNonNull(repository.getId());
+    }
+
+    private long workspaceMonitoring(Repository monitored) {
+        long installationId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        String slug = "late-" + UUID.randomUUID();
+        var workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.installationWorkspace(installationId, slug)
+                        .withSlug(slug),
+                installationId);
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, monitored.getNameWithOwner(), monitored.getNativeId()));
+        return Objects.requireNonNull(workspace.getId());
+    }
+
+    private Repository mirror() {
+        IdentityProvider gitHub = IdentityProviderFixtures.gitHub(providers);
+        String name = "repo-" + UUID.randomUUID();
+        var stored = new Repository();
+        stored.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        stored.setProviderId(Objects.requireNonNull(gitHub.getId()));
+        stored.setName(name);
+        stored.setNameWithOwner("late-org/" + name);
+        stored.setHtmlUrl("https://github.com/late-org/" + name);
+        stored.setDefaultBranch("main");
+        stored.setVisibility(Repository.Visibility.PRIVATE);
+        stored.setCreatedAt(Instant.now());
+        stored.setUpdatedAt(Instant.now());
+        stored.setPushedAt(Instant.now());
+        return repositories.saveAndFlush(stored);
+    }
+
+    private static GHPullRequest pullRequest() {
+        var author = new GHUser();
+        int authorId = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
+        author.setDatabaseId(authorId);
+        author.setLogin("author-" + authorId);
+        author.setUrl(URI.create("https://github.com/author-" + authorId));
+        author.setAvatarUrl(URI.create("https://github.com/author-" + authorId + ".png"));
+        var at = OffsetDateTime.of(2025, 1, 3, 10, 0, 0, 0, ZoneOffset.UTC);
+        var pull = new GHPullRequest();
+        pull.setId("PR_" + authorId);
+        pull.setFullDatabaseId(BigInteger.valueOf(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
+        pull.setNumber(NUMBER);
+        pull.setTitle("Work");
+        pull.setState(GHPullRequestState.OPEN);
+        pull.setAuthor(author);
+        pull.setCreatedAt(at);
+        pull.setUpdatedAt(at);
+        pull.setBaseRefName("main");
+        pull.setHeadRefName("feature");
+        pull.setBaseRefOid("b".repeat(40));
+        pull.setHeadRefOid("a".repeat(40));
+        pull.setUrl(URI.create("https://github.com/late-org/repo/pull/" + NUMBER));
+        var comments = new GHIssueCommentConnection();
+        comments.setNodes(List.of());
+        comments.setTotalCount(0);
+        comments.setPageInfo(lastPage());
+        pull.setComments(comments);
+        var reviews = new GHPullRequestReviewConnection();
+        reviews.setNodes(List.of());
+        reviews.setTotalCount(0);
+        reviews.setPageInfo(lastPage());
+        pull.setReviews(reviews);
+        var threads = new GHPullRequestReviewThreadConnection();
+        threads.setNodes(List.of());
+        threads.setTotalCount(0);
+        threads.setPageInfo(lastPage());
+        pull.setReviewThreads(threads);
+        return pull;
+    }
+
+    private static GHPageInfo lastPage() {
+        var info = new GHPageInfo();
+        info.setHasNextPage(false);
+        return info;
+    }
+}

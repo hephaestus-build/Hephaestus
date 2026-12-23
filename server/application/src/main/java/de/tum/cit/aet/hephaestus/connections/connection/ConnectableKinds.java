@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 final class ConnectableKinds {
     private final Set<IntegrationKind> kinds;
+    private final Set<IntegrationKind> reconnectable;
 
     ConnectableKinds(ConnectionStrategies strategies, List<WorkspaceProviderAvailability> providers) {
         // A disabled source still needs its lifecycle strategy to erase a previous installation.
@@ -24,9 +25,17 @@ final class ConnectableKinds {
         this.kinds = strategies.kinds().stream()
                 .filter(kind -> kind.family() != IntegrationFamily.SCM || enabledSources.contains(kind))
                 .collect(Collectors.toUnmodifiableSet());
+        this.reconnectable = kinds.stream()
+                .filter(kind -> strategies.require(kind).reconnectsSource())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     Set<IntegrationKind> all() {
         return kinds;
+    }
+
+    /** Whether an administrator can connect the source again that the workspace had before a disconnect. */
+    boolean reconnects(IntegrationKind kind) {
+        return reconnectable.contains(kind);
     }
 }

@@ -7,17 +7,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
-import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
@@ -57,10 +57,10 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     Read readableItem(Connection connection) {
-        var connections = mock(SlackBindings.class);
+        var connections = mock(SlackConnections.class);
         when(connections.findActiveRefs(WORKSPACE))
-                .thenReturn(List.of(new IntegrationRef(
-                        connection.getKind(), WORKSPACE, connection.getInstanceKey(), connection.getId())));
+                .thenReturn(List.of(new WorkspaceConnectionRef(
+                        connection.getKind(), WORKSPACE, connection.getProviderAccountId(), connection.getId())));
         var threads = mock(SlackThreadRepository.class);
         var thread = mock(SlackThreadRepository.SettledCandidateRow.class);
         when(thread.getSlackTeamId()).thenReturn("T1");

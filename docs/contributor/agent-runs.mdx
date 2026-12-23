@@ -122,7 +122,7 @@ The trigger function `refuse_lease_during_migration()` refuses these transitions
 
 - a run, an outbox action or a provider event that raises `lease_epoch` or enters its leased state, or that is inserted leased;
 - a sync job that enters `RUNNING`, that enters `PENDING` from an ended state, or that is inserted `PENDING` or `RUNNING`;
-- a provider resource repair that raises `attempt_epoch`, or enters or is inserted in `REGISTERING`, `CHECKING` or `DISPATCHING`, except the hand-over from `CHECKING` to `DISPATCHING`;
+- a provider resource operation that raises `attempt_epoch`, or enters or is inserted in `REGISTERING`, `CHECKING` or `DISPATCHING`, except the hand-over from `CHECKING` to `DISPATCHING`;
 - a product feedback lookup: `attempt` rises and `next_attempt_at` moves out, in the same state and with the same `drafting_started_at`.
 
 Other writes pass, such as a renewal, an end, or an outbox hand-over that counts a filing's attempt.

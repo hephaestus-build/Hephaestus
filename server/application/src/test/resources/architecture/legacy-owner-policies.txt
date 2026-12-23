@@ -15,7 +15,7 @@ config_audit_event
 connection
 connection_activity
 connection_audit
-connection_provider_repair
+provider_resource_operation_owner
 conversation
 conversation_entry
 conversation_turn

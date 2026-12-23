@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { WebhookIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { WorkspaceProviderRepairs } from "@/routes/_authenticated/-provider-repairs";
+import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
@@ -12,9 +12,13 @@ import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integr
 import { WorkspaceGitLabDisconnect } from "@/areas/connections/admin/integrations/WorkspaceGitLabDisconnect";
 import { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
 import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
+import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceRepositoriesSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoriesSettings";
-import { WorkspaceScmTokenSettings } from "@/areas/connections/admin/integrations/WorkspaceScmTokenSettings";
+import {
+	SCM_TOKEN_HEADING_ID,
+	WorkspaceScmTokenSettings,
+} from "@/areas/connections/admin/integrations/WorkspaceScmTokenSettings";
 import { WorkspaceStoppedGitLabProjects } from "@/areas/connections/admin/integrations/WorkspaceStoppedGitLabProjects";
 import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
@@ -81,7 +85,7 @@ function followSyncJob(
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
 	validateSearch: z.object({
-		repairConnection: z.number().int().positive().optional().catch(undefined),
+		cleanupConnection: z.number().int().positive().optional().catch(undefined),
 		repository: z.string().min(1).optional().catch(undefined),
 	}),
 	// The tab names the provider, as the sidebar link and the heading do. The workspace gate usually
@@ -103,7 +107,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function ScmIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
-	const { repository, repairConnection } = Route.useSearch();
+	const { repository, cleanupConnection } = Route.useSearch();
 	const setSearch = useSearchState();
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
 	const scm = useScmIntegration(slug, (job, path) => {
@@ -136,7 +140,7 @@ function ScmIntegrationPage() {
 			runDetails = "This run is outside this page.";
 		}
 	}
-	const repairId = repairConnection ?? scm.repairConnectionId;
+	const cleanupId = cleanupConnection ?? scm.cleanupConnectionId;
 	const { kind, label, hasConnection, isConnectionActive, isAppInstallationWorkspace } = scm;
 	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
 
@@ -154,13 +158,6 @@ function ScmIntegrationPage() {
 		scm.syncHeaderRetry,
 	);
 
-	let credentialRecovery = "Reconnect this source-control integration before you replace its token";
-	if (isAppInstallationWorkspace) {
-		credentialRecovery = "Reconnect through the GitHub App installation";
-	} else if (isConnectionActive) {
-		credentialRecovery = "Replace it using the personal access token form below";
-	}
-
 	return (
 		<PageLayout>
 			<PageHeader
@@ -169,18 +166,8 @@ function ScmIntegrationPage() {
 				description={`Connection health, repositories and sync activity for this workspace’s ${label} connection.`}
 			/>
 
-			{hasConnection && (
-				<WorkspaceConnectionStateNotice
-					connectionState={scm.connectionState}
-					credentialsUnreadableSince={scm.credentialsUnreadableSince}
-					webhookUnavailable={scm.tokenSettingsProps.attentionProblem === "WEBHOOK_UNAVAILABLE"}
-					webhookAtOtherAddress={
-						scm.tokenSettingsProps.attentionProblem === "WEBHOOK_AT_OTHER_ADDRESS"
-					}
-					webhookFailure={scm.webhookFailure}
-					credentialRecovery={credentialRecovery}
-					displayName={label}
-				/>
+			{hasConnection && kind && (
+				<WorkspaceConnectionStateNotice problem={scm.problem} kind={kind} displayName={label} />
 			)}
 
 			<WorkspaceSyncStatusHeader
@@ -210,9 +197,11 @@ function ScmIntegrationPage() {
 				syncRun={shownHeader.syncRun}
 			/>
 
+			{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_TOKEN_HEADING_ID} />}
+
 			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isAppInstallationWorkspace && (
 				<WorkspaceScmTokenSettings
-					key={`${slug}/${kind}/${scm.repairConnectionId ?? "new"}/${scm.canReconnectGitLab}`}
+					key={`${slug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.canReconnectGitLab}`}
 					{...scm.tokenSettingsProps}
 				/>
 			)}
@@ -256,11 +245,11 @@ function ScmIntegrationPage() {
 				</section>
 			)}
 			{scm.gitLabDisconnectProps && <WorkspaceGitLabDisconnect {...scm.gitLabDisconnectProps} />}
-			{typeof repairId === "number" && (
-				<WorkspaceProviderRepairs
-					key={`${slug}/${repairId}`}
+			{typeof cleanupId === "number" && (
+				<WorkspaceProviderResourceCleanups
+					key={`${slug}/${cleanupId}`}
 					workspaceSlug={slug}
-					connectionId={repairId}
+					connectionId={cleanupId}
 				/>
 			)}
 		</PageLayout>

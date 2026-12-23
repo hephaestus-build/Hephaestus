@@ -1,7 +1,7 @@
 import { CircleCheckIcon, CircleXIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
 
-import type { ConsumerDeadLetter } from "@/api/types.gen";
+import type { DeadLetter } from "@/api/types.gen";
 import { EmptyState } from "@/components/common/EmptyState";
 import { InfiniteListEnd, LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import type { PanelState } from "@/components/common/panel-state";
@@ -11,6 +11,7 @@ import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { useNow } from "@/components/common/use-now";
 import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,7 +48,7 @@ const STATUS_DEFS = {
 } satisfies StatusDefs<string>;
 
 /** A replay answers with the old failure and its own time, so the later of the two is the current fact. */
-function statusOf({ failedAt, replayedAt }: ConsumerDeadLetter): keyof typeof STATUS_DEFS {
+function statusOf({ failedAt, replayedAt }: DeadLetter): keyof typeof STATUS_DEFS {
 	if (replayedAt === undefined) {
 		return "failed";
 	}
@@ -58,10 +59,10 @@ const SKELETON_COLUMNS = ["w-28", "w-40", "w-24", "w-24", "w-28", "w-20"];
 
 export interface FailedEventsProps {
 	/** The failed events, and the events replayed on this page. */
-	state: PanelState<{ events: ConsumerDeadLetter[] } & MorePages>;
+	state: PanelState<{ events: DeadLetter[] } & MorePages>;
 	/** The events whose replay request has no answer yet. */
 	replaying: ReadonlySet<number>;
-	onReplay: (event: ConsumerDeadLetter) => void;
+	onReplay: (event: DeadLetter) => void;
 }
 
 /** The events from connected tools that Hephaestus stopped trying to handle, each with its replay. */
@@ -153,23 +154,27 @@ function FailedEventRow({
 	replaying,
 	onReplay,
 }: {
-	event: ConsumerDeadLetter;
+	event: DeadLetter;
 	replaying: boolean;
 	onReplay: () => void;
 }) {
 	const statusId = useId();
 	const replayRef = useFocusOnLeave(statusId);
 	const ProviderIcon = getProviderIcon(event.provider);
+	const providerName = getProviderLabel(event.provider, "Another provider");
 	const status = statusOf(event);
+	const now = useNow();
+	const waitsForProvider =
+		status === "replayed" &&
+		event.earliestRetryAt !== undefined &&
+		event.earliestRetryAt.getTime() > now;
 	return (
 		<TableRow>
 			<TableCell>
 				<span className="flex items-center gap-2 whitespace-nowrap">
 					<ProviderIcon className="size-4 shrink-0" aria-hidden />
 					<span>
-						<span className="font-medium">
-							{getProviderLabel(event.provider, "Another provider")}
-						</span>{" "}
+						<span className="font-medium">{providerName}</span>{" "}
 						<span className="text-muted-foreground tabular-nums">event {event.id}</span>
 					</span>
 				</span>
@@ -188,6 +193,12 @@ function FailedEventRow({
 						<div className="mt-1 text-xs text-muted-foreground">
 							{status === "failedAgain" && "Replayed "}
 							<RelativeTime value={event.replayedAt} />
+						</div>
+					)}
+					{waitsForProvider && (
+						<div className="mt-1 max-w-48 text-xs whitespace-normal text-muted-foreground">
+							{providerName} limits requests. Hephaestus tries again{" "}
+							<RelativeTime value={event.earliestRetryAt} />.
 						</div>
 					)}
 				</div>

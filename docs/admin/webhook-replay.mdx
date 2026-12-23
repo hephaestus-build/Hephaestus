@@ -30,7 +30,7 @@ A sync reads the current work in GitLab. It does not bring back every change tha
 - For a workspace's events, you need the workspace admin role.
 - For a GitHub App installation event that has no workspace, you need the instance admin role and a recent sign-in.
 - Find the cause in the server log. The page shows the number of the event, which the log calls `integration.event.id`.
-  Read `error.root_type` and the sanitized stack frames of its `integration.message.captured` record.
+  Read `error.root_type` and the sanitized stack frames of its `integration.event.captured` record.
   An event with the error type `LeaseExpired` has none. Check why the servers stopped, or why they lost the database.
 
 ## Find the event
@@ -55,8 +55,8 @@ The pages do not show payloads or headers.
 
 The event goes back to the inbox as a first attempt, at the head of its resource's order.
 A replay does not rewind the later events of that resource.
-If a provider rate limit still holds, the event and later events of that resource wait until it ends, for at most 24 hours.
-The page does not show this time. The API gives it as `earliestRetryAt`.
+If the provider limits requests, the row says when Hephaestus tries again.
+Until then, the event and the later events of that resource wait, for at most 24 hours.
 The authentication audit trail records each installation replay.
 
 ## Check that it worked
@@ -77,8 +77,8 @@ A script can do the same steps. [Call the API](./instance-admin#call-the-api) de
 
 | Task | Workspace events | Installation events |
 | --- | --- | --- |
-| List a page of up to 100 records | `GET /api/workspaces/<workspace slug>/integrations/dead-letters` | `GET /api/admin/integration/dead-letters` |
-| Replay one record | `POST /api/workspaces/<workspace slug>/integrations/dead-letters/<id>/replays` | `POST /api/admin/integration/dead-letters/<id>/replays` |
+| List a page of up to 100 records | `GET /api/workspaces/<workspace slug>/dead-letters` | `GET /api/admin/dead-letters` |
+| Replay one record | `POST /api/workspaces/<workspace slug>/dead-letters/<id>/replays` | `POST /api/admin/dead-letters/<id>/replays` |
 
 If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to read the next page.
 
@@ -86,5 +86,5 @@ If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to
 
 | Message | API answer | Cause |
 | --- | --- | --- |
-| **We could not replay event …** | `404` | The record is not a dead letter of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. |
+| **We could not replay event …** | `404` | The record is not a dead letter of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. A [closed workspace](/user/workspace#a-closed-workspace) has no resume: it must be reopened first. |
 | **The replay could not be recorded.** | `503` on an installation replay | The server could not write the audit record. It queued nothing. Try again. |

@@ -70,14 +70,12 @@ export const reviewCoverageHandler = http.get(
 );
 
 export const handlers = [
-	http.get("*/admin/integration/dead-letters", () => HttpResponse.json({ content: [] })),
-	http.get("*/workspaces/:workspaceSlug/integrations/dead-letters", () =>
-		HttpResponse.json({ content: [] }),
-	),
-	http.get("*/admin/provider-resource-repairs", () =>
+	http.get("*/admin/dead-letters", () => HttpResponse.json({ content: [] })),
+	http.get("*/workspaces/:workspaceSlug/dead-letters", () => HttpResponse.json({ content: [] })),
+	http.get("*/admin/provider-resource-cleanup", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
 	),
-	http.get("*/workspaces/:workspaceSlug/connections/:connectionId/provider-repairs", () =>
+	http.get("*/workspaces/:workspaceSlug/connections/:connectionId/provider-resource-cleanup", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
 	),
 	http.get("*/workspaces/:workspaceSlug/sync/progress", () =>
@@ -196,6 +194,15 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/support-resources", () => HttpResponse.json({})),
 	http.get("*/admin/settings/operator", () =>
 		HttpResponse.json({ notEmployer: false, etag: '"0"' }, { headers: { ETag: '"0"' } }),
+	),
+	// The data belongs to this server's address unless a test says so.
+	http.get("*/admin/settings/public-address", () =>
+		HttpResponse.json({
+			configuredAddress: "https://hephaestus.example.org",
+			storedAddress: "https://hephaestus.example.org",
+			state: "ALLOWED",
+			etag: '"0"',
+		}),
 	),
 	// No restore has held sends unless a test says so.
 	http.get("*/admin/restore-barrier", () =>

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
@@ -150,7 +150,8 @@ public class OutlineMirrorTransactions {
                     OutlineDocument written = documentRepository.saveAndFlush(doc);
                     // Published after the row is held: the listener erases the readers of its words.
                     if (live && written.isDeleted())
-                        events.publishEvent(new OutlineDocumentsErasedEvent(workspaceId, List.of(written.getId())));
+                        events.publishEvent(
+                                new OutlineDocumentsErasedEvent(workspaceId, List.of(written.getId()), false));
                     return OutlineDocumentSnapshot.of(written);
                 })
                 .orElse(null);

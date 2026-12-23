@@ -4,20 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -78,7 +75,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldAcceptAGrantOnlyUntilTheTokenIsReplaced() {
         var workspace = workspace("source-grant");
         var gitlab = gitLab(workspace);
-        var grant = sources.findActive(workspace.getId()).orElseThrow().grant();
+        var grant = sources.findActive(workspace.getId()).orElseThrow().fencingToken();
         assertThat(credentials.isCurrent(workspace.getId(), grant)).isTrue();
 
         jdbc.update(
@@ -86,7 +83,8 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 gitlab.getId());
 
         assertThat(credentials.isCurrent(workspace.getId(), grant)).isFalse();
-        assertThat(sources.findActive(workspace.getId()).orElseThrow().grant()).isNotEqualTo(grant);
+        assertThat(sources.findActive(workspace.getId()).orElseThrow().fencingToken())
+                .isNotEqualTo(grant);
     }
 
     @Test
@@ -135,7 +133,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Workspace workspace = workspace("source-suspended");
         // An unreadable token shows that the refusal comes before the decryption.
         unreadable(gitLab(workspace));
-        var grant = sources.findActive(workspace.getId()).orElseThrow().grant();
+        var grant = sources.findActive(workspace.getId()).orElseThrow().fencingToken();
         workspace.suspend();
         workspaces.saveAndFlush(workspace);
 
@@ -161,14 +159,14 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldFindADisconnectedConnectionAndItsHealthOnlyById() {
         Workspace workspace = workspace("source-ended");
         Connection ended = gitLab(workspace);
-        ConnectionFixtures.reachState(ended, IntegrationState.UNINSTALLED);
-        ended.changeAttention(Problem.CREDENTIAL_REVOKED);
+        ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
+        ended.reportProblem(ConnectionProblemType.CREDENTIAL_REFUSED, Instant.now());
         connections.saveAndFlush(ended);
 
         assertThat(sources.findActive(workspace.getId())).isEmpty();
         assertThat(credentials.withToken(workspace.getId())).isEmpty();
         var found = sources.find(workspace.getId(), ended.getId()).orElseThrow();
-        assertThat(found.state()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(found.state()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(found.health().credentialRefused()).isTrue();
     }
 
@@ -178,9 +176,8 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var outline = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
-                "team-" + workspace.getId(),
-                new OutlineConfig("https://docs.example.test"));
-        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+                new OutlineConfig("https://docs.example.test", "team-" + workspace.getId()));
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         long id = connections.saveAndFlush(outline).getId();
 
         assertThat(sources.findActive(workspace.getId())).isEmpty();
@@ -188,13 +185,10 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private Connection gitLab(Workspace workspace) {
-        Connection gitlab = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                "gitlab-" + workspace.getId(),
-                new GitLabConfig(GITLAB, 7L, null));
+        Connection gitlab =
+                new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 7L, null));
         gitlab.setCredentials(new BearerToken("glpat-stored-token", null), converter);
-        ConnectionFixtures.reachState(gitlab, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(gitlab, ConnectionState.ACTIVE);
         return connections.saveAndFlush(gitlab);
     }
 

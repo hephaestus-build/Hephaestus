@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
+import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.annotation.PostConstruct;
@@ -24,9 +23,8 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ToolAdapterCheck {
-    private final ProviderNames.Registered tools;
+    private final IntegrationCatalog.Registered tools;
     private final List<CapabilityImplementation> implementations;
-    private final List<ApiCredentialProvider> credentialProviders;
     private final List<SubjectParser> subjectParsers;
     private final List<DeliveryRoute> deliveryRoutes;
     private final List<WebhookSignatureVerifier> signatureVerifiers;
@@ -36,9 +34,6 @@ class ToolAdapterCheck {
     void validate() {
         List<String> gaps = new ArrayList<>();
         for (IntegrationKind kind : tools.enabledKinds()) {
-            if (credentialProviders.stream().noneMatch(p -> p.kind() == kind)) {
-                gaps.add(kind + " has no ApiCredentialProvider bean");
-            }
             if (implementations.stream()
                     .noneMatch(i -> i.kind() == kind && i.capability() == Capability.WEBHOOK_INGEST)) {
                 continue;

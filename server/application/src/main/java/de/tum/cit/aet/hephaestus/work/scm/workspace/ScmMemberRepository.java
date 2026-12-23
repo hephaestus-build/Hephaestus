@@ -25,7 +25,7 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
         SELECT m FROM Membership m JOIN Account a ON a.id=m.id.accountId
         LEFT JOIN User u ON u.providerId=:providerId AND u.type='USER' AND EXISTS (
           SELECT i.id FROM Identity i WHERE i.account.id=m.id.accountId AND i.disabledAt IS NULL
-            AND i.teamKey='' AND i.providerId=u.providerId AND i.providerUserKey=CAST(u.nativeId AS string))
+            AND i.providerTeamId='' AND i.providerId=u.providerId AND i.providerUserKey=CAST(u.nativeId AS string))
         WHERE m.workspace.id=:workspaceId
           AND (:activeOnly = false OR (m.leftAt IS NULL
             AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE))
@@ -52,7 +52,7 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
         WHERE u.type = 'USER' AND EXISTS (
             SELECT m.id.accountId FROM Membership m, Identity i WHERE m.workspace.id = :workspaceId
             AND m.leftAt IS NULL AND i.account.id = m.id.accountId AND i.disabledAt IS NULL
-            AND i.teamKey = '' AND i.providerId = u.providerId
+            AND i.providerTeamId = '' AND i.providerId = u.providerId
             AND i.providerUserKey = CAST(u.nativeId AS string))
         """)
     List<User> findHumanUsersWithTeamsByWorkspaceId(@Param("workspaceId") Long workspaceId);
@@ -61,7 +61,7 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
         SELECT u.id FROM User u WHERE EXISTS (
             SELECT m.id.accountId FROM Membership m, Identity i WHERE m.workspace.id = :workspaceId
             AND m.hidden = true AND m.leftAt IS NULL AND i.account.id = m.id.accountId
-            AND i.disabledAt IS NULL AND i.teamKey = '' AND i.providerId = u.providerId
+            AND i.disabledAt IS NULL AND i.providerTeamId = '' AND i.providerId = u.providerId
             AND i.providerUserKey = CAST(u.nativeId AS string))
         """)
     Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") Long workspaceId);
@@ -72,7 +72,7 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
           AND EXISTS (
             SELECT m.id.accountId FROM Membership m, Identity i WHERE m.workspace.id = :workspaceId
             AND m.leftAt IS NULL AND i.account.id = m.id.accountId AND i.disabledAt IS NULL
-            AND i.teamKey = '' AND i.providerId = u.providerId
+            AND i.providerTeamId = '' AND i.providerId = u.providerId
             AND i.providerUserKey = CAST(u.nativeId AS string))
         """)
     Optional<User> findMemberByLogin(

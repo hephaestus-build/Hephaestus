@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,7 +20,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal.Fact;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +53,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SlackIngestServiceTest extends BaseUnitTest {
 
     @Mock
-    private SlackBindings workspaceResolver;
+    private WorkspaceLocks workspaceLocks;
+
+    @Mock
+    private SlackStoredConnections workspaceResolver;
 
     @Mock
     private SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -88,6 +93,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     private SlackIngestService serviceWithFlag(boolean conversationIngestEnabled) {
         return new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 monitoredChannelRepository,
                 consentGate,
                 participantConsentGate,
@@ -112,6 +118,10 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(workspaceLocks.holdActive(anyLong())).thenReturn(true);
+        lenient()
+                .when(monitoredChannelRepository.holdForWrite(anyLong(), any()))
+                .thenReturn(Optional.of(1L));
         // Every case drives the flag EXPLICITLY (never the @Value default): existing behavior is exercised with the
         // capability enabled here, and the disabled kill-switch is covered explicitly by flagOff_* below.
         service = serviceWithFlag(true);
@@ -192,7 +202,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("changed workspace");
+                .hasMessageContaining("Another Hephaestus workspace owns the Slack workspace");
 
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
     }

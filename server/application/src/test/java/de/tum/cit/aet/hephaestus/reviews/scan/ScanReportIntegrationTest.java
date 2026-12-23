@@ -270,6 +270,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         });
         when(authorization.permits(anyLong(), any(), any()))
                 .thenAnswer(call -> ((Result) call.getArgument(1)).getWorkspaceId() == (long) call.getArgument(0));
+        // No person of this test has a team with a second address.
+        when(people.atEveryAddress(any())).thenAnswer(call -> call.getArgument(0));
     }
 
     @Test

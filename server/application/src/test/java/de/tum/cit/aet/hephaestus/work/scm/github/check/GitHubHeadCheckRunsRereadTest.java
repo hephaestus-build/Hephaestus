@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.check;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -28,6 +29,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -72,14 +74,19 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         when(pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(7L, Issue.State.OPEN))
                 .thenReturn(List.of(stillRunning, finished, dayOld, pushedSince));
         var settled = new HeadCheckRuns(lagging, List.of(PASSED), true, NOW, null);
-        when(checkRuns.read(3L, REPOSITORY, lagging)).thenReturn(Optional.of(settled));
+        doAnswer(call -> {
+                    call.<Consumer<HeadCheckRuns>>getArgument(3).accept(settled);
+                    return null;
+                })
+                .when(checkRuns)
+                .read(eq(3L), eq(REPOSITORY), eq(lagging), any());
 
         reread.reread(3L, REPOSITORY);
 
-        verify(checkRuns).read(3L, REPOSITORY, lagging);
-        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("b".repeat(40)));
-        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("c".repeat(40)));
-        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("e".repeat(40)));
+        verify(checkRuns).read(eq(3L), eq(REPOSITORY), eq(lagging), any());
+        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("b".repeat(40)), any());
+        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("c".repeat(40)), any());
+        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("e".repeat(40)), any());
         verify(recorder).observe(eq(7L), eq(settled), any());
     }
 
@@ -94,7 +101,7 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         reread.reread(3L, REPOSITORY);
 
         verify(pullRequests, never()).findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(any(), any());
-        verify(checkRuns, never()).read(any(Long.class), anyString(), anyString());
+        verify(checkRuns, never()).read(any(Long.class), anyString(), anyString(), any());
     }
 
     private static PullRequest pullRequest(String runsSha, String head, HeadCheckRuns.Run run, Instant readAt) {

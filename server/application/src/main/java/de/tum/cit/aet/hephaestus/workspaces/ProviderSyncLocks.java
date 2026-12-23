@@ -24,7 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
  *       #6803). A writer of one account, such as a team join, takes that account's write fence after the workspace
  *       row. That fence holds the account's native keys shared and no ownership key. The only holder of an
  *       exclusive native key is an erasure admission, which locks no workspace row. A claim holds ownership keys
- *       exclusive and then locks workspace rows, but a writer of one account never takes an ownership key.
+ *       exclusive and then locks workspace rows, but a writer of one account never takes an ownership key. A GitHub
+ *       commit write ({@code ErasedCommitActors.holdNoneErased}) is the second exception: it knows the commit's people
+ *       only once the commit is stored, so it holds their native keys shared after the workspace and connection rows,
+ *       and no ownership key. The erasure admission locks no connection row either.
  *   <li>Workspace rows come before account rows, each in id order. A provider sync, a team join, a submission, a
  *       withdrawal, a team mentor run, a personal mentor attempt's prepare, dispatch, renewal and commit,
  *       the claim of an unclaimed account and each erasure step

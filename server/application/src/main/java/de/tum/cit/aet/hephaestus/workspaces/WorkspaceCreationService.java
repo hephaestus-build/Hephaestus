@@ -50,7 +50,7 @@ class WorkspaceCreationService {
                     "Choose all projects without project IDs, or choose SELECTED with at least one project ID."
                             + " Only GitLab workspaces choose projects.");
         }
-        String token = Objects.requireNonNull(request.personalAccessToken(), "personalAccessToken is required");
+        String token = Objects.requireNonNull(request.accessToken(), "accessToken is required");
         List<Long> repositoryIds = request.selectedProjectIds();
         FirstSource source = sources.stream()
                 .filter(candidate -> candidate.kind() == request.kind())

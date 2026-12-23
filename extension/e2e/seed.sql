@@ -47,12 +47,12 @@ SELECT w.* FROM (VALUES
 -- The slug reservation trigger runs before ON CONFLICT could skip an existing workspace.
 WHERE NOT EXISTS (SELECT 1 FROM workspace existing WHERE existing.id = w.column1);
 
-INSERT INTO connection (workspace_id, kind, instance_key, state, server_url, origin, gitlab_group_id, config, created_at, updated_at, version)
+INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, config, created_at, updated_at, version)
 SELECT workspace_id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https://gitlab.example.test', 'https://gitlab.example.test', 920000,
   '{"mode":"GITLAB"}'::jsonb,
   now(), now(), 0
 FROM (VALUES (20), (21)) AS workspaces(workspace_id)
-ON CONFLICT (workspace_id, kind, instance_key) DO NOTHING;
+WHERE NOT EXISTS (SELECT 1 FROM connection existing WHERE existing.workspace_id = workspaces.workspace_id);
 
 INSERT INTO repository (id, created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
   name_with_owner, visibility, native_id, provider_id)

@@ -139,7 +139,7 @@ public class GitLabMergeRequestReadinessReader {
     /**
      * What GitLab says about a merged merge request's merge: who merged it, when, and the commit it left. Each is
      * {@code null} where GitLab named none or failed to give it — a fast-forward merge can leave no merge commit, and a
-     * missing merger is never someone else, such as the author or whoever sent the hook.
+     * missing merger is never someone else, such as the author or whoever sent the webhook.
      *
      * @see <a href="https://docs.gitlab.com/api/merge_requests/#retrieve-a-merge-request">GitLab merge request
      *     fields</a>

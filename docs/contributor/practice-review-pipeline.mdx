@@ -350,8 +350,14 @@ The API sends a list of reasons and counts together with the total.
 
 GitHub and GitLab adapters preserve provider-specific snapshot coalescing and deletion behavior.
 An issue edit can end current proof without erasing history.
-A tombstone holds new review work. Disconnect erases the connected source through its eraser.
+A tombstone holds new review work.
 Restoration and a later eligible event can permit a fresh review.
+
+Disconnect erases the connected source through its eraser.
+It also cancels each queued or running review of that source.
+It erases what the reviews of the source stored.
+The removal of an Outline collection does the same for the reviews of its documents. A tombstone does not.
+A review of other work that read the source stays, with its results.
 
 The issue evidence version includes its captured sub-issue progress and its source.
 Provider summaries are authoritative. Positive stored-child counts are a lower bound.

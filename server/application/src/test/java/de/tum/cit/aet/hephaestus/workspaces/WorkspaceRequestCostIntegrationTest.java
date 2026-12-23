@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -109,12 +109,9 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         var workspace = createWorkspace(slug, "List cost %02d".formatted(index), slug, AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         long installation = workspace.getId() + 20000;
-        var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installation),
-                new GitHubAppConfig(installation, slug, null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         return workspace;
     }
@@ -143,7 +140,7 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldFindTheFullScanWhenAQueryLeavesOutThePartialIndexPredicate() {
         String withoutPredicate =
-                "SELECT account_id FROM identity WHERE provider_id = ? AND provider_user_key = ? AND team_key = ''";
+                "SELECT account_id FROM identity WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = ''";
 
         assertThat(plans.fullScans(List.of(withoutPredicate)))
                 .extracting(QueryPlans.FullScan::table)

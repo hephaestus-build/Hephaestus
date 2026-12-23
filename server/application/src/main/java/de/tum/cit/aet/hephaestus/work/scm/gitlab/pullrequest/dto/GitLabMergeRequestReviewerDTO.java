@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory;
 /**
  * A reviewer in a merge request webhook payload, with where their review stands: {@code unreviewed},
  * {@code review_started}, {@code reviewed}, {@code requested_changes}, {@code approved} or {@code unapproved}. GitLab
- * before 18.6 sends no state: its hooks list reviewers by {@code User#hook_attrs} alone.
+ * before 18.6 sends no state: its webhooks list reviewers by {@code User#hook_attrs} alone.
  *
  * @see <a href="https://docs.gitlab.com/user/project/integrations/webhook_events/#merge-request-events">GitLab
  *     merge request events</a>
