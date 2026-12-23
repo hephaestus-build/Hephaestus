@@ -4004,7 +4004,7 @@ export const CreateWorkspaceRequestSchema = {
 			type: "string",
 			description: "Git provider account login (GitHub org/user or GitLab group path)",
 			example: "my-org",
-			maxLength: 255,
+			maxLength: 120,
 			minLength: 0,
 		},
 		displayName: {

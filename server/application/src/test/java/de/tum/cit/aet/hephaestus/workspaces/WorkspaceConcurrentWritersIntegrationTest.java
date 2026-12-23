@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
@@ -119,6 +120,43 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 .containsEntry("public_activity_enabled", true)
                 .containsEntry("public_activity_search_engines", true)
                 .containsEntry("public_activity_contributors_without_account", false);
+    }
+
+    @Test
+    void shouldKeepTheLaterChoiceWhenTwoAdminsChangeTheSameFeature() throws Exception {
+        var workspace = WorkspaceTestFixtures.activeWorkspace(
+                "race-" + UUID.randomUUID().toString().substring(0, 8));
+        workspace.getFeatures().applyPatch(practices(true));
+        long workspaceId = Objects.requireNonNull(
+                workspaceRepository.saveAndFlush(workspace).getId());
+
+        Future<Throwable> second = whileFirstWriterHoldsItsTransaction(
+                () -> settings.updateFeatures(workspaceId, practices(false)),
+                () -> settings.updateFeatures(workspaceId, practices(true)));
+
+        assertThat(second.get(30, SECONDS)).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT practices_enabled FROM workspace WHERE id = ?", Boolean.class, workspaceId))
+                .isTrue();
+    }
+
+    @Test
+    void shouldKeepTheLaterChoiceWhenTwoAdminsChangeThePasskeyPolicy() throws Exception {
+        long workspaceId = Objects.requireNonNull(workspaceRepository
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
+                        "race-" + UUID.randomUUID().toString().substring(0, 8)))
+                .getId());
+
+        Future<Throwable> second = whileFirstWriterHoldsItsTransaction(
+                () -> settings.updatePasskeyPolicy(workspaceId, true),
+                () -> settings.updatePasskeyPolicy(workspaceId, false));
+
+        assertThat(second.get(30, SECONDS)).isNull();
+        assertThat(settings.isAdminPasskeyRequired(workspaceId)).isFalse();
+    }
+
+    private static UpdateWorkspaceFeaturesRequestDTO practices(boolean enabled) {
+        return new UpdateWorkspaceFeaturesRequestDTO(enabled, null, null, null);
     }
 
     @Test
