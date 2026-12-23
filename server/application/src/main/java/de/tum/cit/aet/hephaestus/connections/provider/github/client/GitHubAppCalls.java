@@ -42,6 +42,6 @@ public class GitHubAppCalls {
      */
     public <T> ResponseEntity<T> send(
             Duration longest, HttpMethod method, Class<T> body, String uri, Object... variables) {
-        return rest.send(longest, () -> {}, method, null, body, uri, variables);
+        return rest.send(longest, operation -> {}, "github.app", method, null, body, uri, variables);
     }
 }

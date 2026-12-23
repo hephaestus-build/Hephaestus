@@ -107,23 +107,11 @@ class GitHubRest {
                 Class<T> body,
                 String uri,
                 Object... variables) {
-            return send(longest, () -> guard.requireAllowed(operation), method, payload, body, uri, variables);
-        }
-
-        /** @param last runs as the last step before the request leaves. What it throws comes out as it is */
-        <T> ResponseEntity<T> send(
-                Duration longest,
-                Runnable last,
-                HttpMethod method,
-                @Nullable Object payload,
-                Class<T> body,
-                String uri,
-                Object... variables) {
             var request =
                     http.method(method).uri(address(uri, variables)).header(HttpHeaders.ACCEPT, GitHubRestApi.JSON);
             if (payload != null) request.bodyValue(payload);
             var current = usable(credential, longest);
-            last.run();
+            guard.requireAllowed(operation);
             return exchange(current, refused, longest, body, status -> !status.is2xxSuccessful(), request);
         }
     }
