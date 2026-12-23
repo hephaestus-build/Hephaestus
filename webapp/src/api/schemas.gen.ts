@@ -3435,35 +3435,6 @@ export const CoverageOmissionSchema = {
 	},
 } as const;
 
-export const CreateCheckInRequestSchema = {
-	type: "object",
-	description:
-		"A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper\n reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.",
-	properties: {
-		aboutGoal: {
-			type: "boolean",
-		},
-		localTime: {
-			type: "string",
-			example: "09:00",
-			pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
-		},
-		requestId: {
-			type: "string",
-			format: "uuid",
-		},
-		timeZone: {
-			type: "string",
-			example: "Europe/Berlin",
-		},
-		weekday: {
-			type: "string",
-			enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
-		},
-	},
-	required: ["aboutGoal", "localTime", "requestId", "timeZone", "weekday"],
-} as const;
-
 export const CreateConnectionRequestSchema = {
 	discriminator: {
 		mapping: {

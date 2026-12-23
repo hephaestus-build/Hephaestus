@@ -51,7 +51,6 @@ import type {
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
 	CompareTeamReviewResponse,
-	CreateCheckInResponse,
 	CreateConnectionResponse,
 	CreateFeedbackDecisionResponse,
 	CreateHostPairingResponse,
@@ -1168,13 +1167,6 @@ const checkInSchemaResponseTransformer = (data: any) => {
 
 export const listCheckInsResponseTransformer = async (data: any): Promise<ListCheckInsResponse> => {
 	data = data.map((item: any) => checkInSchemaResponseTransformer(item));
-	return data;
-};
-
-export const createCheckInResponseTransformer = async (
-	data: any,
-): Promise<CreateCheckInResponse> => {
-	data = checkInSchemaResponseTransformer(data);
 	return data;
 };
 

@@ -6337,42 +6337,6 @@ paths:
       summary: "List your check-ins, newest first"
       tags:
       - Account
-    post:
-      operationId: createCheckIn
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateCheckInRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CheckIn"
-          description: Created
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The check-in follows up the goal, and you keep none (check-in.rejected.no-goal)"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Agree a weekly check-in
-      tags:
-      - Account
   /user/check-ins/{checkInId}:
     patch:
       operationId: updateCheckIn
@@ -26115,40 +26079,6 @@ components:
           $ref: "#/components/schemas/OmissionReason"
         what:
           type: string
-    CreateCheckInRequest:
-      type: object
-      description: |-
-        A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
-         reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
-      properties:
-        aboutGoal:
-          type: boolean
-        localTime:
-          type: string
-          example: 09:00
-          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-        requestId:
-          type: string
-          format: uuid
-        timeZone:
-          type: string
-          example: Europe/Berlin
-        weekday:
-          type: string
-          enum:
-          - MONDAY
-          - TUESDAY
-          - WEDNESDAY
-          - THURSDAY
-          - FRIDAY
-          - SATURDAY
-          - SUNDAY
-      required:
-      - aboutGoal
-      - localTime
-      - requestId
-      - timeZone
-      - weekday
     CreateConnectionRequest:
       discriminator:
         mapping:

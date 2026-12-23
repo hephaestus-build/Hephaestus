@@ -284,7 +284,6 @@ export {
 } from "./react-query/countWorkspaceConfigAuditEvents.gen.js";
 export { createCatalogGroupMutation } from "./react-query/createCatalogGroup.gen.js";
 export { createCatalogPracticeMutation } from "./react-query/createCatalogPractice.gen.js";
-export { createCheckInMutation } from "./react-query/createCheckIn.gen.js";
 export { createConnectionMutation } from "./react-query/createConnection.gen.js";
 export { createFeedbackDecisionMutation } from "./react-query/createFeedbackDecision.gen.js";
 export { createHostPairingMutation } from "./react-query/createHostPairing.gen.js";

@@ -918,18 +918,6 @@ export const zConversationVoteRequest = z.object({
 
 export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
 
-/**
- * A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
- * reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
- */
-export const zCreateCheckInRequest = z.object({
-	aboutGoal: z.boolean(),
-	localTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
-	requestId: z.uuid(),
-	timeZone: z.string(),
-	weekday: z.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]),
-});
-
 export const zCreatePracticeGroupRequest = z.object({
 	color: z.string().min(0).max(32).nullable(),
 	description: z.string().min(0).max(2000).nullable(),

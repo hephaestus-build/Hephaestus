@@ -327,9 +327,6 @@ import type {
 	CreateCatalogPracticeData,
 	CreateCatalogPracticeErrors,
 	CreateCatalogPracticeResponses,
-	CreateCheckInData,
-	CreateCheckInErrors,
-	CreateCheckInResponses,
 	CreateConnectionData,
 	CreateConnectionErrors,
 	CreateConnectionResponses,
@@ -5125,28 +5122,6 @@ export const listCheckIns = <ThrowOnError extends boolean = false>(
 		],
 		url: "/user/check-ins",
 		...options,
-	});
-
-/**
- * Agree a weekly check-in
- */
-export const createCheckIn = <ThrowOnError extends boolean = false>(
-	options: Options<CreateCheckInData, ThrowOnError>,
-): RequestResult<CreateCheckInResponses, CreateCheckInErrors, ThrowOnError> =>
-	(options.client ?? client).post<CreateCheckInResponses, CreateCheckInErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/check-ins",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**

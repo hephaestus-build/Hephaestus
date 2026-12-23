@@ -126,7 +126,6 @@ export { countReviewFeedbackByReason } from "./sdk/countReviewFeedbackByReason.g
 export { countWorkspaceConfigAuditEvents } from "./sdk/countWorkspaceConfigAuditEvents.gen.js";
 export { createCatalogGroup } from "./sdk/createCatalogGroup.gen.js";
 export { createCatalogPractice } from "./sdk/createCatalogPractice.gen.js";
-export { createCheckIn } from "./sdk/createCheckIn.gen.js";
 export { createConnection } from "./sdk/createConnection.gen.js";
 export { createFeedbackDecision } from "./sdk/createFeedbackDecision.gen.js";
 export { createHostPairing } from "./sdk/createHostPairing.gen.js";

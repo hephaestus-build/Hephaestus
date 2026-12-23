@@ -1820,18 +1820,6 @@ export type CoverageOmission = {
 	what?: string;
 };
 
-/**
- * A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
- * reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
- */
-export type CreateCheckInRequest = {
-	aboutGoal: boolean;
-	localTime: string;
-	requestId: string;
-	timeZone: string;
-	weekday: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
-};
-
 export type CreateConnectionRequest =
 	| ({
 			kind: "GITHUB";
@@ -17531,39 +17519,6 @@ export type ListCheckInsResponses = {
 };
 
 export type ListCheckInsResponse = ListCheckInsResponses[keyof ListCheckInsResponses];
-
-export type CreateCheckInData = {
-	body: CreateCheckInRequest;
-	path?: never;
-	query?: never;
-	url: "/user/check-ins";
-};
-
-export type CreateCheckInErrors = {
-	/**
-	 * The check-in follows up the goal, and you keep none (check-in.rejected.no-goal)
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CreateCheckInError = CreateCheckInErrors[keyof CreateCheckInErrors];
-
-export type CreateCheckInResponses = {
-	/**
-	 * Created
-	 */
-	201: CheckIn;
-};
-
-export type CreateCheckInResponse = CreateCheckInResponses[keyof CreateCheckInResponses];
 
 export type UpdateCheckInData = {
 	body: UpdateCheckInRequest;
