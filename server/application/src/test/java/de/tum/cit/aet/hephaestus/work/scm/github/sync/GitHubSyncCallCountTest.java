@@ -1,0 +1,313 @@
+package de.tum.cit.aet.hephaestus.work.scm.github.sync;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRestRateLimitSeeder;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.net.InetAddress;
+import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import mockwebserver3.Dispatcher;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
+import mockwebserver3.SocketEffect;
+import okio.ByteString;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.WebClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * How many calls a sync of 60 issues costs, against a stand-in GitHub that keeps a budget and remembers each wait that
+ * it asked for. The numbers are the ceiling for each change of the client: not more calls, none before the deadline,
+ * and one refusal for each limit.
+ */
+class GitHubSyncCallCountTest extends BaseUnitTest {
+
+    private static final int ISSUES = 60;
+
+    /** One count of the changed issues, then pages of 25. */
+    private static final int CALLS = 4;
+
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(1);
+
+    private final GitHub github = new GitHub();
+    private final MockWebServer server = new MockWebServer();
+    private final List<Integer> stored = new ArrayList<>();
+
+    @BeforeEach
+    void start() throws Exception {
+        server.setDispatcher(github);
+        server.start(InetAddress.getLoopbackAddress(), 0);
+    }
+
+    @AfterEach
+    void stop() {
+        server.close();
+    }
+
+    @Test
+    void shouldAskOnceForEachPageWhenTheBudgetIsEnough() {
+        assertThat(sync()).isEqualTo(SyncResult.Status.COMPLETED);
+
+        assertEveryIssueStoredOnce();
+        assertThat(github.askedAt).hasSize(CALLS);
+        assertThat(github.refusals).isZero();
+    }
+
+    @Test
+    void shouldWaitForTheNewBudgetBeforeItIsSpent() {
+        github.remaining = 101;
+        Instant reset = github.resetIn(Duration.ofSeconds(2));
+
+        assertThat(sync()).isEqualTo(SyncResult.Status.COMPLETED);
+
+        assertEveryIssueStoredOnce();
+        assertThat(github.askedAt).hasSize(CALLS);
+        assertThat(github.refusals).isZero();
+        // The first page leaves 99 points.
+        assertThat(github.askedAt.get(2)).isAfterOrEqualTo(reset);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldRepeatOnlyTheRefusedPageAfterTheDeadline(Limit limit) {
+        github.limitAtCall = 3;
+        github.limit = limit;
+
+        assertThat(sync()).isEqualTo(SyncResult.Status.COMPLETED);
+
+        assertEveryIssueStoredOnce();
+        assertThat(github.askedAt).hasSize(CALLS + 1);
+        assertThat(github.refusals).isEqualTo(1);
+        assertThat(github.callsBeforeTheDeadline).isZero();
+    }
+
+    @Test
+    void shouldGiveUpAReadWithoutAnAnswerAtItsTimeoutAndSendItOnce() {
+        github.silentAtCall = 1;
+
+        assertThat(sync()).isEqualTo(SyncResult.Status.COMPLETED);
+
+        assertEveryIssueStoredOnce();
+        assertThat(github.askedAt).hasSize(CALLS);
+        assertThat(Duration.between(github.askedAt.get(0), github.askedAt.get(1)))
+                .isBetween(READ_TIMEOUT.minusMillis(200), READ_TIMEOUT.multipliedBy(2));
+    }
+
+    private void assertEveryIssueStoredOnce() {
+        assertThat(stored)
+                .containsExactlyElementsOf(
+                        IntStream.rangeClosed(1, ISSUES).boxed().toList());
+    }
+
+    /** The issue sync with the client as the application builds it. Only the address of GitHub differs. */
+    private SyncResult.Status sync() {
+        var repository = new Repository();
+        repository.setId(21L);
+        repository.setNameWithOwner("example/repository");
+        var repositories = mock(RepositoryRepository.class);
+        when(repositories.findById(21L)).thenReturn(Optional.of(repository));
+        when(repositories.findByIdWithOrganization(21L)).thenReturn(Optional.of(repository));
+        var issues = mock(GitHubIssueProcessor.class);
+        when(issues.process(any(), any())).thenAnswer(call -> {
+            stored.add(call.<GitHubIssueDTO>getArgument(0).number());
+            return null;
+        });
+        var manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        var classifier = new GitHubExceptionClassifier(new SimpleMeterRegistry());
+        var clients = clients();
+        var service = new GitHubIssueSyncService(
+                repositories,
+                clients,
+                issues,
+                mock(GitHubIssueCommentProcessor.class),
+                mock(GitHubIssueCommentSyncService.class),
+                SourceWritesFixture.over(new TransactionTemplate(manager)),
+                new GitHubSyncProperties(
+                        READ_TIMEOUT, READ_TIMEOUT, READ_TIMEOUT, Duration.ZERO, Duration.ofMinutes(5), 10),
+                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
+                classifier,
+                new GitHubGraphQlSyncCoordinator(clients, classifier));
+
+        return service.syncForRepository(42L, 21L, null, null).result().status();
+    }
+
+    private GitHubGraphQlClientProvider clients() {
+        var credentials = mock(SourceCredentials.class);
+        when(credentials.withToken(42L))
+                .thenReturn(Optional.of(new SourceAccess(SourceConnectionFixtures.gitHubApp(10L, 77L), null)));
+        var tokens = mock(GitHubInstallationTokens.class);
+        when(tokens.installationToken(77L)).thenReturn("installation");
+        var metrics = new SimpleMeterRegistry();
+        var config = new GitHubGraphQlConfig(metrics, Clock.systemUTC());
+        var factory = new ProviderGraphQlClientFactory();
+        var address = URI.create("http://127.0.0.1:" + server.getPort() + "/graphql");
+        var http = WebClient.builder()
+                .filter((request, next) ->
+                        next.exchange(ClientRequest.from(request).url(address).build()));
+        var client = config.gitHubGraphQlClient(
+                config.gitHubGraphQlWebClient(
+                        JsonMapper.builder().build(),
+                        http,
+                        new GitHubCredentialRefusalFilter(mock(ConnectionProblemRecorder.class))),
+                factory);
+        return new GitHubGraphQlClientProvider(
+                client,
+                credentials,
+                tokens,
+                new ScopedRateLimitTracker(metrics),
+                mock(GitHubRestRateLimitSeeder.class),
+                factory);
+    }
+
+    /** The two ways in which GitHub refuses a GraphQL call for a limit. */
+    enum Limit {
+        PRIMARY,
+        SECONDARY
+    }
+
+    private static final class GitHub extends Dispatcher {
+        private static final JsonMapper JSON = JsonMapper.builder().build();
+        private static final int BUDGET = 5000;
+
+        final List<Instant> askedAt = new ArrayList<>();
+        int remaining = BUDGET;
+        int refusals;
+        int callsBeforeTheDeadline;
+        int limitAtCall;
+        int silentAtCall;
+        Limit limit = Limit.PRIMARY;
+        private Instant reset = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+        private @Nullable Instant deadline;
+
+        /** GitHub names its reset in whole seconds. */
+        Instant resetIn(Duration wait) {
+            reset = Instant.now().plus(wait).truncatedTo(ChronoUnit.SECONDS).plusSeconds(1);
+            return reset;
+        }
+
+        @Override
+        public synchronized MockResponse dispatch(RecordedRequest request) {
+            Instant now = Instant.now();
+            askedAt.add(now);
+            if (deadline != null && now.isBefore(deadline)) {
+                callsBeforeTheDeadline++;
+                return refuse(now);
+            }
+            if (!now.isBefore(reset)) {
+                remaining = BUDGET;
+                reset = now.plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+            }
+            if (askedAt.size() == silentAtCall) {
+                return new MockResponse.Builder()
+                        .onResponseStart(SocketEffect.Stall.INSTANCE)
+                        .build();
+            }
+            if (askedAt.size() == limitAtCall) return refuse(now);
+            remaining--;
+            return answer(issues(body(request)));
+        }
+
+        private MockResponse refuse(Instant now) {
+            refusals++;
+            if (limit == Limit.SECONDARY) {
+                deadline = now.plusSeconds(2);
+                return new MockResponse.Builder()
+                        .code(403)
+                        .addHeader("Content-Type", "application/json")
+                        .addHeader("Retry-After", "2")
+                        .body("{\"message\":\"You have exceeded a secondary rate limit.\"}")
+                        .build();
+            }
+            remaining = 0;
+            deadline = resetIn(Duration.ofSeconds(1));
+            return answer("{\"errors\":[{\"type\":\"RATE_LIMITED\",\"message\":\"API rate limit exceeded\"}]}");
+        }
+
+        private MockResponse answer(String body) {
+            return new MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .addHeader("X-RateLimit-Limit", Integer.toString(BUDGET))
+                    .addHeader("X-RateLimit-Remaining", Integer.toString(remaining))
+                    .addHeader("X-RateLimit-Used", Integer.toString(BUDGET - remaining))
+                    .addHeader("X-RateLimit-Reset", Long.toString(reset.getEpochSecond()))
+                    .addHeader("X-RateLimit-Resource", "graphql")
+                    .body(body)
+                    .build();
+        }
+
+        private static JsonNode body(RecordedRequest request) {
+            ByteString body = request.getBody();
+            assertThat(body).isNotNull();
+            return JSON.readTree(body.utf8());
+        }
+
+        private String issues(JsonNode request) {
+            JsonNode variables = request.path("variables");
+            int first = variables.path("first").asInt(0);
+            int start = variables.path("after").isString()
+                    ? Integer.parseInt(variables.path("after").asString())
+                    : 0;
+            int end = Math.min(ISSUES, start + first);
+            String nodes = IntStream.rangeClosed(start + 1, end)
+                    .mapToObj("""
+                            {"__typename":"Issue","id":"I_%1$d","fullDatabaseId":"%1$d","number":%1$d,"title":"Issue",
+                            "body":"","state":"OPEN","url":"https://github.com/example/repository/issues/%1$d",
+                            "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}
+                            """::formatted)
+                    .collect(Collectors.joining(","));
+            return """
+                    {"data":{"rateLimit":{"cost":1,"limit":%d,"remaining":%d,"resetAt":"%s"},
+                    "repository":{"issues":{"totalCount":%d,"pageInfo":{"hasNextPage":%b,"endCursor":"%d"},
+                    "nodes":[%s]}}}}
+                    """.formatted(BUDGET, remaining, reset, ISSUES, end < ISSUES, end, nodes);
+        }
+    }
+}
