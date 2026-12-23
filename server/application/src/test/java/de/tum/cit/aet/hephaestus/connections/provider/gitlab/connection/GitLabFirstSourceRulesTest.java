@@ -26,6 +26,19 @@ class GitLabFirstSourceRulesTest extends BaseUnitTest {
     @InjectMocks
     private GitLabFirstSourceRules rules;
 
+    /** The token goes to the server that the operator configured, however the request writes its address. */
+    @Test
+    void shouldSendTheTokenOnlyToTheConfiguredServer() {
+        var refusal = new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Use the configured server");
+        when(instance.require(null)).thenReturn(SERVER);
+        when(instance.require("https://GITLAB.example.com/")).thenReturn(SERVER);
+        when(instance.require("https://other.example.com")).thenThrow(refusal);
+
+        assertThat(rules.serverUrl(null)).isEqualTo(SERVER);
+        assertThat(rules.serverUrl("https://GITLAB.example.com/")).isEqualTo(SERVER);
+        assertThatThrownBy(() -> rules.serverUrl("https://other.example.com")).isSameAs(refusal);
+    }
+
     /** Without exactly one link on the server, nobody proved who the owner is. */
     @Test
     void shouldRefuseAnAccountWithoutExactlyOneLinkOnTheServer() {

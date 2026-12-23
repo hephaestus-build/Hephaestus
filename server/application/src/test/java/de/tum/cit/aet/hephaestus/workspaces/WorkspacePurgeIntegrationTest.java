@@ -112,7 +112,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String path = Objects.requireNonNullElse(question.accountName(), "my-group");
         return new Answer.Confirmed(
                 new GitLabConfig(question.serverUrl(), 42L, null),
-                new TokenCheck.Account("42", path, AccountType.ORG),
+                new TokenCheck.Account(path, AccountType.ORG),
                 List.of());
     }
 

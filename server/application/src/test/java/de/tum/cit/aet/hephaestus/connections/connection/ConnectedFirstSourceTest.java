@@ -34,7 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 class ConnectedFirstSourceTest extends BaseUnitTest {
     private static final String SERVER = "https://gitlab.example.com";
     private static final GitLabConfig GROUP = new GitLabConfig(SERVER, 42L, null);
-    private static final Account ACCOUNT = new Account("42", "renamed-group", AccountType.ORG);
+    private static final Account ACCOUNT = new Account("renamed-group", AccountType.ORG);
 
     @Mock
     private FirstSourceRules rules;

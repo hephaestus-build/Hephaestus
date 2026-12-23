@@ -53,9 +53,7 @@ class TokenChecksTest extends BaseUnitTest {
 
     private static Answer.Confirmed confirmed(long group) {
         return new Answer.Confirmed(
-                new GitLabConfig(SERVER, group, null),
-                new Account(Long.toString(group), "renamed-group", AccountType.ORG),
-                List.of());
+                new GitLabConfig(SERVER, group, null), new Account("renamed-group", AccountType.ORG), List.of());
     }
 
     private ReconnectSource reconnect(Disconnected... candidates) {

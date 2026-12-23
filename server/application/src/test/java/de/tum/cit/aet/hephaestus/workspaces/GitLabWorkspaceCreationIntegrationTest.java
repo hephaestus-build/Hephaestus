@@ -109,7 +109,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         String id = Objects.requireNonNullElse(question.accountId(), "42");
         return new Answer.Confirmed(
                 new GitLabConfig(question.serverUrl(), Long.valueOf(id), null),
-                new TokenCheck.Account(id, path, AccountType.ORG),
+                new TokenCheck.Account(path, AccountType.ORG),
                 List.of());
     }
 
@@ -278,8 +278,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                     boolean byId = "42".equals(call.<Question>getArgument(0).accountId());
                     return new Answer.Confirmed(
                             new GitLabConfig(DEFAULT_INSTANCE, byId ? 42L : 99L, null),
-                            new TokenCheck.Account(
-                                    byId ? "42" : "99", byId ? "renamed-group" : "my-group", AccountType.ORG),
+                            new TokenCheck.Account(byId ? "renamed-group" : "my-group", AccountType.ORG),
                             List.of());
                 })
                 .when(fixtureGitLabGroups)
@@ -337,7 +336,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         // The connection reads its tool from the settings, after the workspace is stored.
         ConnectionConfig unusable = mock(ConnectionConfig.class);
         when(unusable.kind()).thenThrow(new InvalidInputException("The connection fails"));
-        doReturn(new Answer.Confirmed(unusable, new TokenCheck.Account("42", "my-group", AccountType.ORG), List.of()))
+        doReturn(new Answer.Confirmed(unusable, new TokenCheck.Account("my-group", AccountType.ORG), List.of()))
                 .when(fixtureGitLabGroups)
                 .check(any());
 

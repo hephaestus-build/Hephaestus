@@ -47,7 +47,7 @@ public class GitLabTokenValidationService {
     static final String NEXT_PAGE_HEADER = "X-Next-Page";
     private static final String AUTH_LOST =
             "GitLab does not accept this token. Check that you copied all of it and that it has not expired, then try again.";
-    private static final String FORBIDDEN =
+    static final String FORBIDDEN =
             "This token does not have enough rights in GitLab. Create a token with the api scope, then try again.";
     private static final String TOKEN_UNCHECKED = "GitLab did not answer the token check. Try again in a moment.";
     private static final String GROUPS_UNAVAILABLE =

@@ -210,8 +210,7 @@ class GitHubTokenCheckTest extends BaseUnitTest {
     @CsvSource({"Organization, ORG", "User, USER"})
     void shouldTakeTheTypeOfTheNamedAccountFromGitHub(String type, AccountType expected) {
         assertThat(checkAccount(HttpStatus.OK, "{\"id\":42,\"type\":\"" + type + "\"}"))
-                .isEqualTo(new Answer.Confirmed(
-                        new GitHubPatConfig(null), new Account("42", "octo", expected), List.of()));
+                .isEqualTo(new Answer.Confirmed(new GitHubPatConfig(null), new Account("octo", expected), List.of()));
 
         assertThat(asked).containsExactly("/users/octo");
     }
@@ -231,7 +230,7 @@ class GitHubTokenCheckTest extends BaseUnitTest {
 
     /** A replacement asks for the account of the token, and a new workspace for the named one. */
     @Test
-    void shouldGiveTheSameAnswerForAReplacementAndForANewWorkspace() {
+    void shouldSayTheSameOfATokenThatGitHubDoesNotAcceptForAReplacementAndForANewWorkspace() {
         answers.put("/user", answer(HttpStatus.UNAUTHORIZED, "{}"));
 
         assertThat(checkAccount(HttpStatus.UNAUTHORIZED, "{}"))

@@ -158,7 +158,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         when(gitlabCheck.check(question))
                 .thenReturn(new Answer.Confirmed(
                         new GitLabConfig("https://gitlab.com", 200L, null),
-                        new TokenCheck.Account("200", "group", AccountType.ORG),
+                        new TokenCheck.Account("group", AccountType.ORG),
                         List.of()));
         Connection saved = newConnection(99L, workspaceId, IntegrationKind.GITLAB, ConnectionState.ACTIVE);
         when(admin.createInlineConnection(workspaceId, IntegrationKind.GITLAB, reconnect, 42L))

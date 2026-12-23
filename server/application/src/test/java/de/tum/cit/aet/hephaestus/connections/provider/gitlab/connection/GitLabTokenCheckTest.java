@@ -142,9 +142,7 @@ class GitLabTokenCheckTest extends BaseUnitTest {
 
         assertThat(check.check(named(null, "team/sub")))
                 .isEqualTo(new Answer.Confirmed(
-                        new GitLabConfig(OWN_SERVER, 42L, null),
-                        new Account("42", "team/Sub", AccountType.ORG),
-                        List.of()));
+                        new GitLabConfig(OWN_SERVER, 42L, null), new Account("team/Sub", AccountType.ORG), List.of()));
     }
 
     /** The path can belong to another group since the person chose, so only the ID is asked for. */
@@ -155,8 +153,8 @@ class GitLabTokenCheckTest extends BaseUnitTest {
         assertThat(check.check(named("42", "team")))
                 .isInstanceOfSatisfying(
                         Answer.Confirmed.class,
-                        confirmed -> assertThat(confirmed.account())
-                                .isEqualTo(new Account("42", "renamed", AccountType.ORG)));
+                        confirmed ->
+                                assertThat(confirmed.account()).isEqualTo(new Account("renamed", AccountType.ORG)));
     }
 
     @Test
@@ -278,7 +276,7 @@ class GitLabTokenCheckTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "401, does not accept this token",
-        "403, cannot read the GitLab group",
+        "403, Create a token with the api scope",
         "404, cannot read the GitLab group",
     })
     void shouldSayWhyATokenIsRefused(int answered, String reason) {
@@ -287,14 +285,21 @@ class GitLabTokenCheckTest extends BaseUnitTest {
         assertRefused(reason);
     }
 
-    /** A replacement asks by the ID, and a new workspace by the path.. */
-    @Test
-    void shouldGiveTheSameAnswerForAReplacementAndForANewWorkspace() {
-        answer(HttpStatus.UNAUTHORIZED, "{}");
+    /**
+     * A replacement and a reconnect ask by the ID, and a new workspace by the path. A 404 is about the group, so there
+     * each has its own sentence.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "UNAUTHORIZED, GitLab does not accept this token.",
+        "FORBIDDEN, This token does not have enough rights in GitLab. Create a token with the api scope",
+    })
+    void shouldSayTheSameOfARefusedTokenForAReplacementAndForANewWorkspace(HttpStatus refusal, String reason) {
+        answer(refusal, "{}");
 
-        assertThat(check.check(named(null, "group")))
-                .isInstanceOf(Answer.Refused.class)
-                .isEqualTo(check());
+        assertRefused(reason);
+        assertThat(check.check(named(null, "group"))).isEqualTo(check());
+        assertThat(check.check(named(null, "group", 11L))).isEqualTo(check());
     }
 
     @ParameterizedTest

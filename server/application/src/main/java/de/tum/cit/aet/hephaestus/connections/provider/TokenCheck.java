@@ -24,7 +24,7 @@ public interface TokenCheck {
      * @param accountName the login or path of the account that the token must reach, or null if nobody named one. If the
      *     ID is known too, it decides, because the name can belong to another account since then
      * @param monitored the provider's IDs of the repositories that the workspace monitors and that are available now. If
-     *     there are any, the token must read at least one of them
+     *     there are any, the token must read enough of them to show that it has access. The tool says how many that is
      * @param chosen the provider's IDs of the repositories that a person chose. The token must read each of them, and
      *     each must belong to the account
      */
@@ -76,13 +76,8 @@ public interface TokenCheck {
         }
     }
 
-    /**
-     * An account as the provider reports it now.
-     *
-     * @param id the provider's ID
-     * @param name its login or path
-     */
-    record Account(String id, String name, AccountType type) {}
+    /** An account as the provider reports it now, with its login or path. */
+    record Account(String name, AccountType type) {}
 
     /** A repository as the provider reports it now. */
     record Repository(long nativeId, String fullPath) {

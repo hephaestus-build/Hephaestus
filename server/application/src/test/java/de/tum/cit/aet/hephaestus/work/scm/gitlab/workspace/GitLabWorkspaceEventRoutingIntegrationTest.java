@@ -434,7 +434,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private static Answer confirmed(TokenCheck.Repository... chosen) {
         return new Answer.Confirmed(
                 new GitLabConfig(SERVER_URL, GROUP_ID, null),
-                new TokenCheck.Account(Long.toString(GROUP_ID), GROUP, AccountType.ORG),
+                new TokenCheck.Account(GROUP, AccountType.ORG),
                 List.of(chosen));
     }
 

@@ -116,8 +116,7 @@ class GitHubTokenCheck implements TokenCheck {
         if (account == null || account.id() <= 0 || account.type() == null) return UNANSWERED;
         // GitHub's own type. A person stored as an organization would keep their name after their erasure.
         AccountType type = "Organization".equals(account.type()) ? AccountType.ORG : AccountType.USER;
-        return new Answer.Confirmed(
-                new GitHubPatConfig(null), new TokenCheck.Account(Long.toString(account.id()), login, type), List.of());
+        return new Answer.Confirmed(new GitHubPatConfig(null), new TokenCheck.Account(login, type), List.of());
     }
 
     /**

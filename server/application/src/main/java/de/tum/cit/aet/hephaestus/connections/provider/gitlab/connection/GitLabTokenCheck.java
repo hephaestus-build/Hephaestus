@@ -98,14 +98,16 @@ public class GitLabTokenCheck implements TokenCheck {
             return new Answer.Confirmed(
                     new GitLabConfig(question.serverUrl(), id, null),
                     // GitLab answered for a group, never for a person.
-                    new Account(id.toString(), path, AccountType.ORG),
+                    new Account(path, AccountType.ORG),
                     chosen);
         } catch (RuntimeException failure) {
             return switch (replyTo(failure)) {
                 case ProviderReply.AuthLost _ ->
                     new Answer.Refused(
                             "GitLab does not accept this token. Check that you copied all of it and that it has not expired.");
-                case ProviderReply.Forbidden _, ProviderReply.NotFound _ -> new Answer.Refused(unreadable);
+                // GitLab answers 404 for a group that the token may not see, and 403 for a token without the scope.
+                case ProviderReply.Forbidden _ -> new Answer.Refused(GitLabTokenValidationService.FORBIDDEN);
+                case ProviderReply.NotFound _ -> new Answer.Refused(unreadable);
                 case ProviderReply.Throttled limit ->
                     new Answer.Unanswered("GitLab limits requests and did not confirm this token", limit);
                 case ProviderReply reply -> {
