@@ -227,7 +227,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry("base", "shared PostgreSQL, HTTP, security, review fixtures and application acceptance context"),
             Map.entry(
                     "gitlab-workspace-creation",
-                    "real workspace creation and purge, persisted group identity and endpoint validation with only the provider group confirmation controlled"),
+                    "real workspace creation and purge, persisted group identity and endpoint validation with only the answers of GitLab to the group confirmation and to the setup requests controlled"),
             Map.entry(
                     "erasure-recovery",
                     "real production recovery, manifest binding and lifecycle ordering before scheduler and consumer startup"),

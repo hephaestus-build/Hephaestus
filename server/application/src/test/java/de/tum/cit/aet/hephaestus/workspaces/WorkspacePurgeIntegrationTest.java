@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -92,6 +93,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** The spy of the class has no use here: with it, GitLabWorkspaceCreationIntegrationTest shares this context. */
+@MockitoSpyBean(types = ScmServerEndpointPolicy.class)
 class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final List<String> HISTORY_STORES = List.of(
             "connection_audit",
