@@ -458,7 +458,7 @@ describe("the setup summary", () => {
 					kind: "GITHUB",
 					displayName: "GitHub",
 					nextAction: "SYNC",
-					appInstallation: false,
+					managedAtProvider: false,
 					credentialsStored: true,
 					connectionId: 3,
 					connectionState: "ACTIVE",

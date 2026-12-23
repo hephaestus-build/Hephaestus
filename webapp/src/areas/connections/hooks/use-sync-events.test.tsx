@@ -354,7 +354,7 @@ describe("useSyncEvents", () => {
 				{
 					kind: "OUTLINE",
 					nextAction: "SYNC",
-					appInstallation: false,
+					managedAtProvider: false,
 					credentialsStored: true,
 					connectionId: CONNECTION_ID,
 					displayName: "Outline",
@@ -362,7 +362,7 @@ describe("useSyncEvents", () => {
 				{
 					kind: "SLACK",
 					nextAction: "SYNC",
-					appInstallation: false,
+					managedAtProvider: false,
 					credentialsStored: true,
 					connectionId: 99,
 					displayName: "Slack",
@@ -529,7 +529,7 @@ describe("repository reads after a resources hint", () => {
 				{
 					kind: "GITLAB",
 					nextAction: "SYNC",
-					appInstallation: false,
+					managedAtProvider: false,
 					credentialsStored: true,
 					connectionId: CONNECTION_ID,
 					displayName: "GitLab",

@@ -36,13 +36,13 @@ public record IntegrationCatalogEntryDTO(
         @NonNull
         @Schema(
                 description =
-                        "Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages")
-        Boolean appInstallation,
+                        "Whether the provider manages the access of the connection that this entry names, so an admin changes it there")
+        Boolean managedAtProvider,
 
         @NonNull
         @Schema(
                 description =
-                        "Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none")
+                        "Whether a credential is stored for the connection that this entry names. A connection that the provider manages has none")
         Boolean credentialsStored,
 
         @Schema(description = "The problem that an admin acts on first; absent when nothing is wrong") @Nullable

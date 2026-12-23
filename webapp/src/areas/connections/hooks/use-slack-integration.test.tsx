@@ -16,7 +16,7 @@ const activeSlack = {
 	kind: "SLACK",
 	displayName: "Slack",
 	nextAction: "SYNC",
-	appInstallation: false,
+	managedAtProvider: false,
 	credentialsStored: true,
 	connectionId: 7,
 	connectionState: "ACTIVE",

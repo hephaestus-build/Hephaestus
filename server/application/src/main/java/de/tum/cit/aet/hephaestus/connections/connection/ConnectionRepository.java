@@ -78,8 +78,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             Map<ConnectionProblemType, ReportedProblem> reported,
             @Nullable Instant eraseAfter,
             long lifecycleGeneration) {
-        /** Whether the connection runs on an installation of the provider's app, and not on a stored credential. */
-        public boolean appInstallation() {
+        /** Whether the provider manages the access, as for an installation of its app, and no credential is stored. */
+        public boolean managedAtProvider() {
             return config.credentialUse() == CredentialUse.IDENTITY;
         }
 

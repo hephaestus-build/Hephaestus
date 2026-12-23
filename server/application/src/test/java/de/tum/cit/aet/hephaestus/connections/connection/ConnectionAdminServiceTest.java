@@ -410,11 +410,13 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.GITHUB, true)));
 
         offer(IntegrationKind.GITHUB);
-        assertThat(service.catalog(1L))
-                .singleElement()
-                .extracting(IntegrationCatalogEntryDTO::disconnectEffects)
-                .isEqualTo(
-                        new DisconnectEffectsDTO(List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+        assertThat(service.catalog(1L)).singleElement().satisfies(entry -> {
+            assertThat(entry.managedAtProvider()).isTrue();
+            assertThat(entry.credentialsStored()).isFalse();
+            assertThat(entry.disconnectEffects())
+                    .isEqualTo(new DisconnectEffectsDTO(
+                            List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+        });
     }
 
     /** A tool that is turned off has no sync runner and no strategy, so the server refuses the sync and the disconnect. */

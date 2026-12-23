@@ -164,7 +164,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 		kind,
 		displayName: label,
 		nextAction: "SYNC",
-		appInstallation: false,
+		managedAtProvider: false,
 		credentialsStored: true,
 		connectionId: 7,
 		connectionState: "ACTIVE",

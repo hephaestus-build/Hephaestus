@@ -141,7 +141,7 @@ function ScmIntegrationPage() {
 		}
 	}
 	const cleanupId = cleanupConnection ?? scm.cleanupConnectionId;
-	const { kind, label, hasConnection, isConnectionActive, isAppInstallationWorkspace } = scm;
+	const { kind, label, hasConnection, isConnectionActive, isManagedAtProvider } = scm;
 	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
 
 	// A Retry holds what the reads showed, never the actions: a sync or cancel answers while it runs.
@@ -152,7 +152,7 @@ function ScmIntegrationPage() {
 			connectionId,
 			label,
 			header: headerReads,
-			isAppInstallationWorkspace,
+			isManagedOnGitHub: isManagedAtProvider && kind === "GITHUB",
 			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
 		},
 		scm.syncHeaderRetry,
@@ -174,7 +174,7 @@ function ScmIntegrationPage() {
 				key={shownHeader.connectionId}
 				label={shownHeader.label}
 				actions={
-					shownHeader.isAppInstallationWorkspace ? (
+					shownHeader.isManagedOnGitHub ? (
 						<a
 							href="https://github.com/settings/installations"
 							target="_blank"
@@ -199,7 +199,7 @@ function ScmIntegrationPage() {
 
 			{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_TOKEN_HEADING_ID} />}
 
-			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isAppInstallationWorkspace && (
+			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isManagedAtProvider && (
 				<WorkspaceScmTokenSettings
 					key={`${slug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.canReconnectGitLab}`}
 					{...scm.tokenSettingsProps}
@@ -229,7 +229,7 @@ function ScmIntegrationPage() {
 
 			{scm.followsGitLabGroup && <WorkspaceGitLabProjectSelection {...scm.projectSelectionProps} />}
 
-			{isConnectionActive && !isAppInstallationWorkspace && (
+			{isConnectionActive && !isManagedAtProvider && (
 				<WorkspaceRepositoriesSettings {...scm.repositoriesSettingsProps} />
 			)}
 

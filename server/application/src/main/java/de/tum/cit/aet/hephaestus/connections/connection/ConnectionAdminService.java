@@ -138,7 +138,7 @@ public class ConnectionAdminService {
     }
 
     private IntegrationCatalogEntryDTO catalogEntry(IntegrationKind kind, @Nullable SummaryRow row, boolean erasing) {
-        boolean app = row != null && row.appInstallation();
+        boolean managed = row != null && row.managedAtProvider();
         var noAction = erasing ? IntegrationNoActionReason.ERASING : noActionReason(kind, row);
         return new IntegrationCatalogEntryDTO(
                 kind,
@@ -147,8 +147,8 @@ public class ConnectionAdminService {
                 noAction,
                 row == null ? null : row.id(),
                 row == null ? null : row.state(),
-                app,
-                row != null && !app && row.credentialPresent(),
+                managed,
+                row != null && !managed && row.credentialPresent(),
                 row == null ? null : ConnectionProblemDTO.from(row.problem()),
                 row == null ? null : disconnectEffects(row),
                 row == null ? null : row.eraseAfter(),
@@ -159,7 +159,7 @@ public class ConnectionAdminService {
     private @Nullable DisconnectEffectsDTO disconnectEffects(SummaryRow row) {
         boolean ended = row.state() == ConnectionState.DISCONNECTED;
         if (ended && row.eraseAfter() == null) return null;
-        return erasures.effects(row.kind(), ended, row.appInstallation())
+        return erasures.effects(row.kind(), ended, row.managedAtProvider())
                 .map(DisconnectEffectsDTO::from)
                 .orElse(null);
     }
