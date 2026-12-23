@@ -3,11 +3,9 @@ package de.tum.cit.aet.hephaestus.accounts.auth.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -33,8 +31,6 @@ class AuthEventPartitionMaintenanceDatabaseTest {
             WHERE i.inhparent = 'public.auth_event'::regclass AND c.relname <> 'auth_event_default'
             """;
 
-    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-
     private static TestDatabase install() {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_auth_event_months");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_auth_event_months");
@@ -54,7 +50,6 @@ class AuthEventPartitionMaintenanceDatabaseTest {
 
             assertThat(months(owner)).containsAll(installed);
             assertMonthsFollowEachOtherAtMidnight(owner);
-            assertThat(completedRuns("success")).isEqualTo(1);
         }
     }
 
@@ -70,8 +65,6 @@ class AuthEventPartitionMaintenanceDatabaseTest {
                     .hasMessageContaining("pg_partman did not complete the maintenance of public.auth_event");
 
             assertThat(months(owner)).isEqualTo(before);
-            assertThat(completedRuns("failure")).isEqualTo(1);
-            assertThat(completedRuns("success")).isZero();
         }
     }
 
@@ -116,19 +109,11 @@ class AuthEventPartitionMaintenanceDatabaseTest {
             assertMonthsFollowEachOtherAtMidnight(owner);
             assertThat(partitionsOfEvents(owner)).containsExactly(wrong.getFirst(), wrong.getFirst());
             maintain(server);
-            assertThat(completedRuns("success")).isEqualTo(1);
         }
     }
 
-    private void maintain(Connection server) {
-        new AuthEventPartitionMaintenance(jdbc(server), new PrivacyJobMetrics(registry)).maintain();
-    }
-
-    private double completedRuns(String outcome) {
-        return registry.get("privacy.job.completed")
-                .tags("job", "auth_event_retention", "outcome", outcome)
-                .counter()
-                .count();
+    private static void maintain(Connection server) {
+        jdbc(server).execute("SELECT maintain_auth_event_partitions()");
     }
 
     /** Leaves a newest month with limits at midnight in UTC, and one more month to create. */

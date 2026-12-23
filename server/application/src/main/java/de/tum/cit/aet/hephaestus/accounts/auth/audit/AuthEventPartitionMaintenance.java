@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -26,11 +25,11 @@ public class AuthEventPartitionMaintenance {
 
     private static final Logger log = LoggerFactory.getLogger(AuthEventPartitionMaintenance.class);
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AuthEventRepository repository;
     private final PrivacyJobMetrics metrics;
 
-    public AuthEventPartitionMaintenance(JdbcTemplate jdbcTemplate, PrivacyJobMetrics metrics) {
-        this.jdbcTemplate = jdbcTemplate;
+    public AuthEventPartitionMaintenance(AuthEventRepository repository, PrivacyJobMetrics metrics) {
+        this.repository = repository;
         this.metrics = metrics;
     }
 
@@ -38,7 +37,7 @@ public class AuthEventPartitionMaintenance {
     @SchedulerLock(name = "auth-event-partition-maintenance", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     public void maintain() {
         try {
-            jdbcTemplate.execute("SELECT maintain_auth_event_partitions()");
+            repository.maintainPartitions();
         } catch (RuntimeException e) {
             metrics.record(Job.AUTH_EVENT_RETENTION, Outcome.FAILURE);
             log.error("auth.audit: partition maintenance of auth_event failed; the PostgreSQL log names the cause");
