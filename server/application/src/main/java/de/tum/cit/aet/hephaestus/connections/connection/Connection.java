@@ -494,14 +494,6 @@ public class Connection {
         setCredentials(null, converter);
     }
 
-    /** Re-encrypts the same credential under the active key; the stored value and its generation stay. */
-    void reencryptCredentials(CredentialBundle bundle, CredentialBundleConverter converter) {
-        this.credentialsEncrypted = converter.encrypt(bundle, encryptionContext());
-        this.credentialsAlg = CredentialBundleConverter.ALGORITHM_TAG;
-        this.credentialsKeyVersion = converter.activeKeyVersion();
-        this.credentialsReencryptionFailedAt = null;
-    }
-
     /** What this row authorizes as it was loaded. {@link ConnectionLocks#hold} compares it with the stored row. */
     public ConnectionFencingToken fencingToken() {
         return new ConnectionFencingToken(getId(), kind, lifecycleGeneration, credentialsGeneration);
@@ -560,7 +552,7 @@ public class Connection {
         @Nullable
         Integer getKeyVersion();
 
-        /** Only {@link Connection#credentialOf} reads this. */
+        /** Only {@link Connection#encryptionContextOf} reads this. */
         String getCredentialsAssociatedData();
     }
 
@@ -582,13 +574,17 @@ public class Connection {
 
     static CredentialBundle credentialOf(
             StoredCredential stored, IntegrationKind kind, CredentialBundleConverter converter) {
-        var context = EncryptionContext.forConnectionCredentials(
+        return converter.decrypt(
+                stored.getCiphertext(), encryptionContextOf(stored, kind.name()), stored.getKeyVersion());
+    }
+
+    static EncryptionContext encryptionContextOf(StoredCredential stored, String kind) {
+        return EncryptionContext.forConnectionCredentials(
                 stored.getWorkspaceId(), kind, stored.getCredentialsAssociatedData());
-        return converter.decrypt(stored.getCiphertext(), context, stored.getKeyVersion());
     }
 
     private EncryptionContext encryptionContext() {
-        return EncryptionContext.forConnectionCredentials(workspaceId, kind, credentialsAssociatedData);
+        return EncryptionContext.forConnectionCredentials(workspaceId, kind.name(), credentialsAssociatedData);
     }
 
     /**

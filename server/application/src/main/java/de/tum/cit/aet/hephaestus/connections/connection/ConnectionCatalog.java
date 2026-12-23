@@ -40,7 +40,7 @@ public class ConnectionCatalog {
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
         var selected = new EnumMap<IntegrationKind, SummaryRow>(IntegrationKind.class);
-        var rows = connectionRepository.findSummaryRows(workspaceId);
+        var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
         for (var row : rows) {
             selected.merge(row.kind(), row, BinaryOperator.maxBy(SHOWN_FIRST));
         }
@@ -120,7 +120,7 @@ public class ConnectionCatalog {
 
     @Transactional(readOnly = true)
     public List<ConnectionSummaryDTO> listForWorkspace(long workspaceId) {
-        return connectionRepository.findSummaryRows(workspaceId).stream()
+        return connectionRepository.findSummaryRows(workspaceId, tools.readableKinds()).stream()
                 .map(row -> ConnectionSummaryDTO.from(row, problem(workspaceId, row.problem())))
                 .toList();
     }

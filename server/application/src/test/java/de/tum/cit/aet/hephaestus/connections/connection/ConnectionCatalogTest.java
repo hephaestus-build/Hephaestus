@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
@@ -97,7 +98,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Map.of(),
                 null,
                 2L);
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(removed, live));
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(removed, live));
 
         offer(IntegrationKind.GITHUB);
         assertThat(catalog.catalog(1L))
@@ -141,7 +142,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
     void catalogShowsWhenTheDataOfARemovedConnectionIsErased() {
         var eraseAfter = Instant.EPOCH.plusSeconds(7);
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        when(connectionRepository.findSummaryRows(1L))
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
                 .thenReturn(List.of(removed(8, IntegrationKind.SLACK, eraseAfter)));
 
         offer(IntegrationKind.SLACK);
@@ -173,7 +174,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
 
         offer(IntegrationKind.SLACK);
         for (var rows : List.of(List.of(teamA, teamB), List.of(teamB, teamA))) {
-            when(connectionRepository.findSummaryRows(1L)).thenReturn(rows);
+            when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(rows);
             assertThat(catalog.catalog(1L))
                     .singleElement()
                     .extracting(
@@ -191,7 +192,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
         when(erasures.isDue(due)).thenReturn(true);
         when(tools.connectableKinds())
                 .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.OUTLINE));
-        when(connectionRepository.findSummaryRows(1L))
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
                 .thenReturn(List.of(
                         removed(8, IntegrationKind.GITLAB, due),
                         // A later connection of the same tool. Its data is gone.
@@ -214,7 +215,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
         var due = Instant.EPOCH.plusSeconds(7);
         lenient().when(erasures.isDue(due)).thenReturn(true);
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
-        when(connectionRepository.findSummaryRows(1L))
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
                 .thenReturn(List.of(
                         removed(8, IntegrationKind.GITLAB, due), row(IntegrationKind.GITLAB, ConnectionState.ACTIVE)));
 
@@ -261,7 +262,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Map.of(),
                 null,
                 2L);
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(removed));
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(removed));
 
         run(IntegrationKind.GITLAB);
         assertThat(catalog.catalog(1L))
@@ -310,7 +311,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Map.of(),
                 null,
                 6L);
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(older, latest));
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(older, latest));
 
         offer(IntegrationKind.GITLAB);
         assertThat(catalog.catalog(1L))
@@ -346,7 +347,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Test
     void catalogNamesNothingToDoAtTheProviderForAnAppInstallation() {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.GITHUB, true)));
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
+                .thenReturn(List.of(active(IntegrationKind.GITHUB, true)));
 
         offer(IntegrationKind.GITHUB);
         assertThat(catalog.catalog(1L)).singleElement().satisfies(entry -> {
@@ -362,7 +364,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Test
     void catalogOffersNothingForAnActiveConnectionThatIsTurnedOff() {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.SLACK, false)));
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
+                .thenReturn(List.of(active(IntegrationKind.SLACK, false)));
 
         assertThat(catalog.catalog(1L)).singleElement().satisfies(entry -> {
             assertThat(entry.nextAction()).isEqualTo(IntegrationNextAction.NONE);
@@ -374,7 +377,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Test
     void catalogOffersTheSyncOfASourceThatNoAdminCanConnectAnyMore() {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.GITHUB, false)));
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
+                .thenReturn(List.of(active(IntegrationKind.GITHUB, false)));
 
         run(IntegrationKind.GITHUB);
         assertThat(catalog.catalog(1L))
@@ -385,7 +389,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Test
     void catalogOffersToConnectAnIntegrationThatTheInstanceOffers() {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of());
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of());
 
         offer(IntegrationKind.SLACK);
         assertThat(catalog.catalog(1L))
@@ -396,7 +400,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Test
     void catalogOffersToReconnectOnlyASourceThatConnectsToTheSamePlaceAgain() {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
-        when(connectionRepository.findSummaryRows(1L))
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
                 .thenReturn(List.of(
                         row(IntegrationKind.GITHUB, ConnectionState.DISCONNECTED),
                         row(IntegrationKind.GITLAB, ConnectionState.DISCONNECTED)));
@@ -440,7 +444,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
 
     private IntegrationNextAction gitLabNextActionWith(ConnectionProblemType... problems) {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
-        when(connectionRepository.findSummaryRows(1L))
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
                 .thenReturn(List.of(row(IntegrationKind.GITLAB, ConnectionState.ACTIVE, problems)));
         offer(IntegrationKind.GITLAB);
         return catalog.catalog(1L).getFirst().nextAction();
@@ -518,7 +522,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Test
     void shouldReportAnUnreadableCredentialOnlyForAConnectionThatUsesOne() {
         Instant failed = Instant.EPOCH.plusSeconds(3);
-        when(connectionRepository.findSummaryRows(7L))
+        when(connectionRepository.findSummaryRows(eq(7L), anyCollection()))
                 .thenReturn(List.of(
                         new SummaryRow(
                                 11,
@@ -582,7 +586,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
     /** A project that is no longer monitored has no name, so an empty list is not the same as no list. */
     @Test
     void shouldNameTheProjectsOfAProblemThatTheWorkspaceStillMonitors() {
-        when(connectionRepository.findSummaryRows(7L))
+        when(connectionRepository.findSummaryRows(eq(7L), anyCollection()))
                 .thenReturn(List.of(gitLabWithoutWebhooksOf(41L, 42L), gitLabWithoutWebhooksOf(43L)));
         when(monitors.monitoredNames(7L, Set.of(41L, 42L))).thenReturn(List.of("team/api"));
         when(monitors.monitoredNames(7L, Set.of(43L))).thenReturn(List.of());

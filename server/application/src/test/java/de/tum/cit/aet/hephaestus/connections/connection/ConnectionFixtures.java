@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -13,10 +14,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -25,6 +28,35 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 public final class ConnectionFixtures {
     private ConnectionFixtures() {}
+
+    /**
+     * A connection of a tool whose settings this server does not have, as after a downgrade. No query that loads its
+     * settings works any more, also in other tests, so the caller ends with {@link #deleteUnreadable}.
+     *
+     * @param cleanupRequestedAt when its disconnect left something at the provider; null for an active connection
+     */
+    static long storeUnreadable(
+            JdbcTemplate jdbc,
+            ConnectionRepository connections,
+            long workspaceId,
+            @Nullable Instant cleanupRequestedAt) {
+        Long id = jdbc.queryForObject(
+                """
+                INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, config,
+                                        provider_resource_cleanup_requested_at)
+                VALUES (?, 'FIGMA', 'unreadable', ?, '{"mode":"FIGMA"}', ?) RETURNING id
+                """,
+                Long.class,
+                workspaceId,
+                cleanupRequestedAt == null ? "ACTIVE" : "DISCONNECTED",
+                cleanupRequestedAt == null ? null : Timestamp.from(cleanupRequestedAt));
+        assertThatThrownBy(connections::findAll).hasStackTraceContaining("InvalidTypeIdException");
+        return Objects.requireNonNull(id);
+    }
+
+    static void deleteUnreadable(JdbcTemplate jdbc, long workspaceId) {
+        jdbc.update("DELETE FROM connection WHERE workspace_id = ? AND kind = 'FIGMA'", workspaceId);
+    }
 
     /** A connection that its provider removed and whose data stays until {@code eraseAfter}. */
     public static void removeAndKeepData(Connection connection, Instant eraseAfter) {

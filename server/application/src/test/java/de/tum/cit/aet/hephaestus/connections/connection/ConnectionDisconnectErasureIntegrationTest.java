@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDisp
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstallationCredential;
@@ -41,12 +40,15 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -82,9 +84,6 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private ConnectionAuditRepository connectionAuditRepository;
-
-    @Autowired
     private CredentialBundleConverter credentialConverter;
 
     @Autowired
@@ -110,6 +109,18 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private WorkspaceLinkableConnections linkableConnections;
+
+    @Autowired
+    private WorkspaceConnectionSummaries summaries;
+
+    @Autowired
+    private ConnectionCatalog catalog;
+
+    @Autowired
+    private WorkspaceProviderResourceCleanup beforePurge;
+
+    @Autowired
+    private ConnectionPurgeContributor purge;
 
     @Autowired
     private ConnectionDataSweeper sweeper;
@@ -161,7 +172,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @AfterEach
     void dropBlockers() {
-        jdbcTemplate.update("DELETE FROM connection WHERE workspace_id = ? AND kind = 'FIGMA'", workspace.getId());
+        ConnectionFixtures.deleteUnreadable(jdbcTemplate, workspace.getId());
         schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON connection");
         schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON repository_to_monitor");
         schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON connection_audit");
@@ -490,15 +501,83 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldRecognizeTheActiveSourceWhileAnActiveConnectionOfAnotherToolCannotBeRead() {
-        storeUnreadableConnection(Duration.ofHours(1));
-        jdbcTemplate.update(
-                "UPDATE connection SET state = 'ACTIVE', provider_resource_cleanup_requested_at = NULL"
-                        + " WHERE workspace_id = ? AND kind = 'FIGMA'",
-                workspace.getId());
+        storeActiveUnreadableConnection();
 
         assertThat(connectionQuery.hasActiveSourceInstance(
                         workspace.getId(), IntegrationKind.GITHUB, "https://github.com"))
                 .isTrue();
+    }
+
+    @Test
+    void shouldListTheWorkspacesOfAMemberWhileAnActiveConnectionCannotBeRead() {
+        storeActiveUnreadableConnection();
+
+        assertThat(summaries.listings(List.of(workspace.getId())))
+                .hasEntrySatisfying(
+                        workspace.getId(),
+                        listing -> assertThat(listing.providerHosts()).containsExactly("github.com"));
+    }
+
+    @Test
+    void shouldShowTheIntegrationsWhileAConnectionCannotBeRead() {
+        storeActiveUnreadableConnection();
+
+        assertThat(catalog.catalog(workspace.getId()))
+                .filteredOn(entry -> Objects.equals(entry.connectionId(), connection.getId()))
+                .hasSize(1);
+        assertThat(catalog.listForWorkspace(workspace.getId())).hasSize(1);
+    }
+
+    /** What it installed at the provider is not known here, so a server that has the tool removes it later. */
+    @Test
+    void shouldPurgeAWorkspaceWhoseActiveConnectionCannotBeRead() {
+        long unreadable = storeActiveUnreadableConnection();
+        jdbcTemplate.update(
+                "UPDATE connection SET credentials_encrypted = '\\x01', credentials_key_version = 1"
+                        + " WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                unreadable);
+
+        beforePurge.removeBeforePurge(workspace.getId(), () -> true);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
+
+        assertThat(jdbcTemplate.queryForMap(
+                        "SELECT state, credentials_encrypted IS NULL AS released,"
+                                + " provider_resource_cleanup_requested_at IS NOT NULL AS removal_requested"
+                                + " FROM connection WHERE workspace_id = ? AND id = ?",
+                        workspace.getId(),
+                        unreadable))
+                .containsExactlyInAnyOrderEntriesOf(
+                        Map.of("state", "DISCONNECTED", "released", true, "removal_requested", true));
+        assertThat(connectionRepository
+                        .findById(connection.getId())
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ConnectionState.DISCONNECTED);
+    }
+
+    @Test
+    void shouldKeepOnlyTheUnrecordedRemovalsOfEndedConnectionsThatCannotBeRead() {
+        long recorded = ConnectionFixtures.storeUnreadable(
+                jdbcTemplate, connectionRepository, workspace.getId(), Instant.now());
+        jdbcTemplate.update(
+                "UPDATE connection SET provider_resource_cleanup_recorded_for_generation = lifecycle_generation"
+                        + " WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                recorded);
+        long unrecorded = ConnectionFixtures.storeUnreadable(
+                jdbcTemplate, connectionRepository, workspace.getId(), Instant.now());
+
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
+
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM connection WHERE workspace_id = ? AND kind = 'FIGMA'"
+                                + " AND provider_resource_cleanup_requested_at IS NOT NULL",
+                        Long.class,
+                        workspace.getId()))
+                .containsExactly(unrecorded);
     }
 
     /** An older server reconnects without clearing the date. */
@@ -517,8 +596,6 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldEraseLocallyAndRetainTheFenceWhenTheProviderCannotConfirmRemoval() {
-        var purge = new ConnectionPurgeContributor(
-                connectionRepository, connectionAuditRepository, connectionLifecycle, erasures, removals, strategies);
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
         Connection erased = connectionRepository.findById(connection.getId()).orElseThrow();
@@ -740,15 +817,16 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         Objects.requireNonNull(removals.getIfAvailable()).expire();
     }
 
-    /** A disconnected connection of a tool whose settings this server does not have, so it cannot load the row. */
     private void storeUnreadableConnection(Duration age) {
-        jdbcTemplate.update(
-                "INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, config,"
-                        + " provider_resource_cleanup_requested_at)"
-                        + " VALUES (?, 'FIGMA', 'unreadable', 'DISCONNECTED', '{\"mode\":\"FIGMA\"}', ?)",
+        ConnectionFixtures.storeUnreadable(
+                jdbcTemplate,
+                connectionRepository,
                 workspace.getId(),
-                Timestamp.from(Instant.now().minus(age)));
-        assertThatThrownBy(connectionRepository::findAll).hasStackTraceContaining("InvalidTypeIdException");
+                Instant.now().minus(age));
+    }
+
+    private long storeActiveUnreadableConnection() {
+        return ConnectionFixtures.storeUnreadable(jdbcTemplate, connectionRepository, workspace.getId(), null);
     }
 
     private void expireTeardownRequest(Connection target, Duration age) {

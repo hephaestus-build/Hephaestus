@@ -5,26 +5,31 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SettingsRow;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections.LinkableConnection;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
 
+    private static final Set<IntegrationKind> KINDS =
+            Set.of(IntegrationKind.GITHUB, IntegrationKind.SLACK, IntegrationKind.OUTLINE);
+
     @Mock
     private ConnectionRepository connections;
 
+    @Mock
+    private IntegrationCatalog tools;
+
     @Test
     void slackAndOutlineConnectionsAreLinkableAndSourceConnectionsAreNot() {
-        when(connections.findSettingsRows(
-                        1L, List.of(IntegrationKind.GITHUB, IntegrationKind.SLACK, IntegrationKind.OUTLINE)))
+        when(tools.readableKinds()).thenReturn(KINDS);
+        when(connections.findSettingsRows(1L, KINDS))
                 .thenReturn(List.of(
                         new SettingsRow(
                                 7L,
@@ -48,12 +53,7 @@ class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
                                 "team",
                                 null)));
 
-        var settings = List.of(
-                new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_APP", GitHubAppConfig.class),
-                new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_PAT", GitHubPatConfig.class),
-                new ConnectionSettingsType(IntegrationKind.SLACK, "SLACK", SlackConfig.class),
-                new ConnectionSettingsType(IntegrationKind.OUTLINE, "OUTLINE", OutlineConfig.class));
-        assertThat(new WorkspaceLinkableConnectionsAdapter(connections, settings).of(1L))
+        assertThat(new WorkspaceLinkableConnectionsAdapter(connections, tools).of(1L))
                 .containsExactly(
                         new LinkableConnection(
                                 8L,

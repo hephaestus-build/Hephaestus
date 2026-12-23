@@ -15,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class WorkspaceConnectionSummariesAdapter implements WorkspaceConnectionSummaries {
     private final ConnectionRepository connectionRepository;
+    private final IntegrationCatalog tools;
 
-    WorkspaceConnectionSummariesAdapter(ConnectionRepository connectionRepository) {
+    WorkspaceConnectionSummariesAdapter(ConnectionRepository connectionRepository, IntegrationCatalog tools) {
         this.connectionRepository = connectionRepository;
+        this.tools = tools;
     }
 
     @Override
@@ -26,7 +28,7 @@ class WorkspaceConnectionSummariesAdapter implements WorkspaceConnectionSummarie
             return Map.of();
         }
         List<ConnectionRepository.WorkspaceConfigRow> active =
-                connectionRepository.findActiveWorkspaceConfigs(workspaceIds);
+                connectionRepository.findActiveWorkspaceConfigs(workspaceIds, tools.readableKinds());
         var sourceKinds = new HashMap<Long, IntegrationKind>();
         var linkHosts = new HashMap<Long, Set<String>>();
         for (var row : active) {

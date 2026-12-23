@@ -110,9 +110,9 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             FROM Connection c
             """;
 
-    /** Fails if this server cannot read the settings of one of the connections. */
-    @Query(SELECT_SUMMARY + "WHERE c.workspaceId = :workspaceId ORDER BY c.id")
-    List<SummaryRow> findSummaryRows(@Param("workspaceId") long workspaceId);
+    /** Fails if this server cannot read the settings of one of the connections, so it names the tools. */
+    @Query(SELECT_SUMMARY + "WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds ORDER BY c.id")
+    List<SummaryRow> findSummaryRows(long workspaceId, Collection<IntegrationKind> kinds);
 
     @Query(SELECT_SUMMARY + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind ORDER BY c.id")
     List<SummaryRow> findSummaryRows(long workspaceId, IntegrationKind kind);
@@ -129,9 +129,20 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                 .findFirst();
     }
 
+    /** A credential that the key replacement holds. It needs nothing that this server may not know. */
+    interface CredentialToRotate extends Connection.StoredCredential {
+        long getId();
+
+        /** Text, because {@link IntegrationKind} may not have the tool of the row. */
+        String getKind();
+    }
+
     @WorkspaceAgnostic("Rotates credentials across all workspaces")
     @Query(value = """
-                    SELECT id FROM connection
+                    SELECT id, workspace_id AS "workspaceId", kind, credentials_encrypted AS "ciphertext",
+                           credentials_key_version AS "keyVersion",
+                           credentials_associated_data AS "credentialsAssociatedData"
+                    FROM connection
                     WHERE credentials_encrypted IS NOT NULL
                       AND credentials_key_version IS DISTINCT FROM :activeVersion
                       AND credentials_reencryption_failed_at IS NULL
@@ -139,8 +150,42 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                     LIMIT :batchSize
                     FOR UPDATE SKIP LOCKED
                     """, nativeQuery = true)
-    List<Long> lockCredentialRotationBatch(
+    List<CredentialToRotate> lockCredentialRotationBatch(
             @Param("activeVersion") int activeVersion, @Param("batchSize") int batchSize);
+
+    /** Stores the same credential under another key, so its generation stays. The caller holds the row. */
+    @Modifying
+    @Query(value = """
+                    UPDATE connection
+                    SET credentials_encrypted = :ciphertext, credentials_alg = :algorithm,
+                        credentials_key_version = :keyVersion, credentials_reencryption_failed_at = NULL,
+                        version = version + 1
+                    WHERE id = :id AND workspace_id = :workspaceId
+                    """, nativeQuery = true)
+    int storeReencrypted(long id, long workspaceId, byte[] ciphertext, String algorithm, int keyVersion);
+
+    /**
+     * Ends the connections of the workspace whose tool this server does not have, and removes their credentials. What an
+     * active one holds at its provider stays unknown here, so its removal is requested for a server that has the tool.
+     */
+    @Modifying
+    @Query(value = """
+                    UPDATE connection
+                    SET state = 'DISCONNECTED',
+                        lifecycle_generation = lifecycle_generation + CASE WHEN state = 'ACTIVE' THEN 1 ELSE 0 END,
+                        problems = CASE WHEN state = 'ACTIVE' THEN CAST('{}' AS jsonb) ELSE problems END,
+                        provider_resource_cleanup_requested_at = CASE
+                            WHEN state = 'ACTIVE' THEN now()
+                            WHEN provider_resource_cleanup_recorded_for_generation = lifecycle_generation THEN NULL
+                            ELSE provider_resource_cleanup_requested_at END,
+                        erase_after = NULL, token_digest = NULL, credentials_encrypted = NULL, credentials_alg = NULL,
+                        credentials_key_version = NULL, credentials_reencryption_failed_at = NULL,
+                        credentials_generation = credentials_generation + 1, updated_at = now(), version = version + 1
+                    WHERE workspace_id = :workspaceId AND kind NOT IN (:kinds)
+                      AND (state = 'ACTIVE' OR credentials_encrypted IS NOT NULL OR erase_after IS NOT NULL
+                           OR provider_resource_cleanup_requested_at IS NOT NULL)
+                    """, nativeQuery = true)
+    int endOtherTools(long workspaceId, Collection<String> kinds);
 
     /**
      * Serializes connection lifecycle changes with sync-job creation. Both paths acquire this row lock
@@ -283,9 +328,9 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$ActiveConnectionRow(
                c.workspaceId, c.kind, c.state, c.config, c.credentialsReencryptionFailedAt, c.problems)
         FROM Connection c
-        WHERE c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
+        WHERE c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE AND c.kind IN :kinds
         """)
-    List<ActiveConnectionRow> findActiveRows();
+    List<ActiveConnectionRow> findActiveRows(Collection<IntegrationKind> kinds);
 
     @NativeQuery("""
             SELECT id FROM connection
@@ -353,10 +398,11 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$WorkspaceConfigRow(
                c.id, c.workspaceId, c.kind, c.config)
         FROM Connection c
-        WHERE c.workspaceId IN :workspaceIds
+        WHERE c.workspaceId IN :workspaceIds AND c.kind IN :kinds
           AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
         """)
-    List<WorkspaceConfigRow> findActiveWorkspaceConfigs(@Param("workspaceIds") Collection<Long> workspaceIds);
+    List<WorkspaceConfigRow> findActiveWorkspaceConfigs(
+            Collection<Long> workspaceIds, Collection<IntegrationKind> kinds);
 
     record WorkspaceConfigRow(Long connectionId, Long workspaceId, IntegrationKind kind, ConnectionConfig config) {}
 
@@ -444,6 +490,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<Connection> findByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     List<Connection> findByWorkspaceIdAndKind(long workspaceId, IntegrationKind kind);
+
+    List<Connection> findByWorkspaceIdAndKindIn(long workspaceId, Collection<IntegrationKind> kinds);
 
     /** An ended connection whose data is still stored. An active one can have a date that an older server left. */
     record KeptData(IntegrationKind kind, @Nullable String providerAccountId, Instant eraseAfter) {}
