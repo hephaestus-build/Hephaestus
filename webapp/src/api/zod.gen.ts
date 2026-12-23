@@ -4029,8 +4029,14 @@ export const zPublicActivityPersonIdentity = z.object({
 	name: z.string(),
 });
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export const zPublicActivityPolicy = z.object({
 	allowed: z.boolean(),
+	defaultAllowed: z.boolean(),
+	etag: z.string(),
+	usesDefault: z.boolean(),
 });
 
 export const zPublicActivityRepository = z.object({
@@ -8154,8 +8160,18 @@ export const zUpdateProductFeedbackSharing = z.object({
 	mention: z.boolean(),
 });
 
+/**
+ * The key is required, also as null: a body that leaves it out is refused, and never removes a saved choice.
+ */
+export const zUpdatePublicActivityPolicy = z.object({
+	allowed: z.boolean().nullable(),
+});
+
+/**
+ * The key is required, also as null: a body that leaves it out is refused, and never removes a saved choice.
+ */
 export const zUpdatePublicUsagePolicy = z.object({
-	allowed: z.boolean(),
+	allowed: z.boolean().nullable(),
 });
 
 export const zUpdateReviewBatchStatusRequest = z.object({
@@ -8298,6 +8314,8 @@ export const zPublicUsageWithdrawal = z.object({
  */
 export const zPublicUsagePolicy = z.object({
 	allowed: z.boolean(),
+	defaultAllowed: z.boolean(),
+	usesDefault: z.boolean(),
 	withdrawals: z.array(zPublicUsageWithdrawal),
 	withdrawalsUnreadable: z.boolean(),
 });

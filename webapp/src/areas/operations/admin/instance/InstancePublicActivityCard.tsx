@@ -10,8 +10,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
+import { ServerDefault } from "./ServerDefault";
+
 export type InstancePublicActivityState = PanelState<{
 	allowed: boolean;
+	defaultAllowed: boolean;
+	/** No admin saved a choice, so the default of the server applies. */
+	usesDefault: boolean;
 	pending: boolean;
 	/** Set when the latest read failed, so `allowed` is the last known setting. */
 	refreshFailure?: RefreshFailure;
@@ -19,7 +24,8 @@ export type InstancePublicActivityState = PanelState<{
 
 export interface InstancePublicActivityCardProps {
 	state: InstancePublicActivityState;
-	onAllowedChange: (allowed: boolean) => void;
+	/** Null removes the saved choice. */
+	onAllowedChange: (allowed: boolean | null) => void;
 }
 
 /** Whether any workspace of the instance may publish its activity page. */
@@ -91,6 +97,13 @@ export function InstancePublicActivityCard({
 								data-agent-confirm="Allows or stops public activity pages for every workspace."
 							/>
 						</Field>
+						<ServerDefault
+							defaultOn={state.defaultAllowed}
+							inUse={state.usesDefault}
+							pending={state.pending}
+							subject="public activity pages"
+							onUse={() => onAllowedChange(null)}
+						/>
 					</div>
 				)}
 			</CardContent>

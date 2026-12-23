@@ -234,9 +234,17 @@ const installation = {
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
 	http.get("*/admin/settings", () => HttpResponse.json({ silentModeEngaged: false, etag: '"1"' })),
-	http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: true })),
+	http.get("*/admin/settings/public-activity", () =>
+		HttpResponse.json({ allowed: true, defaultAllowed: false, usesDefault: false, etag: '"1"' }),
+	),
 	http.get("*/admin/settings/public-usage", () =>
-		HttpResponse.json({ allowed: true, withdrawals: [] }),
+		HttpResponse.json({
+			allowed: true,
+			defaultAllowed: false,
+			usesDefault: false,
+			withdrawals: [],
+			withdrawalsUnreadable: false,
+		}),
 	),
 	http.get("*/admin/release", () => HttpResponse.json(release)),
 	http.get("*/admin/configuration-readiness", () => HttpResponse.json([])),

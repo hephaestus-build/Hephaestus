@@ -13790,12 +13790,23 @@ export const PublicActivityPersonWeekSchema = {
 
 export const PublicActivityPolicySchema = {
 	type: "object",
+	description: "The policy with the revision that a change must name in <code>If-Match</code>.",
 	properties: {
 		allowed: {
 			type: "boolean",
 		},
+		defaultAllowed: {
+			type: "boolean",
+		},
+		etag: {
+			type: "string",
+		},
+		usesDefault: {
+			type: "boolean",
+			description: "whether no instance admin saved a choice, so the configured default applies",
+		},
 	},
-	required: ["allowed"],
+	required: ["allowed", "defaultAllowed", "etag", "usesDefault"],
 } as const;
 
 export const PublicActivityRepositorySchema = {
@@ -14019,6 +14030,13 @@ export const PublicUsagePolicySchema = {
 		allowed: {
 			type: "boolean",
 		},
+		defaultAllowed: {
+			type: "boolean",
+		},
+		usesDefault: {
+			type: "boolean",
+			description: "whether no instance admin saved a choice, so the configured default applies",
+		},
 		withdrawals: {
 			type: "array",
 			items: {
@@ -14031,7 +14049,7 @@ export const PublicUsagePolicySchema = {
 				"whether a stored withdrawal could not be read. The page then hides every figure, and\n     <code>withdrawals</code> lists only the ones that could be read, so the list is not a complete copy to restore from.",
 		},
 	},
-	required: ["allowed", "withdrawals", "withdrawalsUnreadable"],
+	required: ["allowed", "defaultAllowed", "usesDefault", "withdrawals", "withdrawalsUnreadable"],
 } as const;
 
 export const PublicUsageStatusSchema = {
@@ -23022,11 +23040,27 @@ export const UpdateProductFeedbackSharingSchema = {
 	required: ["allowPublic", "mention"],
 } as const;
 
-export const UpdatePublicUsagePolicySchema = {
+export const UpdatePublicActivityPolicySchema = {
 	type: "object",
+	description:
+		"The key is required, also as null: a body that leaves it out is refused, and never removes a saved choice.",
 	properties: {
 		allowed: {
-			type: "boolean",
+			type: ["boolean", "null"],
+			description: "The choice to save. Null removes the saved choice, and the default applies.",
+		},
+	},
+	required: ["allowed"],
+} as const;
+
+export const UpdatePublicUsagePolicySchema = {
+	type: "object",
+	description:
+		"The key is required, also as null: a body that leaves it out is refused, and never removes a saved choice.",
+	properties: {
+		allowed: {
+			type: ["boolean", "null"],
+			description: "The choice to save. Null removes the saved choice, and the default applies.",
 		},
 	},
 	required: ["allowed"],

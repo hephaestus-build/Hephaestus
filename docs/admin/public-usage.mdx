@@ -36,6 +36,7 @@ A hidden figure reads "Not published". The page does not tell why.
 2. Under **Hephaestus in numbers**, turn on **Publish Hephaestus in numbers**.
 
 A saved choice takes precedence over the chart value, and the audit log records each change as `PUBLIC_USAGE_CHANGED`.
+To remove the saved choice, select **Use the default**. The chart value then applies again.
 To set the default before an admin saves a choice, set the chart value, then run the install command again:
 
 ```yaml title="values.yaml"
@@ -52,6 +53,7 @@ The footer link reads the switch when a page loads.
 A page that loads more than a minute after a change shows the new state.
 
 An instance admin can also turn the page on or off with `PUT /api/admin/settings/public-usage` and the body `{"allowed": true}`.
+The body `{"allowed": null}` removes the saved choice.
 
 ## Withdraw a period or a figure
 

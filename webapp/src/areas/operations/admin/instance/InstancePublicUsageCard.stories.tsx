@@ -17,6 +17,8 @@ const meta = preview.meta({
 		state: {
 			status: "ready",
 			allowed: false,
+			defaultAllowed: false,
+			usesDefault: false,
 			pending: false,
 			withdrawals: [],
 			withdrawalsUnreadable: false,
@@ -37,7 +39,7 @@ function StatefulCard(args: InstancePublicUsageCardProps) {
 					state={args.state.status === "ready" ? { ...args.state, allowed } : args.state}
 					onAllowedChange={(next) => {
 						args.onAllowedChange(next);
-						setAllowed(next);
+						setAllowed(next ?? (args.state.status === "ready" && args.state.defaultAllowed));
 					}}
 				/>
 			)}
@@ -61,6 +63,31 @@ export const Off = meta.story({
 	},
 });
 
+/** Going back to a default that publishes the page asks first too. */
+export const BackToADefaultThatPublishes = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			allowed: false,
+			defaultAllowed: true,
+			usesDefault: false,
+			pending: false,
+			withdrawals: [],
+			withdrawalsUnreadable: false,
+		},
+	},
+	render: (args) => <StatefulCard {...args} />,
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Use the default (Hephaestus in numbers)" }),
+		);
+		await expect(await screen.findByRole("alertdialog")).toHaveTextContent("keep a copy");
+		await expect(args.onAllowedChange).not.toHaveBeenCalled();
+		await userEvent.click(screen.getByRole("button", { name: "Publish figures" }));
+		await expect(args.onAllowedChange).toHaveBeenCalledWith(null);
+	},
+});
+
 /** Keeping the page off at the question changes nothing. */
 export const KeepItOff = meta.story({
 	render: (args) => <StatefulCard {...args} />,
@@ -80,6 +107,8 @@ export const Saving = meta.story({
 		state: {
 			status: "ready",
 			allowed: true,
+			defaultAllowed: false,
+			usesDefault: false,
 			pending: true,
 			withdrawals: [],
 			withdrawalsUnreadable: false,
@@ -102,6 +131,8 @@ export const TurnOff = meta.story({
 		state: {
 			status: "ready",
 			allowed: true,
+			defaultAllowed: false,
+			usesDefault: false,
 			pending: false,
 			withdrawals: [],
 			withdrawalsUnreadable: false,
@@ -121,6 +152,8 @@ export const OnWithWithdrawals = meta.story({
 		state: {
 			status: "ready",
 			allowed: true,
+			defaultAllowed: false,
+			usesDefault: false,
 			pending: false,
 			withdrawals: [{ period: "2026-04" }, { period: "2025-10", figure: "REVIEWED_PEOPLE" }],
 			withdrawalsUnreadable: false,
@@ -157,6 +190,8 @@ export const RefreshFailed = meta.story({
 		state: {
 			status: "ready",
 			allowed: true,
+			defaultAllowed: false,
+			usesDefault: false,
 			pending: false,
 			withdrawals: [],
 			withdrawalsUnreadable: false,
@@ -175,6 +210,8 @@ export const WithdrawalsUnreadable = meta.story({
 		state: {
 			status: "ready",
 			allowed: true,
+			defaultAllowed: false,
+			usesDefault: false,
 			pending: false,
 			withdrawals: [{ period: "2026-04" }],
 			withdrawalsUnreadable: true,

@@ -8,7 +8,13 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
-		state: { status: "ready", allowed: false, pending: false },
+		state: {
+			status: "ready",
+			allowed: false,
+			defaultAllowed: false,
+			usesDefault: false,
+			pending: false,
+		},
 		onAllowedChange: fn(),
 	},
 });
@@ -24,7 +30,15 @@ export const Off = meta.story({
 });
 
 export const On = meta.story({
-	args: { state: { status: "ready", allowed: true, pending: false } },
+	args: {
+		state: {
+			status: "ready",
+			allowed: true,
+			defaultAllowed: false,
+			usesDefault: false,
+			pending: false,
+		},
+	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
@@ -32,8 +46,26 @@ export const On = meta.story({
 	},
 });
 
+/** The saved choice can be removed, so the default of the server applies again. */
+export const BackToTheDefault = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Use the default (public activity pages)" }),
+		);
+		await expect(args.onAllowedChange).toHaveBeenCalledWith(null);
+	},
+});
+
 export const Saving = meta.story({
-	args: { state: { status: "ready", allowed: true, pending: true } },
+	args: {
+		state: {
+			status: "ready",
+			allowed: true,
+			defaultAllowed: false,
+			usesDefault: false,
+			pending: true,
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toHaveAttribute(
 			"aria-readonly",
@@ -66,6 +98,8 @@ export const RefreshFailed = meta.story({
 		state: {
 			status: "ready",
 			allowed: true,
+			defaultAllowed: false,
+			usesDefault: false,
 			pending: false,
 			refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
 		},

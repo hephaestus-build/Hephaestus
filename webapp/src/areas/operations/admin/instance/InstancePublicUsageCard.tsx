@@ -21,12 +21,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
+import { ServerDefault } from "./ServerDefault";
+
 export type InstancePublicUsageState =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			allowed: boolean;
+			defaultAllowed: boolean;
+			/** No admin saved a choice, so the default of the server applies. */
+			usesDefault: boolean;
 			pending: boolean;
 			withdrawals: PublicUsageWithdrawal[];
 			/** A stored withdrawal cannot be read: the page hides every figure and `withdrawals` is incomplete. */
@@ -37,7 +42,8 @@ export type InstancePublicUsageState =
 
 export interface InstancePublicUsageCardProps {
 	state: InstancePublicUsageState;
-	onAllowedChange: (allowed: boolean) => void;
+	/** Null removes the saved choice. */
+	onAllowedChange: (allowed: boolean | null) => void;
 }
 
 const FIGURE_LABELS: Record<NonNullable<PublicUsageWithdrawal["figure"]>, string> = {
@@ -59,6 +65,11 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 	const id = useId();
 	// Turning the page on publishes every released half-year to anyone, so it asks first. Turning it off does not.
 	const [confirming, setConfirming] = useState(false);
+	const [confirmed, setConfirmed] = useState<true | null>(true);
+	const askToPublish = (choice: true | null) => {
+		setConfirmed(choice);
+		setConfirming(true);
+	};
 	return (
 		<Card>
 			<CardHeader>
@@ -122,7 +133,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 								onCheckedChange={(next, details) => {
 									details.cancel();
 									if (next) {
-										setConfirming(true);
+										askToPublish(true);
 									} else {
 										onAllowedChange(false);
 									}
@@ -130,6 +141,19 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 								pending={state.pending}
 							/>
 						</Field>
+						<ServerDefault
+							defaultOn={state.defaultAllowed}
+							inUse={state.usesDefault}
+							pending={state.pending}
+							subject="Hephaestus in numbers"
+							onUse={() => {
+								if (state.defaultAllowed && !state.allowed) {
+									askToPublish(null);
+								} else {
+									onAllowedChange(null);
+								}
+							}}
+						/>
 						{state.withdrawals.length > 0 && (
 							<div className="flex flex-col gap-1 text-sm">
 								<p className="font-medium">Withdrawn for good</p>
@@ -159,7 +183,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 						<AlertDialogAction
 							onClick={() => {
 								setConfirming(false);
-								onAllowedChange(true);
+								onAllowedChange(confirmed);
 							}}
 						>
 							Publish figures

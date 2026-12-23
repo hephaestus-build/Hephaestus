@@ -6798,8 +6798,17 @@ export type PublicActivityPersonWeek = {
 	start: Date;
 };
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export type PublicActivityPolicy = {
 	allowed: boolean;
+	defaultAllowed: boolean;
+	etag: string;
+	/**
+	 * whether no instance admin saved a choice, so the configured default applies
+	 */
+	usesDefault: boolean;
 };
 
 export type PublicActivityRepository = {
@@ -6925,6 +6934,11 @@ export type PublicUsagePeriod = {
  */
 export type PublicUsagePolicy = {
 	allowed: boolean;
+	defaultAllowed: boolean;
+	/**
+	 * whether no instance admin saved a choice, so the configured default applies
+	 */
+	usesDefault: boolean;
 	withdrawals: Array<PublicUsageWithdrawal>;
 	/**
 	 * whether a stored withdrawal could not be read. The page then hides every figure, and
@@ -10711,8 +10725,24 @@ export type UpdateProductFeedbackSharing = {
 	mention: boolean;
 };
 
+/**
+ * The key is required, also as null: a body that leaves it out is refused, and never removes a saved choice.
+ */
+export type UpdatePublicActivityPolicy = {
+	/**
+	 * The choice to save. Null removes the saved choice, and the default applies.
+	 */
+	allowed: boolean | null;
+};
+
+/**
+ * The key is required, also as null: a body that leaves it out is refused, and never removes a saved choice.
+ */
 export type UpdatePublicUsagePolicy = {
-	allowed: boolean;
+	/**
+	 * The choice to save. Null removes the saved choice, and the default applies.
+	 */
+	allowed: boolean | null;
 };
 
 export type UpdateReviewBatchStatusRequest = {
@@ -15419,13 +15449,27 @@ export type GetPublicActivityPolicyResponse =
 	GetPublicActivityPolicyResponses[keyof GetPublicActivityPolicyResponses];
 
 export type UpdatePublicActivityPolicyData = {
-	body: PublicActivityPolicy;
+	body: UpdatePublicActivityPolicy;
+	headers?: {
+		/**
+		 * The ETag of the policy that the change starts from
+		 */
+		"If-Match"?: string;
+	};
 	path?: never;
 	query?: never;
 	url: "/admin/settings/public-activity";
 };
 
 export type UpdatePublicActivityPolicyErrors = {
+	/**
+	 * The instance settings changed after the policy was loaded
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -15441,7 +15485,7 @@ export type UpdatePublicActivityPolicyError =
 
 export type UpdatePublicActivityPolicyResponses = {
 	/**
-	 * OK
+	 * Policy saved
 	 */
 	200: PublicActivityPolicy;
 };

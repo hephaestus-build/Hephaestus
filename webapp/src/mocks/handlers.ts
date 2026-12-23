@@ -189,7 +189,13 @@ export const handlers = [
 	// Hephaestus in numbers is off unless a test or story turns it on.
 	http.get("*/public/usage", () => notFound()),
 	http.get("*/admin/settings/public-usage", () =>
-		HttpResponse.json({ allowed: false, withdrawals: [] }),
+		HttpResponse.json({
+			allowed: false,
+			defaultAllowed: false,
+			usesDefault: true,
+			withdrawals: [],
+			withdrawalsUnreadable: false,
+		}),
 	),
 	// The operator has said nothing yet, and no workspace has its own support resources.
 	http.get("*/operator", () => HttpResponse.json({ notEmployer: false })),

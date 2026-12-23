@@ -462,6 +462,30 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
+    void shouldFollowTheConfiguredDefaultAgainAfterTheChoiceIsRemoved() {
+        turn(true);
+
+        webTestClient
+                .put()
+                .uri("/admin/settings/public-usage")
+                .headers(headers -> headers.setBearerAuth(ADMIN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"allowed\":null}")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.allowed")
+                .isEqualTo(false)
+                .jsonPath("$.usesDefault")
+                .isEqualTo(true);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT public_usage_allowed IS NULL FROM instance_settings WHERE id = 1", Boolean.class))
+                .isTrue();
+    }
+
+    @Test
     void shouldLetOnlyAnInstanceAdminChangeThePage() {
         long boundary = auditBoundary();
         webTestClient
