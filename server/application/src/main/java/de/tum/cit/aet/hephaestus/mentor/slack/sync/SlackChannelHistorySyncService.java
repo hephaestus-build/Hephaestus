@@ -152,6 +152,7 @@ public class SlackChannelHistorySyncService {
         int failed = 0;
         AtomicBoolean repliesBudgetExhausted = new AtomicBoolean();
         Set<String> failedChannels = new HashSet<>();
+        boolean connectionEnded = false;
         for (SlackMonitoredChannel channel : channels) {
             if (cancelled.getAsBoolean() || !historyBudget.available()) {
                 skipped += channels.size() - synced - skipped;
@@ -174,6 +175,14 @@ public class SlackChannelHistorySyncService {
                     ingested += count;
                 }
             } catch (RuntimeException e) {
+                if (hasLostConnection(e)) {
+                    // No channel failed, so none is marked or goes behind the others. The next run reads them all.
+                    connectionEnded = true;
+                    failed++;
+                    skipped += channels.size() - synced - skipped;
+                    log.warn("slack.sync: the connection of workspaceId={} ended during its history sync", workspaceId);
+                    break;
+                }
                 // `failed` is the signal the runner elevates to SUCCEEDED_WITH_WARNINGS; `skipped` is a
                 // coarse "not synced this pass" figure that also covers benign nothing-to-sync channels.
                 skipped++;
@@ -193,7 +202,7 @@ public class SlackChannelHistorySyncService {
         }
         // The pass over older messages runs last and only at night: a consent kick stays bounded to its channel's
         // window.
-        if (channelRowId == null && !cancelled.getAsBoolean()) {
+        if (channelRowId == null && !connectionEnded && !cancelled.getAsBoolean()) {
             failed += reconciler.reconcileOlder(
                     connection,
                     channels.stream()
@@ -210,6 +219,11 @@ public class SlackChannelHistorySyncService {
                 historyBudget.used() + repliesBudget.used(),
                 !historyBudget.available() || repliesBudgetExhausted.get(),
                 failed);
+    }
+
+    /** The connection that the run reads ended or holds no token. One that was made since gets a run of its own. */
+    static boolean hasLostConnection(RuntimeException e) {
+        return e instanceof SlackSendException slack && slack.isNotConnected();
     }
 
     /** A Slack error code, or the exception's type: never Slack's free text. */

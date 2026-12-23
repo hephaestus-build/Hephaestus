@@ -285,6 +285,24 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
     }
 
     @Test
+    void shouldEndTheCheckAndMarkNoChannelWhenItsConnectionEnded() {
+        when(channels.findForHistorySync(WS, ConsentState.ACTIVE))
+                .thenReturn(List.of(channel(CHANNEL, null, null), channel(OTHER_CHANNEL, null, null)));
+        storedOlder(CHANNEL, row(DAY_ONE));
+        storedOlder(OTHER_CHANNEL, row(DAY_ONE));
+        when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt()))
+                .thenThrow(new SlackSendException(WS, CHANNEL, "no_active_slack_connection"));
+
+        var summary = service.syncWorkspace(WS);
+
+        verifyNothingRemoved();
+        assertThat(summary.failed()).isEqualTo(1);
+        verify(slack, never()).fetchHistoryPage(any(), eq(OTHER_CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt());
+        verify(channels, never()).recordHistorySyncError(anyLong(), anyString(), anyString());
+        verify(channels, never()).deferHistoryCheck(anyLong(), anyString(), any());
+    }
+
+    @Test
     void shouldContinueTheNextNightWhereTheBudgetStopped() {
         service = serviceWith(properties(10, 5, 1));
         storedOlder(row(DAY_ONE), row(DAY_TWO));

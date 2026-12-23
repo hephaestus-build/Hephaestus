@@ -139,7 +139,7 @@ public class SlackHistoryReconciler {
      * newest first. Each channel keeps its place across nights, and the channel that finished a full pass longest ago
      * goes first. Its history and replies reads share one budget, so the window sync cannot starve it of replies.
      *
-     * @return how many channels failed
+     * @return how many channels failed; a connection that ends stops the check and counts once
      */
     int reconcileOlder(
             Grant connection, List<SlackMonitoredChannel> channels, String retentionFloor, BooleanSupplier cancelled) {
@@ -162,6 +162,12 @@ public class SlackHistoryReconciler {
                 reconcileChannel(connection, channel, retentionFloor, budget, cancelled);
             } catch (RuntimeException e) {
                 failed++;
+                if (SlackChannelHistorySyncService.hasLostConnection(e)) {
+                    log.warn(
+                            "slack.sync: the connection of workspaceId={} ended during its deletion check",
+                            workspaceId);
+                    break;
+                }
                 // The cursor stays for a retry; the channel goes to the back so a day that keeps failing holds no one.
                 monitoredChannelRepository.deferHistoryCheck(workspaceId, channel.getSlackChannelId(), clock.instant());
                 String reason = SlackChannelHistorySyncService.reasonOf(e);

@@ -74,7 +74,7 @@ public class SlackMessageService implements CapabilityImplementation {
 
     private static final Logger log = LoggerFactory.getLogger(SlackMessageService.class);
     private static final JsonMapper MEMBERSHIP_JSON = JsonMapper.builder().build();
-    private static final String NO_CONNECTION = "no_active_slack_connection";
+    static final String NO_CONNECTION = "no_active_slack_connection";
     private static final int CONVERSATIONS_LIST_PAGE_SIZE = 200;
     private static final int CONVERSATIONS_LIST_MAX_PAGES = 20;
 

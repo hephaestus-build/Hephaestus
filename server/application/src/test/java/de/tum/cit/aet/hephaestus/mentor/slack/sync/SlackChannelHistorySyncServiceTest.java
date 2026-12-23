@@ -297,6 +297,26 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldEndTheRunAndMarkNoChannelWhenItsConnectionEnded() {
+        SlackMonitoredChannel next = channel(ANNOUNCED, null);
+        next.setSlackChannelId("C2");
+        stubChannels(earlierChannel(), channel(ANNOUNCED, null), next);
+        when(slackMessageService.fetchHistoryPage(
+                        eq(CONNECTION), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenThrow(new SlackSendException(WS, CHANNEL, "no_active_slack_connection"));
+
+        var summary = service.syncWorkspace(WS);
+
+        assertThat(summary.synced()).isEqualTo(1);
+        assertThat(summary.skipped()).isEqualTo(2);
+        assertThat(summary.failed()).isEqualTo(1);
+        verify(slackMessageService, never())
+                .fetchHistoryPage(any(), eq("C2"), anyString(), anyString(), any(), anyInt());
+        verify(monitoredChannelRepository, never()).recordHistorySyncError(anyLong(), any(), any());
+        verify(monitoredChannelRepository, never()).deferHistorySync(anyLong(), any(), any());
+    }
+
+    @Test
     void shouldNotPersistAnUntrustedSlackErrorMessage() {
         stubChannels(channel(ANNOUNCED, null));
         when(slackMessageService.fetchHistoryPage(
