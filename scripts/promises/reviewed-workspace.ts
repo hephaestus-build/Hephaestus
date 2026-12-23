@@ -85,7 +85,8 @@ export async function reviewedWorkspace() {
 		conversation: marker("conversation"),
 	};
 	const onWork = marker("comment");
-	const modelKey = marker("model");
+	/** What the owner and the instance admin entrust to the server. */
+	const keys = { model: marker("model"), ownModel: marker("own-model"), token: marker("token") };
 	const mergeRequest = await openMergeRequest(workspace, developer);
 	await addProject({
 		id: workspace.projectId,
@@ -96,8 +97,14 @@ export async function reviewedWorkspace() {
 	const place = `/workspaces/${workspace.slug}`;
 	const practiceSlug = `practice-${workspace.id}`;
 
+	/** The answers to the requests that save the key of the instance's model. */
+	const modelAnswers: string[] = [];
 	const model = await provisionLlmModel(
-		async (method, path, body) => instanceAdmin.json(method, path, body),
+		async (method, path, body) => {
+			const answer = await instanceAdmin.json(method, path, body);
+			modelAnswers.push(JSON.stringify(answer));
+			return answer;
+		},
 		"/admin/llm",
 		{
 			connection: { slug: workspace.slug, displayName: "Stand-in" },
@@ -106,7 +113,7 @@ export async function reviewedWorkspace() {
 		},
 		{
 			baseUrl: `${STAND_IN}/model/v1`,
-			key: modelKey,
+			key: keys.model,
 			model: "stand-in",
 			protocol: "openai-completions",
 			authMode: "BEARER",
@@ -181,7 +188,8 @@ export async function reviewedWorkspace() {
 		mergeRequest,
 		place,
 		secrets,
-		modelKey,
+		keys,
+		modelAnswers,
 		onWork,
 		review,
 		ids,

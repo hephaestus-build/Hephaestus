@@ -19,6 +19,8 @@ export interface Received {
 	method: string;
 	path: string;
 	body: string;
+	/** The key or token that the server sent with it. */
+	authorization: string;
 }
 
 /** A project of its own group. The group has the project's ID and the first part of its path. */
@@ -61,11 +63,12 @@ export async function addProject(project: Project): Promise<void> {
 /** Every request that the server has sent so far, in order. */
 export async function received(): Promise<Received[]> {
 	return asArray(await control("received"), "received").map((entry) => {
-		const { method, path, body } = asRecord(entry, "received request");
+		const { method, path, body, authorization } = asRecord(entry, "received request");
 		return {
 			method: asString(method, "method"),
 			path: asString(path, "path"),
 			body: asString(body, "body"),
+			authorization: asString(authorization, "authorization"),
 		};
 	});
 }
@@ -397,7 +400,9 @@ function standIn() {
 			answer(response, 200, asked(body, url));
 			return;
 		}
-		requests.push({ method, path: `${url.pathname}${url.search}`, body });
+		const authorization =
+			request.headers.authorization ?? String(request.headers["private-token"] ?? "");
+		requests.push({ method, path: `${url.pathname}${url.search}`, body, authorization });
 		const known =
 			method === "GET" && url.pathname === "/model/v1/models"
 				? { status: 200, body: { object: "list", data: [{ id: "stand-in", object: "model" }] } }
