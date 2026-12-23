@@ -177,7 +177,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     @Autowired
     private ApplicationContext context;
 
-    @Value("${hephaestus.webhook.secret}")
+    @Value("${hephaestus.integration.github.webhook-secret}")
     private String webhookSecret;
 
     /** The shared test double of the base context. */

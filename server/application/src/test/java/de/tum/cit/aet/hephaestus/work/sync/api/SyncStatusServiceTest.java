@@ -15,9 +15,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblem;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooksRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
@@ -47,7 +44,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,7 +52,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
@@ -350,12 +345,9 @@ class SyncStatusServiceTest extends BaseUnitTest {
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DEGRADED);
     }
 
-    @ParameterizedTest
-    @EnumSource(ConnectionProblemType.class)
-    void shouldNotCallAConnectionHealthyWhileAnyProblemIsOpen(ConnectionProblemType type) {
-        when(syncConnections.findProblem(WORKSPACE_ID, CONNECTION_ID))
-                .thenReturn(
-                        Optional.of(new ConnectionProblem(type, ConnectionProblemAction.ASK_OPERATOR, null, Set.of())));
+    @Test
+    void shouldNotCallAConnectionHealthyWhileAProblemIsOpen() {
+        when(syncConnections.hasProblem(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true);
 
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DEGRADED);
     }

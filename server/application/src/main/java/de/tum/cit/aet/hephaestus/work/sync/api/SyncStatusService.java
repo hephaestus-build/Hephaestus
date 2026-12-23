@@ -125,8 +125,8 @@ public class SyncStatusService {
         long erroredResources =
                 resources.stream().filter(r -> r.lastError() != null).count();
         ResourceCountsDTO resourceCounts = rollUp(resources, erroredResources, providerDetails.syncInterval(), now);
-        boolean needsAttention = providerDetails.vendorHealthDegraded()
-                || syncConnections.findProblem(workspaceId, connectionId).isPresent();
+        boolean needsAttention =
+                providerDetails.vendorHealthDegraded() || syncConnections.hasProblem(workspaceId, connectionId);
         ConnectionHealth health = deriveHealth(connection.state(), lastFinishedJob, erroredResources, needsAttention);
 
         return new ConnectionSyncStatusDTO(

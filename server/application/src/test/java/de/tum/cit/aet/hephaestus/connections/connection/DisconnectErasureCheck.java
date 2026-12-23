@@ -29,8 +29,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -41,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>It sees a table only when the disconnect takes a row from it: a new erasure needs a seeded row in that test.
  */
-@Component
+@TestComponent
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class DisconnectErasureCheck {

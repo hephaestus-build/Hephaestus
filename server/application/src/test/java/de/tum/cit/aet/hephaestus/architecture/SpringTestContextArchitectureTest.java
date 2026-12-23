@@ -459,6 +459,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "platform.schema.ProductionSchemaContractIntegrationTest");
 
     private static final Set<String> DYNAMIC_PROPERTY_TESTS = names(
+            "connections.ConnectionsStartsAloneIntegrationTest",
             "accounts.privacy.PrivacyJournalConfiguredBucketIntegrationTest",
             "operations.evaluation.EvaluationDisabledIntegrationTest",
             "operations.evaluation.EvaluationIntegrationTest",
