@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -17,13 +16,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -36,12 +36,15 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewRepositoryPreparerTest extends BaseUnitTest {
+    private static final String CLONE_URL = "https://scm.example/owner/repo.git";
+    private static final GitCredential CREDENTIAL = () -> null;
+
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final SourceConnections connections = mock(SourceConnections.class, CALLS_REAL_METHODS);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
-    private final ScmTokenSource tokens = mock(ScmTokenSource.class);
+    private final GitCredentials credentials = mock(GitCredentials.class);
     private ScmCaptureContext context;
     private ReviewRepositoryPreparer preparer;
 
@@ -62,14 +65,11 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(repositories.isMonitored(1L, 2L)).thenReturn(true);
         when(connections.findActive(1L))
                 .thenReturn(Optional.of(gitHubToken(ScmCaptureFixtures.CONNECTION_ID, "https://scm.example")));
-        when(tokens.kind()).thenReturn(IntegrationKind.GITHUB);
-        when(tokens.serverUrl(1L)).thenReturn(Optional.of("https://scm.example"));
-        when(tokens.accessToken(1L, "https://scm.example/owner/repo.git")).thenReturn(Optional.of("test-token"));
+        when(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
-        preparer =
-                new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories, providers);
+        preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providers);
     }
 
     @Test
@@ -83,27 +83,21 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldFetchTheReviewRefOfAHeadThatNoBranchReaches() {
-        when(tokens.reviewHeadRef(anyLong())).thenReturn(Optional.of("refs/pull/7/head"));
         var remote = preparer.remote(context.pinned(), context.work());
+        when(credentials.reviewHead(IntegrationKind.GITHUB, 1)).thenReturn(Optional.of("refs/pull/1/head"));
 
         preparer.fetch(remote);
 
-        verify(git).ensureRepository(remote.key(), "https://scm.example/owner/repo.git", "test-token");
-        verify(git)
-                .fetchRemoteCommit(
-                        remote.key(),
-                        "https://scm.example/owner/repo.git",
-                        "refs/pull/7/head",
-                        "a".repeat(40),
-                        "test-token");
+        verify(git).ensureRepository(remote.key(), CLONE_URL, CREDENTIAL);
+        verify(git).fetchRemoteCommit(remote.key(), CLONE_URL, "refs/pull/1/head", "a".repeat(40), CREDENTIAL);
     }
 
     /** "Not ready" runs the review again. A failed fetch would end it without the repository. */
     @Test
     void shouldCallTheSourceNotReadyWhenTheProviderGivesNoTokenNow() {
         var remote = preparer.remote(context.pinned(), context.work());
-        var outage = new ScmTokenUnavailableException(new IllegalStateException("502"));
-        when(tokens.accessToken(1L, "https://scm.example/owner/repo.git")).thenThrow(outage);
+        var outage = GitFetchFailures.outage();
+        when(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).thenThrow(outage);
 
         assertThatThrownBy(() -> preparer.fetch(remote))
                 .isInstanceOfSatisfying(
@@ -130,14 +124,6 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         assertThat(preparer.permittedRepositories(1L).orElseThrow().repositories())
                 .extracting(ReviewRepositoryPreparer.CheckoutRepository::path)
                 .containsExactly("owner/repo");
-    }
-
-    @Test
-    void shouldRefuseTheCredentialWhenTheServerChangesAfterListingRepositories() {
-        var permitted = new ReviewRepositoryPreparer.PermittedRepositories(
-                IntegrationKind.GITHUB, "https://other.example", List.of());
-
-        assertThat(preparer.currentSource(1L, permitted)).isEmpty();
     }
 
     @Test
@@ -178,7 +164,8 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseCredentialsForAnotherOrigin() {
-        when(tokens.serverUrl(1L)).thenReturn(Optional.of("https://other.example"));
+        when(connections.findActive(1L))
+                .thenReturn(Optional.of(gitHubToken(ScmCaptureFixtures.CONNECTION_ID, "https://other.example")));
         assertThatThrownBy(() -> preparer.authorize(context))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("another provider instance");

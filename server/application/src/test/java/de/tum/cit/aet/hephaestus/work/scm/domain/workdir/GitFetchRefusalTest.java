@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
+import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
@@ -111,7 +112,7 @@ class GitFetchRefusalTest extends BaseUnitTest {
                 Duration.ofSeconds(5));
         return catchThrowableOfType(
                 RepositoryFetchException.class,
-                () -> git.ensureRepository(KEY, "http://127.0.0.1:" + port + "/team/repository.git", TOKEN));
+                () -> git.ensureRepository(KEY, "http://127.0.0.1:" + port + "/team/repository.git", signIn(TOKEN)));
     }
 
     private boolean signsIn(HttpExchange exchange) {

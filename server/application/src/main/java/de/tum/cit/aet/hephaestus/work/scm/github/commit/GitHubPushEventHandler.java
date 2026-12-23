@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
@@ -33,8 +35,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubGitAccess;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.time.Instant;
 import java.util.Optional;
@@ -65,7 +65,7 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
     private static final String ZERO_SHA = "0000000000000000000000000000000000000000";
 
     private final GitRepositoryManager gitRepositoryManager;
-    private final GitHubGitAccess gitAccess;
+    private final GitCredentials credentials;
     private final RepositoryRepository repositoryRepository;
     private final IdentityProviderLookup identityProviders;
     private final CommitRepository commitRepository;
@@ -78,7 +78,7 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
 
     public GitHubPushEventHandler(
             GitRepositoryManager gitRepositoryManager,
-            GitHubGitAccess gitAccess,
+            GitCredentials credentials,
             RepositoryRepository repositoryRepository,
             IdentityProviderLookup identityProviders,
             CommitRepository commitRepository,
@@ -96,7 +96,7 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
                 deserializer,
                 transactionTemplate);
         this.gitRepositoryManager = gitRepositoryManager;
-        this.gitAccess = gitAccess;
+        this.credentials = credentials;
         this.repositoryRepository = repositoryRepository;
         this.identityProviders = identityProviders;
         this.commitRepository = commitRepository;
@@ -190,18 +190,14 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
         String beforeSha = event.before();
         String afterSha = event.after();
 
-        Optional<GitHubGitAccess.Access> access;
+        Optional<GitCredential> credential;
         try {
             // The repository row is of github.com, so access to another server cannot fetch it.
-            access = gitAccess.of(scopeId).filter(found -> found.reaches(PersonSourceNamespace.GITHUB_DEFAULT_URL));
-            if (access.isPresent()) {
-                gitRepositoryManager.ensureRepository(
-                        key,
-                        GitCloneUrl.require(access.get().serverUrl(), repository.getNameWithOwner()),
-                        access.get().token());
-            }
+            String cloneUrl =
+                    GitCloneUrl.require(PersonSourceNamespace.GITHUB_DEFAULT_URL, repository.getNameWithOwner());
+            credential = credentials.find(scopeId, IntegrationKind.GITHUB, cloneUrl);
+            if (credential.isPresent()) gitRepositoryManager.ensureRepository(key, cloneUrl, credential.get());
         } catch (GitOperationException
-                | ScmTokenUnavailableException
                 | CredentialUnreadableException
                 | EncryptionException
                 | IllegalArgumentException
@@ -210,7 +206,7 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
             processCommitsViaWebhook(event, repository, true);
             return;
         }
-        if (access.isEmpty()) {
+        if (credential.isEmpty()) {
             log.info(
                     "Skipped local git processing: reason=noWorkspaceAccess, scopeId={}, repoName={}",
                     scopeId,

@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
@@ -25,7 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabRepositoryFetch;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPushEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPushEventDTO.CommitInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
@@ -65,7 +64,7 @@ class GitLabPushCommits {
     private final CommitRepository commitRepository;
     private final CommitDetailsPersister persister;
     private final GitRepositoryManager gitRepositoryManager;
-    private final GitLabTokenService tokenService;
+    private final GitLabRepositoryFetch repositoryFetch;
     private final CommitAuthorResolver authorResolver;
     private final SyncTargetProvider syncTargetProvider;
     private final ApplicationEventPublisher eventPublisher;
@@ -78,7 +77,7 @@ class GitLabPushCommits {
             CommitRepository commitRepository,
             CommitDetailsPersister persister,
             GitRepositoryManager gitRepositoryManager,
-            GitLabTokenService tokenService,
+            GitLabRepositoryFetch repositoryFetch,
             CommitAuthorResolver authorResolver,
             SyncTargetProvider syncTargetProvider,
             ApplicationEventPublisher eventPublisher,
@@ -88,7 +87,7 @@ class GitLabPushCommits {
         this.commitRepository = commitRepository;
         this.persister = persister;
         this.gitRepositoryManager = gitRepositoryManager;
-        this.tokenService = tokenService;
+        this.repositoryFetch = repositoryFetch;
         this.authorResolver = authorResolver;
         this.syncTargetProvider = syncTargetProvider;
         this.eventPublisher = eventPublisher;
@@ -105,10 +104,7 @@ class GitLabPushCommits {
             if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
                 return;
             }
-            var access = tokenService.access(scopeId);
-            String cloneUrl = GitCloneUrl.require(access.serverUrl(), repository.getNameWithOwner());
-            gitRepositoryManager.ensureRepository(
-                    new RepositoryKey(scopeId, repository.getId()), cloneUrl, access.token());
+            repositoryFetch.fetch(new RepositoryKey(scopeId, repository.getId()), repository.getNameWithOwner());
             log.debug(
                     "Fetched non-default branch push: ref={}, repo={}",
                     sanitizeForLog(event.ref()),
@@ -140,10 +136,7 @@ class GitLabPushCommits {
         RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
         String serverUrl;
         try {
-            var access = tokenService.access(scopeId);
-            serverUrl = access.serverUrl();
-            String cloneUrl = GitCloneUrl.require(serverUrl, repository.getNameWithOwner());
-            gitRepositoryManager.ensureRepository(key, cloneUrl, access.token());
+            serverUrl = repositoryFetch.fetch(key, repository.getNameWithOwner());
         } catch (GitOperationException
                 | CredentialUnreadableException
                 | EncryptionException

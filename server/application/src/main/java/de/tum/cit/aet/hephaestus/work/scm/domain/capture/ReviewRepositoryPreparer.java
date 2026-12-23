@@ -2,19 +2,18 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -36,7 +35,7 @@ public class ReviewRepositoryPreparer {
     private final GitRepositoryManager git;
     private final PullRequestRepository pullRequests;
     private final SourceConnections connections;
-    private final List<ScmTokenSource> tokenSources;
+    private final GitCredentials credentials;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
     /** One authorization per piece of work and connection in a snapshot read: every source of a capture asks again. */
@@ -47,7 +46,7 @@ public class ReviewRepositoryPreparer {
     }
 
     /** The reviewed repository of pinned work, authorized for the workspace: what {@link #fetch} syncs. */
-    public record Remote(RepositoryKey key, String cloneUrl, ScmTokenSource source, ScmCapturedWork work) {}
+    public record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind, ScmCapturedWork work) {}
 
     public record PreparedReview(RepositoryKey key, String head, String target) {}
 
@@ -70,13 +69,9 @@ public class ReviewRepositoryPreparer {
 
     @Transactional(readOnly = true)
     public Optional<PermittedRepositories> permittedRepositories(long workspaceId) {
-        var source = activeTokenSource(workspaceId).orElse(null);
-        if (source == null) return Optional.empty();
-        var serverUrl = source.serverUrl(workspaceId).orElse(null);
-        if (serverUrl == null) return Optional.empty();
-        var origin = ScmOrigin.of(serverUrl);
-        if (origin.isEmpty()) return Optional.empty();
-        var kind = source.kind();
+        var connection = connections.findActive(workspaceId).orElse(null);
+        if (connection == null || connection.origin() == null) return Optional.empty();
+        var kind = connection.kind();
         var monitored = repositories.findMonitoredRepositories(workspaceId);
         var instances = providers.requireByIds(monitored.stream()
                 .map(RepositoryRepository.MonitoredRepositoryRow::getProviderId)
@@ -84,30 +79,11 @@ public class ReviewRepositoryPreparer {
         var permitted = monitored.stream()
                 .filter(row -> {
                     var provider = Objects.requireNonNull(instances.get(row.getProviderId()));
-                    return provider.kind() == kind
-                            && ScmOrigin.of(provider.serverUrl()).equals(origin);
+                    return provider.kind() == kind && connection.isAt(provider.serverUrl());
                 })
                 .map(row -> new CheckoutRepository(row.getId(), row.getNameWithOwner(), row.getDefaultBranch()))
                 .toList();
-        return Optional.of(new PermittedRepositories(kind, serverUrl, permitted));
-    }
-
-    /** The connection can change between listing the repositories and asking for a credential. */
-    Optional<ScmTokenSource> currentSource(long workspaceId, PermittedRepositories permitted) {
-        return activeTokenSource(workspaceId)
-                .filter(source -> source.kind() == permitted.kind())
-                .filter(source -> source.serverUrl(workspaceId)
-                        .map(permitted.serverUrl()::equals)
-                        .orElse(false));
-    }
-
-    /** The credential source of the workspace's active SCM connection. */
-    private Optional<ScmTokenSource> activeTokenSource(long workspaceId) {
-        return connections
-                .findActive(workspaceId)
-                .flatMap(active -> tokenSources.stream()
-                        .filter(candidate -> candidate.kind() == active.kind())
-                        .findFirst());
+        return Optional.of(new PermittedRepositories(kind, connection.serverUrl(), permitted));
     }
 
     private Remote authorized(ItemSnapshot pinned, ScmCapturedWork work) {
@@ -118,7 +94,7 @@ public class ReviewRepositoryPreparer {
                 work.repositoryId(),
                 work.repositoryPath());
         var granted = accesses.get(key, () -> access(pinned, work));
-        return new Remote(granted.key(), granted.cloneUrl(), granted.source(), work);
+        return new Remote(granted.key(), granted.cloneUrl(), granted.kind(), work);
     }
 
     /** Everything {@link #access} reads from its arguments, so two equal keys read the same rows. */
@@ -129,7 +105,7 @@ public class ReviewRepositoryPreparer {
             long repositoryId,
             String repositoryPath) {}
 
-    private record Access(RepositoryKey key, String cloneUrl, ScmTokenSource source) {}
+    private record Access(RepositoryKey key, String cloneUrl, IntegrationKind kind) {}
 
     private Access access(ItemSnapshot pinned, ScmCapturedWork work) {
         long workspaceId = pinned.item().workspaceId();
@@ -143,34 +119,24 @@ public class ReviewRepositoryPreparer {
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Workspace does not monitor the pinned repository");
         var integration = scmIntegration(pinned);
-        long connectionId = connections
+        var connection = connections
                 .findActive(workspaceId, integration.kind())
-                .map(SourceConnection::connectionId)
                 .orElseThrow(() ->
                         new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection is unavailable"));
-        if (integration.workspaceId() != workspaceId || integration.connectionId() != connectionId)
+        if (integration.workspaceId() != workspaceId || integration.connectionId() != connection.connectionId())
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection changed");
-        var source = tokenSources.stream()
-                .filter(candidate -> candidate.kind() == integration.kind())
-                .findFirst()
-                .orElseThrow(() -> new ItemCaptureException(
-                        ItemCaptureCode.SOURCE_NOT_READY, "SCM credential source is unavailable"));
-        String serverUrl = source.serverUrl(workspaceId)
-                .orElseThrow(
-                        () -> new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM server is unavailable"));
         var provider = providers
                 .findById(Objects.requireNonNull(repository.providerId()))
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.STORED_RECORD_INVALID, "Repository provider is missing"));
-        if (provider.kind() != integration.kind()
-                || !ScmOrigin.of(serverUrl).equals(ScmOrigin.of(provider.serverUrl())))
+        if (provider.kind() != integration.kind() || !connection.isAt(provider.serverUrl()))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Repository belongs to another provider instance");
-        String cloneUrl = GitCloneUrl.of(serverUrl, work.repositoryPath())
+        String cloneUrl = GitCloneUrl.of(connection.serverUrl(), work.repositoryPath())
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.STORED_RECORD_INVALID,
                         "Repository has an invalid provider path: repositoryId=" + work.repositoryId()));
-        return new Access(new RepositoryKey(workspaceId, work.repositoryId()), cloneUrl, source);
+        return new Access(new RepositoryKey(workspaceId, work.repositoryId()), cloneUrl, integration.kind());
     }
 
     /**
@@ -183,20 +149,20 @@ public class ReviewRepositoryPreparer {
             throw new IllegalStateException("A reviewed repository fetches only outside a database transaction");
         var range = range(remote.work());
         var key = remote.key();
-        String token;
+        GitCredential credential;
         try {
-            token = remote.source()
-                    .accessToken(key.workspaceId(), remote.cloneUrl())
+            credential = credentials
+                    .find(key.workspaceId(), remote.kind(), remote.cloneUrl())
                     .orElseThrow(() -> new ItemCaptureException(
                             ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable"));
-        } catch (ScmTokenUnavailableException e) {
+        } catch (RepositoryFetchException e) {
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "The SCM gave no access token now", e);
         }
-        git.ensureRepository(key, remote.cloneUrl(), token);
+        git.ensureRepository(key, remote.cloneUrl(), credential);
         if (!git.commitExists(key, range.head()))
-            remote.source()
-                    .reviewHeadRef(remote.work().number())
-                    .ifPresent(ref -> git.fetchRemoteCommit(key, remote.cloneUrl(), ref, range.head(), token));
+            credentials
+                    .reviewHead(remote.kind(), remote.work().number())
+                    .ifPresent(ref -> git.fetchRemoteCommit(key, remote.cloneUrl(), ref, range.head(), credential));
     }
 
     /**

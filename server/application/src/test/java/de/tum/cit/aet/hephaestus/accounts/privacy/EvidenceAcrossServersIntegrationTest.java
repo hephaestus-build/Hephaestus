@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedCheckouts;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
@@ -834,7 +835,11 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     new AttemptInputs(
                             inputRows,
                             checkouts.apply(new ScmCapturedCheckouts(
-                                    git, snapshots, mock(ReviewRepositoryPreparer.class), new SimpleMeterRegistry())),
+                                    git,
+                                    snapshots,
+                                    mock(ReviewRepositoryPreparer.class),
+                                    mock(GitCredentials.class),
+                                    new SimpleMeterRegistry())),
                             transactions));
             reads = new EvidenceFileReads(files, new FabricLayout(root.toString()), jobs);
             receipts = new AttemptCopyReceipts(

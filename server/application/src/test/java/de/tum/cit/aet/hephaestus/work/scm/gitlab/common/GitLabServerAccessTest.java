@@ -6,15 +6,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -34,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabClosingIssueC
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabProjectUsersClient;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -44,7 +40,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.quality.Strictness;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -132,23 +127,6 @@ class GitLabServerAccessTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(requests).isEmpty();
-    }
-
-    @Test
-    void shouldNameOnlyTheServerOfTheActiveGitLabConnection() {
-        var sources = mock(
-                SourceConnections.class,
-                withSettings().defaultAnswer(CALLS_REAL_METHODS).strictness(Strictness.LENIENT));
-        var source = new GitLabScmTokenSource(sources, new GitLabTokenService(credentials));
-
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitLab(5L, 41L, "https://gitlab.example.test/")));
-        assertThat(source.serverUrl(WORKSPACE)).contains("https://gitlab.example.test");
-
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitHubToken(5L, "https://github.com")));
-        assertThat(source.serverUrl(WORKSPACE)).isEmpty();
-
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
-        assertThat(source.serverUrl(WORKSPACE)).isEmpty();
     }
 
     /** The workspace gets a connection to another server after each answer. */

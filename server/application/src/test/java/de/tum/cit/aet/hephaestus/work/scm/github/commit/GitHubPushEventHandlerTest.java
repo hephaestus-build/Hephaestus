@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.token;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -25,15 +23,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -47,13 +40,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubGitAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
 import java.time.Instant;
@@ -77,6 +71,8 @@ import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 
 class GitHubPushEventHandlerTest extends BaseUnitTest {
+    private static final String CLONE_URL = "https://github.com/owner/repo.git";
+    private static final GitCredential CREDENTIAL = () -> null;
 
     private static final SourceGrant GRANT =
             new SourceGrant(1L, new ConnectionFencingToken(5L, IntegrationKind.GITHUB, 2L, 3L));
@@ -85,10 +81,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
     private GitRepositoryManager gitRepositoryManager;
 
     @Mock
-    private GitHubInstallationTokens installationTokens;
-
-    @Mock
-    private SourceCredentials credentials;
+    private GitCredentials credentials;
 
     @Mock
     private RepositoryRepository repositoryRepository;
@@ -123,7 +116,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
     void setUp() {
         handler = new GitHubPushEventHandler(
                 gitRepositoryManager,
-                new GitHubGitAccess(credentials, installationTokens),
+                credentials,
                 repositoryRepository,
                 identityProviders,
                 commitRepository,
@@ -231,16 +224,8 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
         when(sourceWrites.find(1L, IntegrationKind.GITHUB)).thenReturn(Optional.of(GRANT));
     }
 
-    private void mockWorkspaceConnection(SourceAccess source) {
-        when(credentials.withToken(1L)).thenReturn(Optional.of(source));
-    }
-
-    private static SourceAccess appConnection(@Nullable Long installationId) {
-        return new SourceAccess(gitHubApp(10L, installationId), null);
-    }
-
-    private static SourceAccess tokenConnection(IntegrationKind kind, String serverUrl, @Nullable String token) {
-        return new SourceAccess(token(kind, 10L, serverUrl), token == null ? null : new BearerToken(token, null));
+    private void mockWorkspaceAccess() {
+        when(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
     }
 
     @Nested
@@ -307,8 +292,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
             handler.handleEvent(event);
 
-            verifyNoInteractions(
-                    repositoryRepository, commitRepository, gitRepositoryManager, installationTokens, credentials);
+            verifyNoInteractions(repositoryRepository, commitRepository, gitRepositoryManager, credentials);
         }
 
         @Test
@@ -517,7 +501,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
     class LocalGitProcessing {
 
         @Test
-        void shouldFetchWithTheInstallationOfTheWorkspaceWhenThePayloadNamesAnotherOne() {
+        void shouldFetchWithTheAccessOfTheWorkspaceWhenThePayloadNamesAnotherInstallation() {
             var commit = createPushCommit(
                     "sha1aabbccdd112233445566778899aabbccddeeff", "msg", List.of(), List.of(), List.of());
             var event = createBasicPushEvent("refs/heads/main", false, List.of(commit));
@@ -526,73 +510,28 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            mockWorkspaceConnection(appConnection(77L));
-            when(installationTokens.isAppConfigured()).thenReturn(true);
-            when(installationTokens.installationToken(77L)).thenReturn("test-token");
+            mockWorkspaceAccess();
 
             handler.handleEvent(event);
 
             var key = new RepositoryKey(1, 100);
-            verify(gitRepositoryManager).ensureRepository(key, "https://github.com/owner/repo.git", "test-token");
+            verify(gitRepositoryManager).ensureRepository(key, CLONE_URL, CREDENTIAL);
             verify(gitRepositoryManager).forEachCommitInRange(eq(key), eq("abc123"), eq("def456"), any(), any());
         }
 
-        @Test
-        void shouldFetchWithThePersonalTokenOfTheWorkspaceWhenThePayloadNamesAnInstallation() {
-            mockWorkspaceConnection(tokenConnection(IntegrationKind.GITHUB, "https://github.com", "personal"));
-
-            handlePushOfActiveScope();
-
-            verify(gitRepositoryManager)
-                    .ensureRepository(new RepositoryKey(1, 100), "https://github.com/owner/repo.git", "personal");
-            verifyNoInteractions(installationTokens);
-        }
-
-        @Test
-        void shouldFetchWithoutATokenWhenTheServerHasNoAppConfigured() {
-            mockWorkspaceConnection(appConnection(77L));
-
-            handlePushOfActiveScope();
-
-            verify(gitRepositoryManager)
-                    .ensureRepository(new RepositoryKey(1, 100), "https://github.com/owner/repo.git", null);
-            verify(installationTokens, never()).installationToken(anyLong());
-        }
-
-        static Stream<Named<Optional<SourceAccess>>> sourcesWithoutAccess() {
+        static Stream<Named<RuntimeException>> failures() {
             return Stream.of(
-                    Named.of("no active connection", Optional.empty()),
                     Named.of(
-                            "no stored token",
-                            Optional.of(tokenConnection(IntegrationKind.GITHUB, "https://github.com", null))),
-                    Named.of(
-                            "blank token",
-                            Optional.of(tokenConnection(IntegrationKind.GITHUB, "https://github.com", " "))),
-                    Named.of(
-                            "another GitHub server",
-                            Optional.of(tokenConnection(
-                                    IntegrationKind.GITHUB, "https://github.example.test", "personal"))),
-                    Named.of(
-                            "another provider",
-                            Optional.of(tokenConnection(IntegrationKind.GITLAB, "https://github.com", "personal"))));
+                            "the stored token is unreadable",
+                            new CredentialUnreadableException(
+                                    10L, IntegrationKind.GITHUB, new IllegalStateException("another key"))),
+                    Named.of("GitHub gives no token now", GitFetchFailures.outage()));
         }
 
         @ParameterizedTest
-        @MethodSource("sourcesWithoutAccess")
-        void shouldStoreThePayloadCommitsWithoutAFetchWhenTheWorkspaceHasNoAccess(Optional<SourceAccess> source) {
-            when(credentials.withToken(1L)).thenReturn(source);
-
-            handlePushOfActiveScope();
-
-            assertPayloadStoredWithoutAFetch();
-            verifyNoInteractions(installationTokens);
-        }
-
-        @Test
-        void shouldStoreThePayloadCommitsWithoutAFetchWhenTheStoredTokenIsUnreadable() {
-            when(credentials.withToken(1L))
-                    .thenThrow(new CredentialUnreadableException(
-                            10L, IntegrationKind.GITHUB, new IllegalStateException("another key")));
+        @MethodSource("failures")
+        void shouldStoreThePayloadCommitsWithoutAFetchWhenNoCredentialCanBeRead(RuntimeException failure) {
+            when(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).thenThrow(failure);
 
             handlePushOfActiveScope();
 
@@ -600,33 +539,8 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldStoreThePayloadCommitsWithoutAFetchWhenTheConnectionHasNoInstallation() {
-            mockWorkspaceConnection(appConnection(null));
-            when(installationTokens.isAppConfigured()).thenReturn(true);
-
-            handlePushOfActiveScope();
-
-            assertPayloadStoredWithoutAFetch();
-            verify(installationTokens, never()).installationToken(anyLong());
-        }
-
-        @Test
-        void shouldStoreThePayloadCommitsWithoutAFetchWhenGitHubGivesNoInstallationToken() {
-            mockWorkspaceConnection(appConnection(77L));
-            when(installationTokens.isAppConfigured()).thenReturn(true);
-            when(installationTokens.installationToken(77L)).thenThrow(new InstallationSuspendedException(77L));
-
-            handlePushOfActiveScope();
-
-            assertPayloadStoredWithoutAFetch();
-        }
-
-        @Test
-        void shouldStoreThePayloadCommitsWithoutAFetchWhenGitHubLimitsTheToken() {
-            mockWorkspaceConnection(appConnection(77L));
-            when(installationTokens.isAppConfigured()).thenReturn(true);
-            when(installationTokens.installationToken(77L))
-                    .thenThrow(new ProviderReply.ThrottleException(Instant.now().plusSeconds(60)));
+        void shouldStoreThePayloadCommitsWithoutAFetchWhenTheWorkspaceHasNoAccess() {
+            when(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.empty());
 
             handlePushOfActiveScope();
 
@@ -665,7 +579,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            mockWorkspaceConnection(appConnection(77L));
+            mockWorkspaceAccess();
             doThrow(new GitOperationException("Git clone failed", new IOException()))
                     .when(gitRepositoryManager)
                     .ensureRepository(any(RepositoryKey.class), any(), any());
@@ -719,7 +633,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(createMockRepository(100L, "owner/repo", "main")));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            mockWorkspaceConnection(appConnection(77L));
+            mockWorkspaceAccess();
         }
 
         @Test
@@ -732,7 +646,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            mockWorkspaceConnection(appConnection(77L));
+            mockWorkspaceAccess();
             when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
             CommitDetails commitInfo = createCommitInfo("sha1aabbccdd112233445566778899aabbccddeeff");
             stubCommitRange(List.of(commitInfo));
@@ -754,7 +668,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            mockWorkspaceConnection(appConnection(77L));
+            mockWorkspaceAccess();
             when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
             stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
 
@@ -774,7 +688,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            mockWorkspaceConnection(appConnection(77L));
+            mockWorkspaceAccess();
             when(authorResolver.resolveByEmail("author@test.com", 1L, IdentityProviderType.GITHUB))
                     .thenReturn(42L);
             CommitDetails commitInfo = createCommitInfo("sha1aabbccdd112233445566778899aabbccddeeff");
@@ -811,7 +725,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            mockWorkspaceConnection(appConnection(77L));
+            mockWorkspaceAccess();
             stubCommitRange(List.of(createCommitInfo("fine"), createCommitInfo("broken")));
 
             handler.handleEvent(event);
@@ -832,7 +746,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            mockWorkspaceConnection(appConnection(77L));
+            mockWorkspaceAccess();
             when(persister.persist(any(), any(), any())).thenThrow(new ConnectionEndedException(1L));
             stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
 

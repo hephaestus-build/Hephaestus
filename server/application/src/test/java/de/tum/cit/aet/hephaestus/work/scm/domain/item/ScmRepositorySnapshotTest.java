@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Clock;
 import java.util.List;
@@ -37,8 +36,8 @@ class ScmRepositorySnapshotTest extends BaseUnitTest {
         when(rows.findById(3L)).thenReturn(Optional.of(repository));
         when(access.authorize(1, repository))
                 .thenReturn(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L));
-        var remote = new ScmRepositoryAccess.Remote(
-                key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class));
+        var remote =
+                new ScmRepositoryAccess.Remote(key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB);
         when(access.remote(ref)).thenReturn(remote);
         when(access.remote(1, repository)).thenReturn(remote);
         when(tree.resolve(key, "refs/heads/" + branch)).thenReturn("a".repeat(40));

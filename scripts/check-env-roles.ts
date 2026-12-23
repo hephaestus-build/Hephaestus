@@ -161,7 +161,7 @@ const REQUIRED_SETTINGS: readonly RequiredSetting[] = [
 		path: "hephaestus.integration.gitlab.enabled",
 		readBy: ["server"],
 		why:
-			"GitLabTokenService, and GitLabScmTokenSource with it, exist only when it is true; the server " +
+			"GitLabTokenService and GitLabGitCredentials exist only when it is true; the server " +
 			"syncs GitLab and checks out merge requests through them, so a server without it cannot " +
 			"prepare a GitLab practice review",
 	},
