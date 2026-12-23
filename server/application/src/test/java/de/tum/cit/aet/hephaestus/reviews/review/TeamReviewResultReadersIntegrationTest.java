@@ -12,9 +12,11 @@ import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
@@ -241,6 +243,77 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo(result.getReviewId().toString());
                 if (counted) trace.jsonPath("$.practices[0].results.notMet").isEqualTo(1);
                 else trace.jsonPath("$.practices[0].results").isEmpty();
+            }
+        }
+    }
+
+    /** A refusal can name the outcome that the review tried to record, so it stays out as the outcome does. */
+    @Test
+    void shouldTellStaffWhyAResultWasWithheldOnlyWhenTheyReadTheResultsOfTheReview() {
+        var other = data.onOtherWork(scm);
+        var personal = data.result(other, ResultOutcome.NOT_MET, Instant.now());
+        data.withheldAtCreation(other, personal);
+        data.withheldAtCreation(scm, shown);
+        String refusal = CandidateRefusal.PROBLEM_UNCONFIRMED.wireValue();
+        for (var result : List.of(personal, shown)) {
+            for (var update : List.of(
+                    "UPDATE review_item SET reason = :reason WHERE review_id = :review AND state = 'WITHHELD'",
+                    "UPDATE review_practice SET status = 'WITHHELD', reason = :reason"
+                            + " WHERE review_id = :review AND status = 'QUEUED'"))
+                assertThat(jdbc.sql(update)
+                                .param("reason", refusal)
+                                .param("review", result.getReviewId())
+                                .update())
+                        .isEqualTo(1);
+        }
+
+        for (var result : List.of(personal, shown)) {
+            var expected = result.getId().equals(shown.getId()) ? refusal : ReviewStopReason.RESULT_WITHHELD.name();
+            var review = "/practices/reviews/" + result.getReviewId();
+            get(review)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[?(@.status == 'WITHHELD')].reason")
+                    .isEqualTo(expected);
+            get("/practices/reviews?reviewId=" + result.getReviewId())
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].practices[?(@.status == 'WITHHELD')].reason")
+                    .isEqualTo(expected);
+            get(review + "/coverage")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[?(@.item.status == 'WITHHELD')].item.reason")
+                    .isEqualTo(expected);
+            get("/practices/items/" + result.getItemId() + "/trace")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[*].withheldReasons[*].reason")
+                    .isEqualTo(expected);
+        }
+    }
+
+    /** The runner writes into the error why it refused an observation, which can name the outcome. */
+    @Test
+    void shouldShowAScriptErrorToStaffOnEachReviewButAPersonalOne() {
+        String error = "met_coverage_incomplete: a MET result needs complete coverage";
+        var other = data.onOtherWork(scm);
+        var personal = data.result(other, ResultOutcome.NOT_MET, Instant.now());
+        // A trial of one person's work has this audience too (NoSetupAudience).
+        var operational = data.operationalResult(data.onOtherWork(scm), ResultOutcome.NOT_MET, Instant.now());
+        for (var result : List.of(personal, operational, shown)) scriptFailed(result, "INVALID_CANDIDATE", error);
+
+        for (var result : List.of(personal, operational, shown)) {
+            for (var route : List.of(
+                    "/practices/reviews?reviewId=" + result.getReviewId(),
+                    "/practices/reviews/" + result.getReviewId())) {
+                var body = assertThat(body(route)).contains("\"stopReason\":\"INVALID_CANDIDATE\"");
+                if (result.getId().equals(personal.getId())) body.doesNotContain("met_coverage_incomplete");
+                else body.contains(error);
             }
         }
     }
@@ -577,6 +650,22 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                         .returnResult()
                         .getResponseBody())
                 .replaceAll("\"requestId\":\"[^\"]*\"", "");
+    }
+
+    private void scriptFailed(Result result, String stop, String error) {
+        assertThat(jdbc.sql("""
+                INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
+                    script_kind,stop_reason,error,finished_at)
+                VALUES(:job,1,:practice,:ws,:version,'FAILED','CUSTOM',:stop,:error,now())
+                """)
+                        .param("job", data.job(result))
+                        .param("practice", result.getPracticeId())
+                        .param("ws", ws)
+                        .param("version", result.getPracticeVersionId())
+                        .param("stop", stop)
+                        .param("error", error)
+                        .update())
+                .isEqualTo(1);
     }
 
     private String body(String path, String token) {

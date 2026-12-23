@@ -5,7 +5,6 @@
             "accounts::access",
             "accounts::audited",
             "accounts::auth-spi",
-            "accounts::auth-types",
             "accounts::mcp-spi",
             "accounts::person-data",
             "platform::errors",

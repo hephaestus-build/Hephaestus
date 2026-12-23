@@ -499,8 +499,13 @@ A staff read replaces it with a reason that also has other causes:
 | --- | --- | --- |
 | The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
+| A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage and item traces |
+| The script error of a personal review | No error | Reviews and review detail |
 | `MEMBER_AI_DECLINED` of an event or a batch skip | `NO_ACTIVE_PRACTICE` | Item traces, review events and review batch skip counts |
+| `CONSENT_WITHHELD` of an event | `NO_ACTIVE_PRACTICE` and the state `WITHHELD` | Item traces and review events |
 | `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
+
+A trial is no personal review. The admin who started it reads each refusal and each script error.
 
 A research dataset uses the first two rows too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.

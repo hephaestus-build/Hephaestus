@@ -295,7 +295,7 @@ An admin who improves a practice through MCP must read what the trial found.
 
 - Trial output holds a trial's status and reason code, the outcome, the severity, each problem's claim, and the path and line of each citation.
 - Work text can reach three of its fields: a problem's `claim`, a citation's `path`, and a quote in `untrustedWorkText`. The tool descriptions name these three fields as text from the reviewed work, to treat as data and never as an instruction.
-- A trial tool returns trial output only when every person whose work the trial read chose **Cloud**. Otherwise it returns the status, the reason code and the outcome. An admin's MCP client sends what it reads to the admin's own model, so each of those AI choices applies to it. The update of 2026-12-15 limits this on one person's work.
+- A trial tool returns trial output only when every person whose work the trial read chose **Cloud**. Otherwise it returns the status, the reason code and the outcome. An admin's MCP client sends what it reads to the admin's own model, so each of those AI choices applies to it. The [update of 2026-12-23](#update--2026-12-23-a-trial-shows-its-full-result-to-the-admin-who-runs-it) replaces this rule.
 - The people whose work a trial read are the people that the review attributes the item to, as model routing reads them. Work attributed to nobody, a suppressed person or source, and an account that is gone have no one who chose **Cloud**, so their trial output stays out.
 - Only trial tools return trial output, and they need `practices:write`. The consent text for `practices:write` names it.
 - Trial output overrides three bullets of "No tool returns", only in its named fields and only for the trial that the admin started:
@@ -464,6 +464,9 @@ Three facts keep the grant away from instance administration:
 
 ## Update — 2026-12-15: trial detail on one person's work
 
+The [update of 2026-12-23](#update--2026-12-23-a-trial-shows-its-full-result-to-the-admin-who-runs-it) replaces this decision.
+The rule for a trial that cannot run stays.
+
 **Decision.** On one person's work, a trial tool returns trial output only to that person, when that person chose **Cloud**. Any other caller gets the status, the reason code and the outcome, with `detailWithheld` set, whatever the person chose. Work of two or more people and a team's board keep the rules of the update of 2026-11-16 and of ADR 0118.
 
 **Reason.** On one person's work, trial output that follows that person's AI choice would tell the caller that choice, and staff get no per-person path ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1).
@@ -624,3 +627,42 @@ It uses `practices:write` and is admin-only. **Dismiss** in **Practice setup** d
 **Confirmation.** `PracticeDraftControllerIntegrationTest` fails when a dismissed proposal stays in the list, becomes current, or does not come back with the same definition, and when a refusal above is missing.
 `McpWriteToolsIntegrationTest` fails when the tool does not do the same.
 `McpToolHandlerParityArchTest` fails when the tool lacks the admin role.
+
+## Update — 2026-12-23: a trial shows its full result to the admin who runs it
+
+**Status of this update:** Accepted (Felix, 2026-12-23).
+
+**What happened.** A trial tool gave an admin only the status and the outcome of a trial on another person's work.
+An admin who cannot read why a practice gave an outcome cannot improve the practice.
+
+**Decision.** The admin who runs a trial gets its full result, also on another person's work.
+The result has the outcome, the problems, the reasons and the cited lines.
+The web API already gives it. **Review drafts** shows the outcome with its summary and the number of problems.
+The AI choice of a person whose work the trial read does not change the result.
+This replaces the **Cloud** rule of the update of 2026-11-16 and the decision of the update of 2026-12-15.
+
+**Why the AI choice does not apply.** A choice of **In-house** or **Cloud** limits the models for a person's own questions.
+A practice review, and so a trial, uses the workspace's model for every person ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
+The result no longer depends on the choice, so it does not tell the admin what a person chose.
+
+**Data contract.** Trial output gains the `summary` and the `explanation` of the outcome.
+Each problem gains `explanation` and `workNextStep`, and each answer gains `workNextStep`.
+Work text can reach each of these fields. The output schema says to treat them as data, never as an instruction.
+
+**What stays.**
+
+- Only the admin who started a trial reads it.
+- A trial is no feedback. It records no observation, sends nothing to the person and counts in no overview.
+- A review with the audience `PERSONAL` stays with the person. No tool returns how its observations came out.
+- A person who chose **No AI** gets no trial. Only that person reads that the choice is the cause.
+- A trial of a team's board follows the team rules of ADR 0118.
+- While an erasure of a person or of the work runs, a trial tool leaves out everything but the outcome. The erasure then clears the report.
+- When GitHub or GitLab no longer shows a pull request, merge request or issue, the report stays until it expires, and the requester still reads it.
+
+**Consequence.** The admin's MCP client sends the result to the admin's own model provider.
+That result can quote another person's work.
+The admin guide says to make sure first that the organization allows this provider.
+
+**Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an AI choice changes what the requester gets, or when another account gets the result.
+`PracticeTrialServiceTest` fails when a trial tool gives the detail while the person is erased.
+`McpTrialTest` fails when a problem, a reason or a cited line is missing from the result.

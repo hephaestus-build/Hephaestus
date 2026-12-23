@@ -28,6 +28,12 @@ public interface PersonProcessingSuppression {
     Set<UUID> suppressedResults(Collection<UUID> resultIds);
 
     /**
+     * Whether an erasure froze the report of this practice trial for clearing, from its admission until it completes.
+     * The selection also covers a trial that only quotes the person, after the source of that quote is gone.
+     */
+    boolean isTrialSuppressed(UUID trialId);
+
+    /**
      * Current source attribution, including resynced provider records, scoped to the requesting
      * workspace.
      */

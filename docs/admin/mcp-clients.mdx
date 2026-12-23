@@ -48,8 +48,7 @@ A practice export can include the practice's own script file.
 For a trial you started, the client reads the status and the reasons.
 For a team's board, it reads the outcome, problems and citations only while you belong to the team and the team mentor is on.
 While the team mentor is off, a trial of a team's board does not start.
-For a pull request, merge request or issue, the client reads the outcome.
-It also reads the problems, with their cited paths, lines and quoted work, only when every person to whom the review attributes the work chose **Cloud**.
+For a pull request, merge request or issue, the client reads the full result, also when the work is another person's.
 A trial records no observation and sends no feedback.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
 [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue, timing and health tools.
@@ -155,15 +154,18 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
 - **Next step.** When a trial ends without an outcome, `stopReason` and `withheldReason` say why, and `nextStep` says what to do. No reason judges the work.
   `nextStepText` and `outcomeText` give the meaning of `nextStep` and `outcome` in one sentence each.
 - **Who reads the details.** Only the admin who started a trial can read it.
-  On one person's work, only that person gets the problems and cited lines, and only after they chose **Cloud**.
-  When the work involves several people, you get them only if each of these people chose **Cloud**.
+  You get the full result, also on another person's work: the outcome, the problems, the reasons and the cited lines.
   For a team's board, you must belong to the team, and the team mentor must be on.
-- **Withheld detail.** When `detailWithheld` is true, the problems and citations stay out of the result.
-  For a pull request, merge request or issue, the outcome still goes out.
+- **Withheld detail.** When `detailWithheld` is true, the reasons, problems, citations and answers stay out of the result.
+  For a pull request, merge request or issue, this occurs only while Hephaestus erases the work or a person's data. The outcome still goes out.
   For a team's board that you may not read, the outcome stays out too.
   A finished trial that found an outcome, or whose result Hephaestus refused, reads as `COMPLETE`: `withheldReason` is `RESULT_WITHHELD`, and `nextStep` is `WITHHELD`.
   If such a trial is still running, failed or was cancelled, it keeps its `status` and its `stopReason`, and shows no `withheldReason`.
   A run that measured nothing keeps its own `stopReason` and `withheldReason`, because they describe the run, not the board.
+
+Use the result to improve the practice. It is no feedback for the person and no judgement of them.
+Your client sends what it reads to its own model provider, also text from the work.
+Before you try a practice on another person's work, make sure that your organization allows that provider to process it.
 
 To try a practice on a team's board, give the board's item id. The board's `submittedVersionId` is optional. Without it, the trial reads the newest submitted version that can still be read.
 `practiceVersionId` still names the practice version to try, such as a draft or a proposal. Without it, the trial runs the current version.

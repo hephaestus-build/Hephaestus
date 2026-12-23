@@ -542,12 +542,16 @@ public class ReviewSummaryQueryService {
                                     : a.getPracticeVersionId().toString(),
                             v == null ? null : v.number(),
                             a.getStatus(),
-                            ReviewWithholdings.shownToStaff(a.shownReason(refusals.get(a.getPracticeId()))),
+                            ReviewWithholdings.shownToStaff(
+                                    review.getAudience(), a.shownReason(refusals.get(a.getPracticeId()))),
                             itemCounts,
                             reads.resultCounts(review, a.getPracticeId()),
                             scriptRows.stream()
                                     .filter(run -> run.practiceId().equals(Long.toString(a.getPracticeId())))
                                     .max(Comparator.comparingInt(PracticeScriptRunDTO::attempt))
+                                    // The runner writes into the error why it refused an observation.
+                                    .map(run ->
+                                            review.getAudience() == ReviewAudience.PERSONAL ? run.withoutError() : run)
                                     .orElse(null),
                             a.getLevel());
                 })

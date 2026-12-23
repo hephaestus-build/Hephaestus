@@ -42,6 +42,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -413,57 +414,45 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * ADR 0110, update of 2026-11-16: an admin's MCP client reads the trial output only of a trial that the admin started,
-     * and only of work whose people chose Cloud.
+     * ADR 0110, update of 2026-12-23: the admin who started a trial reads its full result through an MCP client, whoever
+     * the work is about and whatever that person chose.
      */
     @Test
-    void shouldLetAnMcpClientReadTheDetailOnlyOfItsOwnTrialOfWorkWhosePeopleChoseCloud() {
-        long developer = Objects.requireNonNull(scenario.account().getId());
-        long requester = developer;
-        var unattributed = admissions.pending(
-                scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        var attributed = admissions.pending(
-                scenario, Instant.now(), developer, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        long workspaceId = scenario.workspace().getId();
-        UUID trial = attributed.review().getId();
-
-        choose(developer, AiChoice.IN_HOUSE_ONLY);
-        assertThat(trials.mayReadDetail(workspaceId, trial, requester)).isFalse();
-
-        choose(developer, AiChoice.CLOUD);
-        assertThat(trials.mayReadDetail(workspaceId, trial, requester)).isTrue();
-        // Another admin did not start this trial.
-        assertThat(trials.mayReadDetail(workspaceId, trial, requester + 1)).isFalse();
-        // Work that the review attributes to nobody has no one who chose Cloud.
-        assertThat(trials.mayReadDetail(workspaceId, unattributed.review().getId(), requester))
-                .isFalse();
-        // A review of another origin is no trial.
-        var request = admissions.pending(scenario, Instant.now(), developer);
-        assertThat(trials.mayReadDetail(workspaceId, request.review().getId(), requester))
-                .isFalse();
-    }
-
-    /**
-     * ADR 0110, update of 2026-12-15: on one person's work, the detail would tell an admin that person's AI choice,
-     * which no staff path may show (ADR 0125 decision 1). The admin gets the same answer whatever the person chose.
-     */
-    @Test
-    void shouldGiveTheDetailOfOnePersonsWorkOnlyToThatPerson() {
+    void shouldLetAnMcpClientReadTheFullResultOnlyOfTheAdminsOwnTrial() {
         long admin = Objects.requireNonNull(scenario.account().getId());
         long person =
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
         long workspaceId = scenario.workspace().getId();
-        UUID trial = admissions
-                .pending(scenario, Instant.now(), person, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
-                .review()
-                .getId();
+        UUID own = pendingTrial(admin);
+        UUID ofAnother = pendingTrial(person);
+        UUID unattributed = pendingTrial(null);
 
         for (var choice : AiChoice.values()) {
+            choose(admin, choice);
             choose(person, choice);
-            assertThat(trials.mayReadDetail(workspaceId, trial, admin))
-                    .as(choice.name())
-                    .isFalse();
+            for (var trial : List.of(own, ofAnother, unattributed)) {
+                assertThat(trials.mayReadDetail(workspaceId, trial, admin))
+                        .as(choice.name())
+                        .isTrue();
+                // Neither another admin nor the person started this trial.
+                assertThat(trials.mayReadDetail(workspaceId, trial, person)).isFalse();
+            }
         }
+        // A review of another origin is no trial.
+        var request = admissions.pending(scenario, Instant.now(), admin);
+        assertThat(trials.mayReadDetail(workspaceId, request.review().getId(), admin))
+                .isFalse();
+        // The report stays after its source no longer shows the work.
+        jdbc.update("UPDATE item SET removed_at = now() WHERE workspace_id = ?", workspaceId);
+        assertThat(trials.mayReadDetail(workspaceId, ofAnother, admin)).isTrue();
+        assertThat(trials.mayReadDetail(workspaceId, ofAnother, person)).isFalse();
+    }
+
+    private UUID pendingTrial(@Nullable Long developer) {
+        return admissions
+                .pending(scenario, Instant.now(), developer, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
     }
 
     @ParameterizedTest

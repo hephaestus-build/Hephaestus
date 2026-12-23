@@ -49,6 +49,10 @@ describe("legacy withholding reasons", () => {
 			"Not reviewed. Hephaestus does not show the reason here. It says nothing about the work.",
 		],
 		[
+			"RESULT_WITHHELD",
+			"The candidate observation failed one of Hephaestus’s checks, so it was not recorded.",
+		],
+		[
 			"ROLE_AMBIGUOUS",
 			"More than one eligible person holds the role that this practice is about, and Hephaestus does not guess which one.",
 		],

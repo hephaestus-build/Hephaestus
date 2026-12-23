@@ -162,9 +162,26 @@ export const FailedWithError = meta.story({
 		const error = row.getByText(/^TypeError: change\.files is not iterable/u);
 		await expect(error).toBeVisible();
 		await expect(error.closest("td")).toBe(cellUnder(table, row, "Run"));
+		await expect(row.queryByText(/does not show script errors/u)).not.toBeInTheDocument();
 		const edit = row.getByRole("link", { name: "Edit the script for Tests name the behaviour" });
 		await expect(edit.getAttribute("href")).toMatch(/^\/w\/demo\/admin\/practices\?/u);
 		await expect(levelsOpenedBy(edit)).toStrictEqual(["practice-edit:tests-name-the-behaviour"]);
+	},
+});
+
+/** Hephaestus leaves out the error, and says so. The reason and the link to the script stay. */
+export const FailedInAPersonalReview = meta.story({
+	args: { practices: [scripted({ ...reviewPracticeScripts.failed, error: null })], personal: true },
+	play: async ({ canvas }) => {
+		const table = canvas.getByRole("table");
+		const row = scriptRow(table, "Tests name the behaviour");
+		await expect(row.getByText("Failed: error")).toBeVisible();
+		const notice = row.getByText(/^Hephaestus does not show script errors of a personal review\./u);
+		await expect(notice).toBeVisible();
+		await expect(notice.closest("td")).toBe(cellUnder(table, row, "Run"));
+		await expect(
+			row.getByRole("link", { name: "Edit the script for Tests name the behaviour" }),
+		).toBeVisible();
 	},
 });
 
