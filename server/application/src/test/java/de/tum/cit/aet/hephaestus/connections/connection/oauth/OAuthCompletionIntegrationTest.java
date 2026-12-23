@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -376,7 +377,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update("UPDATE workspace SET status = 'PURGED' WHERE id = ?", removed.getId());
 
         assertThatThrownBy(() -> callbacks.completeFirstConnection(attempt, completed))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(EntityNotFoundException.class);
 
         assertThat(connections.findByWorkspaceId(removed.getId())).isEmpty();
     }
