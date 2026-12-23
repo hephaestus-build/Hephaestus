@@ -26,8 +26,7 @@ export function ServerDefault({ defaultOn, inUse, pending, subject, onUse }: Ser
 			<p>An admin chose this value. The default of this server is {value}.</p>
 			<Button
 				variant="link"
-				size="sm"
-				className="px-0"
+				size="inline"
 				disabled={pending}
 				aria-label={`Use the default (${subject})`}
 				data-agent-confirm={`Removes the saved choice, and applies the default of this server to ${subject}.`}
