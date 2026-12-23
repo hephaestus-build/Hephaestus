@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenEndedEvent;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;

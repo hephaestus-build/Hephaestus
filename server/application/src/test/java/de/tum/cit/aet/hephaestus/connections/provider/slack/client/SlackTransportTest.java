@@ -1,0 +1,264 @@
+package de.tum.cit.aet.hephaestus.connections.provider.slack.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+
+import com.slack.api.Slack;
+import com.slack.api.methods.MethodsClient;
+import com.slack.api.methods.request.chat.ChatDeleteRequest;
+import com.slack.api.methods.request.chat.ChatPostMessageRequest;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Call;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.NotAdmitted;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackTransport.Use;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
+import java.net.ProtocolException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
+import mockwebserver3.Dispatcher;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
+import mockwebserver3.SocketEffect;
+import okhttp3.FormBody;
+import okhttp3.MultipartBody;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+@Tag("unit")
+class SlackTransportTest {
+
+    private static final String TOKEN = "xoxb-test";
+    private static final ChatPostMessageRequest POST =
+            ChatPostMessageRequest.builder().channel("C123").text("message").build();
+    private static final ChatDeleteRequest DELETE =
+            ChatDeleteRequest.builder().channel("C123").ts("100.000001").build();
+    private static final MockResponse OK = new MockResponse.Builder()
+            .addHeader("Content-Type", "application/json")
+            .body("{\"ok\":true}")
+            .build();
+
+    private final List<SlackTokenAnswer> answers = new ArrayList<>();
+    private MockWebServer slackApi;
+    private Slack slack;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        slackApi = new MockWebServer();
+        slackApi.start();
+        slackApi.enqueue(OK);
+        slack = SlackTransport.create(new SlackProperties(slackApi.url("/").toString()));
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        try {
+            slack.close();
+        } finally {
+            slackApi.close();
+        }
+    }
+
+    private MethodsClient under(Use use) {
+        return SlackTransport.under(slack, TOKEN, use, answers::add).methods();
+    }
+
+    @Test
+    void shouldCallSlackAtTheConfiguredApiBase() {
+        assertThat(SlackTransport.configOf(new SlackProperties(SlackProperties.SLACK))
+                        .getMethodsEndpointUrlPrefix())
+                .isEqualTo("https://slack.com/api/");
+        assertThat(SlackTransport.configOf(new SlackProperties("http://slack.fake:8080/"))
+                        .getMethodsEndpointUrlPrefix())
+                .isEqualTo("http://slack.fake:8080/api/");
+    }
+
+    @Test
+    void shouldGiveItsOwnSlackClientACallDeadlineAndLeaveTheSharedClientUnchanged() {
+        assertThat(slack.getHttpClient().getOkHttpClient().callTimeoutMillis())
+                .isEqualTo(Math.toIntExact(SlackCalls.LONGEST_CALL.toMillis()));
+        assertThat(Slack.getInstance().getHttpClient().getOkHttpClient().callTimeoutMillis())
+                .isZero();
+        assertThat(Slack.getInstance().getConfig().getHttpClientCallTimeoutMillis())
+                .isNull();
+    }
+
+    @Test
+    void shouldPutTheTokenOnACallThatNamesNone() throws Exception {
+        assertThat(under(new Use.Read())
+                        .usersInfo(request -> request.user("U1"))
+                        .isOk())
+                .isTrue();
+
+        assertThat(slackApi.takeRequest().getHeaders().values("Authorization")).containsExactly("Bearer " + TOKEN);
+    }
+
+    static Stream<Named<Call<?>>> callsWithATokenOfTheirOwn() {
+        String own = "xoxb-own";
+        return Stream.of(
+                Named.of(
+                        "typed request",
+                        methods ->
+                                methods.usersInfo(request -> request.user("U1").token(own))),
+                Named.of("header", methods -> methods.runPostFormWithToken(form(), "users.info", own)),
+                Named.of("form", methods -> methods.runPostForm(form().add("token", own), "users.info")),
+                Named.of("address", methods -> methods.runPostForm(form(), "users.info?token=" + own)),
+                Named.of(
+                        "multipart",
+                        methods -> methods.runPostMultipart(
+                                new MultipartBody.Builder().addFormDataPart("token", own), "users.info", null)));
+    }
+
+    private static FormBody.Builder form() {
+        return new FormBody.Builder();
+    }
+
+    @ParameterizedTest
+    @MethodSource("callsWithATokenOfTheirOwn")
+    void shouldRefuseACallThatNamesATokenOfItsOwn(Call<?> call) {
+        assertThatThrownBy(() -> call.on(under(new Use.Read())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A call names no token of its own");
+        assertThat(slackApi.getRequestCount()).isZero();
+        assertThat(answers).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "{\"ok\":true,\"channels\":[{\"error\":\"token_revoked\"}]} | ACCEPTED",
+                "{\"ok\":false,\"error\":\"token_revoked\"} | ENDED",
+                "{\"ok\":false,\"needed\":{\"error\":\"x\"},\"error\":\"account_inactive\"} | ENDED",
+                "{\"ok\":false,\"error\":\"invalid_auth\"} | REFUSED",
+                "{\"ok\":false,\"error\":\"channel_not_found\"} | OTHER",
+                "{\"ok\":false} | OTHER",
+                "{\"ok\":fal | OTHER",
+                "[] | OTHER"
+            })
+    void shouldReadWhatAnAnswerSaysAboutTheToken(String body, SlackTokenAnswer expected) throws Exception {
+        answerNext(body);
+
+        under(new Use.Write()).runPostForm(new FormBody.Builder(), "team.info").close();
+
+        assertThat(answers).containsExactly(expected);
+    }
+
+    @Test
+    void shouldLeaveALongAnswerWholeForTheCaller() throws Exception {
+        String name = "n".repeat(20_000);
+        answerNext("{\"ok\":true,\"team\":{\"name\":\"" + name + "\"}}");
+
+        var response = under(new Use.Write()).teamInfo(request -> request);
+
+        assertThat(response.getTeam().getName()).isEqualTo(name);
+        assertThat(answers).containsExactly(SlackTokenAnswer.ACCEPTED);
+    }
+
+    /** Replaces the answer that each test starts with. */
+    private void answerNext(String body) {
+        slackApi.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                return new MockResponse.Builder()
+                        .addHeader("Content-Type", "application/json")
+                        .body(body)
+                        .build();
+            }
+        });
+    }
+
+    @Test
+    void shouldRefuseAPostAndADeleteWithoutAnAdmission() {
+        assertThatThrownBy(() -> under(new Use.Write()).chatPostMessage(POST)).isInstanceOf(NotAdmitted.class);
+        assertThatThrownBy(() -> under(new Use.Write()).chatDelete(DELETE)).isInstanceOf(NotAdmitted.class);
+        assertThatThrownBy(() -> slack.methods(TOKEN).chatPostMessage(POST)).isInstanceOf(NotAdmitted.class);
+
+        assertThat(slackApi.getRequestCount()).isZero();
+        assertThat(answers).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"chat.postMessage", "chat%2EpostMessage"})
+    void shouldRefuseRawPostWithoutAdmission(String method) {
+        var form = new FormBody.Builder().add("channel", "C123").add("text", "message");
+
+        assertThatThrownBy(
+                        () -> under(new Use.Write()).runPostForm(form, method).close())
+                .isInstanceOf(NotAdmitted.class);
+        assertThat(slackApi.getRequestCount()).isZero();
+    }
+
+    @Test
+    void shouldRefusePostWhenAdmissionIsDenied() {
+        assertThatThrownBy(() -> under(new Use.AdmittedWrite(() -> false)).chatPostMessage(POST))
+                .isInstanceOf(NotAdmitted.class);
+        assertThat(slackApi.getRequestCount()).isZero();
+    }
+
+    @Test
+    void shouldSendAtMostOneWriteWithAnAdmission() throws Exception {
+        var methods = under(new Use.AdmittedWrite(() -> true));
+
+        assertThat(methods.chatPostMessage(POST).isOk()).isTrue();
+        assertThatThrownBy(() -> methods.chatDelete(DELETE)).isInstanceOf(ProtocolException.class);
+        assertThat(slackApi.getRequestCount()).isOne();
+    }
+
+    @Test
+    void shouldNotAskAgainAfterAnAdmissionWasRefused() {
+        var answer = new AtomicBoolean();
+        var methods = under(new Use.AdmittedWrite(() -> answer.getAndSet(true)));
+
+        assertThatThrownBy(() -> methods.chatPostMessage(POST)).isInstanceOf(NotAdmitted.class);
+        assertThatThrownBy(() -> methods.chatPostMessage(POST)).isInstanceOf(ProtocolException.class);
+        assertThat(slackApi.getRequestCount()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"chat.postEphemeral", "conversations.join", "views.publish", "chat.postMessage", "team.info"})
+    void shouldRefuseAMethodThatIsNoKnownReadAsARead(String method) {
+        assertThatThrownBy(() -> under(new Use.Read())
+                        .runPostForm(new FormBody.Builder(), method)
+                        .close())
+                .isInstanceOf(ProtocolException.class);
+        assertThat(slackApi.getRequestCount()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "chat.postEphemeral, 1",
+        "conversations.join, 1",
+        "views.publish, 1",
+        "conversations.history, 2",
+        "users.info, 2"
+    })
+    void shouldRepeatOnlyAReadWhenTheConnectionBreaksAfterTheRequest(String method, int requests) throws Exception {
+        // OkHttp repeats a request only on a connection that already carried one.
+        under(new Use.Read()).authTest(request -> request);
+        slackApi.enqueue(new MockResponse.Builder()
+                .onResponseStart(new SocketEffect.CloseSocket())
+                .build());
+        slackApi.enqueue(OK);
+        Use use = requests == 1 ? new Use.Write() : new Use.Read();
+
+        var failure = catchThrowable(
+                () -> under(use).runPostForm(new FormBody.Builder(), method).close());
+
+        assertThat(failure != null).isEqualTo(requests == 1);
+        assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/auth.test");
+        assertThat(slackApi.getRequestCount() - 1).isEqualTo(requests);
+        assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/" + method);
+    }
+}

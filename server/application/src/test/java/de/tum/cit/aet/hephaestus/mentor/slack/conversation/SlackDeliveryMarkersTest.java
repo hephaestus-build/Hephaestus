@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots.SlackBotCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Bot;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.Absent;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.Complete;
@@ -38,10 +38,10 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
     private static final String POST = "1700000000.000002";
     private static final String NEWER = "1700000000.000003";
     private static final SlackConversation TARGET = new SlackConversation("T1", "D1", SOURCE, SOURCE, NEWER);
-    private static final SlackBotCredential BOT = new SlackBotCredential("U1", new BearerToken("test-token", null));
+    private static final Bot BOT = new Bot(new Grant(7L, 42L, "T1", 1L), "U1");
 
     @Mock
-    private SlackBots bots;
+    private SlackAccess access;
 
     @Mock
     private SlackMessageService slack;
@@ -50,14 +50,14 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        markers = new SlackDeliveryMarkers(bots, slack);
+        markers = new SlackDeliveryMarkers(access, slack);
     }
 
     @Test
     void shouldReadOnlySlackConversations() {
         assertThat(markers.reads(SlackConversation.class)).isTrue();
         assertThat(markers.reads(WorkItem.class)).isFalse();
-        verifyNoInteractions(bots, slack);
+        verifyNoInteractions(access, slack);
     }
 
     @Test
@@ -163,7 +163,7 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
 
     @Test
     void shouldKeepReadbackUnknownWhenTheCredentialCannotBeRead() {
-        when(bots.findForRestore(7L, "T1"))
+        when(access.findBot(7L, "T1"))
                 .thenThrow(new CredentialUnreadableException(42L, IntegrationKind.SLACK, new IllegalStateException()))
                 .thenThrow(new MissingCredentialKeyException("no key"));
 
@@ -194,7 +194,7 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
     }
 
     private void bound() {
-        when(bots.findForRestore(7L, "T1")).thenReturn(Optional.of(BOT));
+        when(access.findBot(7L, "T1")).thenReturn(Optional.of(BOT));
     }
 
     private static Message anchor() {

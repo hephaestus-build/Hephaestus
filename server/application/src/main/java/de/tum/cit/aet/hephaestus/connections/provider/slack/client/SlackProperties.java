@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.client;
 
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackApiAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
@@ -23,7 +22,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties(prefix = "hephaestus.integration.slack")
 public record SlackProperties(
-        @DefaultValue(SlackProperties.SLACK) String apiBase) implements SlackApiAddress {
+        @DefaultValue(SlackProperties.SLACK) String apiBase) {
     /** The Slack API of every real installation. */
     public static final String SLACK = "https://slack.com";
 

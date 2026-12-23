@@ -5,4 +5,6 @@ public enum EgressExemption {
     WEBHOOK_REGISTRATION,
     WEBHOOK_REDELIVERY,
     OPERATOR_ALERT,
+    /** Carries out a call that its caller made. A gateway decides about Silent Mode before it calls. */
+    TRANSPORT,
 }

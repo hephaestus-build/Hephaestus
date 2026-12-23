@@ -12,11 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -30,10 +27,9 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.LocalSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
-import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -41,7 +37,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -185,7 +180,6 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     void shouldRosterAndStoreChannelMessagesOnlyForFullMembers(
             @Nullable Boolean restricted, boolean ultraRestricted, int expected) throws IOException {
         String name = "Sender " + team;
-        var meters = new SimpleMeterRegistry();
         try (var api = new MockWebServer()) {
             api.start();
             api.enqueue(new MockResponse.Builder()
@@ -195,16 +189,8 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                             "is_bot":false,"is_app_user":false,"deleted":false,"profile":{"display_name":"%s"}}}
                             """.formatted(team, restricted, ultraRestricted, name))
                     .build());
-            var credentials = mock(SlackCredentialProvider.class);
-            when(credentials.resolveActive(workspaceId))
-                    .thenReturn(Optional.of(new BearerToken("xoxb-test-" + team, null)));
-            var gateway = new SlackMessageService(
-                    credentials,
-                    (_, _, _) -> {},
-                    new SlackRateLimitTracker(meters),
-                    EgressGuards.open(),
-                    new SlackMetrics(meters),
-                    new SlackProperties(api.url("/").toString()));
+            var grants = LocalSlack.grants(() -> "xoxb-test-" + team);
+            var gateway = new LocalSlackMessages(grants, LocalSlack.calls(api, grants));
             String payload = """
                     {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"700.1","user":"U3","text":"hi"}}
                     """.formatted(team, channel);
@@ -222,8 +208,6 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
             }
 
             assertThat(api.getRequestCount()).isOne();
-        } finally {
-            meters.close();
         }
         assertThat(jdbc.queryForMap("""
                 SELECT (SELECT count(*) FROM account WHERE display_name = ?) AS accounts,

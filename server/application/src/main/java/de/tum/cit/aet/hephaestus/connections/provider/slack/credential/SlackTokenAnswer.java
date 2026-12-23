@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.slack;
+package de.tum.cit.aet.hephaestus.connections.provider.slack.credential;
 
 import org.jspecify.annotations.Nullable;
 

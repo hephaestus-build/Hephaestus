@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import okhttp3.Response;
@@ -26,9 +27,9 @@ final class SlackBackoff {
     /**
      * What one Web API call of the SDK may take: the requested call, and before it the {@code auth.test} with which
      * the SDK finds the team of a token that it has not seen (its team id cache), each within the gateway's HTTP call
-     * deadline ({@link SlackMessageService#NATIVE_CALL_TIMEOUT_MS}).
+     * deadline ({@link SlackCalls#LONGEST_CALL}).
      */
-    private static final long NATIVE_OPERATION_RESERVE_MS = 2L * SlackMessageService.NATIVE_CALL_TIMEOUT_MS;
+    private static final long NATIVE_OPERATION_RESERVE_MS = 2 * SlackCalls.LONGEST_CALL.toMillis();
 
     /**
      * Total time of a single interactive call, the calls and the {@code Retry-After} waits together; a throttle beyond

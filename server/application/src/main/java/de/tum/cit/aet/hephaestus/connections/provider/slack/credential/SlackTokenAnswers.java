@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.slack;
+package de.tum.cit.aet.hephaestus.connections.provider.slack.credential;
 
 /** Takes what Slack says about a stored bot token. The code that calls Slack reports each answer here. */
 public interface SlackTokenAnswers {
