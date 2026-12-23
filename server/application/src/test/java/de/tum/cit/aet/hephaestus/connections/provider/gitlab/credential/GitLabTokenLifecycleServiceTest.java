@@ -185,7 +185,7 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
         service(7).check(WORKSPACE);
 
         verify(health).expiring(WORKSPACE, true);
-        verify(changeLogWriter, never()).recordSystemEvent(any(), any(), any());
+        verify(changeLogWriter, never()).recordSystemEvent(anyLong(), anyLong(), any(), any());
     }
 
     @Test

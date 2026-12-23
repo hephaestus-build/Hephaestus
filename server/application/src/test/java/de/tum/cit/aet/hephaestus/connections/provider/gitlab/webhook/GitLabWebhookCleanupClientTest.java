@@ -171,7 +171,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         hooks.put(3L, OWN + "key/route");
         limited = true;
 
-        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> true))
+        assertThat(adapter().remove(target(), OWNERS, () -> true))
                 .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
         assertThat(hooks).containsKey(3L);
     }
@@ -185,10 +185,10 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         var adapter = adapter();
         var permitted = new ArrayList<Long>();
 
-        assertThat(adapter.remove(target(3L), new BearerToken("test-token", null), () -> permitted.add(3L)))
+        assertThat(adapter.remove(target(3L), OWNERS, () -> permitted.add(3L)))
                 .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
         limitedRemovals = false;
-        assertThat(adapter.remove(target(4L), new BearerToken("test-token", null), () -> permitted.add(4L)))
+        assertThat(adapter.remove(target(4L), OWNERS, () -> permitted.add(4L)))
                 .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
 
         assertThat(permitted).containsExactly(3L);
@@ -199,7 +199,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     void shouldSendNothingWhenThePermitIsRefused() {
         hooks.put(3L, OWN + "key/route");
 
-        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> false))
+        assertThat(adapter().remove(target(), OWNERS, () -> false))
                 .isEqualTo(ProviderResourceAdapter.Removal.CANCELLED);
 
         assertThat(deleted).isEmpty();
