@@ -424,11 +424,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
             var run = Executors.newFixedThreadPool(2);
             try {
                 turnOn();
-                var released = run.submit(() -> transactions.execute(status -> {
-                    // The shipped bound: the run must still wait when the writes below have had their eight seconds.
-                    jdbc.execute("SET LOCAL lock_timeout = '10s'");
-                    return service.releaseDue(later.releaseAt());
-                }));
+                var released = run.submit(() -> service.releaseDue(later.releaseAt()));
                 awaitLockWait("INSERT INTO usage_release");
 
                 // While the run waits on its insert, the brake's row and the switch take writes at once: the run holds
@@ -439,7 +435,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
                     switchPublicUsage(false);
                     return null;
                 });
-                writes.get(8, TimeUnit.SECONDS);
+                writes.get(3, TimeUnit.SECONDS);
                 // The same run still waits on its insert: the writes did not wait for its lock timeout to end it.
                 assertThat(waitingOn("INSERT INTO usage_release"))
                         .as("the release still waits on its second insert")
