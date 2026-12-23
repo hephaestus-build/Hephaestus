@@ -111,8 +111,9 @@ sequenceDiagram
 
    The preflight also requires a passing nightly Kubernetes run on `main` ([Two verification tiers](./ci-cd.mdx#two-verification-tiers)).
    That run includes the chart upgrade drill.
-   It proves that the previous release claims a review queued on the new schema ([Claim of a queued review](./database-migration.mdx#claim-of-a-queued-review)).
-   From 1.0.0 on, the rolling upgrade depends on that claim, so a failed drill blocks the release.
+   A failed drill blocks the release.
+   For an upgrade from 1.0.0 or later, the drill also proves a claim that the rolling upgrade needs.
+   The previous release must claim a review queued on the new schema ([Claim of a queued review](./database-migration.mdx#claim-of-a-queued-review)).
 
    Every run on that branch publishes the whole release image set on both architectures.
    An ordinary pull request builds only changed `linux/amd64` candidates and aliases the rest from `main`.
@@ -129,7 +130,7 @@ sequenceDiagram
 4. **Merging the Version PR cuts the release.** The workflow resolves release image digests, then runs the evidence gate.
    Only then does it create the draft at the merge commit and attach evidence.
    After seeded-upgrade and k3s host gates also pass, it publishes the release and verifies its immutable state.
-   The seeded-upgrade gate also runs the previous release on the new and a partly migrated schema.
+   After 1.0.0, the seeded-upgrade gate also runs the previous release on the new and a partial schema.
    [Previous release on the new schema](./database-migration#previous-release-on-the-new-schema) has the checks.
    Then it promotes CI-built images to `X.Y.Z`, `X.Y`, and `latest`.
    A numbered release candidate publishes only its own version alias. See [Release candidates](#release-candidates).
@@ -683,7 +684,8 @@ No TTY (agents, CI)? `vp exec changeset` is interactive — write the file by ha
 
 A fragment whose heading starts with `#### 🔴 Stop every role` waives the rule that the previous release runs on the new schema.
 The waiver covers the whole release: the changelog guard and the seeded-upgrade gate then skip that proof and write a warning to the job summary.
-Add it only for a release that an ADR or the maintainer allows to stop every role.
+[Before 1.0.0](./database-migration#before-100), every upgrade has that waiver. Add the fragment there if the previous release can fail or write wrong data on the new schema.
+From 1.0.0 on, add it only for a release that an ADR or the maintainer allows to stop every role.
 [Expand and contract](./database-migration#expand-and-contract) owns the rule.
 
 ### Release candidate policy

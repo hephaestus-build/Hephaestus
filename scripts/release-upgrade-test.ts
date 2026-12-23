@@ -42,8 +42,9 @@ if (previousImage === "" || candidateImage === "" || postgresImage === "") {
 	);
 }
 
-// The upgrade also starts the previous release on the candidate's schema, unless the candidate's migration
-// guide entries say that its release stops every role. Those entries come after the previous version.
+// The upgrade also starts the previous release on the candidate's schema, unless the previous release is below 1.0.0
+// or the candidate's migration guide entries say that its release stops every role. Those entries come after the
+// previous version.
 const previousVersion = process.env.PREVIOUS_VERSION ?? "";
 const previousAgentImage = process.env.PREVIOUS_AGENT_IMAGE ?? "";
 if (parseVersion(previousVersion) === undefined) {

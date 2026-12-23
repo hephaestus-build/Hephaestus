@@ -51,7 +51,7 @@ Their names contain the namespace and the name of the release, so two releases n
 Without permission to create them, set `priorityClasses.create: false` and name classes that exist ([Priorities](./sandboxes#priorities)).
 
 The migration Job is the only migration owner.
-Each new server Pod waits for the schema before it starts, for up to 10 minutes, while the previous release serves.
+Each new server Pod waits for the schema before it starts, for up to 10 minutes. In a rolling upgrade, the previous release serves in that time.
 The Job is a plain part of the release and not a Helm hook, because a hook would run before the bundled PostgreSQL exists.
 [Database migrations](./runtime-roles#database-migrations) describes the run mode and the wait.
 
