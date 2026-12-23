@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
-import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
-
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
@@ -16,8 +14,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Component;
 
 /** Changes the workspace and the repositories of an installation, for Connections and for the GitHub events of Work. */
@@ -32,22 +28,15 @@ public class GitHubProvisioningAdapter implements InstallationListener {
     private final WorkspaceRepositoryMonitorService repositoryMonitorService;
     private final WorkspaceScopeFilter workspaceScopeFilter;
 
-    private final GitHubDataSyncTrigger dataSyncTrigger;
-    private final AsyncTaskExecutor monitoringExecutor;
-
     public GitHubProvisioningAdapter(
             GitHubInstallationLifecycle installationLifecycle,
             GitHubInstallationProvisioning installationProvisioning,
             WorkspaceRepositoryMonitorService repositoryMonitorService,
-            WorkspaceScopeFilter workspaceScopeFilter,
-            GitHubDataSyncTrigger dataSyncTrigger,
-            @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
+            WorkspaceScopeFilter workspaceScopeFilter) {
         this.installationLifecycle = installationLifecycle;
         this.installationProvisioning = installationProvisioning;
         this.repositoryMonitorService = repositoryMonitorService;
         this.workspaceScopeFilter = workspaceScopeFilter;
-        this.dataSyncTrigger = dataSyncTrigger;
-        this.monitoringExecutor = monitoringExecutor;
     }
 
     @Override
@@ -108,24 +97,6 @@ public class GitHubProvisioningAdapter implements InstallationListener {
 
     public void onAccountRenamed(long installationId, @Nullable String oldLogin, String newLogin, Instant observedAt) {
         installationLifecycle.handleAccountRename(installationId, oldLogin, newLogin, observedAt);
-    }
-
-    @Override
-    public void onInstallationSyncRequested(long workspaceId) {
-        afterCommit(() -> syncResumed(workspaceId));
-    }
-
-    private void syncResumed(long workspaceId) {
-        log.info("Starting sync for resumed installation: workspaceId={}", workspaceId);
-
-        monitoringExecutor.execute(() -> {
-            try {
-                dataSyncTrigger.syncAllRepositories(workspaceId);
-                log.info("Completed sync for resumed installation: workspaceId={}", workspaceId);
-            } catch (Exception e) {
-                log.error("Failed sync for resumed installation: workspaceId={}", workspaceId, e);
-            }
-        });
     }
 
     private RepositorySelection parseRepositorySelection(String selection) {

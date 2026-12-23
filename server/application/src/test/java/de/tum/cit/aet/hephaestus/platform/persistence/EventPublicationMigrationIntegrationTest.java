@@ -51,7 +51,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             Set.of("de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
                     + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)");
 
-    /** A listener method that went to another class. No class moved, so it is in no fixture and has a test of its own. */
+    /** Listener methods that went to another class. No class moved, so they are in no fixture and have a test of their own. */
     private static final Change CREDENTIAL_LISTENER = new Change(
             Identity.of(
                     "connections.cleanup.ProviderResourceCleanupDispatcher.on",
@@ -59,6 +59,14 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             Identity.of(
                     "connections.connection.ConnectionProviderResourceCleanup.on",
                     "connections.connection.ConnectionCredentialsReplacedEvent"));
+
+    private static final Change ACTIVATION_LISTENER = new Change(
+            Identity.of(
+                    "connections.provider.github.installation.GitHubInstallationRecheck.onActivated",
+                    "connections.connection.ConnectionLifecycleEvent$Activated"),
+            Identity.of(
+                    "connections.connection.ActivationChecks.on",
+                    "connections.connection.ConnectionLifecycleEvent$Activated"));
 
     private static final String UNMOVED = "de.tum.cit.aet.hephaestus.core.event.Unmoved";
 
@@ -92,8 +100,30 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDeliverAWaitingCredentialEventToItsNewListener() throws Exception {
-        String path = "db/changelog/next/20261222230000-refactor-removal-connection-id.xml";
-        var database = TestDatabaseCleanup.createMigratedDatabase("publication_credential_listener");
+        verifyListener(
+                "20261222230000-refactor-removal-connection-id",
+                "1797980400000-2",
+                "publication_credential_listener",
+                CREDENTIAL_LISTENER,
+                Identity.of(
+                        "connections.cleanup.ProviderResourceCleanupDispatcher.on",
+                        "connections.cleanup.ProviderResourceCleanupRequested"));
+    }
+
+    @Test
+    void shouldDeliverAWaitingActivationToItsNewListener() throws Exception {
+        verifyListener(
+                "20261223020000-refactor-activation-listener",
+                "1797991200000-1",
+                "publication_activation_listener",
+                ACTIVATION_LISTENER,
+                CREDENTIAL_LISTENER.after());
+    }
+
+    private void verifyListener(String file, String id, String databaseName, Change change, Identity other)
+            throws Exception {
+        String path = "db/changelog/next/" + file + ".xml";
+        var database = TestDatabaseCleanup.createMigratedDatabase(databaseName);
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                 var liquibase = new Liquibase(
@@ -103,24 +133,21 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             var log = liquibase.getDatabaseChangeLog();
-            var migration = requireNonNull(log.getChangeSet(path, "hephaestus", "1797980400000-2"));
-            var waiting = insert(jdbc, CREDENTIAL_LISTENER, false);
-            var other = Identity.of(
-                    "connections.cleanup.ProviderResourceCleanupDispatcher.on",
-                    "connections.cleanup.ProviderResourceCleanupRequested");
-            var removal = insert(jdbc, new Change(other, other), false);
+            var migration = requireNonNull(log.getChangeSet(path, "hephaestus", id));
+            var waiting = insert(jdbc, change, false);
+            var untouched = insert(jdbc, new Change(other, other), false);
             connection.commit();
 
             migration.execute(log, liquibase.getDatabase());
 
-            assertThat(waiting.read(jdbc)).isEqualTo(CREDENTIAL_LISTENER.after());
+            assertThat(waiting.read(jdbc)).isEqualTo(change.after());
             assertRegistered(waiting.read(jdbc), registeredHandlers());
-            assertThat(removal.read(jdbc)).isEqualTo(other);
+            assertThat(untouched.read(jdbc)).isEqualTo(other);
 
             migration.rollback(liquibase.getDatabase());
 
-            assertThat(waiting.read(jdbc)).isEqualTo(CREDENTIAL_LISTENER.before());
-            assertThat(removal.read(jdbc)).isEqualTo(other);
+            assertThat(waiting.read(jdbc)).isEqualTo(change.before());
+            assertThat(untouched.read(jdbc)).isEqualTo(other);
         }
     }
 
@@ -265,7 +292,10 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                 }
             }
         }
-        return CREDENTIAL_LISTENER.before().equals(current) ? CREDENTIAL_LISTENER.after() : current;
+        for (var moved : List.of(CREDENTIAL_LISTENER, ACTIVATION_LISTENER)) {
+            if (moved.before().equals(current)) return moved.after();
+        }
+        return current;
     }
 
     private void assertRegistered(Identity stored, Map<String, Method> handlers) {

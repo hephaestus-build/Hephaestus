@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding.Reported;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -113,7 +112,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     void shouldLookNoFurtherWhenTheOrganizationIsFiltered() {
         when(scopeFilter.isOrganizationAllowed("acme")).thenReturn(false);
 
-        assertThat(report(AccountType.ORGANIZATION)).isEqualTo(new Reported(true, null, false));
+        assertThat(report(AccountType.ORGANIZATION)).isEqualTo(new Reported(true, null));
 
         verify(gitHubInstallations).recordFiltered(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
         verifyNoInteractions(work, connector, connections, workspaces);
@@ -123,7 +122,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     void shouldChangeNothingWhenTheReportNamesNoLogin() {
         var unnamed = new InstallationData(INSTALLATION, ACCOUNT, null, AccountType.ORGANIZATION, null, List.of());
 
-        assertThat(binding.report(unnamed, null)).isEqualTo(new Reported(false, null, false));
+        assertThat(binding.report(unnamed, null)).isEqualTo(new Reported(false, null));
 
         verifyNoInteractions(gitHubInstallations, work, connector, connections, workspaces);
     }
@@ -144,15 +143,13 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(AccountType.class)
     void shouldHoldTheInstallationBeforeTheWorkspaceAndBindBeforeTheRepositories(AccountType accountType) {
-        when(connector.toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION))
-                .thenReturn(true);
         var repository = new RepositorySnapshot(9001L, "acme/hello", "hello", false, Instant.EPOCH);
         var installation = new InstallationData(INSTALLATION, ACCOUNT, "acme", accountType, null, List.of(repository));
         when(work.provision(installation, RepositorySelection.SELECTED, null, null))
                 .thenReturn(Optional.of(WORKSPACE));
 
         assertThat(binding.report(installation, RepositorySelection.SELECTED))
-                .isEqualTo(new Reported(false, WORKSPACE, true));
+                .isEqualTo(new Reported(false, WORKSPACE));
 
         var order = inOrder(copies, gitHubInstallations, connections, work, connector);
         order.verify(copies).holdForCapture();
@@ -163,14 +160,6 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         order.verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
         order.verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, accountType, WORKSPACE);
         order.verify(work).onRepositoriesAdded(INSTALLATION, List.of(repository));
-    }
-
-    @Test
-    void shouldReportNoActivationWhenTheConnectionToTheInstallationIsAlreadyActive() {
-        known("ACTIVE");
-        when(work.provision(any(), any(), eq(WORKSPACE), any())).thenReturn(Optional.of(WORKSPACE));
-
-        assertThat(report(AccountType.ORGANIZATION)).isEqualTo(new Reported(false, WORKSPACE, false));
     }
 
     @Test
@@ -379,37 +368,6 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         verifyNoInteractions(recorder);
     }
 
-    @Test
-    void shouldRequestTheSyncOfTheResumedWorkspace() {
-        state("ACTIVE");
-
-        binding.requestSync(INSTALLATION);
-
-        verify(work).onInstallationSyncRequested(WORKSPACE);
-    }
-
-    @Test
-    void shouldRequestNoSyncWhenTheConnectionWaitsForAPerson() {
-        state("ACTIVE");
-        when(gitHubInstallations.awaitsPerson(WORKSPACE, INSTALLATION)).thenReturn(true);
-
-        binding.requestSync(INSTALLATION);
-
-        verifyNoInteractions(work);
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = Workspace.WorkspaceStatus.class,
-            names = {"SUSPENDED", "PURGED"})
-    void shouldRequestNoSyncWhenTheWorkspaceIsNotActive(Workspace.WorkspaceStatus status) {
-        state(status.name());
-
-        binding.requestSync(INSTALLATION);
-
-        verifyNoInteractions(work);
-    }
-
     private Reported report(AccountType accountType) {
         return binding.report(installation(accountType), RepositorySelection.SELECTED);
     }
@@ -434,12 +392,6 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                         new GitHubAppConfig(installationId, APP, "https://github.com"),
                         false,
                         null)));
-    }
-
-    private void state(String status) {
-        when(connections.findLatestWorkspaceId(IntegrationKind.GITHUB, Long.toString(INSTALLATION)))
-                .thenReturn(Optional.of(WORKSPACE));
-        when(workspaces.findState(WORKSPACE)).thenReturn(Optional.of(stateOf(status)));
     }
 
     private static WorkspaceState stateOf(String status) {

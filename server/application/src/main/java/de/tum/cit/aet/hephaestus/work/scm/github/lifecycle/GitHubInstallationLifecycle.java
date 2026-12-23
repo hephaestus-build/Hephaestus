@@ -34,9 +34,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * How the workspace of a GitHub App installation follows what happens to it: the end and the suspension, which
- * Connections publishes, and the repository selection and the account rename. {@link GitHubInstallationProvisioning}
- * creates and shapes the workspace.
+ * How the workspace of a GitHub App installation follows what happens to it: the end, which Connections publishes, and
+ * the repository selection and the account rename. {@link GitHubInstallationProvisioning} creates and shapes the
+ * workspace.
  */
 @Component
 @ConditionalOnServerRole
@@ -94,15 +94,6 @@ public class GitHubInstallationLifecycle {
                 "Closed workspace after vendor-side uninstall: workspaceId={}, connectionId={}",
                 event.workspaceId(),
                 event.connectionId());
-    }
-
-    /** The workspace pauses while GitHub suspends the installation. An admin's own pause stays when GitHub's ends. */
-    @EventListener
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void onSuspensionReported(ConnectionLifecycleEvent.SuspensionReported event) {
-        if (event.kind() != IntegrationKind.GITHUB) return;
-        if (event.suspended()) workspaces.suspend(event.workspaceId());
-        else workspaces.resume(event.workspaceId());
     }
 
     /** GitHub's pause ends with the connection: no later report of GitHub applies to the workspace. */

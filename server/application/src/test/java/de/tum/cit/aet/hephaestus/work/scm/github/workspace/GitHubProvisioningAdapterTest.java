@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
@@ -19,9 +18,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.core.task.AsyncTaskExecutor;
 
 class GitHubProvisioningAdapterTest extends BaseUnitTest {
 
@@ -37,12 +34,6 @@ class GitHubProvisioningAdapterTest extends BaseUnitTest {
     private WorkspaceScopeFilter workspaceScopeFilter;
 
     @Mock
-    private GitHubDataSyncTrigger dataSyncTrigger;
-
-    @Mock
-    private AsyncTaskExecutor monitoringExecutor;
-
-    @Mock
     private GitHubInstallationProvisioning installationProvisioning;
 
     private GitHubProvisioningAdapter adapter;
@@ -50,12 +41,7 @@ class GitHubProvisioningAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         adapter = new GitHubProvisioningAdapter(
-                installationLifecycle,
-                installationProvisioning,
-                repositoryMonitorService,
-                workspaceScopeFilter,
-                dataSyncTrigger,
-                monitoringExecutor);
+                installationLifecycle, installationProvisioning, repositoryMonitorService, workspaceScopeFilter);
     }
 
     @Test
@@ -70,17 +56,6 @@ class GitHubProvisioningAdapterTest extends BaseUnitTest {
 
         verify(repositoryMonitorService).ensureRepositoryAndMonitorFromSnapshot(INSTALLATION_ID, added);
         verify(repositoryMonitorService, never()).ensureRepositoryAndMonitorFromSnapshot(INSTALLATION_ID, refused);
-    }
-
-    @Test
-    void shouldRunTheRequestedSyncOnceWithoutResumingTheWorkspace() {
-        adapter.onInstallationSyncRequested(11L);
-
-        var sync = ArgumentCaptor.forClass(Runnable.class);
-        verify(monitoringExecutor).execute(sync.capture());
-        verifyNoInteractions(installationLifecycle, dataSyncTrigger);
-        sync.getValue().run();
-        verify(dataSyncTrigger).syncAllRepositories(11L);
     }
 
     @Test

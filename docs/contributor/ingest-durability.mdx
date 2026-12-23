@@ -290,7 +290,7 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 | `ConversationTurnCompletion.billTakenBack` | Each model call already has its ledger row, so a repeat bills nothing twice; the cost metric can repeat. |
 | `ConversationTurnCompletion.settle` | Settles the remaining conversation-copy claims by their persisted receipt identity. |
 | `SlackThreadEventScheduler.onReviewCompleted` | A version check advances the reviewed watermark to the same thread timestamp. |
-| `GitHubInstallationRecheck.onActivated` | Reads the current state of the installation from GitHub. A repeat applies the same state again, and an ended connection is skipped. |
+| `ActivationChecks.on` | Asks the tool of the connection to read its provider again. GitHub reads the current state of the installation, and the other tools read nothing. A repeat applies the same state again, and an ended connection is skipped. |
 | `ConnectionUpkeep.onCredentialsReplaced` | Asks the provider only while a webhook check is due, so a repeat after a complete check does nothing. It logs a failure and completes: the check every 5 minutes asks again. |
 | `WebhookGapSync.on` | Starts a sync, which reads the current state of the provider. A repeat reads it again. While another sync of the connection runs, the event waits for its next delivery. |
 | `SharedTokenChecks.on` | Compares the tokens that are stored now, so a repeat writes nothing new. It logs a failure and completes: `ConnectionUpkeep.checkAll` and each rotation compare again. |

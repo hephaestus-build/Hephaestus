@@ -35,7 +35,7 @@ import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
-/** An activated connection starts its first sync by itself, so nothing here requests one. */
+/** A connection that becomes active or resumes starts its sync by itself, so nothing here requests one. */
 class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     private static final InstallationData INSTALLATION =
@@ -51,19 +51,18 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     private WorkspaceService workspaceService;
 
     @Test
-    void shouldReleaseThePauseAndRequestNoSyncWhenTheInstallationIsActive() {
-        reported(new Reported(false, 11L, true));
+    void shouldReleaseThePauseWhenTheInstallationIsActive() {
+        reported(new Reported(false, 11L));
 
         start("null");
 
         verify(binding).reportSuspension(5001L, false);
-        verify(binding, never()).requestSync(anyLong());
         verify(workspaceService).updateAccountLogin(11L, "acme");
     }
 
     @Test
     void shouldReleaseThePauseWhenTheInstallationIsBoundToNoWorkspace() {
-        reported(new Reported(false, null, false));
+        reported(new Reported(false, null));
 
         start("null");
 
@@ -73,7 +72,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldKeepThePauseWhenGitHubSuspendsTheInstallationDuringTheBind() {
-        reported(new Reported(false, 11L, true));
+        reported(new Reported(false, 11L));
         when(appTokens.isInstallationMarkedSuspended(5001L)).thenReturn(true);
 
         start("null");
@@ -102,7 +101,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldChangeNothingWhenTheOrganizationIsFiltered() {
-        reported(new Reported(true, null, false));
+        reported(new Reported(true, null));
 
         start("null");
 
@@ -114,7 +113,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     void shouldBindTheNextInstallationWhenOneFails() {
         when(binding.report(any(), any()))
                 .thenThrow(new IllegalStateException("fixture"))
-                .thenReturn(new Reported(false, 12L, true));
+                .thenReturn(new Reported(false, 12L));
 
         start("null", "null");
 
@@ -123,7 +122,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheInstallationsOfEveryPage() {
-        when(binding.report(any(), any())).thenReturn(new Reported(false, 11L, false));
+        when(binding.report(any(), any())).thenReturn(new Reported(false, 11L));
 
         start(github(installations(101), null));
 

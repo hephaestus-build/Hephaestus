@@ -242,7 +242,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL);
     }
 
-    /** The resume has its own sync, because it activates no connection. */
+    /** The end of the pause has its own sync, because it activates no connection. */
     @Test
     void shouldSyncOnceMoreWhenGitHubReleasesAConnectedWorkspace() throws Exception {
         event("created", false);
@@ -274,9 +274,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL, "RECONCILIATION");
     }
 
-    /** GitHub ended the suspension while no server ran. The release requests no sync, because the start has its own. */
+    /** GitHub ended the suspension while no server ran. The end of the pause has its own sync, so the start adds none. */
     @Test
-    void shouldReconcileOnceWhenTheServerStartReleasesAPausedWorkspace() throws Exception {
+    void shouldSyncOnceMoreWhenTheServerStartReleasesAPausedWorkspace() throws Exception {
         event("created", false);
         assertJobs(connected(), INITIAL);
         event("suspend", true);
@@ -284,7 +284,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         startServer(mock(WorkspaceProvisioning.class), reconciler());
 
-        assertJobs(connected(), INITIAL, "RECONCILIATION");
+        assertJobs(connected(), INITIAL, INITIAL);
     }
 
     @Test

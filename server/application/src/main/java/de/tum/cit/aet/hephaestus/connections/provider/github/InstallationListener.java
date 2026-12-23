@@ -43,9 +43,6 @@ public interface InstallationListener {
     /** Adds the repositories to the installation's workspace. It adds none before the installation is bound. */
     void onRepositoriesAdded(long installationId, List<RepositorySnapshot> repositories);
 
-    /** Starts the sync of a resumed workspace after the caller's transaction commits. */
-    void onInstallationSyncRequested(long workspaceId);
-
     record OrganizationWorkspace(long id, boolean purged) {}
 
     /**

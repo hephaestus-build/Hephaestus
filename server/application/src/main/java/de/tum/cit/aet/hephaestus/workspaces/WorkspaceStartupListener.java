@@ -57,7 +57,8 @@ public class WorkspaceStartupListener {
     }
 
     private void provisionAndActivate() {
-        // A connection that the provisioning makes starts its own first sync, so only the earlier ones start here.
+        // A connection that the provisioning makes or releases starts its own sync, so only the earlier ones start
+        // here.
         Set<Long> connected = Set.of();
         try {
             connected = workspaceActivationService.connectedWorkspaces();

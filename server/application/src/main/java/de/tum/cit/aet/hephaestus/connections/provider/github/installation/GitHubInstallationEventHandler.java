@@ -200,18 +200,17 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
     }
 
     /**
-     * An installation that GitHub created while it was suspended got no workspace, so this event binds it. A workspace
-     * that was paused syncs again. One that the event binds starts its first sync by itself.
+     * An installation that GitHub created while it was suspended got no workspace, so this event binds it. Work starts
+     * the sync, of a workspace that was paused and of one that the event binds.
      */
     private void unsuspended(InstallationData installation, String repositorySelection) {
         long installationId = installation.installationId();
         log.info("Verified installation status via API: installationId={}, status=ACTIVE", installationId);
         gitHubAppTokenService.markInstallationActive(installationId);
         // The report holds the installation before the workspace, and only a resumed workspace takes the selection.
-        var reported = binding.report(installation, null);
+        binding.report(installation, null);
         binding.reportSuspension(installationId, false);
         installationListener.onInstallationReported(installation, repositorySelection);
-        if (!reported.activated()) binding.requestSync(installationId);
     }
 
     /** Updates the workspace to GitHub's verified status; a status that could not be read changes nothing. */
@@ -227,7 +226,6 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
                 log.info("Verified installation status via API: installationId={}, status=ACTIVE", installationId);
                 gitHubAppTokenService.markInstallationActive(installationId);
                 binding.reportSuspension(installationId, false);
-                binding.requestSync(installationId);
             }
             case GONE ->
                 log.info("Installation no longer exists, skipping status update: installationId={}", installationId);

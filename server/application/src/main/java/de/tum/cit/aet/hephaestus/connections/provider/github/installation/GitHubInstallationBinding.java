@@ -52,13 +52,9 @@ public class GitHubInstallationBinding {
     private final ConnectionProblemRecorder recorder;
     private final InstallationListener work;
 
-    /**
-     * What a report led to. An installation that the organization filter excludes is not looked at further.
-     *
-     * @param activated whether the report activated the connection, which starts the first sync after the commit
-     */
-    public record Reported(boolean filtered, @Nullable Long workspaceId, boolean activated) {
-        private static final Reported UNBOUND = new Reported(false, null, false);
+    /** What a report led to. An installation that the organization filter excludes is not looked at further. */
+    public record Reported(boolean filtered, @Nullable Long workspaceId) {
+        private static final Reported UNBOUND = new Reported(false, null);
     }
 
     /**
@@ -78,7 +74,7 @@ public class GitHubInstallationBinding {
             log.debug("Skipped installation: reason=organizationFiltered, installationId={}", installationId);
             gitHubInstallations.recordFiltered(
                     installationId, installation.accountId(), login, installation.accountType());
-            return new Reported(true, null, false);
+            return new Reported(true, null);
         }
         return bind(installation, selection, null);
     }
@@ -158,19 +154,6 @@ public class GitHubInstallationBinding {
                                 !suspended)));
     }
 
-    /**
-     * Requests the sync of a workspace that the provider resumed. A connection that becomes active starts its first
-     * sync without this.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void requestSync(long installationId) {
-        findWorkspaceId(installationId)
-                .flatMap(workspaces::findState)
-                .filter(WorkspaceState::active)
-                .filter(workspace -> !gitHubInstallations.awaitsPerson(workspace.id(), installationId))
-                .ifPresent(workspace -> work.onInstallationSyncRequested(workspace.id()));
-    }
-
     private Reported bind(
             InstallationData installation, @Nullable RepositorySelection selection, @Nullable Long adminAccountId) {
         long installationId = installation.installationId();
@@ -216,7 +199,7 @@ public class GitHubInstallationBinding {
                         "Skipped installation: reason=workspaceUsesToken, workspaceId={}, installationId={}",
                         ofOrganization.id(),
                         installationId);
-                return new Reported(false, ofOrganization.id(), false);
+                return new Reported(false, ofOrganization.id());
             }
             workspaceId = ofOrganization == null ? null : ofOrganization.id();
         }
@@ -228,7 +211,7 @@ public class GitHubInstallationBinding {
             log.warn("Skipped installation: reason=accountNotStored, installationId={}", installationId);
             return Reported.UNBOUND;
         }
-        boolean activated = connector.toInstallation(
+        connector.toInstallation(
                 bound,
                 appTokens.appId(),
                 installationId,
@@ -238,7 +221,7 @@ public class GitHubInstallationBinding {
         // The repositories need the active connection.
         if (!installation.repositories().isEmpty())
             work.onRepositoriesAdded(installationId, installation.repositories());
-        return new Reported(false, bound, activated);
+        return new Reported(false, bound);
     }
 
     private Optional<WorkspaceState> lockKnownWorkspace(long installationId) {
