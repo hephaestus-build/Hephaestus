@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -1117,6 +1118,25 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(entryRepository.findById(answer.getId()).orElseThrow().getVote())
                 .isEqualTo(ConversationEntry.Vote.NOT_HELPFUL);
+    }
+
+    /** The row of the click commits with the vote, so a refused vote must not end that transaction. */
+    @Test
+    void shouldLetTheClickCommitWhenItsVoteIsRefused() {
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", "100.1", "100.1");
+        ConversationEntry question = entryRepository.findAll().stream()
+                .filter(entry -> entry.getWorkspaceId().equals(workspace.getId()))
+                .filter(entry -> entry.getKind() == ConversationEntry.Kind.USER)
+                .findFirst()
+                .orElseThrow();
+
+        for (UUID refused : List.of(UUID.randomUUID(), question.getId())) {
+            assertThatCode(() -> transactionTemplate.executeWithoutResult(
+                            status -> service.handleFeedback(TEAM, CHANNEL, SLACK_USER, "HELPFUL:" + refused)))
+                    .doesNotThrowAnyException();
+        }
+        assertThat(entryRepository.findById(question.getId()).orElseThrow().getVote())
+                .isNull();
     }
 
     @Test
