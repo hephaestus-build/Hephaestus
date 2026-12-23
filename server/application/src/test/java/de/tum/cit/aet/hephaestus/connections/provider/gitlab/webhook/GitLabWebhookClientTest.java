@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -119,6 +120,18 @@ class GitLabWebhookClientTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReportARegistrationWhoseConnectionEndsBeforeTheRequestAsNotSent() {
+        when(credentials.withToken(SCOPE_ID))
+                .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL, TOKEN)))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, CONFIG))
+                .isInstanceOf(GitLabWebhookClient.NotSentException.class)
+                .hasCauseInstanceOf(ConnectionEndedException.class);
+        assertThat(asked).isEmpty();
+    }
+
+    @Test
     void shouldClassifyTheLatestHookEventWithoutExposingTheRequestOrResponse() {
         stubCredential();
         bodies.put("/api/v4/groups/42/hooks/11/events", """
@@ -227,7 +240,8 @@ class GitLabWebhookClientTest extends BaseUnitTest {
         void shouldConfirmOnlyACompletedRemoval(HttpStatus answer, boolean confirmed) {
             status = answer;
 
-            assertThat(webhookClient.deregisterGroupWebhookWithCredentials(SERVER_URL, TOKEN, GROUP_ID, 99L))
+            assertThat(webhookClient.deregisterGroupWebhookWithCredentials(
+                            SERVER_URL, TOKEN, GROUP_ID, 99L, operation -> {}))
                     .isEqualTo(confirmed);
             assertThat(asked).containsExactly("DELETE https://gitlab.com/api/v4/groups/42/hooks/99");
         }
@@ -239,8 +253,8 @@ class GitLabWebhookClientTest extends BaseUnitTest {
         void shouldNotConfirmARefusedRemoval(HttpStatus answer) {
             status = answer;
 
-            assertThatThrownBy(() ->
-                            webhookClient.deregisterGroupWebhookWithCredentials(SERVER_URL, TOKEN, GROUP_ID, 999L))
+            assertThatThrownBy(() -> webhookClient.deregisterGroupWebhookWithCredentials(
+                            SERVER_URL, TOKEN, GROUP_ID, 999L, operation -> {}))
                     .isInstanceOf(WebClientResponseException.class);
         }
     }

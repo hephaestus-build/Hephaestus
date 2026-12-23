@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.ObjectProvider;
@@ -111,19 +113,27 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
                 .equals(ProviderResourceAdapter.fingerprint(target.get().url()));
         if (!owned) return Removal.DIFFERENT_OWNER;
         if (!webhooks.isRemovable(target.get().url())) return Removal.ADMIN_CONFIRMATION;
-        if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
-        boolean completed = project.isPresent()
-                ? client.deregisterProjectWebhookWithCredentials(
-                        resource.origin(),
-                        bearer.token(),
-                        project.get(),
-                        target.get().id())
-                : client.deregisterGroupWebhookWithCredentials(
-                        resource.origin(),
-                        bearer.token(),
-                        Long.parseLong(resource.parentId()),
-                        target.get().id());
-        return completed ? Removal.TERMINAL_SUCCESS : Removal.AWAITING_CONFIRMATION;
+        ProviderWriteGuard permit = operation -> {
+            if (!beforeDispatch.getAsBoolean()) throw new CancellationException("The removal has no permit");
+        };
+        try {
+            boolean completed = project.isPresent()
+                    ? client.deregisterProjectWebhookWithCredentials(
+                            resource.origin(),
+                            bearer.token(),
+                            project.get(),
+                            target.get().id(),
+                            permit)
+                    : client.deregisterGroupWebhookWithCredentials(
+                            resource.origin(),
+                            bearer.token(),
+                            Long.parseLong(resource.parentId()),
+                            target.get().id(),
+                            permit);
+            return completed ? Removal.TERMINAL_SUCCESS : Removal.AWAITING_CONFIRMATION;
+        } catch (CancellationException refused) {
+            return Removal.CANCELLED;
+        }
     }
 
     @Override

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Di
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -176,10 +177,12 @@ class ProviderResourceAdaptersTest {
         when(client.listGroupWebhooksWithCredentials(target.origin(), TOKEN.token(), 99L))
                 .thenReturn(List.of(new WebhookInfo(42L, "https://foreign.example.test/hook")));
         assertThat(adapter.remove(target, OWNERS, () -> true)).isEqualTo(Removal.DIFFERENT_OWNER);
-        verify(client, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+        verify(client, never())
+                .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
         when(client.listGroupWebhooksWithCredentials(target.origin(), TOKEN.token(), 99L))
                 .thenReturn(List.of(new WebhookInfo(42L, oldUrl)));
-        when(client.deregisterGroupWebhookWithCredentials(target.origin(), TOKEN.token(), 99L, 42L))
+        when(client.deregisterGroupWebhookWithCredentials(
+                        eq(target.origin()), eq(TOKEN.token()), eq(99L), eq(42L), any()))
                 .thenReturn(true);
         assertThat(adapter.remove(target, OWNERS, () -> true)).isEqualTo(Removal.TERMINAL_SUCCESS);
     }
@@ -208,11 +211,13 @@ class ProviderResourceAdaptersTest {
         Resource target = resources.getFirst();
         when(client.listProjectWebhooksWithCredentials(target.origin(), TOKEN.token(), 7L))
                 .thenReturn(List.of(new WebhookInfo(40L, url)));
-        when(client.deregisterProjectWebhookWithCredentials(target.origin(), TOKEN.token(), 7L, 40L))
+        when(client.deregisterProjectWebhookWithCredentials(
+                        eq(target.origin()), eq(TOKEN.token()), eq(7L), eq(40L), any()))
                 .thenReturn(true);
         assertThat(adapter.remove(target, OWNERS, () -> true)).isEqualTo(Removal.TERMINAL_SUCCESS);
         verify(client, never()).listGroupWebhooksWithCredentials(anyString(), anyString(), anyLong());
-        verify(client, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+        verify(client, never())
+                .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
 
         Resource registration =
                 new Resource(IntegrationKind.GITLAB, target.origin(), ResourceType.REGISTRATION, "99/7", "m", hash);
@@ -246,7 +251,8 @@ class ProviderResourceAdaptersTest {
         when(client.groupReadableWithCredentials(target.origin(), TOKEN.token(), 99L))
                 .thenReturn(true);
         assertThat(adapter.remove(target, OWNERS, () -> true)).isEqualTo(Removal.VERIFIED_ABSENT);
-        verify(client, never()).deregisterProjectWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+        verify(client, never())
+                .deregisterProjectWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
     }
 
     @Test
@@ -274,9 +280,17 @@ class ProviderResourceAdaptersTest {
                         OWNERS,
                         () -> true))
                 .isEqualTo(Removal.ADMIN_CONFIRMATION);
-        verify(client, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
-        verify(client, never()).deregisterProjectWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+        verify(client, never())
+                .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
+        verify(client, never())
+                .deregisterProjectWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
 
+        List<Long> removed = new ArrayList<>();
+        when(client.deregisterGroupWebhookWithCredentials(eq(origin), eq(TOKEN.token()), eq(99L), eq(42L), any()))
+                .thenAnswer(call -> {
+                    call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
+                    return removed.add(call.getArgument(3));
+                });
         installation.confirmMove();
         installation.hold();
         assertThat(adapter.remove(
@@ -285,16 +299,15 @@ class ProviderResourceAdaptersTest {
                         installation::providerChangesAllowed))
                 .as("the permit answers a hold, so the claim can be taken back")
                 .isEqualTo(Removal.CANCELLED);
-        verify(client, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+        assertThat(removed).isEmpty();
 
         installation.confirmMove();
-        when(client.deregisterGroupWebhookWithCredentials(origin, TOKEN.token(), 99L, 42L))
-                .thenReturn(true);
         assertThat(adapter.remove(
                         new Resource(IntegrationKind.GITLAB, origin, ResourceType.GROUP_HOOK, "99", "42", hash),
                         OWNERS,
                         () -> true))
                 .isEqualTo(Removal.TERMINAL_SUCCESS);
+        assertThat(removed).containsExactly(42L);
     }
 
     @Test
@@ -311,7 +324,7 @@ class ProviderResourceAdaptersTest {
                 .thenAnswer(call -> upstream.entrySet().stream()
                         .map(entry -> new WebhookInfo(entry.getKey(), entry.getValue()))
                         .toList());
-        when(client.deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong()))
+        when(client.deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any()))
                 .thenAnswer(call -> {
                     accepted.add(call.getArgument(3));
                     throw unanswered();

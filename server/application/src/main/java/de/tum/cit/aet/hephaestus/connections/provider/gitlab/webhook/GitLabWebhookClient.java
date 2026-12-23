@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -61,7 +62,7 @@ public class GitLabWebhookClient {
      * @param config   webhook configuration
      * @return webhook info with the assigned ID
      * @throws WebClientResponseException on API errors (e.g., 403 Forbidden)
-     * @throws NotSentException when the connection has no usable credential
+     * @throws NotSentException when the connection has no usable credential or ends before the request leaves
      */
     public WebhookInfo registerGroupWebhook(Long scopeId, long groupId, WebhookConfig config) {
         return register(scopeId, HookParent.GROUP, groupId, config);
@@ -90,16 +91,21 @@ public class GitLabWebhookClient {
             throw new NotSentException(unavailable);
         }
 
-        JsonNode response = access.send(
-                        REQUEST_TIMEOUT,
-                        NO_FEEDBACK,
-                        "gitlab.webhook.create",
-                        HttpMethod.POST,
-                        config.toPayload(),
-                        JsonNode.class,
-                        parent.hooks(),
-                        parentId)
-                .getBody();
+        JsonNode response;
+        try {
+            response = access.send(
+                            REQUEST_TIMEOUT,
+                            NO_FEEDBACK,
+                            "gitlab.webhook.create",
+                            HttpMethod.POST,
+                            config.toPayload(),
+                            JsonNode.class,
+                            parent.hooks(),
+                            parentId)
+                    .getBody();
+        } catch (ConnectionEndedException ended) {
+            throw new NotSentException(ended);
+        }
 
         if (response == null) {
             throw new IllegalStateException("Null response from GitLab when registering webhook: scopeId=" + scopeId
@@ -123,20 +129,29 @@ public class GitLabWebhookClient {
                 response.path("alert_status").stringValue(null));
     }
 
-    public boolean deregisterGroupWebhookWithCredentials(String serverUrl, String token, long groupId, long webhookId) {
-        return deregister(serverUrl, token, HookParent.GROUP, groupId, webhookId);
+    /** Asks {@code permit} only when no limit holds the removal back, so a permit means that the request leaves. */
+    public boolean deregisterGroupWebhookWithCredentials(
+            String serverUrl, String token, long groupId, long webhookId, ProviderWriteGuard permit) {
+        return deregister(serverUrl, token, HookParent.GROUP, groupId, webhookId, permit);
     }
 
+    /** Asks {@code permit} as {@link #deregisterGroupWebhookWithCredentials} does. */
     public boolean deregisterProjectWebhookWithCredentials(
-            String serverUrl, String token, long projectId, long webhookId) {
-        return deregister(serverUrl, token, HookParent.PROJECT, projectId, webhookId);
+            String serverUrl, String token, long projectId, long webhookId, ProviderWriteGuard permit) {
+        return deregister(serverUrl, token, HookParent.PROJECT, projectId, webhookId, permit);
     }
 
-    private boolean deregister(String serverUrl, String token, HookParent parent, long parentId, long webhookId) {
+    private boolean deregister(
+            String serverUrl,
+            String token,
+            HookParent parent,
+            long parentId,
+            long webhookId,
+            ProviderWriteGuard permit) {
         var response = gitlab.ofToken(serverUrl, token)
                 .send(
                         REQUEST_TIMEOUT,
-                        NO_FEEDBACK,
+                        permit,
                         "gitlab.webhook.delete",
                         HttpMethod.DELETE,
                         null,

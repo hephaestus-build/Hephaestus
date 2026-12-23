@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -208,7 +209,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(operations()).containsExactly("NEEDS_AUTHORIZATION");
         });
         assertThat(gitlab).containsOnlyKeys(OLD_HOOK, NEW_HOOK);
-        verify(provider, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+        verify(provider, never())
+                .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
     }
 
     /** A server that is already on a newer routing key registered it. */
@@ -343,7 +345,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(operations()).isEmpty();
         assertThat(gitlab).containsOnlyKeys(OLD_HOOK);
         verify(provider, never()).registerGroupWebhook(anyLong(), anyLong(), any());
-        verify(provider, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+        verify(provider, never())
+                .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
     }
 
     /** GitLab answers each request by the token that the connection holds at that time. */
@@ -373,8 +376,9 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
                     duringTheRemovalRead = null;
                     return listed();
                 });
-        when(provider.deregisterGroupWebhookWithCredentials(anyString(), anyString(), eq(GROUP), anyLong()))
+        when(provider.deregisterGroupWebhookWithCredentials(anyString(), anyString(), eq(GROUP), anyLong(), any()))
                 .thenAnswer(call -> {
+                    call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
                     heldAtRemoval = held();
                     return gitlab.remove((long) call.getArgument(3)) != null;
                 });

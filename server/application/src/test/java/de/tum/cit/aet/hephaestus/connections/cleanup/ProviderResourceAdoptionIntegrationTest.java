@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -1450,8 +1452,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                                 .map(id -> new WebhookInfo(Long.parseLong(id), hookUrl(id.equals(freshRemoteKey()))))
                                 .toList();
                     });
-            when(client.deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong()))
+            when(client.deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any()))
                     .thenAnswer(call -> {
+                        call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
                         accept(call.getArgument(3, Long.class).toString());
                         return terminal;
                     });

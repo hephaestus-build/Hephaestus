@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
@@ -476,8 +477,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         when(gitLabWebhookClient.listGroupWebhooksWithCredentials(anyString(), anyString(), eq(GROUP_ID)))
                 .thenAnswer(invocation -> List.copyOf(hooks));
         when(gitLabWebhookClient.deregisterGroupWebhookWithCredentials(
-                        anyString(), anyString(), eq(GROUP_ID), anyLong()))
+                        anyString(), anyString(), eq(GROUP_ID), anyLong(), any()))
                 .thenAnswer(invocation -> {
+                    invocation.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
                     hooks.removeIf(hook -> hook.id() == (long) invocation.getArgument(3));
                     return true;
                 });

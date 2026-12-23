@@ -43,13 +43,14 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     private final List<Long> deleted = new ArrayList<>();
     private boolean denyReads;
     private boolean limited;
+    private boolean limitedRemovals;
     private boolean losePermissionDuringDelete;
     private boolean misleadingDelete404;
     private @Nullable String nextPage;
 
     private GitLabWebhookClient client() {
         return new GitLabWebhookClient(GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), request -> {
-            if (limited)
+            if (limited || (limitedRemovals && request.method().equals(HttpMethod.DELETE)))
                 return Mono.just(
                         ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS).build());
             if (request.method().equals(HttpMethod.DELETE)) {
@@ -95,12 +96,16 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     }
 
     private static ProviderResourceAdapter.Resource target() {
+        return target(3L);
+    }
+
+    private static ProviderResourceAdapter.Resource target(long hook) {
         return new ProviderResourceAdapter.Resource(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example",
                 ProviderResourceAdapter.ResourceType.GROUP_HOOK,
                 "42",
-                "3",
+                Long.toString(hook),
                 ProviderResourceAdapter.fingerprint(OWN + "key/route"));
     }
 
@@ -169,5 +174,34 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> true))
                 .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
         assertThat(hooks).containsKey(3L);
+    }
+
+    /** The permit counts the removal as sent, and a second sent removal waits for the confirmation of an admin. */
+    @Test
+    void shouldNotAskForThePermitWhileALimitHoldsTheRemovalBack() {
+        hooks.put(3L, OWN + "key/route");
+        hooks.put(4L, OWN + "key/route");
+        limitedRemovals = true;
+        var adapter = adapter();
+        var permitted = new ArrayList<Long>();
+
+        assertThat(adapter.remove(target(3L), new BearerToken("test-token", null), () -> permitted.add(3L)))
+                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
+        limitedRemovals = false;
+        assertThat(adapter.remove(target(4L), new BearerToken("test-token", null), () -> permitted.add(4L)))
+                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
+
+        assertThat(permitted).containsExactly(3L);
+        assertThat(deleted).isEmpty();
+    }
+
+    @Test
+    void shouldSendNothingWhenThePermitIsRefused() {
+        hooks.put(3L, OWN + "key/route");
+
+        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> false))
+                .isEqualTo(ProviderResourceAdapter.Removal.CANCELLED);
+
+        assertThat(deleted).isEmpty();
     }
 }
