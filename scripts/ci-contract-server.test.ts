@@ -658,10 +658,12 @@ void describe("ci-contract: server", () => {
 			runScript(producer, ["jobs", "gradle"], "Drop the outputs of earlier builds"),
 			"rm -rf ~/.gradle/caches/build-cache-1",
 		);
-		assert.ok(
-			names.indexOf("Drop the outputs of earlier builds") <
-				names.indexOf("Build what the server jobs restore"),
+		const drop = names.indexOf("Drop the outputs of earlier builds");
+		const restore = producerSteps.items.findIndex(
+			(item) => isMap(item) && item.get("uses") === "./.github/actions/setup-caches",
 		);
+		assert.ok(restore !== -1 && restore < drop, "The restore puts the earlier outputs back");
+		assert.ok(drop < names.indexOf("Build what the server jobs restore"));
 		// The producer runs what consumers resolve: packaging, test runtime and the server gates.
 		const build = runScript(producer, ["jobs", "gradle"], "Build what the server jobs restore");
 		for (const task of [
