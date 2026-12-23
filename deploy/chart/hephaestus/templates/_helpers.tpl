@@ -222,11 +222,6 @@ Pod reads. Without a cluster, as in `helm template`, the kubelet refuses a Pod w
 {{- fail (printf "the Secret %s needs the key %s: see docs/admin/helm-chart.mdx § Database roles" $.Values.secret.name .) -}}
 {{- end -}}
 {{- end -}}
-{{- range list "DATABASE_USERNAME" "DATABASE_PASSWORD" -}}
-{{- if hasKey $data . -}}
-{{- fail (printf "the Secret %s still has the key %s: the administrator's login is DATABASE_ADMIN_USERNAME and DATABASE_ADMIN_PASSWORD, and no Hephaestus Pod uses it. Follow the 1.0 upgrade guide, then remove the key" $.Values.secret.name .) -}}
-{{- end -}}
-{{- end -}}
 {{- end -}}
 {{- end -}}
 

@@ -35,10 +35,6 @@ A change to the site values applies the target again, also on a frozen channel (
 A frozen promotion that does not ask for it also replaces a request for that target that the host has not applied yet.
 
 `applied.json` records the last-applied request as `channelIdentity`.
-A record without `channelIdentity` was written by an earlier release.
-For such a record, only its accepted commit counts as the applied request.
-The first unchanged run records the identity.
-If another environment was promoted first, the host applies its own request once more.
 
 ## The channel
 
@@ -398,7 +394,7 @@ For other installations, verify the database backup.
 Record the server count.
 
 Stop the source release as phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) describes.
-Use the verified source chart and your site values with `server.stopped=true`, or with `server.replicas=0` on a source chart without `server.stopped`.
+Use the verified source chart and your site values with `server.stopped=true`.
 Wait until every source role Pod, sandbox Pod and sandbox Job is gone.
 Record the stopped phase-1 Helm revision from `helm history "$release" --namespace "$namespace"`.
 
@@ -494,7 +490,7 @@ Set `namespace` to its namespace.
 
    To return to the source release, first restore `applied-before-cutover.json` to `applied.json` if the completed target already has an applied record.
    Set the source server count in your site values.
-   Clear `server.stopped` if the source chart has that option.
+   Clear `server.stopped`.
    Then do steps 10 and 11 of [If migration fails](./upgrade#if-migration-fails).
 
    Verify readiness after the source starts.
@@ -719,12 +715,11 @@ A run that only adopts the applied release's tooling leaves them unchanged:
 hephaestus_deploy_info{channel="staging",release="v1.2.3",channel_commit="…"} 1
 hephaestus_deploy_reconcile_success 1
 hephaestus_deploy_reconcile_timestamp_seconds …
-hephaestus_deploy_tooling_pending 0
 hephaestus_deploy_last_success_timestamp_seconds …
 ```
 
 The group `hephaestus-pull-deploy` of the shipped [alert rules](./alert-rules) alerts on these metrics.
-It covers a failing reconciler, a reconciler that finishes no run, absent metrics, and tooling that no apply recorded.
+It covers a failing reconciler, a reconciler that finishes no run, and absent metrics.
 `hephaestus_deploy_last_success_timestamp_seconds` records the last successful **apply**. An
 unchanged channel does not advance it, so its age is not a reconciliation-liveness check.
 

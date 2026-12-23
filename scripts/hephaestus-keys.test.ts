@@ -385,26 +385,6 @@ await test(
 	},
 );
 
-await test(
-	"a Secret with the single database login before 1.0 is refused, and nothing is generated",
-	{ skip },
-	() => {
-		const first = firstRun();
-		const {
-			DATABASE_ADMIN_USERNAME: username = "",
-			DATABASE_ADMIN_PASSWORD: password = "",
-			DATABASE_OWNER_PASSWORD: _owner,
-			DATABASE_APP_PASSWORD: _app,
-			...rest
-		} = first.secret;
-		const before = { ...rest, DATABASE_USERNAME: username, DATABASE_PASSWORD: password };
-		const result = run({ cluster: { secret: encoded(before), volume: true } });
-		assert.notEqual(result.status, 0);
-		assert.match(result.output, /Follow the 1\.0 upgrade guide/u);
-		assert.deepEqual(result.secret, before);
-	},
-);
-
 await test("--metrics adds the monitor password only", { skip }, () => {
 	const first = firstRun();
 	const result = run({ cluster: { secret: encoded(first.secret) }, args: ["--metrics"] });
