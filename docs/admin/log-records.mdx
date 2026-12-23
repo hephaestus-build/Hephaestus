@@ -95,7 +95,11 @@ A failed delivery is a retry, so `integration.event.failed` is a `WARN` with its
 The verdict is the one `ERROR`: `integration.event.captured`, when the event becomes a dead letter.
 A transient outage, such as a provider that is down, retries the event at `WARN` for up to 6 hours from its first transient failure (`hephaestus.connections.inbox.retry.transient-window`).
 The next transient failure after that window is the `ERROR` `integration.event.captured`.
-`integration.dead_reason` on that record says why the event became a dead letter:
+
+If the provider refuses the credential of the connection, the event waits instead, with `integration.event.credential_wait` at `INFO`. It names the event, its route and its workspace.
+If the hourly retention deletes events that waited for 30 days, it logs `provider_event.wait_expired` as a `WARN` with their `count` and the `reason` `credential_refused`.
+
+`integration.dead_reason` on `integration.event.captured` says why the event became a dead letter:
 
 - `parse`: the payload does not parse.
 - `registration-unproven`: an earlier version stored a GitLab event without its webhook registration. A replay does not help ([GitLab events from an earlier version](./webhook-replay#gitlab-events-from-an-earlier-version)).

@@ -20,7 +20,7 @@ import org.springframework.validation.annotation.Validated;
  * @param concurrency How many events one server handles at once, each of another scope. 0 claims none.
  * @param handledRetention How long a handled event stays, so a provider that sends it again finds it and it is not handled
  *     twice.
- * @param deadLetterRetention How long a dead letter stays for a replay.
+ * @param deadLetterRetention How long a dead letter stays for a replay, and how long an event waits for a new credential.
  * @param retry The retry budget of a failed event.
  */
 @Validated
@@ -45,6 +45,7 @@ public record ProviderEventConsumerProperties(
      * @param baseDelay First wait after a failed attempt; it doubles with each attempt.
      * @param maxDelay Longest wait between two attempts.
      * @param transientWindow Time from the first transient failure until the next such failure ends the event as a dead letter.
+     *     An event that is handled later than this after it arrived starts no review and no answer.
      */
     public record Retry(
             @DefaultValue("10") @Positive int maxAttempts,

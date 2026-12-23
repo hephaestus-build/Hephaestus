@@ -14,7 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -98,7 +98,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 threadRepository,
                 identityResolver,
                 new SlackChannelErasure(
-                        mock(ProviderEventStore.class),
+                        mock(StoredEvents.class),
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
@@ -126,7 +126,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 threadRepository,
                 identityResolver,
                 new SlackChannelErasure(
-                        mock(ProviderEventStore.class),
+                        mock(StoredEvents.class),
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),

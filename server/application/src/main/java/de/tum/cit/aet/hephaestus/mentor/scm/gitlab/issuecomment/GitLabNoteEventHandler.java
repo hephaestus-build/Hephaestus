@@ -79,10 +79,10 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
 
     @Override
     public void handle(GitLabNoteEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event));
+        attempt.once(() -> handleEvent(event, attempt));
     }
 
-    private void handleEvent(GitLabNoteEventDTO event) {
+    private void handleEvent(GitLabNoteEventDTO event, EventAttempt attempt) {
         var note = event.objectAttributes();
         if (note == null) {
             log.warn("Received note event with missing object_attributes");
@@ -162,7 +162,7 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
                 && action == GitLabEventAction.CREATE
                 && ReviewCommand.matches(note.note())
                 && ReviewCommand.matches(body)) {
-            handleBotCommand(event, context, pull, safeProjectPath);
+            handleBotCommand(event, context, pull, safeProjectPath, attempt);
         }
     }
 
@@ -190,12 +190,20 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
     }
 
     private void handleBotCommand(
-            GitLabNoteEventDTO event, ProcessingContext context, PullRequest pull, String safeProjectPath) {
+            GitLabNoteEventDTO event,
+            ProcessingContext context,
+            PullRequest pull,
+            String safeProjectPath,
+            EventAttempt attempt) {
         var attrs = Objects.requireNonNull(event.objectAttributes());
+        Long scopeId = context.scopeId();
+        if (attempt.isTooLateToRespond()) {
+            log.info("Skipped review command: reason=tooLate, workspaceId={}", scopeId);
+            return;
+        }
         // A command without a named author cannot be authorized downstream.
         var user = event.user();
         Long providerId = context.providerId();
-        Long scopeId = context.scopeId();
         if (user == null || user.id() == null || providerId == null || scopeId == null || attrs.id() == null) {
             log.warn(
                     "Bot command: no identifiable author on the note payload, projectPath={}, mrIid={}, noteId={}",

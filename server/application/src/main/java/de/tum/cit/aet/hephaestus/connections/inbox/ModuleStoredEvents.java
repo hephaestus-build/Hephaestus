@@ -1,0 +1,64 @@
+package de.tum.cit.aet.hephaestus.connections.inbox;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Answers the modules that own the content of the inbox. {@link ProviderEventStore} is its queue. */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class ModuleStoredEvents implements StoredEvents {
+    private final ProviderEventRepository events;
+    private final PersonDataCopyFence copyFence;
+
+    @Override
+    @Transactional
+    public int deleteResource(long workspaceId, IntegrationKind provider, String resource) {
+        if (ProviderEventDispatch.isHandling()) ProviderEventStore.hold(copyFence);
+        List<ProviderEventRepository.ErasedRow> erased = events.deleteResource(workspaceId, provider.path(), resource);
+        ProviderEventDispatch.erasedByHandler(erased);
+        return erased.size();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int deleteQueuedAndHandledByHeader(long workspaceId, IntegrationKind provider, String key, String value) {
+        return events.deleteQueuedAndHandledByHeader(workspaceId, provider.path(), key, value);
+    }
+
+    @Override
+    @Transactional
+    public int endByHeader(long workspaceId, IntegrationKind provider, String key, String value) {
+        if (ProviderEventDispatch.isHandling()) ProviderEventStore.hold(copyFence);
+        long handled = ProviderEventDispatch.handledEvent().orElse(0);
+        return events.endByHeader(workspaceId, provider.path(), key, value, handled);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("The event of this thread names the workspace; only rows of that workspace match")
+    public boolean followsOpenEvent(String header) {
+        var event = ProviderEventDispatch.handledEvent();
+        return event.isPresent() && events.hasEarlierOpen(event.getAsLong(), header);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("The event of this thread names the workspace; only rows of that workspace match")
+    public List<byte[]> laterOpenPayloads(String header) {
+        var event = ProviderEventDispatch.handledEvent();
+        return event.isPresent() ? events.laterOpenPayloads(event.getAsLong(), header) : List.of();
+    }
+
+    @Override
+    public boolean isTooLateToRespond() {
+        return ProviderEventDispatch.isTooLateToRespond();
+    }
+}

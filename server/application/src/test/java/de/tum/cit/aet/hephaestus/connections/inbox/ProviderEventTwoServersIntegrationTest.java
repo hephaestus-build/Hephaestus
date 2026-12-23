@@ -40,8 +40,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Two servers with different handlers work on one inbox: each committed step happens once, no server asks the provider
- * before the time that it named, and quiet workspaces start soon while both servers work through a burst.
+ * Two registries with different handlers work on one inbox, in one database and one process: each committed step happens
+ * once, no attempt at an event asks the provider before the time that it named for this event, and quiet workspaces start
+ * soon while both registries work through a burst.
  */
 class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
 
@@ -390,7 +391,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         Collections.sort(waits);
         LoggerFactory.getLogger(getClass())
                 .info(
-                        "Two servers under a burst: receipts={} receiptP99={} waitP99={} longestWait={} mostStartsBefore={} burstLeft={}",
+                        "Two registries, one database, under a burst: receipts={} receiptP99={} waitP99={} longestWait={} mostStartsBefore={} burstLeft={}",
                         receipts.size(),
                         p99(receipts),
                         p99(waits),

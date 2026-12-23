@@ -8,7 +8,7 @@ Replay a provider event after you fix the cause that made it a dead letter.
 An event becomes a dead letter in these cases:
 
 - Its parser fails.
-- An unknown failure repeats 10 times (`hephaestus.connections.inbox.retry.max-attempts`). An expired lease counts as one such failure.
+- An unknown failure repeats 10 times (`hephaestus.connections.inbox.retry.max-attempts`). An expired lease counts as one such failure. If the provider refuses the token or API key of the connection, the event [waits for a new one](./webhook-ingestion-operations#when-an-event-waits-for-a-new-credential) instead.
 - A temporary failure recurs after the 6-hour window (`hephaestus.connections.inbox.retry.transient-window`). The first temporary failure starts the window. Provider outages and database locks count.
 - A GitHub or GitLab rate limit ends after those 6 hours. The event becomes a dead letter at once.
 - An earlier version of Hephaestus stored a GitLab event without the webhook registration that sent it. Its `errorClass` ends with `UnprovenDeliveryException`.

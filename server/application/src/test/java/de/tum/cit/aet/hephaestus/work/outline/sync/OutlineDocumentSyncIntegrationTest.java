@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
@@ -216,6 +217,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private OutlineAccess access;
 
     @Autowired
+    private ConnectionProblemRecorder problems;
+
+    @Autowired
     private CredentialReader credentialReader;
 
     private Grant grant() {
@@ -257,6 +261,18 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, "Design docs")));
         lenient().when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn("# Alpha");
         lenient().when(outlineApiClient.exportDocument(any(), eq(DOC_TWO))).thenReturn("# Beta");
+    }
+
+    /** Admits the deliveries of the test server, whose address the test settings do not allow. */
+    private OutlineWebhookEventHandler webhookHandler() {
+        var admitting = new OutlineConnectionResolver(
+                storedConnections,
+                credentialReader,
+                new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                workspaceStates,
+                mock(ConnectionProblemRecorder.class));
+        return new OutlineWebhookEventHandler(
+                admitting, scheduler, JsonMapper.builder().build());
     }
 
     private void retireConnection() {
@@ -375,14 +391,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                     return Optional.empty();
                 })
                 .thenReturn(Optional.empty());
-        var admitting = new OutlineConnectionResolver(
-                storedConnections,
-                credentialReader,
-                new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                workspaceStates,
-                mock(ConnectionProblemRecorder.class));
-        var handler = new OutlineWebhookEventHandler(
-                admitting, scheduler, JsonMapper.builder().build());
+        var handler = webhookHandler();
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
                 Map.of(ProviderEvent.ROUTE, "key/route"),
@@ -400,6 +409,35 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
+    }
+
+    @Test
+    void shouldApplyADatedDeletionWhileOutlineRefusesTheKey() {
+        ConnectionWebhookFixtures.store(
+                transactions,
+                connectionRepository,
+                connectionWebhooks,
+                workspaceId,
+                connectionId,
+                ConnectionWebhookFixtures.subscription("sub", "key/route"));
+        saveBody(connectionId, COLLECTION_ID, "delete this body");
+        problems.report(connectionId, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, false);
+        var handler = webhookHandler();
+        var deletion = new ProviderEvent(
+                "outline.sub.documents~delete",
+                Map.of(ProviderEvent.ROUTE, "key/route"),
+                """
+                {"webhookSubscriptionId":"sub","event":"documents.delete","payload":{"id":"%s","model":
+                {"id":"%s","collectionId":"%s","updatedAt":"%s"}}}
+                """.formatted(DOC_ONE, DOC_ONE, COLLECTION_ID, T2).getBytes(StandardCharsets.UTF_8),
+                RECEIVED_AT);
+        long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, deletion.subject());
+
+        StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler);
+
+        assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
+        assertThat(bodyOf(connectionId)).isNull();
+        verify(outlineApiClient, never()).getDocumentInfo(any(), any());
     }
 
     @ParameterizedTest

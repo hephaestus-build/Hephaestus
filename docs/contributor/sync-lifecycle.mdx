@@ -95,6 +95,8 @@ A 403 refuses one call, not the token, and an installation token has no stored c
 A replaced credential clears the problem, and the next sync runs.
 For GitLab, a later accepted call also clears it. While the problem is open, `ConnectionUpkeep` asks GitLab about the token every 5 minutes.
 
+Webhook events that need the refused credential [wait in the inbox](./ingest-durability.mdx#an-event-that-waits-for-a-credential).
+
 An Outline refusal is an HTTP 401, or an HTTP 403 with the error `user_suspended`. `OutlineApiClient` observes each answer to a call that uses the stored key.
 A scheduled Outline sync still runs after a refusal, and an accepted call clears the problem.
 

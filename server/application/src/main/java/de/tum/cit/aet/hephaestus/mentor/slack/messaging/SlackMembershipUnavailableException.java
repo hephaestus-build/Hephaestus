@@ -10,7 +10,15 @@ public final class SlackMembershipUnavailableException extends RuntimeException 
     @Serial
     private static final long serialVersionUID = 1L;
 
+    private final boolean withoutToken;
+
     SlackMembershipUnavailableException(MembershipStatus status, @Nullable Throwable cause) {
         super("Slack membership lookup failed: " + status.reason(), cause);
+        withoutToken = status == MembershipStatus.CREDENTIAL;
+    }
+
+    /** Whether Slack refused the token, or there was no token to ask with. Then Slack takes no message either. */
+    public boolean isWithoutToken() {
+        return withoutToken;
     }
 }

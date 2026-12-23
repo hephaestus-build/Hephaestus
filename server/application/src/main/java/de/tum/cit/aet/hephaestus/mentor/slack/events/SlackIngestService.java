@@ -235,7 +235,12 @@ public class SlackIngestService {
         // The locks keep a disconnect from erasing the channel between this check and the tombstone. The workspace
         // comes first, as in a purge, and in any state: a deletion also applies while the workspace is suspended.
         workspaceLocks.holdForErasure(List.of(workspaceId));
-        if (monitoredChannelRepository.holdForWrite(workspaceId, channelId).isEmpty()
+        boolean monitored =
+                monitoredChannelRepository.holdForWrite(workspaceId, channelId).isPresent();
+        // After the channel, as in its erasure. A message that is handled now commits before this looks for its row, or
+        // not at all, and one that still waits is never stored.
+        if (attempt.claim("slack.message.end-waiting")) channelErasure.endWaiting(workspaceId, channelId, deletedTs);
+        if (!monitored
                 || monitoredChannelRepository
                         .findConsentAnnouncedAt(workspaceId, channelId)
                         .isEmpty()) {

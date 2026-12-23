@@ -58,7 +58,10 @@ public class AgentActions {
         return store.insert(request, delay);
     }
 
-    /** Removes terminal outcomes after their domain source has been erased. Live actions still settle. */
+    /**
+     * Removes terminal outcomes after their domain source has been erased, or before the same effect is enqueued again.
+     * Live actions still settle.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void forgetEnded(long workspaceId, Collection<String> keys) {
         store.forgetEnded(workspaceId, keys);

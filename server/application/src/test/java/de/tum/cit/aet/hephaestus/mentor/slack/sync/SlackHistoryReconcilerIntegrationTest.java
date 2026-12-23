@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -139,7 +139,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 threads,
                 mock(SlackRosterIdentityResolver.class),
                 new SlackChannelErasure(
-                        mock(ProviderEventStore.class),
+                        mock(StoredEvents.class),
                         threads,
                         channels,
                         mock(SlackChannelConsentEventRepository.class),

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -74,6 +75,16 @@ public class ProviderEventDispatch {
             return stored.receivedAt();
         }
 
+        @Override
+        public boolean isTooLateToRespond() {
+            requireCurrent();
+            // After an outage of this length the event would be a dead letter.
+            var limit = inbox.properties.retry().transientWindow();
+            // Only a replay makes an event younger than its receipt, so most events need no query.
+            if (stored.receivedAt().plus(limit).isAfter(Instant.now())) return false;
+            return Boolean.TRUE.equals(inbox.transactions.execute(ignored -> inbox.store.isOlderThan(eventId, limit)));
+        }
+
         @SuppressWarnings("ReferenceEquality") // An equal record can be another attempt.
         private void requireCurrent() {
             if (CURRENT.get() != this) throw new IllegalStateException("The event is not handled on this thread");
@@ -138,6 +149,17 @@ public class ProviderEventDispatch {
     /** Whether a stored event is handled on this thread. */
     static boolean isHandling() {
         return CURRENT.get() != null;
+    }
+
+    /** The id of the event that is handled on this thread. */
+    static OptionalLong handledEvent() {
+        Context context = CURRENT.get();
+        return context == null ? OptionalLong.empty() : OptionalLong.of(context.eventId());
+    }
+
+    static boolean isTooLateToRespond() {
+        Context context = CURRENT.get();
+        return context != null && context.isTooLateToRespond();
     }
 
     static void erasedByHandler(List<ProviderEventRepository.ErasedRow> erased) {

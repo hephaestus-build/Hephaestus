@@ -1,0 +1,512 @@
+package de.tum.cit.aet.hephaestus.connections.inbox;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
+/** An event that fails while the provider refuses the credential of its connection waits for a working one. */
+class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
+    private static final Duration LEASE = Duration.ofMinutes(5);
+    private static final String HEADER = "Hephaestus-Slack-Source";
+
+    /** Outline is off in the context of the integration tests, so its server claims no event of Outline. */
+    private static final ProviderEventHandlerResolver OUTLINE_SERVER = StoredEventHandling.dispatcher(
+            new ProviderEventHandlerRegistry(List.of(
+                    StoredEventHandling.handler(new EventTypeKey(IntegrationKind.OUTLINE, "document"), attempt -> {}))),
+            List.of(new OutlineSubjectParser()));
+
+    @Autowired
+    private ProviderEventStore store;
+
+    @Autowired
+    private StoredEvents storedEvents;
+
+    @Autowired
+    private ProviderEventHandlerResolver resolver;
+
+    @Autowired
+    private ProviderEventRepository events;
+
+    @Autowired
+    private ProviderEventErrorHandler failures;
+
+    @Autowired
+    private ProviderEventConsumer consumer;
+
+    @Autowired
+    private ProviderEventConsumerProperties properties;
+
+    @Autowired
+    private ProviderEventDispatch dispatch;
+
+    @Autowired
+    private ConnectionProblemRecorder problems;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @BeforeEach
+    void clean() {
+        databaseTestUtils.cleanDatabase();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITLAB", "GITHUB", "SLACK", "OUTLINE"})
+    void shouldKeepTheEventUnspentUntilTheProviderAcceptsACredential(IntegrationKind kind) {
+        var connection = connected(kind);
+        long event = stored(connection, "first");
+        refuse(connection);
+
+        failures.handleFailure(claim(event), unauthorized());
+
+        assertThat(row(event))
+                .containsEntry("state", "QUEUED")
+                .containsEntry("attempt", 0)
+                .containsEntry("failures", 0)
+                .containsEntry("waits", true);
+        assertThat(claim()).isEmpty();
+        jdbc.update("UPDATE provider_event SET received_at = now() - interval '1 hour' WHERE id = ?", event);
+        assertThat(oldestDue(kind)).as("the connection shows the problem").isZero();
+
+        accept(connection);
+
+        assertThat(oldestDue(kind)).isGreaterThanOrEqualTo(3600);
+        var again = claim(event);
+        assertThat(again.failures()).isZero();
+        assertThat(row(event)).containsEntry("waits", false);
+        assertThat(store.complete(event, again.leaseEpoch())).isTrue();
+    }
+
+    @Test
+    void shouldTryALaterEventOfTheScopeAndKeepTheOrderAfterTheWait() {
+        var connection = connected(IntegrationKind.GITLAB);
+        long first = stored(connection, "first");
+        long second = stored(connection, "second");
+        refuse(connection);
+        failures.handleFailure(claim(first), unauthorized());
+
+        // It may need nothing from the provider, such as the removal of a member.
+        failures.handleFailure(claim(second), unauthorized());
+        assertThat(claim()).isEmpty();
+
+        accept(connection);
+        assertThat(store.complete(first, claim(first).leaseEpoch())).isTrue();
+        assertThat(store.complete(second, claim(second).leaseEpoch())).isTrue();
+    }
+
+    /** During an update, a server from before the wait leases a waiting event and leaves the mark. */
+    @Test
+    void shouldLeaveTheScopeToAWaitingEventThatAnotherServerLeased() {
+        var connection = connected(IntegrationKind.GITLAB);
+        long first = stored(connection, "first");
+        stored(connection, "second");
+        refuse(connection);
+        var claimed = claim(first);
+        jdbc.update("UPDATE provider_event SET credential_wait_started_at = now() WHERE id = ?", claimed.id());
+
+        assertThat(claim()).isEmpty();
+    }
+
+    @Test
+    void shouldCountTheFailureWhenTheCredentialIsNotRefused() {
+        var gitLab = connected(IntegrationKind.GITLAB);
+        var slack = connection(gitLab.getWorkspaceId(), IntegrationKind.SLACK);
+        long event = stored(gitLab, "counted");
+        refuse(slack);
+        refuse(connected(IntegrationKind.GITLAB));
+
+        assertThat(failures.handleFailure(claim(event), unauthorized())).isTrue();
+
+        assertThat(row(event))
+                .containsEntry("state", "QUEUED")
+                .containsEntry("failures", 1)
+                .containsEntry("waits", false);
+    }
+
+    @Test
+    void shouldRetryAfterAnOutageAndForgetItsWindowWhenTheEventThenWaits() {
+        var connection = connected(IntegrationKind.GITLAB);
+        long event = stored(connection, "outage");
+        refuse(connection);
+
+        failures.handleFailure(claim(event), answer(503));
+
+        assertThat(row(event)).containsEntry("state", "QUEUED").containsEntry("waits", false);
+        jdbc.update("UPDATE provider_event SET available_at = now(), lock_wait_started_at = now() WHERE id = ?", event);
+
+        failures.handleFailure(claim(event), unauthorized());
+
+        assertThat(row(event)).containsEntry("waits", true);
+        assertThat(jdbc.queryForMap(
+                        "SELECT transient_since, lock_wait_started_at FROM provider_event WHERE id = ?", event))
+                .containsEntry("transient_since", null)
+                .containsEntry("lock_wait_started_at", null);
+    }
+
+    @Test
+    void shouldEndAnEventThatDoesNotParseAlsoWhileTheCredentialIsRefused() {
+        var connection = connected(IntegrationKind.GITLAB);
+        long event = stored(connection, "broken");
+        refuse(connection);
+
+        failures.handleFailure(claim(event), new PayloadParsingException("broken"));
+
+        assertThat(row(event)).containsEntry("state", "DEAD");
+    }
+
+    @Test
+    void shouldRetryARemovalNoticeAlsoWhileTheCredentialIsRefused() {
+        var connection = connected(IntegrationKind.SLACK);
+        store.store(List.of(new Arrival(
+                connection.getWorkspaceId(),
+                IntegrationKind.SLACK,
+                "slack.T1.workspace.app_uninstalled",
+                "notice",
+                true,
+                Map.of(),
+                new byte[0])));
+        refuse(connection);
+        var notice = claim().orElseThrow();
+
+        assertThat(failures.handleFailure(notice, unauthorized())).isTrue();
+
+        assertThat(row(notice.id())).containsEntry("failures", 1).containsEntry("waits", false);
+    }
+
+    @Test
+    void shouldEndTheWaitWhenTheConnectionEnds() {
+        var connection = connected(IntegrationKind.GITLAB);
+        long event = stored(connection, "disconnected");
+        refuse(connection);
+        failures.handleFailure(claim(event), unauthorized());
+        assertThat(claim()).isEmpty();
+
+        String refusal = jdbc.queryForObject(
+                "SELECT CAST(problems AS text) FROM connection WHERE id = ?", String.class, connection.getId());
+        var current = connections.findById(connection.getId()).orElseThrow();
+        ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(current);
+        // The removal of our access at the provider can meet the refusal too.
+        jdbc.update("UPDATE connection SET problems = CAST(? AS jsonb) WHERE id = ?", refusal, connection.getId());
+
+        assertThat(claim(event).id()).isEqualTo(event);
+    }
+
+    @Test
+    void shouldDeleteAnEventThatWaitedForTheRetentionOfADeadLetter() {
+        var connection = connected(IntegrationKind.GITLAB);
+        var ids = new ArrayList<Long>();
+        for (String name : List.of("expired", "recent", "replayed")) ids.add(stored(connection, name));
+        refuse(connection);
+        for (long id : ids) failures.handleFailure(claim(id), unauthorized());
+        long due = stored(connection, "due");
+        long retention = properties.deadLetterRetention().toSeconds();
+        age(ids.get(0), retention + 3600);
+        age(ids.get(1), retention - 3600);
+        age(ids.get(2), retention + 3600);
+        age(due, retention + 3600);
+        jdbc.update("UPDATE provider_event SET replayed_at = now() WHERE id = ?", ids.get(2));
+
+        ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
+        consumer.deleteEnded();
+
+        assertThat(jdbc.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
+                .containsExactly(ids.get(1), ids.get(2), due);
+    }
+
+    /** Every waiting event is due at once when the credential works again. */
+    @Test
+    void shouldGiveOtherWorkspacesTheirTurnWhenManyEventsStopWaiting() {
+        var busy = connected(IntegrationKind.GITLAB);
+        jdbc.update("""
+                INSERT INTO provider_event
+                  (workspace_id, provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures,
+                   lease_epoch, credential_wait_started_at, received_at, available_at)
+                SELECT ?, 'gitlab', 'gitlab.?connection.7.note', NULL, 'busy:' || n, 'event-' || n, '{}'::bytea, 'QUEUED', 0, 0,
+                       1, now(), now() - interval '1 day', now() - interval '1 day' FROM generate_series(1, 3000) n
+                """, busy.getWorkspaceId());
+        refuse(busy);
+        jdbc.execute("ANALYZE provider_event");
+        LoggerFactory.getLogger(getClass())
+                .info(
+                        "Claim plan with waiting events\n{}",
+                        String.join(
+                                "\n",
+                                StoredEventHandling.explainClaim(
+                                        jdbc, List.of("gitlab"), List.of("GITLAB/note"), LEASE, false)));
+        assertThat(claim()).isEmpty();
+        accept(busy);
+        var quiet = connected(IntegrationKind.GITLAB);
+        stored(quiet, "quiet");
+
+        var slots = new ProviderEventClaimers.Slots(8, resolver);
+        var served = new ArrayList<Long>();
+        for (int slot = 0; slot < 8; slot++) {
+            slots.claim(store, LEASE)
+                    .map(ProviderEventStore.Assignment::event)
+                    .map(Claimed::workspaceId)
+                    .ifPresent(served::add);
+        }
+
+        assertThat(served.subList(0, 3)).contains(quiet.getWorkspaceId());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"5, false, false", "7, false, true", "7, true, false"})
+    void shouldRespondOnlyForSixHoursAfterTheReceiptOrTheReplay(int hours, boolean replayed, boolean tooLate) {
+        var connection = connected(IntegrationKind.GITLAB);
+        long event = stored(connection, "aged");
+        age(event, Duration.ofHours(hours).toSeconds());
+        if (replayed) jdbc.update("UPDATE provider_event SET replayed_at = now() WHERE id = ?", event);
+        var answer = new AtomicReference<Boolean>();
+
+        var service = new AtomicReference<Boolean>();
+
+        StoredEventHandling.dispatch(
+                dispatch,
+                claim(event),
+                StoredEventHandling.handler(new EventTypeKey(IntegrationKind.GITLAB, "note"), attempt -> {
+                    answer.set(attempt.isTooLateToRespond());
+                    service.set(storedEvents.isTooLateToRespond());
+                }));
+
+        assertThat(answer.get()).isEqualTo(tooLate);
+        assertThat(service.get()).as("a service without the attempt").isEqualTo(tooLate);
+        assertThat(storedEvents.isTooLateToRespond()).as("a sync").isFalse();
+        assertThat(EventAttempt.none().isTooLateToRespond()).isFalse();
+    }
+
+    @Test
+    void shouldEndOnlyTheOpenEventsOfOneItemAndKeepNoPayload() {
+        var connection = connected(IntegrationKind.SLACK);
+        var other = connected(IntegrationKind.SLACK);
+        long queued = stored(connection, "queued", "D9/100.1");
+        long dead = stored(connection, "dead", "D9/100.1");
+        long done = stored(connection, "done", "D9/100.1");
+        long next = stored(connection, "next", "D9/100.2");
+        long foreign = stored(other, "foreign", "D9/100.1");
+        jdbc.update("UPDATE provider_event SET state = 'DEAD', ended_at = now(), error_class = 'x' WHERE id = ?", dead);
+        jdbc.update("UPDATE provider_event SET state = 'DONE', ended_at = now() WHERE id = ?", done);
+
+        assertThat(storedEvents.endByHeader(connection.getWorkspaceId(), IntegrationKind.SLACK, HEADER, "D9/100.1"))
+                .isEqualTo(2);
+
+        for (long ended : List.of(queued, dead)) {
+            assertThat(row(ended)).containsEntry("state", "DONE").containsEntry("bytes", 0);
+        }
+        for (long kept : List.of(done, next, foreign))
+            assertThat(row(kept)).extractingByKey("bytes").isNotEqualTo(0);
+        assertThat(row(next)).containsEntry("state", "QUEUED");
+        assertThat(row(foreign)).containsEntry("state", "QUEUED");
+        assertThat(store.replay(connection.getWorkspaceId(), dead, 42L)).isEmpty();
+        assertThat(store.store(List.of(arrival(connection, "queued", "D9/100.1"))))
+                .as("a repeated delivery")
+                .isZero();
+    }
+
+    @Test
+    void shouldNameOnlyTheOpenEventsOfTheSameItemAndWorkspaceAroundAnEvent() {
+        var connection = connected(IntegrationKind.SLACK);
+        var other = connected(IntegrationKind.SLACK);
+        stored(other, "foreign before", "D9/100.1");
+        long earlier = stored(connection, "earlier", "D9/100.1");
+        long event = stored(connection, "event", "D9/100.1");
+        long later = stored(connection, "later", "D9/100.1");
+        long last = stored(connection, "last", "D9/100.1");
+        stored(connection, "another item", "D9/100.2");
+        stored(other, "foreign after", "D9/100.1");
+        jdbc.update("UPDATE provider_event SET payload = delivery_key::bytea");
+
+        assertThat(events.hasEarlierOpen(event, HEADER)).isTrue();
+        assertThat(texts(events.laterOpenPayloads(event, HEADER))).containsExactly("later", "last");
+
+        for (String state : List.of("DEAD", "DONE")) {
+            jdbc.update(
+                    "UPDATE provider_event SET state = ?, ended_at = now(), error_class = ? WHERE id IN (?, ?)",
+                    state,
+                    "DEAD".equals(state) ? "x" : null,
+                    earlier,
+                    last);
+            assertThat(events.hasEarlierOpen(event, HEADER)).as(state).isFalse();
+            assertThat(texts(events.laterOpenPayloads(event, HEADER))).as(state).containsExactly("later");
+        }
+        assertThat(events.hasEarlierOpen(later, "No-Such-Header")).isFalse();
+        assertThat(events.laterOpenPayloads(event, "No-Such-Header")).isEmpty();
+    }
+
+    private static List<String> texts(List<byte[]> payloads) {
+        return payloads.stream()
+                .map(payload -> new String(payload, StandardCharsets.UTF_8))
+                .toList();
+    }
+
+    @Test
+    void shouldLetNoHandlerWriteAfterItsEventWasEnded() {
+        var connection = connected(IntegrationKind.SLACK);
+        long event = stored(connection, "leased", "D9/100.1");
+        var claimed = claim(event);
+
+        storedEvents.endByHeader(connection.getWorkspaceId(), IntegrationKind.SLACK, HEADER, "D9/100.1");
+
+        assertThatThrownBy(() -> store.claimStep(event, claimed.leaseEpoch(), "slack.message"))
+                .isInstanceOf(ProviderEventFenceException.class);
+        assertThat(store.complete(event, claimed.leaseEpoch())).isFalse();
+        assertThat(row(event)).containsEntry("state", "DONE").containsEntry("bytes", 0);
+    }
+
+    private Connection connected(IntegrationKind kind) {
+        String name = "wait-" + UUID.randomUUID();
+        return connection(
+                Objects.requireNonNull(workspaces
+                        .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name))
+                        .getId()),
+                kind);
+    }
+
+    private Connection connection(long workspaceId, IntegrationKind kind) {
+        ConnectionConfig config = switch (kind) {
+            case GITHUB -> new GitHubPatConfig(null);
+            case GITLAB -> new GitLabConfig("https://gitlab.example.org", 42L, null);
+            case SLACK -> new SlackConfig("T" + workspaceId, "Slack", null);
+            case OUTLINE -> new OutlineConfig("https://outline.example.org", "team-" + workspaceId);
+            default -> throw new IllegalArgumentException(kind.name());
+        };
+        var connection = new Connection(workspaceId, kind, config);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        return connections.saveAndFlush(connection);
+    }
+
+    private void refuse(Connection connection) {
+        problems.report(
+                connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
+    }
+
+    private void accept(Connection connection) {
+        problems.report(
+                connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, true);
+    }
+
+    private long stored(Connection connection, String delivery) {
+        return stored(connection, delivery, "none/0");
+    }
+
+    private long stored(Connection connection, String delivery, String item) {
+        assertThat(store.store(List.of(arrival(connection, delivery, item)))).isOne();
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                Long.class,
+                connection.getWorkspaceId(),
+                delivery));
+    }
+
+    private static Arrival arrival(Connection connection, String delivery, String item) {
+        String subject = switch (connection.getKind()) {
+            case GITHUB -> "github.acme.repo.issues";
+            case GITLAB -> "gitlab.?connection.7.note";
+            case SLACK -> "slack.T1.D9.message_im";
+            case OUTLINE -> "outline.subscription.documents~update";
+            default -> throw new IllegalArgumentException(connection.getKind().name());
+        };
+        return new Arrival(
+                connection.getWorkspaceId(),
+                connection.getKind(),
+                subject,
+                delivery,
+                false,
+                Map.of(HEADER, item),
+                "{}".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Optional<Claimed> claim() {
+        return StoredEventHandling.claim(store, resolver, LEASE)
+                .or(() -> StoredEventHandling.claim(store, OUTLINE_SERVER, LEASE));
+    }
+
+    private Claimed claim(long expected) {
+        var claimed = claim().orElseThrow();
+        assertThat(claimed.id()).isEqualTo(expected);
+        return claimed;
+    }
+
+    private void age(long id, long seconds) {
+        jdbc.update(
+                "UPDATE provider_event SET received_at = now() - make_interval(secs => ?) WHERE id = ?", seconds, id);
+    }
+
+    private Map<String, @Nullable Object> row(long id) {
+        return jdbc.queryForMap("""
+                SELECT state, attempt, failures, credential_wait_started_at IS NOT NULL AS waits, octet_length(payload) AS bytes
+                FROM provider_event WHERE id = ?
+                """, id);
+    }
+
+    private double oldestDue(IntegrationKind kind) {
+        var meters = new SimpleMeterRegistry();
+        var gauges = new StoredGauges(meters, Clock.systemUTC());
+        new ProviderEventBacklogSampler(events, gauges);
+        gauges.sample();
+        return meters.get(InboxMetricNames.OLDEST_DUE_SECONDS)
+                .tag("provider", kind.path())
+                .gauge()
+                .value();
+    }
+
+    private static Throwable unauthorized() {
+        return answer(401);
+    }
+
+    private static Throwable answer(int status) {
+        return WebClientResponseException.create(
+                status, "Refused", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8);
+    }
+}

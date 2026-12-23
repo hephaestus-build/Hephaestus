@@ -139,6 +139,10 @@ Until Slack accepts a token again, Hephaestus reads no Slack data of the workspa
 It emails the workspace admins who receive integration alerts, and it asks Slack again every 10 minutes.
 The [retention](./data-retention.mdx) of the workspace still deletes old messages.
 
+An event from Slack that needs the token [waits for up to 30 days](./webhook-ingestion-operations#when-an-event-waits-for-a-new-credential).
+Hephaestus does not answer a direct message that it handles more than 6 hours after its arrival, and it does not store that message.
+If such a message uses clear English words about self-harm, Hephaestus still sends its [fixed reply](/user/ask-hephaestus).
+
 A review of a thread waits for up to 7 days, and the wait spends none of its attempts.
 If an attempt runs when the refusal starts, that attempt can fail and counts.
 It continues within about an hour after Slack accepts the token again.
