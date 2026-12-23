@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
@@ -48,6 +49,12 @@ public final class ApplicationClasses {
             @Override
             protected boolean isCandidateComponent(MetadataReader reader) throws IOException {
                 return filter.match(reader, getMetadataReaderFactory());
+            }
+
+            // The default leaves out inner, local and anonymous classes, which a rule must see too.
+            @Override
+            protected boolean isCandidateComponent(AnnotatedBeanDefinition definition) {
+                return definition.getMetadata().isConcrete();
             }
         };
         return scanner.findCandidateComponents(Application.class.getPackageName()).stream()

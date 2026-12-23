@@ -1127,7 +1127,7 @@ void describe("ci-contract: server", () => {
 		for (const [name, command] of [
 			[
 				"server-verification",
-				/if: env\.TEST_TIER == 'architecture'\n\s+run: vp run test:server:selection :application:architectureTest [\s\S]*if: env\.TEST_TIER == 'unit'\n\s+run: vp run test:server:unit /u,
+				/if: env\.TEST_TIER == 'architecture'\n\s+run: vp run test:server:selection :application:architectureTest --max-workers=4\n[\s\S]*if: env\.TEST_TIER == 'unit'\n\s+run: vp run test:server:unit --max-workers=4\n/u,
 			],
 			["server-integration", /vp run test:server:integration/u],
 		] as const) {

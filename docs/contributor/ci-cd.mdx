@@ -1820,7 +1820,7 @@ A commit from before an image was renamed or added published nothing under that 
 - The unit and the architecture tier run in separate jobs, `Unit` and `Architecture`.
   The unit tier runs in four test JVMs, one for each core of the runner.
   Locally, `org.gradle.workers.max` allows two.
-  `Architecture` checks the test selection in the same Gradle start (`vp run test:server:selection`).
+  `Architecture` checks the test selection (`vp run test:server:selection`) in the same Gradle start as its tests.
 - `Integration` has the `review` shard and numbered shards. [Integration shards](#integration-shards) says how the classes are split.
   Each shard runs in its own JVM and Testcontainers database. The static shard jobs run independently. No matrix cancels a sibling.
   A failed merge-group server calls the isolated cancel helper. `CI Status Gate` requires the aggregate result.

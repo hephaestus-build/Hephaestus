@@ -507,7 +507,8 @@ tasks.test {
     // cores. A profile keeps one JVM: all forks would dump to the one recording file, and its
     // history compares one JVM's runs.
     maxParallelForks = if (profileTests.get()) 1 else 4
-    maxHeapSize = "2g"
+    // Four JVMs share the runner's memory. The one JVM of a profile keeps the default.
+    if (!profileTests.get()) maxHeapSize = "2g"
     finalizedBy("jacocoTestReport")
 }
 
