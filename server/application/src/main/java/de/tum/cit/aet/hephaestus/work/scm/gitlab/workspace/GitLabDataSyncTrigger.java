@@ -82,9 +82,9 @@ public class GitLabDataSyncTrigger implements WorkspaceDataSyncTrigger {
     }
 
     /**
-     * A server start syncs a scope only when no forward sync brought it up to date within the scheduler's cooldown, so that a
-     * restart or a rolling deploy does not sync every GitLab workspace again. A new connection syncs through
-     * {@link #syncAllRepositories(long)} whatever its history.
+     * A server start, or an admin's resume of the workspace, syncs a scope only when no forward sync brought it up to
+     * date within the scheduler's cooldown, so that a restart or a rolling deploy does not sync every GitLab workspace
+     * again. A new connection syncs through {@link #syncAllRepositories(long)} whatever its history.
      */
     @Override
     public void syncOnStartup(long workspaceId, boolean fullSync) {
@@ -96,7 +96,7 @@ public class GitLabDataSyncTrigger implements WorkspaceDataSyncTrigger {
                     .orElse(null);
             if (syncSchedulerProperties.withinCooldown(lastSuccess, Instant.now())) {
                 log.info(
-                        "Skipped GitLab startup sync: reason=withinCooldown, workspaceId={}, lastSuccessfulSyncAt={}",
+                        "Skipped GitLab sync: reason=withinCooldown, workspaceId={}, lastSuccessfulSyncAt={}",
                         workspaceId,
                         lastSuccess);
                 return;

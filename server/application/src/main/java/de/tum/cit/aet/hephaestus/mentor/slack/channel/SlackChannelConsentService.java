@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.SlackConversationInfo;
@@ -45,6 +46,7 @@ public class SlackChannelConsentService {
     private final SlackMessageService slackMessageService;
     private final SlackConnections slackConnections;
     private final ConnectionLocks locks;
+    private final SlackChannelLocks channelLocks;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher eventPublisher;
     private final SlackChannelJoinActions joins;
@@ -64,6 +66,7 @@ public class SlackChannelConsentService {
             SlackMessageService slackMessageService,
             SlackConnections slackConnections,
             ConnectionLocks locks,
+            SlackChannelLocks channelLocks,
             TransactionTemplate transactionTemplate,
             ApplicationEventPublisher eventPublisher,
             SlackChannelJoinActions joins,
@@ -74,6 +77,7 @@ public class SlackChannelConsentService {
         this.slackMessageService = slackMessageService;
         this.slackConnections = slackConnections;
         this.locks = locks;
+        this.channelLocks = channelLocks;
         this.transactionTemplate = transactionTemplate;
         this.eventPublisher = eventPublisher;
         this.joins = joins;
@@ -167,8 +171,8 @@ public class SlackChannelConsentService {
     /** DB-only tail of a registration that found an existing row; must run inside the caller's transaction. */
     private RegistrationOutcome applyExistingRegistrationInTx(
             long workspaceId, String slackChannelId, @Nullable String resolvedName, EventAttempt attempt) {
-        SlackMonitoredChannel channel = monitoredChannelRepository
-                .findForUpdate(workspaceId, slackChannelId)
+        SlackMonitoredChannel channel = channelLocks
+                .hold(workspaceId, slackChannelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId));
         if (!attempt.claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
             return new RegistrationOutcome(SlackMonitoredChannelDTO.from(channel), false);
@@ -215,8 +219,8 @@ public class SlackChannelConsentService {
 
     private SlackMonitoredChannelDTO transitionInTx(
             long workspaceId, String channelId, ConsentState target, @Nullable String reason) {
-        var channel = monitoredChannelRepository
-                .findForUpdate(workspaceId, channelId)
+        var channel = channelLocks
+                .hold(workspaceId, channelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", channelId));
         var from = channel.getConsentState();
         if (from == target || (from == ConsentState.ACTIVATING && target == ConsentState.ACTIVE))
@@ -377,10 +381,8 @@ public class SlackChannelConsentService {
             String reason,
             EventAttempt attempt) {
         runInTx(() -> {
+            var channel = channelLocks.hold(workspaceId, slackChannelId).orElse(null);
             if (!attempt.claim("slack.channel.pause." + workspaceId + "." + slackChannelId)) return;
-            SlackMonitoredChannel channel = monitoredChannelRepository
-                    .findForUpdate(workspaceId, slackChannelId)
-                    .orElse(null);
             if (channel == null) return;
             var from = channel.getConsentState();
             if (from != ConsentState.ACTIVE && from != ConsentState.ACTIVATING) return;
@@ -402,10 +404,8 @@ public class SlackChannelConsentService {
     public void revokeForPlatformEvent(
             long workspaceId, String slackChannelId, Instant erasedAt, String reason, EventAttempt attempt) {
         runInTx(() -> {
+            var channel = channelLocks.hold(workspaceId, slackChannelId).orElse(null);
             if (!attempt.claim("slack.channel.revoke." + workspaceId + "." + slackChannelId)) return;
-            SlackMonitoredChannel channel = monitoredChannelRepository
-                    .findForUpdate(workspaceId, slackChannelId)
-                    .orElse(null);
             if (channel == null || channel.getConsentState() == ConsentState.REVOKED) {
                 return;
             }
@@ -427,6 +427,7 @@ public class SlackChannelConsentService {
             return;
         }
         runInTx(() -> {
+            var _ = channelLocks.hold(workspaceId, slackChannelId);
             if (attempt.claim("slack.channel.rename." + workspaceId + "." + slackChannelId)) {
                 monitoredChannelRepository.updateChannelName(workspaceId, slackChannelId, channelName);
             }

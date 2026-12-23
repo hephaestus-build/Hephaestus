@@ -21,14 +21,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
@@ -37,7 +39,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
@@ -74,7 +75,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -162,9 +162,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private StoredConnectionQuery storedConnections;
 
     @Autowired
-    private WorkspaceSummaryQuery workspaceStates;
-
-    @Autowired
     private ConnectionWebhooks connectionWebhooks;
 
     @Autowired
@@ -216,7 +213,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private OutlineAccess access;
 
     @Autowired
-    private CredentialReader credentialReader;
+    private ConnectionProblemRecorder problems;
+
+    @Autowired
+    private StoredCredentials storedCredentials;
 
     private Grant grant() {
         return access.require(workspaceId);
@@ -252,11 +252,22 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         // The registered collection is visible to the token unless a test says otherwise.
         lenient()
-                .when(outlineApiClient.listCollections(any()))
+                .when(outlineApiClient.listCollections(any(), any(LimitWaits.class)))
                 .thenReturn(List.of(
                         OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, "Design docs")));
         lenient().when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn("# Alpha");
         lenient().when(outlineApiClient.exportDocument(any(), eq(DOC_TWO))).thenReturn("# Beta");
+    }
+
+    /** Admits the deliveries of the test server, whose address the test settings do not allow. */
+    private OutlineWebhookEventHandler webhookHandler() {
+        var admitting = new OutlineConnectionResolver(
+                storedConnections,
+                storedCredentials,
+                new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                mock(ConnectionProblemRecorder.class));
+        return new OutlineWebhookEventHandler(
+                admitting, scheduler, JsonMapper.builder().build());
     }
 
     private void retireConnection() {
@@ -375,14 +386,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                     return Optional.empty();
                 })
                 .thenReturn(Optional.empty());
-        var admitting = new OutlineConnectionResolver(
-                storedConnections,
-                credentialReader,
-                new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                workspaceStates,
-                mock(ConnectionProblemRecorder.class));
-        var handler = new OutlineWebhookEventHandler(
-                admitting, scheduler, JsonMapper.builder().build());
+        var handler = webhookHandler();
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
                 Map.of(ProviderEvent.ROUTE, "key/route"),
@@ -393,13 +397,42 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, deletion.subject());
 
         assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler))
-                .isInstanceOf(ChangedException.class);
+                .isInstanceOf(ConnectionEndedException.class);
         assertThat(bodyOf(connectionId)).isEqualTo("delete this body");
 
         StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler);
 
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
+    }
+
+    @Test
+    void shouldApplyADatedDeletionWhileOutlineRefusesTheKey() {
+        ConnectionWebhookFixtures.store(
+                transactions,
+                connectionRepository,
+                connectionWebhooks,
+                workspaceId,
+                connectionId,
+                ConnectionWebhookFixtures.subscription("sub", "key/route"));
+        saveBody(connectionId, COLLECTION_ID, "delete this body");
+        problems.report(connectionId, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, false);
+        var handler = webhookHandler();
+        var deletion = new ProviderEvent(
+                "outline.sub.documents~delete",
+                Map.of(ProviderEvent.ROUTE, "key/route"),
+                """
+                {"webhookSubscriptionId":"sub","event":"documents.delete","payload":{"id":"%s","model":
+                {"id":"%s","collectionId":"%s","updatedAt":"%s"}}}
+                """.formatted(DOC_ONE, DOC_ONE, COLLECTION_ID, T2).getBytes(StandardCharsets.UTF_8),
+                RECEIVED_AT);
+        long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, deletion.subject());
+
+        StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler);
+
+        assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
+        assertThat(bodyOf(connectionId)).isNull();
+        verify(outlineApiClient, never()).getDocumentInfo(any(), any());
     }
 
     @ParameterizedTest
@@ -1134,7 +1167,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         List.of("user-1", "user-2"),
                         null))
                 .toList();
-        when(outlineApiClient.listDocuments(any(), eq(COLLECTION_ID))).thenReturn(metas);
+        when(outlineApiClient.listDocuments(any(), eq(COLLECTION_ID), any())).thenReturn(metas);
     }
 
     @Test
@@ -1250,7 +1283,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         // listArchivedDocuments — the second per-collection call the reconcile makes.
         stubCollection(List.of(DOC_ONE), T1, T1);
         Instant archivedAt = Instant.parse("2026-03-01T00:00:00Z");
-        when(outlineApiClient.listArchivedDocuments(any(), eq(COLLECTION_ID)))
+        when(outlineApiClient.listArchivedDocuments(any(), eq(COLLECTION_ID), any()))
                 .thenReturn(List.of(OutlineClientModels.document(
                         DOC_TWO,
                         "/doc/" + DOC_TWO,
@@ -1347,7 +1380,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         scheduler.syncAllNow();
 
         // The token loses the collection: collections.list no longer returns it.
-        when(outlineApiClient.listCollections(any())).thenReturn(List.of());
+        when(outlineApiClient.listCollections(any(), any(LimitWaits.class))).thenReturn(List.of());
         scheduler.syncAllNow();
 
         OutlineCollection collection = onlyCollection();

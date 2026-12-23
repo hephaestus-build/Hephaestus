@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -18,6 +19,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
@@ -25,8 +27,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -56,6 +60,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
@@ -73,6 +78,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -82,6 +88,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.stubbing.Answer;
 
 /**
  * Unit tests for {@link GitHubDataSyncService#syncSyncTarget}, guarding two data-loss hazards in the
@@ -182,6 +189,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     @Mock
     private GitHubGraphQlClientProvider graphQlClientProvider;
 
+    private ConnectionFencingToken connection = GRANT.connection();
+
     private GitHubDataSyncService service;
 
     @BeforeEach
@@ -219,7 +228,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 app,
                 graphQlClientProvider,
                 activityLedgerRepair,
-                commentSyncService);
+                commentSyncService,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate(), () -> connection));
 
         Repository repository = new Repository();
         repository.setId(REPOSITORY_ID);
@@ -292,6 +302,56 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     }
 
     private static final long NATIVE_ID = 555L;
+
+    /** The first sync of a connection and the full sync at the start of the server run through here. */
+    @Test
+    void shouldGoOnWithEveryStepWhenTheTokenIsReplacedDuringIt() {
+        var target = recentlySynced().lastIssuesSyncedAt(Instant.EPOCH).build();
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID)).thenReturn(List.of(target));
+        when(syncTargetProvider.getSyncMetadata(SCOPE_ID))
+                .thenReturn(Optional.of(
+                        new SyncTargetProvider.SyncMetadata(SCOPE_ID, "Acme", "acme", null, null, null, null)));
+        when(organizationSyncService.syncOrganization(SCOPE_ID, "acme")).thenAnswer(endedOnce(null));
+        when(issueTypeSyncService.syncIssueTypesForScope(SCOPE_ID)).thenAnswer(endedOnce(0));
+        when(issueSyncService.syncForRepository(any(), any(), any(), any()))
+                .thenAnswer(endedOnce(new RecentSyncResult(SyncResult.completed(3), null)));
+        when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme")).thenAnswer(endedOnce(0));
+        when(issueDependencySyncService.syncDependenciesForScope(SCOPE_ID)).thenAnswer(endedOnce(0));
+        when(subIssueSyncService.syncSubIssuesForScope(SCOPE_ID)).thenAnswer(endedOnce(0));
+        var handle = mock(SyncExecutionHandle.class);
+
+        service.syncAllRepositories(SCOPE_ID, handle);
+
+        verify(organizationSyncService, times(2)).syncOrganization(SCOPE_ID, "acme");
+        verify(issueTypeSyncService, times(2)).syncIssueTypesForScope(SCOPE_ID);
+        verify(issueSyncService, times(2)).syncForRepository(any(), any(), any(), any());
+        verify(teamSyncService, times(2)).syncTeamsForOrganization(SCOPE_ID, "acme");
+        verify(issueDependencySyncService, times(2)).syncDependenciesForScope(SCOPE_ID);
+        verify(subIssueSyncService, times(2)).syncSubIssuesForScope(SCOPE_ID);
+        verify(handle, never()).reportCancelled();
+        verify(handle, never()).reportWarnings(any());
+    }
+
+    @Test
+    void shouldSyncAnAddedRepositoryAgainWhenTheTokenIsReplacedDuringIt() {
+        when(issueSyncService.syncForRepository(any(), any(), any(), any()))
+                .thenAnswer(endedOnce(new RecentSyncResult(SyncResult.completed(3), null)));
+
+        assertThat(service.syncAddedTarget(syncTarget(null, null))).isTrue();
+
+        verify(issueSyncService, times(2)).syncForRepository(any(), any(), any(), any());
+    }
+
+    /** The first call ends because the token of the connection is replaced while it runs. */
+    private <T extends @Nullable Object> Answer<T> endedOnce(T result) {
+        var ended = new AtomicBoolean();
+        return ignored -> {
+            if (ended.getAndSet(true)) return result;
+            connection = new ConnectionFencingToken(
+                    connection.connectionId(), connection.kind(), 0L, connection.credentialGeneration() + 1);
+            throw new ConnectionEndedException(SCOPE_ID);
+        };
+    }
 
     @Test
     void shouldPreserveSyncTargetWhenRenamedRepoHasStableIdOnNotFound() {

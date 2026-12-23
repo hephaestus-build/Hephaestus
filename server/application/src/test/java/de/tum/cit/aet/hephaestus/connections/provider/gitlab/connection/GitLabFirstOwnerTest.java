@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -70,7 +70,7 @@ class GitLabFirstOwnerTest extends BaseUnitTest {
     }
 
     private GitLabFirstSourceRules answering(HttpStatus status, String body) {
-        var gitlab = GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), request -> {
+        var gitlab = GitLabCallsFixture.answeredBy(mock(StoredCredentials.class), request -> {
             asked.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
             return Mono.just(ClientResponse.create(status)
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)

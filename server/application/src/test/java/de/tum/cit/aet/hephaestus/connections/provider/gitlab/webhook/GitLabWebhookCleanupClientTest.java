@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -58,7 +58,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     private @Nullable String nextPage;
 
     private GitLabWebhookClient client() {
-        return new GitLabWebhookClient(GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), request -> {
+        return new GitLabWebhookClient(GitLabCallsFixture.answeredBy(mock(StoredCredentials.class), request -> {
             if (limited || (limitedRemovals && request.method().equals(HttpMethod.DELETE)))
                 return Mono.just(
                         ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS).build());
@@ -227,7 +227,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         var blocked = Objects.requireNonNull(
                 SsrfGuardedResolverGroup.blockedReason("gitlab.example", address, false, PrivateHostAllowlist.NONE));
         var client = new GitLabWebhookClient(GitLabCallsFixture.answeredBy(
-                mock(SourceCredentials.class),
+                mock(StoredCredentials.class),
                 request -> Mono.error(
                         new WebClientRequestException(blocked, request.method(), request.url(), request.headers()))));
 
@@ -238,7 +238,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     @Test
     void shouldNotBlameTheAddressWhenTheHostHasNone() {
         var client = new GitLabWebhookClient(GitLabCallsFixture.answeredBy(
-                mock(SourceCredentials.class),
+                mock(StoredCredentials.class),
                 request -> Mono.error(new WebClientRequestException(
                         new UnknownHostException("gitlab.example"),
                         request.method(),

@@ -84,7 +84,7 @@ public class ReviewTermination {
         return true;
     }
 
-    /** Stops the resumed composition of an ended review, whose results an erasure removes. */
+    /** Stops the resumed composition of an ended review whose work is erased or whose connection ended. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void stopResumed(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();

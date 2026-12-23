@@ -30,8 +30,8 @@ class GitLabRouteHold {
     private final GitLabInstance gitLabInstance;
 
     /**
-     * Why the held connection is not the active GitLab connection of group {@code groupId}. The path in the route does
-     * not count: a hook names the path that the group had when the hook was registered, until a check replaces the hook.
+     * Why the held connection is not the active GitLab connection of group {@code groupId}. A hook names no path, because
+     * the group can get another one.
      *
      * @throws ConnectionEndedException when the workspace is suspended, so that the inbox keeps the event until the
      *     workspace is active again

@@ -464,6 +464,33 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
+    void shouldListAnInstallationForTheInstanceAdminBeforeAndAfterItsAdoption() {
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
+        Account admin = persistInstanceAdmin("Listing admin");
+
+        assertThat(listed(admin)).satisfies(waiting -> {
+            assertThat(waiting.accountLogin()).isEqualTo(login);
+            assertThat(waiting.accountType()).isEqualTo(WorkspaceSetup.AccountType.ORGANIZATION);
+            assertThat(waiting.status()).isEqualTo(GitHubInstallationStatus.PENDING);
+            assertThat(waiting.decidedAt()).isNull();
+            assertThat(waiting.workspaceSlug()).isNull();
+        });
+
+        givenGitHubConfirms("Organization");
+        adopt(admin, HttpStatus.OK);
+
+        Workspace adopted = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaces::findById)
+                .orElseThrow();
+        assertThat(listed(admin)).satisfies(decided -> {
+            assertThat(decided.status()).isEqualTo(GitHubInstallationStatus.ADOPTED);
+            assertThat(decided.decidedAt()).isNotNull();
+            assertThat(decided.workspaceSlug()).isEqualTo(adopted.getWorkspaceSlug());
+        });
+    }
+
+    @Test
     void shouldRefuseTheAdminEndpointsToAnyoneButAnInstanceAdmin() {
         installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account member = persistAccount("Member");
@@ -646,6 +673,24 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 .expectStatus()
                 .isEqualTo(status)
                 .expectBody(Void.class);
+    }
+
+    /** The entry of this test's installation in the list of the instance admins. */
+    private GitHubInstallationDTO listed(Account admin) {
+        List<GitHubInstallationDTO> all = client.get()
+                .uri("/admin/github-installations")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin.getId()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(GitHubInstallationDTO.class)
+                .returnResult()
+                .getResponseBody();
+        List<GitHubInstallationDTO> own = Objects.requireNonNull(all).stream()
+                .filter(entry -> entry.installationId() == installationId)
+                .toList();
+        assertThat(own).hasSize(1);
+        return own.getFirst();
     }
 
     private GitHubInstallationClaimDTO claim(Account caller, HttpStatus status) {

@@ -9,12 +9,12 @@ import static org.mockito.Mockito.withSettings;
 import com.slack.api.Slack;
 import com.slack.api.SlackConfig;
 import com.slack.api.util.http.SlackHttpClient;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -91,9 +91,9 @@ public final class LocalSlack {
         when(grants.find(anyLong()))
                 .thenAnswer(call -> Optional.of(new Grant(call.getArgument(0, Long.class), 42L, "T1", 1L)));
         when(grants.find(anyLong(), any()))
-                .thenAnswer(call -> Optional.of(
-                        new Grant(call.getArgument(0, Long.class), 42L, "T1", 1L, call.getArgument(1, Purpose.class))));
-        when(grants.token(any())).thenAnswer(_ -> Optional.of(new BearerToken(token.get(), null)));
+                .thenAnswer(call -> Optional.of(new Grant(
+                        call.getArgument(0, Long.class), 42L, "T1", 1L, call.getArgument(1, ConnectionPurpose.class))));
+        when(grants.token(any())).thenAnswer(_ -> new BearerToken(token.get(), null));
         return grants;
     }
 }

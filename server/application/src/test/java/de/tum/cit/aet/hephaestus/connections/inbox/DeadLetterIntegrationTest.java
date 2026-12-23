@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -112,6 +114,33 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldListOnlyTheEventsWithoutAWorkspaceToTheInstanceAdmin() {
+        long id = dead(null, "installation");
+        dead(workspace.getId(), "private-canary");
+
+        CursorPageDTO<DeadLetterDTO> page = client.get()
+                .uri("/admin/dead-letters?cursor={before}", id - 1)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<CursorPageDTO<DeadLetterDTO>>() {})
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(page).isNotNull();
+        assertThat(page.nextCursor()).isNull();
+        assertThat(page.content()).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo(id);
+            assertThat(row.provider()).isEqualTo(IntegrationKind.GITHUB);
+            assertThat(row.errorClass()).isEqualTo("com.example.Failure");
+            assertThat(row.failedAt()).isAfterOrEqualTo(row.receivedAt());
+            assertThat(row.replayedAt()).isNull();
+        });
     }
 
     @Test

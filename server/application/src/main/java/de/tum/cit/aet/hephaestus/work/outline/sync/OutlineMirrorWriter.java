@@ -31,8 +31,11 @@ import org.springframework.stereotype.Component;
  *
  * <p>A document that loses twice raises the conflict: the delivery of that document is then tried again, and a sync
  * pass, also one that a delivery started, tries the collection again at its end ({@link OutlineDocumentSyncService}).
- * A conflict on the bookkeeping of a collection reaches only a delivery. A pass goes on without it, because the next
- * pass writes it again.
+ *
+ * <p>A conflict on the bookkeeping of a collection fails a delivery, and the inbox gives it again. In a pass that a
+ * delivery started, a conflict on the result of a collection makes that collection PENDING instead. If PENDING loses
+ * twice too, the delivery fails: a collection that was COMPLETE would stay so, and no catch-up would take it. A job goes
+ * on without the write, because the next full pass writes it again.
  */
 @Component
 @ConditionalOnServerRole

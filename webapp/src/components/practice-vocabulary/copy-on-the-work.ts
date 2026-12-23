@@ -22,6 +22,8 @@ export type CopyOnTheWork =
 			item: ItemRef;
 			postedAt: Date;
 			copies: OwnFeedbackCopyRef[];
+			/** Only while an edit is not on each comment of the copy. */
+			edit?: string;
 			problems: CopyProblem[];
 	  }
 	| {
@@ -87,6 +89,22 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">
 	UPDATED_LATER:
 		"A later review of this work updated the copy. Use the newer card for this work to manage it.",
 };
+
+/** How far an edit of a posted copy is; a state that this build does not know says nothing. */
+const COPY_EDIT_TEXT = new Map([
+	[
+		"RUNNING",
+		"Hephaestus is changing it. Until it finishes, a comment can still show the earlier words.",
+	],
+	[
+		"PARTIAL",
+		"Hephaestus could not confirm its last change on every comment. Some can still show the earlier words.",
+	],
+]);
+
+export function copyEditText(edit: string): string | undefined {
+	return COPY_EDIT_TEXT.get(edit);
+}
 
 /** The deadline is for the start of the write. The post can land after it. */
 export function stagedDeadlineText(at: string): string {

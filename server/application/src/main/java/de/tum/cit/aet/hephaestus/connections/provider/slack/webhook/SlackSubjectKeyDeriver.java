@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.webhook;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -45,7 +46,25 @@ public class SlackSubjectKeyDeriver {
                 subjectFor(root),
                 team.isEmpty() ? null : new Team(PersonSourceNamespace.SLACK_URL, team),
                 REMOVALS.contains(eventType(root.path("event"))),
-                Map.of());
+                source(root.path("event")));
+    }
+
+    /** The message that the event brings, edits or deletes. */
+    private static Map<String, String> source(JsonNode event) {
+        String subtype = event.path("subtype").asString("");
+        if (!"message".equals(event.path("type").asString(""))) return Map.of();
+        String channel = event.path("channel").asString("");
+        String ts = switch (subtype) {
+            case "message_changed" -> event.path("message").path("ts").asString("");
+            case "message_deleted" ->
+                firstNonBlank(
+                        event.path("deleted_ts").asString(""),
+                        event.path("previous_message").path("ts").asString(""));
+            default -> event.path("ts").asString("");
+        };
+        return channel.isEmpty() || ts.isEmpty()
+                ? Map.of()
+                : Map.of(SlackEventHeaders.SOURCE, SlackEventHeaders.source(channel, ts));
     }
 
     /**
@@ -151,9 +170,12 @@ public class SlackSubjectKeyDeriver {
         }
         return switch (eventType) {
             case "message" -> event.path("channel").asString("");
+            // An edit names its author only in the message, and it must keep its place after that message.
             case "message_im", "app_home_opened" ->
                 firstNonBlank(
-                        event.path("user").asString(""), event.path("channel").asString(""));
+                        event.path("user").asString(""),
+                        event.path("message").path("user").asString(""),
+                        event.path("channel").asString(""));
             case "member_joined_channel" -> event.path("channel").asString("");
             case "app_uninstalled", "tokens_revoked" -> "workspace";
             default ->

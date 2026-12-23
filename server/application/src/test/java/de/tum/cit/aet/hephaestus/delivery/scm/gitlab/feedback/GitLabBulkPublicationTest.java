@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -83,7 +83,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         return writerFor(targets, GitLabCallsFixture.connected(1L, "https://gitlab.example", "test-token"));
     }
 
-    private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets, SourceCredentials connections) {
+    private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets, StoredCredentials connections) {
         return writerFor(targets, GitLabCallsFixture.answeredBy(connections, provider::exchange));
     }
 
@@ -166,7 +166,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldReportAnUnavailableTargetWithoutAnActiveGitLabConnection() {
-        var writer = writerFor(ScmFeedbackFixtures.resolver(), mock(SourceCredentials.class));
+        var writer = writerFor(ScmFeedbackFixtures.resolver(), mock(StoredCredentials.class));
         var publication = publication();
 
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))

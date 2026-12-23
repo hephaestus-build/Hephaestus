@@ -32,6 +32,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -40,7 +41,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewServiceImpl implements ReviewService {
-    /** An erasure mostly ends within seconds. The request waits for it here, with no transaction and no lock. */
+    /** An erasure mostly ends within seconds. Between two tries the request waits with no transaction and no lock. */
     private static final RetryPolicy ERASURE_WAIT = RetryPolicy.builder()
             .maxRetries(3)
             .delay(Duration.ofMillis(500))
@@ -82,9 +83,7 @@ public class ReviewServiceImpl implements ReviewService {
                 var unlocked = unlockedRead(request, admitted.item(), pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
                         .invoke(() -> transactions.write(() -> {
-                            var workspace = workspaces
-                                    .findByIdForUpdate(request.workspaceId())
-                                    .orElseThrow();
+                            var workspace = lockWorkspace(request.workspaceId()).orElseThrow();
                             shareContext(request.workspaceId());
                             return switch (requestAdmission.admit(request, workspace)) {
                                 case ReviewRequestAdmission.Admission.Replay replay -> {
@@ -111,14 +110,31 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     /**
+     * An erasure can hold the workspace row for longer than one lock wait. The timeout then is the same refusal as a held
+     * fence, so the request is tried again, and each caller treats what is left as it treats a running erasure.
+     */
+    private Optional<ReviewWorkspace> lockWorkspace(long workspaceId) {
+        try {
+            return workspaces.findByIdForUpdate(workspaceId);
+        } catch (PessimisticLockingFailureException busy) {
+            throw erasureRunning(busy);
+        }
+    }
+
+    private static ReviewRequestRejected erasureRunning(@Nullable Throwable cause) {
+        return new ReviewRequestRejected(
+                ReviewRequestRejected.Reason.ERASURE_RUNNING,
+                "The workspace is being updated. Ask for the review again in a minute.",
+                null,
+                cause);
+    }
+
+    /**
      * Never waits for the fence: the caller holds the workspace row, and an erasure can write that row after it took
      * the fence.
      */
     private void shareContext(long workspaceId) {
-        if (!transactions.tryShareContext(workspaceId))
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ERASURE_RUNNING,
-                    "The workspace is being updated. Ask for the review again in a minute.");
+        if (!transactions.tryShareContext(workspaceId)) throw erasureRunning(null);
     }
 
     /**
@@ -206,7 +222,8 @@ public class ReviewServiceImpl implements ReviewService {
     /**
      * The first pin ran without the fence, so an erasure may have removed the source since. The item of a thread or a
      * document stays then, so the pin reads the source again. It reads only stored rows. A scan pins a repository, which
-     * fetches its mirror, but the erasure removes that item, so the admission under the fence refused it.
+     * fetches its mirror. Its plan, also under the lock, asks for the active connection of the repository instead
+     * ({@link PracticeReviewCoverageService#admitsRepositoryItem}).
      *
      * <p>A delivery stores a newer version without the workspace lock, so it can still arrive after
      * {@link #requirePinnedVersion}. The listener settles that for an event review.

@@ -186,6 +186,9 @@ public sealed interface FeedbackCardDTO {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             List<OwnFeedbackCopyRefDTO> copies,
 
+            @Schema(description = "Present only while an edit of the copy is not on each of its comments.") @Nullable
+            CopyEditState edit,
+
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             List<CardProblemDTO> problems,
 
@@ -207,6 +210,7 @@ public sealed interface FeedbackCardDTO {
                     item,
                     postedAt,
                     copies,
+                    edit,
                     problems,
                     revision,
                     List.copyOf(allowedCommands),
@@ -214,8 +218,12 @@ public sealed interface FeedbackCardDTO {
         }
 
         public Posted(
-                ItemRefDTO item, Instant postedAt, List<OwnFeedbackCopyRefDTO> copies, List<CardProblemDTO> problems) {
-            this("POSTED", item, postedAt, List.copyOf(copies), List.copyOf(problems), "", List.of(), null);
+                ItemRefDTO item,
+                Instant postedAt,
+                List<OwnFeedbackCopyRefDTO> copies,
+                @Nullable CopyEditState edit,
+                List<CardProblemDTO> problems) {
+            this("POSTED", item, postedAt, List.copyOf(copies), edit, List.copyOf(problems), "", List.of(), null);
         }
     }
 

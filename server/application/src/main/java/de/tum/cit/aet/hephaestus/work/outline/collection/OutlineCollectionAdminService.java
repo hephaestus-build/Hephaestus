@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -160,7 +161,7 @@ public class OutlineCollectionAdminService {
             return new RegistrationOutcome(false, toDto(grant, existing.get()));
         }
 
-        OutlineCollectionModel live = outlineApiClient.listCollections(grant).stream()
+        OutlineCollectionModel live = outlineApiClient.listCollections(grant, Supplier::get).stream()
                 .filter(c -> collectionId.equals(c.getId()))
                 .findFirst()
                 .orElseThrow(() -> new UnknownOutlineCollectionException(collectionId));
@@ -178,7 +179,8 @@ public class OutlineCollectionAdminService {
         row.setSyncStatus(SyncStatus.PENDING);
         // The provider read must finish outside the transaction. Admission and the insert share a lifecycle lock.
         OutlineCollection saved = Objects.requireNonNull(transactions.execute(status -> {
-            if (!locks.share(grant.workspaceId(), grant.connection())) throw new ChangedException();
+            if (!locks.share(grant.workspaceId(), grant.connection()))
+                throw new ConnectionEndedException(grant.workspaceId());
             return collectionRepository.save(row);
         }));
 

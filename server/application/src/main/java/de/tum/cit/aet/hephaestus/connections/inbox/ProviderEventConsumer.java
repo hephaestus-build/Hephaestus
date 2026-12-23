@@ -145,7 +145,9 @@ public class ProviderEventConsumer {
         }
     }
 
-    /** Deletes the handled events and the dead letters, each after its retention. */
+    /**
+     * Deletes the handled events, and the dead letters and the events that wait for a credential, each after its retention.
+     */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
     @SchedulerLock(name = "provider-event-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Retention removes the ended events of every workspace")
@@ -155,6 +157,14 @@ public class ProviderEventConsumer {
             int deleted = store.deleteEnded(
                     now.minus(properties.handledRetention()), now.minus(properties.deadLetterRetention()));
             log.debug("Deleted ended provider events: count={}", deleted);
+            int waited = store.deleteWaitingForCredential(now.minus(properties.deadLetterRetention()));
+            if (waited > 0) {
+                log.atWarn()
+                        .addKeyValue("event.name", "provider_event.wait_expired")
+                        .addKeyValue("reason", "credential_refused")
+                        .addKeyValue("count", waited)
+                        .log("Deleted provider events that waited too long for a working credential");
+            }
         } catch (RuntimeException failure) {
             metrics.retentionFailed();
             log.atWarn()

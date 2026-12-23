@@ -13,6 +13,17 @@ import org.jspecify.annotations.Nullable;
  * one it has.
  */
 public interface FirstSource {
+    /** Whether a workspace can start with this tool. For any other tool, every method below throws. */
+    boolean canStartWorkspace(IntegrationKind tool);
+
+    /**
+     * Whether a new workspace can follow only some repositories of its account. The creation refuses a choice for a tool
+     * that has none.
+     *
+     * @throws IllegalArgumentException if the tool cannot start a workspace
+     */
+    boolean choosesRepositories(IntegrationKind tool);
+
     /**
      * Whether {@link #confirm} reads {@link Request#accountId} for this tool. The creation refuses an ID for one that
      * does not.

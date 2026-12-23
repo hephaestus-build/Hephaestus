@@ -11,12 +11,19 @@ import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 
 class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private static final String SIGNATURE = "X-Slack-Signature";
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    @Value("${hephaestus.integration.slack.signing-secret}")
+    private String presentKey;
+
+    @Value("${hephaestus.integration.slack.signing-secret-previous}")
+    private String retiredKey;
 
     @Override
     IntegrationKind kind() {
@@ -40,8 +47,18 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Override
-    Delivery delivery(Connection connection, String event, String id) {
-        return signed(connection, id, """
+    String presentKey() {
+        return presentKey;
+    }
+
+    @Override
+    String retiredKey() {
+        return retiredKey;
+    }
+
+    @Override
+    Delivery delivery(Connection connection, String event, String id, String key) {
+        return signed(key, connection, id, """
                 {"type":"%s","channel":"C1","text":"private work"}""".formatted(event));
     }
 
@@ -56,7 +73,7 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         return new Change() {
             @Override
             public Delivery delivery(int version, String id) {
-                return signed(connection, id, """
+                return signed(presentKey, connection, id, """
                         {"type":"channel_rename","channel":{"id":"C1","name":"%s"}}""".formatted(expected(version)));
             }
 
@@ -83,18 +100,14 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         return "Hephaestus stores no time of a channel name; the nightly channel check reads the current name";
     }
 
-    private static Delivery signed(Connection connection, String id, String event) {
+    private static Delivery signed(String key, Connection connection, String id, String event) {
         String body = """
                 {"type":"event_callback","team_id":"%s","event_id":"%s","event":%s}
                 """.formatted(connection.getProviderAccountId(), id, event);
         String time = Long.toString(Instant.now().getEpochSecond());
         return new Delivery(
                 "/webhooks/slack",
-                Map.of(
-                        "X-Slack-Request-Timestamp",
-                        time,
-                        SIGNATURE,
-                        "v0=" + hmac("test-slack-signing-secret-not-real", "v0:" + time + ":" + body)),
+                Map.of("X-Slack-Request-Timestamp", time, SIGNATURE, "v0=" + hmac(key, "v0:" + time + ":" + body)),
                 body);
     }
 

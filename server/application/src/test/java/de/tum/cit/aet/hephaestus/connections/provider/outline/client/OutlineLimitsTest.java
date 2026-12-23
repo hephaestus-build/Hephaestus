@@ -15,6 +15,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -54,7 +55,8 @@ class OutlineLimitsTest extends BaseUnitTest {
 
         assertLimited(() -> client.exportDocument(SERVER, "first workspace", "doc-1"));
         assertLimited(() -> client.exportDocument(SERVER, "second workspace", "doc-2"));
-        assertThat(client.listCollections(SERVER, "first workspace")).isEmpty();
+        assertThat(client.listCollections(SERVER, "first workspace", Supplier::get))
+                .isEmpty();
         assertThat(sent).containsExactly("/api/documents.export", "/api/collections.list");
 
         limited = false;

@@ -26,7 +26,10 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         SOURCE_UNAVAILABLE,
         /** A practice came to read another source while the review was requested; the same request can pass now. */
         PRACTICES_CHANGED,
-        /** An erasure of the workspace's data did not end while the request waited; the same request can pass later. */
+        /**
+         * An erasure of the workspace's data, or another change that locks the workspace, did not end while the request
+         * waited; the same request can pass later.
+         */
         ERASURE_RUNNING,
         /** The workspace already has as many trials queued or running as it may have. */
         TRIAL_ACTIVE,

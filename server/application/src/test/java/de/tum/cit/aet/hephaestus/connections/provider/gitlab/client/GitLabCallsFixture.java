@@ -1,15 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
 
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
@@ -18,7 +15,6 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
-import java.util.Optional;
 import org.springframework.graphql.support.DocumentSource;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -32,7 +28,7 @@ public final class GitLabCallsFixture {
 
     private GitLabCallsFixture() {}
 
-    public static GitLabClient answeredBy(SourceCredentials connections, ExchangeFunction gitlab) {
+    public static GitLabClient answeredBy(StoredCredentials connections, ExchangeFunction gitlab) {
         return over(connections, () -> WebClient.builder().exchangeFunction(gitlab));
     }
 
@@ -43,22 +39,22 @@ public final class GitLabCallsFixture {
 
     /** The mocked {@code application} calls GitLab for this workspace as the client of the application does. */
     public static void answer(
-            GitLabCalls application, SourceCredentials connections, long workspaceId, ExchangeFunction gitlab) {
+            GitLabCalls application, StoredCredentials connections, long workspaceId, ExchangeFunction gitlab) {
         when(application.ofWorkspace(workspaceId))
                 .thenAnswer(call -> answeredBy(connections, gitlab).ofWorkspace(workspaceId));
     }
 
-    public static GitLabClient over(SourceCredentials connections, GitLabWebClients webClients) {
+    public static GitLabClient over(StoredCredentials connections, GitLabWebClients webClients) {
         return over(connections, mock(ConnectionProblemRecorder.class), webClients);
     }
 
     public static GitLabClient over(
-            SourceCredentials connections, ConnectionProblemRecorder problems, GitLabWebClients webClients) {
+            StoredCredentials connections, ConnectionProblemRecorder problems, GitLabWebClients webClients) {
         return calls(connections, problems, Clock.systemUTC(), new SimpleMeterRegistry(), webClients);
     }
 
     static GitLabClient calls(
-            SourceCredentials connections,
+            StoredCredentials connections,
             ConnectionProblemRecorder problems,
             Clock clock,
             MeterRegistry meters,
@@ -74,20 +70,14 @@ public final class GitLabCallsFixture {
                 webClients);
     }
 
-    public static SourceCredentials connected(long workspaceId, String serverUrl, String token) {
-        var connections = mock(SourceCredentials.class);
-        lenient().when(connections.withToken(workspaceId)).thenReturn(Optional.of(access(serverUrl, token)));
+    public static ConnectedWorkspaces connected(long workspaceId, String serverUrl, String token) {
+        var connections = new ConnectedWorkspaces();
+        connections.connect(workspaceId, SourceConnectionFixtures.gitLab(5L, 41L, serverUrl), token);
         return connections;
     }
 
     /** Each workspace has the same connection. */
-    public static SourceCredentials connectedEverywhere(String serverUrl, String token) {
-        var connections = mock(SourceCredentials.class);
-        lenient().when(connections.withToken(anyLong())).thenReturn(Optional.of(access(serverUrl, token)));
-        return connections;
-    }
-
-    private static SourceAccess access(String serverUrl, String token) {
-        return new SourceAccess(SourceConnectionFixtures.gitLab(5L, 41L, serverUrl), new BearerToken(token, null));
+    public static ConnectedWorkspaces connectedEverywhere(String serverUrl, String token) {
+        return new ConnectedWorkspaces().connectEverywhere(SourceConnectionFixtures.gitLab(5L, 41L, serverUrl), token);
     }
 }

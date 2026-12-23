@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
@@ -72,7 +71,7 @@ public class SlackScopesController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<SlackScopesDTO> getSlackScopes(WorkspaceContext workspace) {
         Grant grant = grants.find(workspace.id()).orElseThrow(SlackScopesController::notConnected);
-        String token = grants.token(grant).map(BearerToken::token).orElseThrow(SlackScopesController::notConnected);
+        String token = grants.token(grant).token();
         Set<String> granted;
         try {
             granted = slack.grantedScopes(grant.teamId(), token);

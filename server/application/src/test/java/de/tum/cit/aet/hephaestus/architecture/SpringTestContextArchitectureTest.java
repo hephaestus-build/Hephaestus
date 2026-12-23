@@ -137,6 +137,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "work.scm.workspace.gitlab.GitLabStoppedProjectServiceIntegrationTest", "gitlab-stopped-project"),
             assignment("mentor.slack.SlackConsentLifecycleE2EIntegrationTest", "slack-lifecycle"),
             assignment("mentor.slack.channel.SlackChannelAdminControllerIntegrationTest", "slack-signed"),
+            assignment("mentor.slack.channel.SlackChannelRemovalLockOrderIntegrationTest", "slack-signed"),
             assignment("connections.provider.slack.connection.SlackScopesControllerIntegrationTest", "slack-signed"),
             assignment("mentor.slack.interactivity.SlackClickIntegrationTest", "slack-signed"),
             assignment("mentor.slack.item.SlackThreadProjectionIntegrationTest", "slack-ingest"),
@@ -228,7 +229,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry("base", "shared PostgreSQL, HTTP, security, review fixtures and application acceptance context"),
             Map.entry(
                     "gitlab-workspace-creation",
-                    "real workspace creation and purge, persisted group identity and endpoint validation with only the provider group confirmation controlled"),
+                    "real workspace creation and purge, persisted group identity and endpoint validation with only the answers of GitLab to the group confirmation and to the setup requests controlled"),
             Map.entry(
                     "erasure-recovery",
                     "real production recovery, manifest binding and lifecycle ordering before scheduler and consumer startup"),
@@ -458,6 +459,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "platform.schema.ProductionSchemaContractIntegrationTest");
 
     private static final Set<String> DYNAMIC_PROPERTY_TESTS = names(
+            "connections.ConnectionsStartsAloneIntegrationTest",
             "accounts.privacy.PrivacyJournalConfiguredBucketIntegrationTest",
             "operations.evaluation.EvaluationDisabledIntegrationTest",
             "operations.evaluation.EvaluationIntegrationTest",
@@ -523,6 +525,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "connections.provider.github.installation.GitHubUninstallProviderResourceCleanupIntegrationTest",
             "mentor.slack.SlackConsentLifecycleE2EIntegrationTest",
             "mentor.slack.channel.SlackChannelAdminControllerIntegrationTest",
+            "mentor.slack.channel.SlackChannelRemovalLockOrderIntegrationTest",
             "connections.provider.slack.connection.SlackScopesControllerIntegrationTest",
             "mentor.slack.interactivity.SlackClickIntegrationTest",
             "mentor.slack.item.SlackThreadProjectionIntegrationTest",

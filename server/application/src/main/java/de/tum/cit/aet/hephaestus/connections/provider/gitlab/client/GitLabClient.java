@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
@@ -20,7 +21,6 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.LongFunction;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -39,7 +39,7 @@ public class GitLabClient implements GitLabCalls {
     /** A page of 100 notes, or one item with a long description, can exceed the default limit of 256 KB. */
     private static final int MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
-    private final SourceCredentials connections;
+    private final StoredCredentials connections;
     private final ConnectionProblemRecorder problems;
     private final ScmServerEndpointPolicy endpoints;
     private final GitLabLimits limits;
@@ -48,7 +48,7 @@ public class GitLabClient implements GitLabCalls {
     private final GitLabGraphQl graphQl;
 
     GitLabClient(
-            SourceCredentials connections,
+            StoredCredentials connections,
             ConnectionProblemRecorder problems,
             ScmServerEndpointPolicy endpoints,
             GitLabLimits limits,
@@ -71,33 +71,43 @@ public class GitLabClient implements GitLabCalls {
 
     @Override
     public Access ofWorkspace(long workspaceId) {
-        var began = active(connections.withToken(workspaceId))
+        var began = connections
+                .find(workspaceId, IntegrationKind.GITLAB, ConnectionPurpose.WORK)
                 .orElseThrow(
                         () -> new IllegalStateException("Scope " + workspaceId + " has no active GitLab connection."));
         // Before the first call, so that a loop over many items does not find it out for each one.
-        stored(workspaceId, began, workspaceId);
-        return follow(workspaceId, began.source(), connections::withToken, workspaceId);
+        var credential = stored(workspaceId, began, workspaceId);
+        return follow(
+                workspaceId,
+                began.connection().fencingToken(),
+                credential.serverUrl(),
+                ConnectionPurpose.WORK,
+                workspaceId);
     }
 
     @Override
     public Access afterRestore(long workspaceId, SourceConnection connection) {
-        return follow(workspaceId, connection, connections::withReadOnlyToken, null);
+        return follow(
+                workspaceId,
+                connection.fencingToken(),
+                GitLabCalls.serverUrlOf(connection.serverUrl()),
+                ConnectionPurpose.RESTORE_READBACK,
+                null);
     }
 
     /** @param recordedOn the workspace whose connection hears whether GitLab accepts the token, or null */
     private Access follow(
             long workspaceId,
-            SourceConnection began,
-            LongFunction<Optional<SourceAccess>> read,
+            ConnectionFencingToken began,
+            String serverUrl,
+            ConnectionPurpose purpose,
             @Nullable Long recordedOn) {
-        var fence = began.fencingToken();
         return access(
-                GitLabCalls.serverUrlOf(began.serverUrl()),
-                () -> active(read.apply(workspaceId))
-                        .filter(now -> now.source().connectionId() == fence.connectionId()
-                                && now.source().fencingToken().lifecycleGeneration() == fence.lifecycleGeneration())
-                        .map(now -> stored(workspaceId, now, recordedOn))
-                        .orElseThrow(() -> new ConnectionEndedException(workspaceId)));
+                serverUrl,
+                () -> stored(
+                        workspaceId,
+                        connections.follow(workspaceId, began.connectionId(), began.lifecycleGeneration(), purpose),
+                        recordedOn));
     }
 
     /**
@@ -121,7 +131,8 @@ public class GitLabClient implements GitLabCalls {
     @Override
     public Optional<RateLimitSnapshot> limitOf(long workspaceId) {
         try {
-            return active(connections.withToken(workspaceId))
+            return connections
+                    .find(workspaceId, IntegrationKind.GITLAB, ConnectionPurpose.WORK)
                     .map(now -> stored(workspaceId, now, workspaceId))
                     .flatMap(credential -> limits.of(credential.serverUrl(), credential.token()));
         } catch (IllegalStateException | CredentialUnreadableException | MissingCredentialKeyException unusable) {
@@ -130,22 +141,19 @@ public class GitLabClient implements GitLabCalls {
         }
     }
 
-    private static Optional<SourceAccess> active(Optional<SourceAccess> read) {
-        return read.filter(access -> access.source().kind() == IntegrationKind.GITLAB);
-    }
-
-    private static GitLabCredential stored(long workspaceId, SourceAccess access, @Nullable Long recordedOn) {
-        var bearer = access.bearer();
+    private static GitLabCredential stored(long workspaceId, StoredCredential now, @Nullable Long recordedOn) {
+        var bearer = now.token();
         if (bearer == null || bearer.token().isBlank()) {
             throw new IllegalStateException("The GitLab connection of scope " + workspaceId + " has no stored token.");
         }
         return new GitLabCredential(
-                GitLabCalls.serverUrlOf(access.source().serverUrl()),
+                GitLabCalls.serverUrlOf(
+                        now.connection().config().sourceAccess().orElseThrow().serverUrl()),
                 bearer.token(),
                 recordedOn == null
                         ? null
                         : new GitLabCredential.Holder(
-                                recordedOn, access.source().fencingToken()));
+                                recordedOn, now.connection().fencingToken()));
     }
 
     private Access access(String serverUrl, Supplier<GitLabCredential> credentials) {

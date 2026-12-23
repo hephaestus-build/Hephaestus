@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -36,6 +37,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -87,6 +90,8 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         reset(CONNECTION);
+        lenient().when(source.canStartWorkspace(IntegrationKind.GITLAB)).thenReturn(true);
+        lenient().when(source.choosesRepositories(IntegrationKind.GITLAB)).thenReturn(true);
         service = new WorkspaceCreationService(workspaces, source, copies, people, roles, transactionManager);
         AccountPrincipal principal = () -> 3L;
         SecurityContextHolder.getContext().setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
@@ -218,14 +223,35 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseAToolThatCannotStartAWorkspace() {
+        when(source.canStartWorkspace(IntegrationKind.GITLAB)).thenReturn(false);
+
+        assertRefused(request(null, null), "A new workspace cannot start with GitLab.");
+    }
+
+    @ParameterizedTest
+    @EnumSource(RepositorySelection.class)
+    void shouldRefuseAChoiceOfProjectsForAToolThatHasNone(RepositorySelection selection) {
+        when(source.choosesRepositories(IntegrationKind.GITLAB)).thenReturn(false);
+
+        assertRefused(
+                request(selection, selection == RepositorySelection.SELECTED ? List.of(5L) : null),
+                "A new GitLab workspace does not choose its projects.");
+    }
+
+    @Test
     void shouldAskNoToolWhenItDoesNotFindAnAccountByItsId() {
         when(source.findsAccountById(IntegrationKind.GITLAB)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.create(request(42L, null, null), false))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertRefused(request(42L, null, null), "A new GitLab workspace does not name its account by ID.");
+    }
 
+    private void assertRefused(CreateWorkspaceRequestDTO request, String reason) {
+        assertThatThrownBy(() -> service.create(request, false))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(refused.getReason()).isEqualTo(reason);
+                });
         verify(source, never()).requireLinkedPerson(any(), any());
         verify(source, never()).confirm(any());
         verifyNoInteractions(transactionManager, workspaces);

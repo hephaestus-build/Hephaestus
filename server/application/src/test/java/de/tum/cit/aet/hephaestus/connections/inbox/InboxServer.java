@@ -13,8 +13,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * One of several servers on the test database. It has its own handlers, handler slots, claimers and meters, so two of
- * them can know different routes. The servers share only PostgreSQL and the beans of the context that keep no state.
+ * One of several handler registries on the test database, in the place of a server. It has its own handlers, handler
+ * slots, claimers and meters, so two of them can know different routes. They share the process, PostgreSQL and the beans
+ * of the context. The one of these with a state, {@link ProviderEventDispatch}, keeps it for each thread.
  */
 final class InboxServer implements AutoCloseable {
 

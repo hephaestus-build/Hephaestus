@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
@@ -43,7 +43,7 @@ class GitLabTokenCheckTest extends BaseUnitTest {
     private ClientResponse.Builder ownToken = json(HttpStatus.OK, "{\"scopes\":[\"api\"]}");
 
     private final GitLabTokenCheck check = new GitLabTokenCheck(GitLabCallsFixture.answeredBy(
-            mock(SourceCredentials.class),
+            mock(StoredCredentials.class),
             request -> Mono.defer(() -> request.url().getPath().endsWith("/personal_access_tokens/self")
                     ? Mono.just(ownToken.build())
                     : gitlab.exchange(request))));

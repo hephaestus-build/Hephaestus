@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrarFixture;
@@ -93,7 +95,6 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
         grant = new Grant(REF.workspaceId(), "team-1", SERVER_URL, connection.token());
         lenient().when(keys.keyOf(grant)).thenReturn(Optional.of(new BearerToken("tok", null)));
         lenient().when(access.find(REF)).thenReturn(Optional.of(grant));
-        lenient().when(access.current(grant)).thenReturn(Optional.of(grant));
     }
 
     private static OutlineWebhookSigningSecret secret(String routingSecret) {
@@ -377,7 +378,6 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
         grant = new Grant(REF.workspaceId(), "team-1", SERVER_URL, connection.token());
         when(keys.keyOf(grant)).thenReturn(Optional.of(new BearerToken("new", null)));
         when(access.find(REF)).thenReturn(Optional.of(grant));
-        when(access.current(grant)).thenReturn(Optional.of(grant));
         when(outline.listWebhookSubscriptions(SERVER_URL, "new")).thenReturn(List.of());
         when(outline.createWebhookSubscription(
                         eq(SERVER_URL), eq("new"), anyString(), anyString(), anyString(), anyList()))
@@ -401,7 +401,31 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
 
     @Test
     void shouldCreateNothingWhenTheConnectionChangedAfterTheCreationWasRecorded() {
-        when(access.current(grant)).thenReturn(Optional.empty());
+        doThrow(new ConnectionEndedException(REF.workspaceId())).when(access).requireCurrent(grant);
+
+        assertThat(connection.check(setup)).isEqualTo(Outcome.NO_ANSWER);
+
+        verifyNoInteractions(outline);
+        assertThat(connection.hasOpenRegistration())
+                .as("nothing was sent, so there is nothing to look for")
+                .isFalse();
+    }
+
+    @Test
+    void shouldAskOutlineNothingWhenTheConnectionChangedBeforeItsKeyWasRead() {
+        when(keys.keyOf(grant)).thenThrow(new ConnectionEndedException(REF.workspaceId()));
+
+        assertThat(connection.check(setup)).isEqualTo(Outcome.NOT_USABLE);
+
+        verifyNoInteractions(outline);
+        assertThat(connection.problems).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveNoRegistrationOpenWhenTheKeyChangedAfterTheCreationWasRecorded() {
+        when(keys.keyOf(grant))
+                .thenReturn(Optional.of(new BearerToken("tok", null)))
+                .thenThrow(new ConnectionEndedException(REF.workspaceId()));
 
         assertThat(connection.check(setup)).isEqualTo(Outcome.NO_ANSWER);
 

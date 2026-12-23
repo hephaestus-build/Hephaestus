@@ -10,13 +10,17 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
@@ -48,6 +52,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -113,6 +118,9 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -225,6 +233,34 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
             pin.release().countDown();
             executor.shutdownNow();
         }
+    }
+
+    /** The access ends before the data is erased, so the repository's item is still there. */
+    @Test
+    void shouldRefuseAScanWhenItsConnectionEndedWhileThePinFetched() {
+        doAnswer(call -> {
+                    lifecycle.disconnect(
+                            connections.findByWorkspaceId(workspaceId).getFirst(),
+                            Cause.byAccount(
+                                    "DISCONNECT",
+                                    "ADMIN",
+                                    null,
+                                    UUID.randomUUID().toString(),
+                                    null),
+                            mock(ConnectionStrategy.class));
+                    return pinned;
+                })
+                .when(productItems)
+                .pin(eq(repository), isNull());
+
+        assertThatThrownBy(() -> service.request(scan(UUID.randomUUID())))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        refusal ->
+                                assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.OUT_OF_REVIEW_SCOPE));
+        assertThat(productItems.find(workspaceId, repository.itemId())).isPresent();
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
+                .isEmpty();
     }
 
     @Test

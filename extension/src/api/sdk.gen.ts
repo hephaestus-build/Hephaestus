@@ -267,8 +267,6 @@ import type {
 	BindPracticeGroupResponses,
 	CallbackGetData,
 	CallbackGetErrors,
-	CallbackPostData,
-	CallbackPostErrors,
 	CancelErasureData,
 	CancelErasureErrors,
 	CancelErasureResponses,
@@ -4656,22 +4654,6 @@ export const callbackGet = <ThrowOnError extends boolean = false>(
 	options: Options<CallbackGetData, ThrowOnError>,
 ): RequestResult<unknown, CallbackGetErrors, ThrowOnError> =>
 	(options.client ?? client).get<unknown, CallbackGetErrors, ThrowOnError>({
-		querySerializer: { parameters: { allParams: { object: { style: "form" } } } },
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/oauth/callback/{kind}",
-		...options,
-	});
-
-export const callbackPost = <ThrowOnError extends boolean = false>(
-	options: Options<CallbackPostData, ThrowOnError>,
-): RequestResult<unknown, CallbackPostErrors, ThrowOnError> =>
-	(options.client ?? client).post<unknown, CallbackPostErrors, ThrowOnError>({
 		querySerializer: { parameters: { allParams: { object: { style: "form" } } } },
 		security: [
 			{

@@ -17,9 +17,9 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
@@ -76,8 +76,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     @Mock
     private RestoreBarrierHistory restore;
 
-    @Mock
-    private CredentialReader credentials;
+    private final ConnectedWorkspaces credentials = new ConnectedWorkspaces();
 
     @Mock
     private SlackOAuthClient tokens;
@@ -91,7 +90,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         lenient().when(connections.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(credentials.findBearerToken(CONNECTION)).thenReturn(Optional.of(TOKEN));
+        credentials.connect(CONNECTION, TOKEN.token());
     }
 
     private SlackBotTokenRevocationService service() {
@@ -261,7 +260,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
 
     @Test
     void shouldEndNothingAndFailTheNoticeWhenNoTokenIsStored() {
-        when(credentials.findBearerToken(CONNECTION)).thenReturn(Optional.empty());
+        credentials.connect(CONNECTION, null);
         var service = service();
 
         assertThatThrownBy(() -> uninstall(service, "app_uninstalled", "EvNoToken"))
@@ -291,7 +290,8 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
 
         uninstall(service(), "app_uninstalled", "EvUnknown");
 
-        verifyNoInteractions(tokens, credentials);
+        verifyNoInteractions(tokens);
+        assertThat(credentials.tokenReads()).isZero();
         assertNothingEnded();
     }
 
@@ -412,7 +412,6 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     private void activated(@Nullable Instant at) {
         var connection = connection(CHECKED, TEAM, at);
         when(connections.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
-        when(credentials.findBearerToken(connection)).thenReturn(Optional.of(TOKEN));
     }
 
     private void refusedConnection() {

@@ -205,7 +205,7 @@ public class GitLabTeamSyncService {
         int totalMembers = 0;
         boolean membersComplete = true;
         var outage = new RepeatedOutage();
-        for (Map.Entry<Long, Team> entry : syncedTeamsByNativeId.entrySet()) {
+        for (Map.Entry<Long, Team> entry : RepeatedOutage.inRandomOrder(syncedTeamsByNativeId.entrySet())) {
             String fullPath = teamFullPathsByNativeId.get(entry.getKey());
             if (fullPath != null) {
                 try {

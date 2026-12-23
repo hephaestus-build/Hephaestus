@@ -82,10 +82,10 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
 
     @Override
     public void handle(GitHubIssueCommentEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event));
+        attempt.once(() -> handleEvent(event, attempt));
     }
 
-    private void handleEvent(GitHubIssueCommentEventDTO event) {
+    private void handleEvent(GitHubIssueCommentEventDTO event, EventAttempt attempt) {
         var commentDto = event.comment();
         var issueDto = event.issue();
         var repository = event.repository();
@@ -129,7 +129,7 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
             // entity from the webhook data instead of failing.
             commentProcessor.processWithParentCreation(commentDto, issueDto, context);
             if (action == GitHubEventAction.IssueComment.CREATED && issueDto.isPullRequest()) {
-                publishReviewCommand(commentDto, issueDto, context);
+                publishReviewCommand(commentDto, issueDto, context, attempt);
             }
         }
     }
@@ -139,12 +139,17 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
      * request. An edited comment, an app's or bot's comment, and a comment with any other text do not count. The
      * listener resolves the commenter by the provider's own user id, never by login.
      */
-    private void publishReviewCommand(GitHubCommentDTO comment, GitHubIssueDTO pullRequest, ProcessingContext context) {
+    private void publishReviewCommand(
+            GitHubCommentDTO comment, GitHubIssueDTO pullRequest, ProcessingContext context, EventAttempt attempt) {
         if (!ReviewCommand.matches(comment.body())) {
             return;
         }
-        var author = comment.author();
         Long scopeId = context.scopeId();
+        if (attempt.isTooLateToRespond()) {
+            log.info("Skipped review command: reason=tooLate, workspaceId={}", scopeId);
+            return;
+        }
+        var author = comment.author();
         var repository = context.repository();
         Long providerId = context.providerId();
         if (author == null

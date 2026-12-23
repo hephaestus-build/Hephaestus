@@ -1374,6 +1374,37 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
+    void shouldSearchThroughTheNewInstallationWhenTheRepositoryOfAStoppedReportMovedToAnotherOwner() {
+        UUID id = privateReportDue();
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Refused("404 not found"));
+        fileDueAndDrain();
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.STOPPED);
+        var moved = new ProductFeedbackIssues.Repository(
+                PRIVATE_REPOSITORY.id(), PRIVATE_REPOSITORY.nodeId(), "new-owner/feedback-private", 20, true);
+        when(issues.repository(moved.fullName())).thenReturn(Optional.of(moved));
+        when(issues.findByMarker(eq(PRIVATE_REPOSITORY), any(), any()))
+                .thenThrow(new ProductFeedbackIssues.Refused("404 not found"));
+        when(issues.findByMarker(eq(moved), eq(id.toString()), any()))
+                .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
+                        93, "I_93", "https://github.com/new-owner/feedback-private/issues/93")));
+        destinationService.update(
+                new UpdateProductFeedbackDestinationsDTO(
+                        PUBLIC_REPOSITORY.fullName(), moved.fullName(), null, 50, false, false, false),
+                Objects.requireNonNull(admin.getId()));
+
+        assertThat(filing.retry(id)).isTrue();
+        ActionTestSupport.drain(executor, jdbc);
+
+        var row = filings.findById(id).orElseThrow();
+        assertThat(row.getState()).isEqualTo(FilingState.FILED);
+        assertThat(row.getIssueNumber()).isEqualTo(93);
+        assertThat(row.getRepository()).isEqualTo(moved.fullName());
+        assertThat(row.getInstallationId()).isEqualTo(moved.installationId());
+        filings.deleteById(id);
+    }
+
+    @Test
     void shouldNotFileAReportThatWasErasedWhileItsIssueWaitedInTheOutbox() {
         Account reporter = newReporter();
         UUID id = send(reporter, true);

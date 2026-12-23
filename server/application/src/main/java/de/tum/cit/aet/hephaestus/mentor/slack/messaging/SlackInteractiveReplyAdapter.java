@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
 import com.slack.api.model.block.LayoutBlock;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
@@ -30,7 +30,7 @@ public class SlackInteractiveReplyAdapter {
             String teamId,
             Reader reader,
             EphemeralMessage message,
-            Purpose purpose,
+            ConnectionPurpose purpose,
             BooleanSupplier eligible) {
         client.sendEphemeralForTeam(workspaceId, teamId, reader, message, purpose, eligible);
     }
@@ -40,7 +40,7 @@ public class SlackInteractiveReplyAdapter {
             String teamId,
             String actingUserId,
             HomeView home,
-            Purpose purpose,
+            ConnectionPurpose purpose,
             BooleanSupplier eligible) {
         client.publishHomeView(workspaceId, teamId, actingUserId, home, purpose, eligible);
     }

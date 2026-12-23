@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.time.Instant;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,7 +30,8 @@ import org.springframework.stereotype.Component;
  * Runs one GitHub scope's full sync: the organization's issue types, then each repository with progress, rate-limit
  * waits and a cooperative cancel between repositories, then the head check-run reread, teams, sub-issues and issue
  * dependencies, and, on a {@code RECONCILIATION}, the deletion sweep. {@link GitHubDataSyncScheduler} runs it for each
- * scope on the cron; a manual job runs it through {@link #syncWorkspaceNow}.
+ * scope on the cron; a manual job runs it through {@link #syncWorkspaceNow}. When the token is replaced during a step,
+ * such as one repository, that step runs again and the sync goes on.
  *
  * @see GitHubDataSyncService
  */
@@ -47,6 +50,7 @@ public class GitHubScopeSync {
     private final GitHubTeamSyncService teamSyncService;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubHeadCheckRunsReread headCheckRunsReread;
+    private final SourceWrites sourceWrites;
 
     public GitHubScopeSync(
             SyncTargetProvider syncTargetProvider,
@@ -58,7 +62,9 @@ public class GitHubScopeSync {
             GitHubIssueDependencySyncService issueDependencySyncService,
             GitHubTeamSyncService teamSyncService,
             GitHubGraphQlClientProvider graphQlClientProvider,
-            GitHubHeadCheckRunsReread headCheckRunsReread) {
+            GitHubHeadCheckRunsReread headCheckRunsReread,
+            SourceWrites sourceWrites) {
+        this.sourceWrites = sourceWrites;
         this.headCheckRunsReread = headCheckRunsReread;
         this.syncTargetProvider = syncTargetProvider;
         this.syncContextProvider = syncContextProvider;
@@ -149,7 +155,7 @@ public class GitHubScopeSync {
                             break;
                         }
                     }
-                    if (!dataSyncService.syncSyncTarget(target)) {
+                    if (!again(session, () -> dataSyncService.syncSyncTarget(target))) {
                         reportWarning(handle);
                     }
                     reposProcessed++;
@@ -225,7 +231,7 @@ public class GitHubScopeSync {
                 // and tombstone rows that were about to arrive.
                 // The sweep stops at its own checkpoints, between repositories and between listing pages.
                 if (type == SyncJobType.RECONCILIATION) {
-                    var sweep = deletionSweepService.sweepScope(session.scopeId(), handle);
+                    var sweep = again(session, () -> deletionSweepService.sweepScope(session.scopeId(), handle));
                     if (sweep.skipped()) {
                         // At least one repository's upstream listing could not be proven complete, so
                         // its deletions are still outstanding. Surface it rather than reporting a clean
@@ -282,7 +288,7 @@ public class GitHubScopeSync {
     private void syncSubIssues(SyncSession session, @Nullable SyncExecutionHandle handle) {
         try {
             log.debug("Starting sub-issues sync: scopeId={}", session.scopeId());
-            subIssueSyncService.syncSubIssuesForScope(session.scopeId());
+            again(session, () -> subIssueSyncService.syncSubIssuesForScope(session.scopeId()));
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
@@ -310,7 +316,8 @@ public class GitHubScopeSync {
 
         try {
             log.debug("Starting team sync: scopeId={}", session.scopeId());
-            int teamCount = teamSyncService.syncTeamsForOrganization(session.scopeId(), accountLogin);
+            int teamCount =
+                    again(session, () -> teamSyncService.syncTeamsForOrganization(session.scopeId(), accountLogin));
             syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), Instant.now());
             log.debug("Completed team sync: scopeId={}, teamCount={}", session.scopeId(), teamCount);
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
@@ -324,7 +331,7 @@ public class GitHubScopeSync {
     private void syncIssueTypes(SyncSession session, @Nullable SyncExecutionHandle handle) {
         try {
             log.debug("Starting issue types sync: scopeId={}", session.scopeId());
-            issueTypeSyncService.syncIssueTypesForScope(session.scopeId());
+            again(session, () -> issueTypeSyncService.syncIssueTypesForScope(session.scopeId()));
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
@@ -336,13 +343,17 @@ public class GitHubScopeSync {
     private void syncIssueDependencies(SyncSession session, @Nullable SyncExecutionHandle handle) {
         try {
             log.debug("Starting issue dependencies sync: scopeId={}", session.scopeId());
-            issueDependencySyncService.syncDependenciesForScope(session.scopeId());
+            again(session, () -> issueDependencySyncService.syncDependenciesForScope(session.scopeId()));
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to sync issue dependencies: scopeId={}", session.scopeId(), e);
             reportWarning(handle);
         }
+    }
+
+    private <T> T again(SyncSession session, Supplier<T> step) {
+        return sourceWrites.againAfterRenewal(session.scopeId(), IntegrationKind.GITHUB, step);
     }
 
     private static boolean stops(@Nullable SyncExecutionHandle handle) {

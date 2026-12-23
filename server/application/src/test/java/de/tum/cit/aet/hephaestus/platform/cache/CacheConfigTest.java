@@ -16,7 +16,7 @@ import org.springframework.cache.support.SimpleCacheManager;
 
 class CacheConfigTest extends BaseUnitTest {
 
-    private static final List<String> EXPECTED_NAMES = List.of("auth_jwt_revoked", "contributors");
+    private static final List<String> EXPECTED_NAMES = List.of("auth_jwt_revoked");
 
     @Test
     @DisplayName("cacheManager exposes exactly the declared caches by name")
@@ -35,10 +35,10 @@ class CacheConfigTest extends BaseUnitTest {
     }
 
     @Test
-    void contributorCacheHasOneHourTtlAndThousandEntryLimit() {
-        CacheConfig.CacheSpec spec = findSpec("contributors");
-        assertThat(spec.ttl()).isEqualTo(Duration.ofHours(1));
-        assertThat(spec.maxSize()).isEqualTo(1000L);
+    void revokedSessionCacheHasFifteenMinuteTtlAndTenThousandEntryLimit() {
+        CacheConfig.CacheSpec spec = findSpec("auth_jwt_revoked");
+        assertThat(spec.ttl()).isEqualTo(Duration.ofMinutes(15));
+        assertThat(spec.maxSize()).isEqualTo(10_000L);
     }
 
     @Test

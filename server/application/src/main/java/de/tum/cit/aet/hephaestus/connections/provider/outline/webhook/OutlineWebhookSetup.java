@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
@@ -70,8 +71,7 @@ public class OutlineWebhookSetup implements WebhookSetup {
     @Override
     public Plan plan(Binding binding, boolean readBack) {
         Grant grant = grant(binding).orElse(null);
-        String token =
-                grant == null ? null : keys.keyOf(grant).map(BearerToken::token).orElse(null);
+        String token = grant == null ? null : tokenOf(grant).orElse(null);
         if (grant == null || token == null) return new Plan.Keep(Reason.NOT_USABLE);
         Hook stored = binding.stored().single().orElse(null);
         if (stored == null) return Plan.Change.of(WebhookSet.Target.SUBSCRIPTION, subscription());
@@ -116,8 +116,7 @@ public class OutlineWebhookSetup implements WebhookSetup {
     @Override
     public Creation create(Binding binding, NewWebhook webhook) {
         Grant grant = grant(binding).orElse(null);
-        String token =
-                grant == null ? null : keys.keyOf(grant).map(BearerToken::token).orElse(null);
+        String token = grant == null ? null : tokenOf(grant).orElse(null);
         if (grant == null || token == null) return new Creation.NotCreated(false);
         try {
             String id = grant.call(
@@ -130,7 +129,7 @@ public class OutlineWebhookSetup implements WebhookSetup {
                             webhook.secret(),
                             OutlineWebhookEvents.SUBSCRIBED_EVENTS));
             return id == null || id.isBlank() ? new Creation.Unknown() : new Creation.Created(id);
-        } catch (OutlineAccess.ChangedException | ThrottleException notCreated) {
+        } catch (ConnectionEndedException | ThrottleException notCreated) {
             return new Creation.NotCreated(false);
         } catch (OutlineApiException failure) {
             // Outline refuses before it stores a subscription. After another answer, such as a timeout, one can exist.
@@ -150,5 +149,14 @@ public class OutlineWebhookSetup implements WebhookSetup {
     private Optional<Grant> grant(Binding binding) {
         return access.find(binding.ref())
                 .filter(grant -> grant.isOf(binding.lifecycleGeneration(), binding.credentialsGeneration()));
+    }
+
+    /** Empty also when the connection ended or got another key since the grant was read. Then no request is sent. */
+    private Optional<String> tokenOf(Grant grant) {
+        try {
+            return keys.keyOf(grant).map(BearerToken::token);
+        } catch (ConnectionEndedException ended) {
+            return Optional.empty();
+        }
     }
 }

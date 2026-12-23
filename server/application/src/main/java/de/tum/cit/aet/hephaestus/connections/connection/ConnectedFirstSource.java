@@ -31,6 +31,16 @@ class ConnectedFirstSource implements FirstSource {
     }
 
     @Override
+    public boolean canStartWorkspace(IntegrationKind tool) {
+        return rules.containsKey(tool);
+    }
+
+    @Override
+    public boolean choosesRepositories(IntegrationKind tool) {
+        return rulesOf(tool).choosesRepositories();
+    }
+
+    @Override
     public boolean findsAccountById(IntegrationKind tool) {
         return rulesOf(tool).findsAccountById();
     }

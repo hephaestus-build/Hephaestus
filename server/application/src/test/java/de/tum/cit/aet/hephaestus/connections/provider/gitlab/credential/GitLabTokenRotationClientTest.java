@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.Credentials;
@@ -36,7 +36,7 @@ class GitLabTokenRotationClientTest extends BaseUnitTest {
     private String body = "{}";
 
     private final GitLabTokenRotationClient client = new GitLabTokenRotationClient(GitLabCallsFixture.answeredBy(
-            mock(SourceCredentials.class),
+            mock(StoredCredentials.class),
             request -> Mono.fromSupplier(() -> {
                 asked.add(request.method() + " " + request.url() + " "
                         + request.headers().getFirst(HttpHeaders.AUTHORIZATION));

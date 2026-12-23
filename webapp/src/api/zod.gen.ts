@@ -916,6 +916,8 @@ export const zConversationVoteRequest = z.object({
 	vote: zConversationEntryVote,
 });
 
+export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
+
 /**
  * A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
  * reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
@@ -4415,6 +4417,7 @@ export const zPostedCard = z.object({
 	allowedCommands: z.array(zCardCommandKind),
 	copies: z.array(zOwnFeedbackCopyRef),
 	copyState: z.enum(["POSTED"]),
+	edit: zCopyEditState.optional(),
 	item: zItemRef,
 	pendingCommand: zCardCommand.optional(),
 	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),

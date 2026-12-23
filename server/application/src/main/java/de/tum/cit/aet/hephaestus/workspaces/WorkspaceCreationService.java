@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
@@ -56,19 +57,23 @@ class WorkspaceCreationService {
      */
     public Workspace create(CreateWorkspaceRequestDTO request, boolean instanceAdminOnly) {
         if (!request.hasConsistentRepositorySelection()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Choose all projects without project IDs, or choose SELECTED with at least one project ID."
-                            + " Only GitLab workspaces choose projects.");
+            throw badRequest(
+                    "Choose all projects without project IDs, or choose SELECTED with at least one project ID.");
+        }
+        IntegrationKind tool = request.kind();
+        if (!source.canStartWorkspace(tool)) {
+            throw badRequest("A new workspace cannot start with " + tool.displayName() + ".");
+        }
+        if (request.repositorySelection() != null && !source.choosesRepositories(tool)) {
+            throw badRequest("A new " + tool.displayName() + " workspace does not choose its projects.");
+        }
+        if (request.accountId() != null && !source.findsAccountById(tool)) {
+            throw badRequest("A new " + tool.displayName() + " workspace does not name its account by ID.");
         }
         List<Long> repositoryIds = request.selectedProjectIds();
-        if (request.accountId() != null && !source.findsAccountById(request.kind())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Only GitLab workspaces name their account by ID.");
-        }
-        source.requireLinkedPerson(request.kind(), request.serverUrl());
+        source.requireLinkedPerson(tool, request.serverUrl());
         FirstSource.Confirmed confirmed = source.confirm(new FirstSource.Request(
-                request.kind(),
+                tool,
                 Objects.requireNonNull(request.accountLogin(), "accountLogin is required"),
                 request.accountId(),
                 request.serverUrl(),
@@ -94,5 +99,9 @@ class WorkspaceCreationService {
             confirmed.attach(workspace.getId());
             return workspace;
         }));
+    }
+
+    private static ResponseStatusException badRequest(String reason) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
     }
 }

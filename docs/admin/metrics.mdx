@@ -351,7 +351,7 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 Slack delivery uses the [outbox metrics](#outbox-metrics). The kinds are `SLACK_POST` for answers, `SLACK_NOTICE` for direct-message notices, `SLACK_JOIN` for channel joins, and `SLACK_CONSENT` for consent announcements.
 [Slack replies](/contributor/unified-pi-runtime#slack-replies) describes its metadata readback and unknown outcomes.
 
-The counter `slack_dm_membership_lookups_total` counts each completed check at admission.
+The counter `slack_dm_membership_lookups_total` counts each completed check of the sender of a direct message.
 Its `outcome` is `confirmed`, `ineligible`, or `unconfirmed`.
 Its `reason` is `none` when Slack confirms eligibility or ineligibility.
 An unconfirmed result has reason `credential`, `provider`, `rate_limited`, `transport`, or `payload`.
@@ -713,7 +713,7 @@ To start the check again for later refusals, disconnect Slack and connect it aga
 The count goes down when an admin replaces the credential.
 For GitLab, Slack and Outline, it also goes down when the provider accepts the old credential again.
 
-`HephaestusConnectionCredentialRefused` reads `credential_refused`.
+`HephaestusConnectionCredentialRefused` reads `credential_refused`, and `HephaestusConnectionCredentialShared` reads `credential_shared`.
 The [alert response](./production-operations-runbook#alert-response) states the action.
 
 ## Provider resource cleanup metrics

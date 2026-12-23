@@ -14,6 +14,8 @@ public class ConsumerInboxPurge implements WorkspacePurgeContributor {
     @Override
     public int getOrder() {
         // Handlers lock an event before its domain rows. Purge must take the same order.
+        // The handlers of a Slack channel lock the channel before the event. A purge holds the workspace row, so they
+        // lock that row first.
         return Integer.MIN_VALUE;
     }
 

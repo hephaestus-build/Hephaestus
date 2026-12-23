@@ -875,8 +875,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     @Test
     void replayedRepositoryAddCannotRepopulateAPurgedWorkspace() {
         Workspace workspace = persistWorkspace(RepositorySelection.SELECTED);
-        WorkspaceStatusFixture.markPurged(workspace);
-        workspaceRepository.saveAndFlush(workspace);
+        purge(workspace);
 
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                 INSTALLATION_ID, snapshot(4L, "HephaestusTest/replayed", "replayed", true), databaseTime());
@@ -891,11 +890,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     void replayedRepositoryRemovalCannotMutateAPurgedWorkspace() {
         Workspace workspace = persistWorkspace(RepositorySelection.SELECTED);
         repositoryToMonitorRepository.saveAndFlush(buildMonitor(workspace, "HephaestusTest/retained"));
-        WorkspaceStatusFixture.markPurged(workspace);
-        workspaceRepository.saveAndFlush(workspace);
+        purge(workspace);
 
         workspaceRepositoryMonitorService.removeRepositoryMonitorsForInstallation(
-                INSTALLATION_ID, List.of(new RepositoryRemoval(null, "HephaestusTest/retained")));
+                INSTALLATION_ID, List.of(new RepositoryRemoval(99999L, "HephaestusTest/retained")));
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNameWithOwner)
@@ -1047,6 +1045,17 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .singleElement()
                 .satisfies(monitor -> assertThat(monitor.getNativeId()).isEqualTo(9001L));
+    }
+
+    /** As a purge leaves the workspace: its connection ended. */
+    private void purge(Workspace workspace) {
+        ConnectionFixtures.end(
+                connectionLifecycle,
+                connectionRepository
+                        .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                        .orElseThrow());
+        WorkspaceStatusFixture.markPurged(workspace);
+        workspaceRepository.saveAndFlush(workspace);
     }
 
     private void disconnect(Connection connection) {

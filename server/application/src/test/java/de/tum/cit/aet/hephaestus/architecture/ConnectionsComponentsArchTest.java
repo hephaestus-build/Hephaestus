@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ConnectionFoldersArchTest.outermost;
-import static de.tum.cit.aet.hephaestus.architecture.ConnectionFoldersArchTest.providerFolder;
 import static de.tum.cit.aet.hephaestus.architecture.ConnectionFoldersArchTest.used;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -11,7 +10,7 @@ import com.tngtech.archunit.core.domain.JavaConstructor;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -90,20 +89,19 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
                 .isEmpty();
     }
 
-    /** In the Provider Adapter, only the client says that the connection ended. Its caller can catch the answer. */
+    /** Only Connection compares a call with the connection that it began on. A client asks, and its caller gets the answer. */
     @Test
-    void shouldLetOnlyTheClientOfAnAdapterSayThatTheConnectionEnded() {
+    void shouldLetOnlyConnectionSayThatTheConnectionEnded() {
         Set<String> saying = classes.stream()
-                .filter(type -> !providerFolder(type).isEmpty())
+                .filter(ConnectionFoldersArchTest::inConnections)
                 .filter(type -> type.getAccessesFromSelf().stream()
                         .filter(access -> access.getTargetOwner().isEquivalentTo(ConnectionEndedException.class))
                         .anyMatch(access -> access.getName().equals(JavaConstructor.CONSTRUCTOR_NAME)))
-                .map(type -> type.getPackageName().replace(BASE_PACKAGE + ".connections.provider.", ""))
+                .map(ConnectionsComponentsArchTest::part)
                 .collect(Collectors.toSet());
         assertThat(saying)
-                .as("the packages of the adapters that throw ConnectionEndedException")
-                .isNotEmpty()
-                .allMatch(name -> name.matches("[a-z0-9]+\\.client"));
+                .as("the parts of Connections that throw ConnectionEndedException")
+                .containsExactly(CONNECTION);
     }
 
     @Test
@@ -161,14 +159,14 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
         assertThat(foreignUses(INBOX, sample))
                 .containsExactlyInAnyOrder(
                         ConnectionRepository.class.getName(),
-                        SourceCredentials.class.getName(),
+                        StoredCredentials.class.getName(),
                         WebhookSignatureVerifier.class.getName());
         assertThat(foreignUses(PROVIDER, sample))
                 .containsExactlyInAnyOrder(ConnectionQueries.class.getName(), ConnectionRepository.class.getName());
         assertThat(foreignUses(WORK, sample))
                 .containsExactlyInAnyOrder(
                         ConnectionRepository.class.getName(),
-                        SourceCredentials.class.getName(),
+                        StoredCredentials.class.getName(),
                         WebhookSignatureVerifier.class.getName());
         assertThat(foreignUses("operations", sample)).hasSize(4);
     }
@@ -177,7 +175,7 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
     private record Sample(
             ConnectionQueries queries,
             ConnectionRepository repository,
-            SourceCredentials credentials,
+            StoredCredentials credentials,
             WebhookSignatureVerifier verifier) {}
 
     private static List<Interface> readInterfaces() {

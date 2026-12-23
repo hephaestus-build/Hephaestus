@@ -218,11 +218,11 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     /**
-     * A cancel at a page boundary leaves parents unread: the pass is not complete, nothing is deleted, and the cancel
+     * A cancel before the first parent leaves parents unread: the pass is not complete, nothing is deleted, and the cancel
      * that stopped it is reported once.
      */
     @Test
-    void shouldReportAnIncompletePassAndOneCancelWhenCancelledAtAPageBoundary() {
+    void shouldReportAnIncompletePassAndOneCancelWhenCancelledBeforeTheFirstParent() {
         var note = comment(issue, 5250);
         AtomicInteger calls = new AtomicInteger();
         var service = service(request -> {

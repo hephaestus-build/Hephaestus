@@ -47,6 +47,13 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "aimodels.usage.LlmUsageRepricingSweeper.reprice",
                             true)),
             Map.entry(
+                    "workspaces.WorkspaceActivationService.onResumed",
+                    new Repair(
+                            RepairKind.RECONCILE,
+                            "A start that is lost or skipped costs freshness. The scheduled sync reads the work again, and the next server start compares the repositories.",
+                            "workspaces.WorkspaceActivationService.activateWorkspaces",
+                            false)),
+            Map.entry(
                     "work.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
                     new Repair(
                             RepairKind.POLL,

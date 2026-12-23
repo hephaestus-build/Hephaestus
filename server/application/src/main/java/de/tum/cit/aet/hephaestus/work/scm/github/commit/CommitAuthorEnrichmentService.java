@@ -35,6 +35,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -556,14 +557,14 @@ public class CommitAuthorEnrichmentService {
             ConnectionFencingToken connection,
             List<String> batch,
             Map<String, List<CommitActor>> actors) {
-        var exchange = new ProviderReply.Exchange();
-        var client = graphQlClientProvider.forConnection(scopeId, connection, GRAPHQL_TIMEOUT, exchange);
+        var seen = new AtomicReference<ProviderReply.@Nullable Exchange>();
+        var client = graphQlClientProvider.forConnection(scopeId, connection, GRAPHQL_TIMEOUT, seen::set);
         var response = client.document(queryString).execute().block();
         if (response == null) {
             return new ProviderReply.Failed("no response");
         }
         var reply = ProviderReply.classify(
-                ProviderReply.graphQlSignal(response, exchange, error -> commitAlias(error) != null), Instant.now());
+                ProviderReply.graphQlSignal(response, seen.get(), error -> commitAlias(error) != null), Instant.now());
         if (reply instanceof ProviderReply.Ok || reply instanceof ProviderReply.Throttled) {
             if (response.isValid()) extractActors(response, batch, actors, reply instanceof ProviderReply.Throttled);
         }

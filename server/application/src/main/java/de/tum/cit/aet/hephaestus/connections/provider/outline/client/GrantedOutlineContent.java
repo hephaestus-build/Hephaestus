@@ -27,8 +27,8 @@ class GrantedOutlineContent implements OutlineContentClient {
     private final OutlineLimits limits;
 
     @Override
-    public List<OutlineCollectionModel> listCollections(Grant grant) {
-        return read(grant, key -> client.listCollections(grant.serverUrl(), key));
+    public List<OutlineCollectionModel> listCollections(Grant grant, PageReader pages) {
+        return read(grant, key -> client.listCollections(grant.serverUrl(), key, pages));
     }
 
     @Override
@@ -42,8 +42,8 @@ class GrantedOutlineContent implements OutlineContentClient {
     }
 
     @Override
-    public List<OutlineDocumentModel> listDocuments(Grant grant, String collectionId) {
-        return read(grant, key -> client.listDocuments(grant.serverUrl(), key, collectionId));
+    public List<OutlineDocumentModel> listDocuments(Grant grant, String collectionId, PageReader pages) {
+        return read(grant, key -> client.listDocuments(grant.serverUrl(), key, collectionId, pages));
     }
 
     @Override
@@ -52,8 +52,8 @@ class GrantedOutlineContent implements OutlineContentClient {
     }
 
     @Override
-    public List<OutlineDocumentModel> listArchivedDocuments(Grant grant, String collectionId) {
-        return read(grant, key -> client.listArchivedDocuments(grant.serverUrl(), key, collectionId));
+    public List<OutlineDocumentModel> listArchivedDocuments(Grant grant, String collectionId, PageReader pages) {
+        return read(grant, key -> client.listArchivedDocuments(grant.serverUrl(), key, collectionId, pages));
     }
 
     @Override

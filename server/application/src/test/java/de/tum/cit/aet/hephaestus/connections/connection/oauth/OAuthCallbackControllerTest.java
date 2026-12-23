@@ -697,25 +697,6 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void postCallback_sharesGetHandler() {
-        ConnectAttempt binding = new ConnectAttempt(42L, IntegrationKind.SLACK, Instant.now(), 42L);
-        when(oauthStateService.consume("s")).thenReturn(binding);
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, ConnectionState.DISCONNECTED);
-        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
-        when(callbackService.completeConnection(any(), any(), anyLong())).thenReturn(unconnected);
-        slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
-
-        ResponseEntity<?> response =
-                controller.callbackPost("slack", Map.of("code", "c", "state", "s"), htmlRequest(), servletResponse);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FOUND);
-        var location6 = response.getHeaders().getLocation();
-        assertNotNull(location6);
-        assertThat(location6.toString()).isEqualTo(PROPS.successRedirect() + "&workspaceSlug=team");
-        verify(callbackService).completeConnection(any(), any(), anyLong());
-    }
-
-    @Test
     void duplicateStrategy_throwsAtWiringTime() {
         FakeStrategy a = new FakeStrategy(IntegrationKind.SLACK);
         FakeStrategy b = new FakeStrategy(IntegrationKind.SLACK);

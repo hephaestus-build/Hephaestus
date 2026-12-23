@@ -586,11 +586,6 @@ hephaestus:
             token: ${GITLAB_PAT:}
             server-url: ${GITLAB_SERVER_URL:}
 
-    cache:
-        contributors:
-            # Eviction rate in milliseconds (1 hour)
-            evict-rate: 3600000
-
     # ═══════════════════════════════════════════════════════════════════════════
     # FEATURE FLAGS (operational / development toggles)
     # ═══════════════════════════════════════════════════════════════════════════

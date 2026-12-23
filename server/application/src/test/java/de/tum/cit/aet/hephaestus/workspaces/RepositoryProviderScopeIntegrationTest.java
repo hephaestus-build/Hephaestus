@@ -771,7 +771,6 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         own.getId(),
                         origin,
                         42L,
-                        Objects.requireNonNull(own.getAccountLogin()),
                         UUID.randomUUID(),
                         UUID.randomUUID(),
                         null)
@@ -784,7 +783,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 headers);
         try (var executor = Executors.newSingleThreadExecutor()) {
             var handled = new AtomicBoolean();
-            var attempt = new TestEventAttempt(event, TransactionOperations.withoutTransaction());
+            var attempt = new TestEventAttempt(event, TransactionOperations.withoutTransaction(), false);
             var result = executor.submit(() -> eventInterceptor.admit(own.getId(), attempt, () -> handled.set(true)));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();

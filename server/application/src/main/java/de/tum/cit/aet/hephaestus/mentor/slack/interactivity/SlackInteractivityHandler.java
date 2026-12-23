@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
@@ -243,7 +243,7 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
                         new Reader(event.channelId(), userId),
                         new EphemeralMessage(
                                 SlackConsentBlocks.optOutConfirmation(), SlackConsentBlocks.confirmationText()),
-                        Purpose.CONSENT_WITHDRAWAL,
+                        ConnectionPurpose.CONSENT_WITHDRAWAL,
                         eligible);
             } catch (SlackSendException failure) {
                 log.debug("Slack opt-out confirmation was unavailable: {}", failure.slackError());
@@ -253,7 +253,12 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
         if (homeViewHash != null && !homeViewHash.isBlank()) {
             try {
                 appHomeService.publishHome(
-                        event.workspaceId(), teamId, userId, homeViewHash, Purpose.CONSENT_WITHDRAWAL, eligible);
+                        event.workspaceId(),
+                        teamId,
+                        userId,
+                        homeViewHash,
+                        ConnectionPurpose.CONSENT_WITHDRAWAL,
+                        eligible);
             } catch (SlackSendException failure) {
                 log.debug("Slack opt-out App Home refresh was unavailable: {}", failure.slackError());
             }

@@ -18,10 +18,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Activates workspaces on application startup: metadata population, sync orchestration,
- * and inbox consumer initialization.
+ * Activates workspaces on application startup, and one workspace when an admin resumes it: metadata population, sync
+ * orchestration, and inbox consumer initialization.
  */
 @Service
 public class WorkspaceActivationService {
@@ -118,6 +121,26 @@ public class WorkspaceActivationService {
     }
 
     /**
+     * Starts a resumed workspace as a server start does, but asks for the full sync also when the start runs none. A
+     * paused workspace refuses the events of its repositories, and an installation that GitHub released during the
+     * pause requested no sync.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @TransactionalEventListener
+    public void onResumed(WorkspaceResumedEvent event) {
+        monitoringExecutor.execute(() -> {
+            try {
+                workspaceRepository
+                        .findById(event.workspaceId())
+                        .filter(workspace -> !shouldSkipActivation(workspace))
+                        .ifPresent(workspace -> activate(workspace, true));
+            } catch (Exception e) {
+                log.error("Failed start of a resumed workspace: workspaceId={}", event.workspaceId(), e);
+            }
+        });
+    }
+
+    /**
      * Checks if a workspace should skip activation based on its configuration and status.
      *
      * <p>The PAT-bearing variants (GitHub PAT, GitLab PAT) require a bearer credential blob;
@@ -160,6 +183,10 @@ public class WorkspaceActivationService {
      * startup full-sync setting decides only whether the sync includes the full data sync.
      */
     public void activateWorkspace(Workspace workspace) {
+        activate(workspace, syncSchedulerProperties.runOnStartup());
+    }
+
+    private void activate(Workspace workspace, boolean fullSync) {
         if (workspace.getStatus() != Workspace.WorkspaceStatus.ACTIVE) {
             log.debug(
                     "Skipped workspace activation: reason=notActive, workspaceId={}, status={}",
@@ -173,8 +200,7 @@ public class WorkspaceActivationService {
             return;
         }
 
-        boolean fullSync = syncSchedulerProperties.runOnStartup();
-        log.info("Starting monitoring on startup: workspaceId={}, fullSync={}", workspace.getId(), fullSync);
+        log.info("Starting monitoring: workspaceId={}, fullSync={}", workspace.getId(), fullSync);
 
         // Set workspace context for the sync operations (enables MDC logging).
         Long installationId =
@@ -185,23 +211,20 @@ public class WorkspaceActivationService {
             IntegrationKind kind =
                     sourceConnection.activeKind(workspace.getId()).orElse(null);
             if (kind == null) {
-                log.info("Skipped startup sync: reason=noActiveSource, workspaceId={}", workspace.getId());
+                log.info("Skipped sync: reason=noActiveSource, workspaceId={}", workspace.getId());
                 return;
             }
             WorkspaceDataSyncTrigger trigger = dataSyncTriggers.get(kind);
             if (trigger == null) {
-                log.debug(
-                        "Skipped startup sync: reason=noTriggerForKind, workspaceId={}, kind={}",
-                        workspace.getId(),
-                        kind);
+                log.debug("Skipped sync: reason=noTriggerForKind, workspaceId={}, kind={}", workspace.getId(), kind);
             } else {
                 trigger.syncOnStartup(workspace.getId(), fullSync);
             }
 
-            log.info("Completed monitoring on startup: workspaceId={}", workspace.getId());
+            log.info("Completed monitoring: workspaceId={}", workspace.getId());
         } catch (Exception e) {
             log.error(
-                    "Failed monitoring on startup: workspaceId={}, errorType={}",
+                    "Failed monitoring: workspaceId={}, errorType={}",
                     workspace.getId(),
                     e.getClass().getName(),
                     e);

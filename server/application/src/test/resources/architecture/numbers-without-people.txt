@@ -213,7 +213,6 @@ ModelAssignmentDTO.workspaceModelId  # identifier
 ModelDTO.id  # identifier
 MyProductFeedbackDTO.issueNumber
 OAuthCallbackController.callbackGet()  # opaque: an OAuth redirect
-OAuthCallbackController.callbackPost()  # opaque: an OAuth redirect
 OffsetPageDTO.page
 OffsetPageDTO.size
 OffsetPageDTO.totalPages

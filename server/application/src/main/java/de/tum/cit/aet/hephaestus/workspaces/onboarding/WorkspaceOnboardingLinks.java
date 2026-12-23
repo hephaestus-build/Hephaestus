@@ -50,7 +50,7 @@ class WorkspaceOnboardingLinks {
             String name = connection.displayName();
             result.add(new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(
                     id,
-                    name == null || name.isBlank() ? type.equals("SLACK") ? "Slack" : "Outline" : name,
+                    name == null || name.isBlank() ? connection.kind().displayName() : name,
                     type,
                     provider == null ? null : provider.registrationId(),
                     connection.teamName(),

@@ -257,6 +257,9 @@ With a token of another account, Hephaestus may be unable to change or remove co
 A new GitLab group token always has a new account. To keep the account, rotate the group token in GitLab while it is still active.
 If you must change the account, withdraw the feedback that you no longer want first, while the old token still works.
 
+If another workspace uses the same GitLab token, do not rotate it in GitLab, because that ends it for every workspace that uses it.
+Create a separate token for this workspace instead.
+
 1. Under **Administration → Integrations**, select **Replace token** on the card of GitHub or GitLab.
    If the card has no **Replace token**, open the page of GitHub or GitLab.
 2. Enter the token in **New personal access token** for GitHub, or **New access token** for GitLab.
@@ -302,6 +305,8 @@ An answer that was still waiting is not sent after the workspace resumes.
 
 Its members cannot open it, and its data stays.
 Data still goes when its [retention period](/admin/data-retention) ends, or when a person deletes their own data.
+An admin's suspension does not keep a repository that someone removes from the GitHub App installation.
+It leaves the workspace at once, as with [Stop monitoring](#stop-monitoring-a-repository).
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
 
@@ -315,6 +320,9 @@ If GitHub suspended the app, unsuspend the installation in the GitHub settings o
 If an admin also suspended the workspace, select **Resume workspace** after GitHub restores the installation.
 Otherwise the workspace resumes by itself.
 Until then, Hephaestus refuses **Resume workspace** and says why.
+
+When the workspace resumes, Hephaestus reads the repositories of the GitHub App installation again.
+It monitors the ones that were added, and stops monitoring the ones that were removed.
 
 ### A closed workspace
 

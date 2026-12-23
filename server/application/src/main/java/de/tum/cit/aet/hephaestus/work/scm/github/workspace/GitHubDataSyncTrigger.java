@@ -197,14 +197,14 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
                             SyncJobType.INITIAL,
                             SyncJobTrigger.LIFECYCLE,
                             null),
-                    // The job handle is NOT threaded into syncSyncTarget: a single sync-target refresh is a
+                    // The job handle is NOT threaded into syncAddedTarget: a single sync-target refresh is a
                     // short, indivisible GraphQL unit, so cooperative cancel/progress (which only make sense
                     // across the multi-repo loop of a full sync) add nothing here. When a broader sync is
                     // already running on this connection, the SyncJobConflictException below intentionally
                     // absorbs this single-target resync, since the in-flight full sync already covers it.
                     handle -> {
                         try {
-                            if (!dataSyncServiceProvider.getObject().syncSyncTarget(target)) {
+                            if (!dataSyncServiceProvider.getObject().syncAddedTarget(target)) {
                                 handle.reportWarnings(SyncProgress.ofResource(
                                         SyncPhase.REPOSITORIES,
                                         "Repository refresh did not complete.",

@@ -86,7 +86,7 @@ public class OutlineWebhookEventHandler implements ProviderEventHandler<JsonNode
         }
         // A write is refused when the connection or key changes after the lookup above. Do not settle that delivery:
         // the retry uses the current key, or drops the delivery if the connection ended.
-        grant.requireCurrent(access);
+        access.requireCurrent(grant);
     }
 
     private Delivery parse(JsonNode root) {

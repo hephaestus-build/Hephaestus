@@ -1171,6 +1171,10 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .extracting(FeedbackCopy::getState)
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.FAILED);
         assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.FAILED);
+        // Each write is known, so the action does not end uncertain, which would raise an alert.
+        assertThat(jdbc.queryForList(
+                        "SELECT state FROM agent_action WHERE lane_key = ?", String.class, executionLane(revision)))
+                .containsOnly("DONE");
 
         notesLimited = false;
         store.retry(workspace.getId(), revision, developerId);

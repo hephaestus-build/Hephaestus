@@ -4,10 +4,12 @@ import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class SlackEventMessageHandlerTest extends BaseUnitTest {
@@ -37,7 +40,10 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        dmHandler = new SlackConversationDmMessageHandler(conversationService);
+        dmHandler = new SlackConversationDmMessageHandler(
+                conversationService,
+                mock(StoredEvents.class),
+                JsonMapper.builder().build());
         appHomeHandler = new SlackAppHomeOpenedEventHandler(appHomeService);
         joinHandler = new SlackMemberJoinedChannelEventHandler(joinNoticeHandler);
     }
@@ -137,7 +143,13 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"user\":\"U1\",\"text\":\"new words\",\"ts\":\"100.2\",\"edited\":{\"user\":\"U1\",\"ts\":\"100.9\"}}}}"));
 
-        verify(conversationService).supportAfterEdit(eq("T1"), eq("D1"), eq("U1"), eq("100.9"), eq("new words"), any());
+        verify(conversationService)
+                .replyAfterEdit(
+                        eq("T1"),
+                        eq("D1"),
+                        eq("U1"),
+                        eq(new SlackConversationService.EditedMessage("new words", "100.2", "100.9")),
+                        any());
         verify(conversationService).handleEdit(eq("T1"), eq("D1"), eq("U1"), eq("100.2"), eq("new words"), any());
     }
 

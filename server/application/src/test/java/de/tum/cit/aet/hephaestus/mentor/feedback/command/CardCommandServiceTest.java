@@ -55,7 +55,7 @@ class CardCommandServiceTest {
                 .workspaceId(1)
                 .developerId(2)
                 .build();
-        var card = new FeedbackCardDTO.Posted(mock(ItemRefDTO.class), Instant.EPOCH, List.of(), List.of())
+        var card = new FeedbackCardDTO.Posted(mock(ItemRefDTO.class), Instant.EPOCH, List.of(), null, List.of())
                 .withCommands("revision", List.of(CardCommandKind.WITHDRAW), null);
         when(cards.read(1, page)).thenReturn(new FeedbackCardService.Read(card, 2, row));
         when(commands.findById(any())).thenReturn(Optional.empty());

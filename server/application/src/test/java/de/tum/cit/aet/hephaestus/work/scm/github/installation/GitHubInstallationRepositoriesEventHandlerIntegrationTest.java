@@ -149,6 +149,41 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         assertThat(monitorRepository.findByWorkspaceId(workspace.getId())).isEmpty();
     }
 
+    /** The event has no workspace, so the inbox does not keep it for the resume. */
+    @Test
+    void shouldStopMonitoringTheRemovedRepositoriesAlsoWhileTheWorkspaceIsSuspended() throws Exception {
+        GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.removed");
+        Workspace workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
+        monitorRemovedRepositories(workspace, event);
+        workspace.suspend();
+        workspaceRepository.saveAndFlush(workspace);
+
+        handle(handler, event, observations.databaseTime());
+
+        assertThat(monitorRepository.findByWorkspaceId(workspace.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldMonitorTheAddedRepositoriesAlsoWhileTheWorkspaceIsSuspended() throws Exception {
+        GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.added");
+        Workspace workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
+        workspace.suspend();
+        workspaceRepository.saveAndFlush(workspace);
+
+        handle(handler, event, observations.databaseTime());
+
+        assertThat(monitorRepository.findByWorkspaceId(workspace.getId()))
+                .extracting(RepositoryToMonitor::getNativeId)
+                .containsExactlyInAnyOrderElementsOf(required(event.repositoriesAdded()).stream()
+                        .map(GitHubRepositoryRefDTO::id)
+                        .toList());
+        assertThat(workspaceRepository
+                        .findById(required(workspace.getId()))
+                        .orElseThrow()
+                        .getStatus())
+                .isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+    }
+
     @Test
     void shouldKeepTheMonitorsOfTheConnectedInstallationWhenARemovalOfTheEarlierOneArrivesLate() throws Exception {
         GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.removed");

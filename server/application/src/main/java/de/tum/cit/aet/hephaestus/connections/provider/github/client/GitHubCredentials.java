@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -24,42 +24,38 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @Slf4j
 class GitHubCredentials {
-    private final SourceCredentials connections;
+    private final StoredCredentials connections;
     private final InstallationTokens tokens;
     private final ConnectionProblemRecorder problems;
 
     /** @throws IllegalStateException if the workspace has no active GitHub connection */
     Function<Duration, GitHubCredential> ofWorkspace(long workspaceId) {
         var began = connections
-                .withToken(workspaceId)
+                .find(workspaceId, IntegrationKind.GITHUB, ConnectionPurpose.WORK)
                 .orElseThrow(() -> new IllegalStateException(
                         "Scope " + workspaceId + " is not active or has no active GitHub connection."))
-                .source()
+                .connection()
                 .fencingToken();
         return ofWorkspace(workspaceId, began);
     }
 
-    /** Follows a renewed token of {@code began}. After a disconnect or a reconnect it throws {@link ConnectionEndedException}. */
+    /** Follows a renewed token of {@code began}. It ends as {@link StoredCredentials#follow} says. */
     Function<Duration, GitHubCredential> ofWorkspace(long workspaceId, ConnectionFencingToken began) {
-        return follow(workspaceId, began, connections::withToken, workspaceId);
+        return follow(workspaceId, began, ConnectionPurpose.WORK, workspaceId);
     }
 
     /** As {@link #ofWorkspace(long, ConnectionFencingToken)}, but neither the read nor a refusal is recorded. */
     Function<Duration, GitHubCredential> afterRestore(long workspaceId, ConnectionFencingToken began) {
-        return follow(workspaceId, began, connections::withReadOnlyToken, null);
+        return follow(workspaceId, began, ConnectionPurpose.RESTORE_READBACK, null);
     }
 
     /** @param recordedOn the workspace whose connection hears of a refusal, or null */
     private Function<Duration, GitHubCredential> follow(
-            long workspaceId,
-            ConnectionFencingToken began,
-            LongFunction<Optional<SourceAccess>> read,
-            @Nullable Long recordedOn) {
-        return left -> read.apply(workspaceId)
-                .filter(now -> now.source().connectionId() == began.connectionId()
-                        && now.source().fencingToken().lifecycleGeneration() == began.lifecycleGeneration())
-                .map(now -> current(recordedOn, now, left))
-                .orElseThrow(() -> new ConnectionEndedException(workspaceId));
+            long workspaceId, ConnectionFencingToken began, ConnectionPurpose purpose, @Nullable Long recordedOn) {
+        return left -> current(
+                recordedOn,
+                connections.follow(workspaceId, began.connectionId(), began.lifecycleGeneration(), purpose),
+                left);
     }
 
     Function<Duration, GitHubCredential> ofInstallation(long installationId) {
@@ -73,11 +69,13 @@ class GitHubCredentials {
 
     /** The name under which GitHub counts the workspace's calls. It mints no token. */
     Optional<String> limitOf(long workspaceId) {
-        return connections.withToken(workspaceId).flatMap(access -> {
-            Long installationId = access.source().installationId();
-            if (installationId != null) return Optional.of(GitHubLimits.installation(installationId));
-            return Optional.ofNullable(access.bearer()).map(bearer -> GitHubLimits.user(bearer.token()));
-        });
+        return connections
+                .find(workspaceId, IntegrationKind.GITHUB, ConnectionPurpose.WORK)
+                .flatMap(stored -> {
+                    Long installationId = accessOf(stored).installationId();
+                    if (installationId != null) return Optional.of(GitHubLimits.installation(installationId));
+                    return Optional.ofNullable(stored.token()).map(token -> GitHubLimits.user(token.token()));
+                });
     }
 
     /** GitHub refused {@code credential} itself. It writes down what a person must repair, and never throws. */
@@ -106,21 +104,26 @@ class GitHubCredentials {
                 null);
     }
 
-    private GitHubCredential current(@Nullable Long recordedOn, SourceAccess access, Duration left) {
-        var source = access.source();
-        if (source.kind() != IntegrationKind.GITHUB) throw new IllegalStateException("Expected a GitHub connection");
-        if (source.authMode() == AuthMode.INSTALLATION_APP) {
-            Long installationId = source.installationId();
+    private static SourceAccess accessOf(StoredCredential stored) {
+        return stored.connection().config().sourceAccess().orElseThrow();
+    }
+
+    private GitHubCredential current(@Nullable Long recordedOn, StoredCredential stored, Duration left) {
+        var access = accessOf(stored);
+        long connectionId = stored.connection().id();
+        if (access.mode() == AuthMode.INSTALLATION_APP) {
+            Long installationId = access.installationId();
             if (installationId == null) {
-                throw new IllegalStateException("Connection " + source.connectionId() + " has no installation ID.");
+                throw new IllegalStateException("Connection " + connectionId + " has no installation ID.");
             }
             return current(installationId, left);
         }
-        if (access.bearer() == null || access.bearer().token().isBlank()) {
+        var bearer = stored.token();
+        if (bearer == null || bearer.token().isBlank()) {
             throw new IllegalStateException(
-                    "Connection " + source.connectionId() + " uses a personal access token but none is stored.");
+                    "Connection " + connectionId + " uses a personal access token but none is stored.");
         }
-        String token = access.bearer().token();
+        String token = bearer.token();
         return new GitHubCredential(token, GitHubLimits.user(token), null, recordedOn);
     }
 }

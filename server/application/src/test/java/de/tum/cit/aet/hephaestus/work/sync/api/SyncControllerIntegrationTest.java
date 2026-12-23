@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalogEntryD
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNextAction;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNoActionReason;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -577,6 +580,76 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(syncJobRepository.findById(otherJob.getId()).orElseThrow().isCancelRequested())
                 .isFalse();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldListTheSyncJobsOfTheConnectionNewestFirst() {
+        ensureAdminMembership(workspace);
+        Connection slack = connectionRepository.save(
+                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-sync-jobs", null, null)));
+        syncJobRepository.save(new SyncJob(
+                workspace.getId(),
+                slack.getId(),
+                IntegrationKind.SLACK,
+                SyncJobType.INITIAL,
+                SyncJobTrigger.LIFECYCLE,
+                null));
+        SyncJob failed = new SyncJob(
+                workspace.getId(),
+                connection.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.INITIAL,
+                SyncJobTrigger.LIFECYCLE,
+                null);
+        failed.setStatus(SyncJobStatus.FAILED);
+        failed.setErrorSummary("GitHub did not answer");
+        failed = syncJobRepository.save(failed);
+        SyncJob running = new SyncJob(
+                workspace.getId(),
+                connection.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.SCHEDULED,
+                null);
+        running.setStatus(SyncJobStatus.RUNNING);
+        running.setItemsProcessed(3);
+        running = syncJobRepository.save(running);
+
+        OffsetPageDTO<SyncJobDTO> newest = jobs(0);
+        OffsetPageDTO<SyncJobDTO> oldest = jobs(1);
+
+        assertThat(newest.totalElements()).isEqualTo(2);
+        assertThat(newest.totalPages()).isEqualTo(2);
+        SyncJobDTO first = newest.content().getFirst();
+        assertThat(first.id()).isEqualTo(running.getId());
+        assertThat(first.type()).isEqualTo(SyncJobType.RECONCILIATION);
+        assertThat(first.trigger()).isEqualTo(SyncJobTrigger.SCHEDULED);
+        assertThat(first.status()).isEqualTo(SyncJobStatus.RUNNING);
+        assertThat(first.itemsProcessed()).isEqualTo(3);
+        assertThat(oldest.page()).isEqualTo(1);
+        SyncJobDTO second = oldest.content().getFirst();
+        assertThat(second.id()).isEqualTo(failed.getId());
+        assertThat(second.status()).isEqualTo(SyncJobStatus.FAILED);
+        assertThat(second.errorSummary()).isEqualTo("GitHub did not answer");
+    }
+
+    /** One page with one sync job. */
+    private OffsetPageDTO<SyncJobDTO> jobs(int page) {
+        return required(webTestClient
+                .get()
+                .uri(
+                        "/workspaces/{slug}/connections/{id}/sync/jobs?page={page}&size=1",
+                        workspace.getWorkspaceSlug(),
+                        connection.getId(),
+                        page)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<OffsetPageDTO<SyncJobDTO>>() {})
+                .returnResult()
+                .getResponseBody());
     }
 
     private WebTestClient.ResponseSpec statusRequest() {

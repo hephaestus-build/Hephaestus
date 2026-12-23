@@ -85,6 +85,22 @@ public class SourceWrites {
     }
 
     /**
+     * Runs one step of a longer sync, and once more when the token of the connection was replaced while it ran. The answers
+     * to the old token are not stored, so the step asks again with the new one. It must be a step that can run again.
+     *
+     * @throws ConnectionEndedException after a disconnect or a reconnect, or when the token is replaced a second time
+     */
+    public <T extends @Nullable Object> T againAfterRenewal(long workspaceId, IntegrationKind kind, Supplier<T> step) {
+        var start = begin(workspaceId, kind);
+        try {
+            return step.get();
+        } catch (ConnectionEndedException ended) {
+            if (renewed(start).equals(start)) throw ended;
+        }
+        return step.get();
+    }
+
+    /**
      * Runs the write in one transaction that a disconnect, a new credential and a purge of the workspace wait for.
      * Writes of one connection do not wait for each other. The write must not lock or update the row of the workspace or
      * of the connection: two writes that share a row would then wait for each other.

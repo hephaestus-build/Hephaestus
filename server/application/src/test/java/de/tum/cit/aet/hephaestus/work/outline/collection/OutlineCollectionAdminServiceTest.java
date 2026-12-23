@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,14 +15,13 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import java.util.List;
 import java.util.Map;
@@ -69,11 +68,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private static final String TOKEN = "outline-token";
     private static final String COLLECTION_ID = "col-1";
 
-    @Mock
-    private StoredConnectionQuery connections;
-
-    @Mock
-    private CredentialReader credentials;
+    private final ConnectedWorkspaces workspaces = new ConnectedWorkspaces();
 
     @Mock
     private ConnectionLocks locks;
@@ -101,20 +96,16 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private OutlineCollectionAdminService service() {
         lenient().when(locks.share(WS, REF.connection())).thenReturn(true);
 
-        lenient()
-                .when(connections.findActive(WS, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(OutlineClientFixture.connection(REF)));
-        lenient().when(credentials.findBearerToken(any())).thenReturn(Optional.of(new BearerToken(TOKEN, null)));
+        workspaces.connect(OutlineClientFixture.connection(REF), TOKEN);
         lenient().when(collectionRepository.save(any(OutlineCollection.class))).thenAnswer(invocation -> {
             OutlineCollection saved = invocation.getArgument(0);
             if (saved.getId() == null) saved.setId(41L);
             return saved;
         });
         var access = new OutlineConnectionResolver(
-                connections,
-                credentials,
+                workspaces.query(),
+                workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                WorkspaceSummaryFixtures.active(WS),
                 mock(ConnectionProblemRecorder.class));
         return new OutlineCollectionAdminService(
                 access,
@@ -143,7 +134,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     }
 
     private void stubLiveCollections(OutlineCollectionModel... collections) {
-        when(outlineApiClient.listCollections(SERVER_URL, TOKEN)).thenReturn(List.of(collections));
+        when(outlineApiClient.listCollections(eq(SERVER_URL), eq(TOKEN), any(PageReader.class)))
+                .thenReturn(List.of(collections));
     }
 
     /** The candidates path runs under the bounded interactive page budget (5 pages), not the sync cap. */
@@ -184,13 +176,14 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void shouldDiscardTheCatalogAfterDisconnectDuringRegistration() {
         var service = service();
-        when(outlineApiClient.listCollections(SERVER_URL, TOKEN)).thenAnswer(call -> {
-            when(locks.share(WS, REF.connection())).thenReturn(false);
-            return List.of(OutlineClientModels.collection(
-                    COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
-        });
+        when(outlineApiClient.listCollections(eq(SERVER_URL), eq(TOKEN), any(PageReader.class)))
+                .thenAnswer(call -> {
+                    when(locks.share(WS, REF.connection())).thenReturn(false);
+                    return List.of(OutlineClientModels.collection(
+                            COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
+                });
 
-        assertThatThrownBy(() -> service.register(WS, COLLECTION_ID)).isInstanceOf(ChangedException.class);
+        assertThatThrownBy(() -> service.register(WS, COLLECTION_ID)).isInstanceOf(ConnectionEndedException.class);
         verify(collectionRepository, never()).save(any());
         verifyNoInteractions(syncScheduler);
     }
@@ -208,8 +201,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         assertThat(outcome.created()).isFalse();
         assertThat(outcome.collection().documentCount()).isEqualTo(5L);
-        verifyNoInteractions(credentials);
-        verify(outlineApiClient, never()).listCollections(anyString(), anyString());
+        assertThat(workspaces.tokenReads()).isZero();
+        verify(outlineApiClient, never()).listCollections(anyString(), anyString(), any(PageReader.class));
         verify(collectionRepository, never()).save(any());
         verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
     }
@@ -249,7 +242,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void register_withoutActiveConnection_isNotFound() {
         OutlineCollectionAdminService service = service();
-        when(connections.findActive(WS, IntegrationKind.OUTLINE)).thenReturn(Optional.empty());
+        workspaces.disconnect(WS);
 
         assertThatThrownBy(() -> service.register(WS, COLLECTION_ID)).isInstanceOf(EntityNotFoundException.class);
     }
@@ -383,6 +376,6 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         // The interactive proxy must request exactly the 5-page budget (500 collections), never the
         // sync path's unbounded-ish safety cap.
         verify(outlineApiClient).listCollections(SERVER_URL, TOKEN, 5);
-        verify(outlineApiClient, never()).listCollections(SERVER_URL, TOKEN);
+        verify(outlineApiClient, never()).listCollections(anyString(), anyString(), any(PageReader.class));
     }
 }

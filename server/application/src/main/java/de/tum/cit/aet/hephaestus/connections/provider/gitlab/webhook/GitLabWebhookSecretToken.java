@@ -27,7 +27,8 @@ import org.springframework.stereotype.Component;
 /**
  * The bearer token a connection-scoped GitLab webhook sends as {@code X-Gitlab-Token}: an HS256 JWS signed with
  * {@code hephaestus.connections.webhook.signing-key} that binds one connection, its workspace, the configured GitLab origin,
- * the connected group, the registration that created the webhook, the webhook itself and, for a project webhook, its project.
+ * the ID of the connected group, the registration that created the webhook, the webhook itself and, for a project webhook,
+ * its project. It does not name the path of the group, so a webhook stays the same when the group gets another path.
  * The signature proves what the token names. Whether the connection still holds that webhook is decided under its
  * lifecycle lock, before the delivery is stored; the server re-checks the other claims before it handles the delivery.
  *
@@ -46,28 +47,17 @@ public class GitLabWebhookSecretToken {
     /** Far below GitLab's 8192-character token limit, so a registered token is never truncated or rejected. */
     static final int MAX_TOKEN_LENGTH = 2048;
 
-    static final int MAX_GROUP_PATH_LENGTH = 512;
-
     private static final String CLAIM_WORKSPACE = "wid";
     private static final String CLAIM_ORIGIN = "origin";
     private static final String CLAIM_GROUP_ID = "gid";
-    private static final String CLAIM_GROUP_PATH = "gpath";
     private static final String CLAIM_REGISTRATION = "reg";
     private static final String CLAIM_HOOK = "hook";
     private static final String CLAIM_PROJECT_ID = "pid";
-    private static final Set<String> CLAIMS = Set.of(
-            "iss",
-            "aud",
-            "sub",
-            CLAIM_WORKSPACE,
-            CLAIM_ORIGIN,
-            CLAIM_GROUP_ID,
-            CLAIM_GROUP_PATH,
-            CLAIM_REGISTRATION,
-            CLAIM_HOOK);
+    private static final Set<String> CLAIMS =
+            Set.of("iss", "aud", "sub", CLAIM_WORKSPACE, CLAIM_ORIGIN, CLAIM_GROUP_ID, CLAIM_REGISTRATION, CLAIM_HOOK);
     /** What 1.0 release candidates and the releases before them signed: the owner of the webhook, and not the webhook. */
     private static final Set<String> EARLIER_CLAIMS =
-            Set.of("iss", "aud", "sub", CLAIM_WORKSPACE, CLAIM_ORIGIN, CLAIM_GROUP_ID, CLAIM_GROUP_PATH);
+            Set.of("iss", "aud", "sub", CLAIM_WORKSPACE, CLAIM_ORIGIN, CLAIM_GROUP_ID, "gpath");
 
     private static final Set<String> HEADER_PARAMETERS = Set.of("alg", "typ", "kid");
     private static final Pattern POSITIVE_ID = Pattern.compile("[1-9][0-9]{0,18}");
@@ -105,13 +95,13 @@ public class GitLabWebhookSecretToken {
 
     /**
      * Whether {@code keyId} and {@code routeId}, from a webhook's URL, name the owner of {@code route} as a 1.0 release
-     * candidate named it: its connection, workspace, origin and group, without a registration or a webhook. It proves whose
+     * candidate named it: with {@code groupPath}, and without a registration or a webhook. It proves whose
      * webhook the URL is. It accepts no delivery: {@link #verify} refuses the token of such a webhook. Remove this with the
      * rc-to-1.0 cutover code (#4559).
      */
-    public boolean namesReleaseCandidateHook(String keyId, String routeId, GitLabWebhookRoute route) {
+    public boolean namesReleaseCandidateHook(String keyId, String routeId, GitLabWebhookRoute route, String groupPath) {
         return keys.accepted(keyId)
-                .map(key -> routeId(key, route.owner()))
+                .map(key -> routeId(key, route.owner() + "\n" + groupPath))
                 .filter(expected -> isSame(expected, routeId))
                 .isPresent();
     }
@@ -135,7 +125,6 @@ public class GitLabWebhookSecretToken {
                 .claim(CLAIM_WORKSPACE, route.workspaceId())
                 .claim(CLAIM_ORIGIN, route.providerOrigin())
                 .claim(CLAIM_GROUP_ID, route.groupId())
-                .claim(CLAIM_GROUP_PATH, route.groupPath())
                 .claim(CLAIM_REGISTRATION, route.registration().toString())
                 .claim(CLAIM_HOOK, route.hook().toString());
         if (route.projectId() != null) claims.claim(CLAIM_PROJECT_ID, route.projectId());
@@ -221,7 +210,6 @@ public class GitLabWebhookSecretToken {
                 || !(values.get(CLAIM_WORKSPACE) instanceof Long workspaceId)
                 || !(values.get(CLAIM_GROUP_ID) instanceof Long groupId)
                 || !(values.get(CLAIM_ORIGIN) instanceof String origin)
-                || !(values.get(CLAIM_GROUP_PATH) instanceof String groupPath)
                 || !(values.get(CLAIM_REGISTRATION) instanceof String registration)
                 || !(values.get(CLAIM_HOOK) instanceof String hook)
                 || (projectHook && !(values.get(CLAIM_PROJECT_ID) instanceof Long))) {
@@ -232,7 +220,6 @@ public class GitLabWebhookSecretToken {
                 workspaceId,
                 origin,
                 groupId,
-                groupPath,
                 GitLabWebhookRoute.canonicalId(registration),
                 GitLabWebhookRoute.canonicalId(hook),
                 (Long) values.get(CLAIM_PROJECT_ID));
@@ -253,10 +240,7 @@ public class GitLabWebhookSecretToken {
                 && route.workspaceId() > 0
                 && route.groupId() > 0
                 && (route.projectId() == null || route.projectId() > 0)
-                && ScmOrigin.of(route.providerOrigin()).equals(Optional.of(route.providerOrigin()))
-                && !route.groupPath().isBlank()
-                && route.groupPath().length() <= MAX_GROUP_PATH_LENGTH
-                && route.groupPath().chars().noneMatch(Character::isISOControl);
+                && ScmOrigin.of(route.providerOrigin()).equals(Optional.of(route.providerOrigin()));
     }
 
     /** Names {@code route} under {@code key} without revealing the key: a MAC over exactly the claims a token binds. */

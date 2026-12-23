@@ -171,7 +171,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         Workspace workspace = workspace(11L, "acme");
         WorkspaceStatusFixture.markPurged(workspace);
         workspace.setRepositorySelection(RepositorySelection.SELECTED);
-        installed(workspace);
+        connected(workspace, ConnectionState.DISCONNECTED);
 
         assertThat(listener.updateRepositorySelection(INSTALLATION_ID, RepositorySelection.ALL))
                 .isEmpty();
@@ -185,7 +185,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         Workspace workspace = workspace(11L, "acme");
         WorkspaceStatusFixture.markPurged(workspace);
         workspace.setAccountLogin("acme");
-        installed(workspace);
+        connected(workspace, ConnectionState.DISCONNECTED);
 
         listener.handleAccountRename(INSTALLATION_ID, "acme", "renamed", Instant.EPOCH);
 
@@ -198,7 +198,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         Workspace workspace = workspace(11L, "acme");
         workspace.resume();
         workspace.setAccountLogin("acme");
-        connected(workspace);
+        connected(workspace, ConnectionState.ACTIVE);
         when(identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                 .thenReturn(Optional.empty());
 
@@ -226,20 +226,15 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         when(workspaceRepository.findByIdForUpdate(workspace.getId())).thenReturn(Optional.of(workspace));
     }
 
-    /** The same workspace, found by the installation. */
-    private void installed(Workspace workspace) {
+    /** The connection of the workspace names the installation. A purge ends it. */
+    private void connected(Workspace workspace, ConnectionState state) {
         locked(workspace);
         when(installations.findWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
-    }
-
-    /** The active connection of the workspace names the installation. */
-    private void connected(Workspace workspace) {
-        installed(workspace);
-        var inUse = new ConnectionQueries.ConnectionView(
-                1L, IntegrationKind.GITHUB, ConnectionState.ACTIVE, Long.toString(INSTALLATION_ID), null);
+        var connection = new ConnectionQueries.ConnectionView(
+                1L, IntegrationKind.GITHUB, state, Long.toString(INSTALLATION_ID), null);
         when(connections.findByProviderAccountId(
                         workspace.getId(), IntegrationKind.GITHUB, Long.toString(INSTALLATION_ID)))
-                .thenReturn(Optional.of(inUse));
+                .thenReturn(Optional.of(connection));
     }
 
     private static Workspace workspace(long id, String slug) {

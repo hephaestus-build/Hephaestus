@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Duration;
@@ -36,7 +36,7 @@ class SlackReplyDeletionAdapter implements SlackReplyDeletion {
                     named.group("team"),
                     named.group("channel"),
                     named.group("ts"),
-                    Purpose.PERSON_ERASURE,
+                    ConnectionPurpose.PERSON_ERASURE,
                     admitAtSend);
             return new Outcome.Deleted();
         } catch (SlackSendException failed) {

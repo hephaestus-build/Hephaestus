@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -11,9 +12,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -22,9 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -46,21 +45,14 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Mock
     private StoredConnectionQuery connections;
 
-    @Mock
-    private CredentialReader credentials;
+    private final ConnectedWorkspaces credentials = new ConnectedWorkspaces();
 
     @Mock
     private ConnectionProblemRecorder recorder;
 
-    private final WorkspaceSummaryQuery workspaceStates = WorkspaceSummaryFixtures.active(WORKSPACE_ID);
-
     private OutlineConnectionResolver resolver() {
         return new OutlineConnectionResolver(
-                connections,
-                credentials,
-                new OutlineOriginPolicy(Set.of(SERVER_URL, OTHER_SERVER_URL)),
-                workspaceStates,
-                recorder);
+                connections, credentials, new OutlineOriginPolicy(Set.of(SERVER_URL, OTHER_SERVER_URL)), recorder);
     }
 
     private void connected(String serverUrl) {
@@ -68,8 +60,12 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     }
 
     private void connected(String serverUrl, @Nullable String team) {
-        when(connections.findActive(WORKSPACE_ID, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(connection(serverUrl, team)));
+        connected(connection(serverUrl, team));
+    }
+
+    private void connected(StoredConnection connection) {
+        when(connections.findActive(WORKSPACE_ID, IntegrationKind.OUTLINE)).thenReturn(Optional.of(connection));
+        credentials.connect(connection, "ol_key");
     }
 
     /** The connection registered the subscription on {@link #ROUTE}. */
@@ -107,8 +103,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Test
     void shouldDropADeliveryForAPausedWorkspace() {
         registered(SERVER_URL);
-        when(workspaceStates.findState(WORKSPACE_ID))
-                .thenReturn(Optional.of(new WorkspaceState(WORKSPACE_ID, "acme", "SUSPENDED", false)));
+        credentials.suspend(WORKSPACE_ID);
 
         assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
     }
@@ -175,8 +170,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Test
     void shouldUseNoConnectionOfAPausedWorkspace() {
         connected(SERVER_URL);
-        when(workspaceStates.findState(WORKSPACE_ID))
-                .thenReturn(Optional.of(new WorkspaceState(WORKSPACE_ID, "acme", "SUSPENDED", false)));
+        credentials.suspend(WORKSPACE_ID);
 
         assertThat(resolver().findActive(WORKSPACE_ID)).isEmpty();
     }
@@ -200,21 +194,37 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 SERVER_URL,
                 new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 3L));
 
-        assertThat(resolver().current(current)).isPresent();
-        assertThat(resolver().current(earlier)).isEmpty();
+        assertThat(resolver().isCurrent(current)).isTrue();
+        assertThatCode(() -> resolver().requireCurrent(current)).doesNotThrowAnyException();
+        assertThat(resolver().isCurrent(earlier)).isFalse();
+        assertThatThrownBy(() -> resolver().requireCurrent(earlier)).isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> resolver().keyOf(earlier)).isInstanceOf(ConnectionEndedException.class);
+        assertThat(resolver().isUsable(earlier)).isFalse();
+        assertThat(credentials.tokenReads()).isZero();
     }
 
     @Test
-    void shouldGiveNoKeyForAGrantWhoseConnectionChanged() {
+    void shouldGiveTheKeyOfTheGrantUntilTheWorkspaceStops() {
         connected(SERVER_URL);
         var resolver = resolver();
         var admitted = resolver.require(WORKSPACE_ID);
-        when(credentials.findBearerToken(any())).thenReturn(Optional.of(new BearerToken("ol_key", null)));
+        assertThat(resolver.keyOf(admitted)).contains(new BearerToken("ol_key", null));
         assertThat(resolver.isUsable(admitted)).isTrue();
 
-        connected(OTHER_SERVER_URL);
+        credentials.suspend(WORKSPACE_ID);
 
-        assertThat(resolver.keyOf(admitted)).isEmpty();
+        assertThatThrownBy(() -> resolver.keyOf(admitted)).isInstanceOf(ConnectionEndedException.class);
+        assertThat(resolver.isCurrent(admitted)).isFalse();
         assertThat(resolver.isUsable(admitted)).isFalse();
+    }
+
+    @Test
+    void shouldFindNoUsableKeyWhenNoneIsStored() {
+        connected(SERVER_URL);
+        var grant = resolver().require(WORKSPACE_ID);
+        credentials.connect(connection(SERVER_URL, "team-1"), null);
+
+        assertThat(resolver().keyOf(grant)).isEmpty();
+        assertThat(resolver().isUsable(grant)).isFalse();
     }
 }
