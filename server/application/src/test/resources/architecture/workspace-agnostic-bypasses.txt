@@ -325,8 +325,8 @@ de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepo
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.readOwners(java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository
-de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterReplayService.replayInstallation(java.lang.Long, java.lang.Long)
-de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterService.listInstallation(java.lang.String, int)
+de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService.replayInstallation(java.lang.Long, java.lang.Long)
+de.tum.cit.aet.hephaestus.connections.inbox.FailedEventService.listInstallation(java.lang.String, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ModuleStoredEvents.followsOpenEvent(java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ModuleStoredEvents.laterOpenPayloads(java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer.deleteEnded()
@@ -339,7 +339,7 @@ de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.claim(de.tum
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.claimStep(long, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.complete(long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.dead(long, int, java.lang.String, double)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deadLetters(java.lang.Long, long, int)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.failedEvents(java.lang.Long, long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deleteEnded(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deleteWaitingForCredential(java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deleteWaitingForResume(java.time.Instant)
@@ -364,7 +364,7 @@ de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.claim(java.time.D
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.claimStep(long, int, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.complete(long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.dead(long, int, java.lang.String, java.time.Duration)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.deadLetters(java.lang.Long, long, int)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.failedEvents(java.lang.Long, long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.deleteEnded(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.deleteWaiting(java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.fenceStep(long, int)

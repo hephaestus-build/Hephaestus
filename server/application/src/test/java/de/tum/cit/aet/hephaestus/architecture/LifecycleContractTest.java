@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageStatus;
@@ -67,6 +68,8 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Account.Status.class,
                         Set.of(Account.Status.UNCLAIMED, Account.Status.ACTIVE),
                         Set.of(Account.Status.DELETED)),
+                new Contract<>(
+                        ProviderEventState.class, Set.of(ProviderEventState.QUEUED, ProviderEventState.DONE), Set.of()),
                 new Contract<>(ConnectionState.class, Set.of(ConnectionState.ACTIVE), Set.of()),
                 new Contract<>(
                         MentorAttempt.State.class,

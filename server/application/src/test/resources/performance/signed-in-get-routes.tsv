@@ -119,12 +119,12 @@ listAdoptablePractices	/workspaces/{workspaceSlug}/practice-catalog/adoption
 listConnectionProviderResourceCleanups	/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup
 listConnectionSyncJobs	/workspaces/{workspaceSlug}/connections/{connectionId}/sync/jobs
 listConnectionSyncResources	/workspaces/{workspaceSlug}/connections/{connectionId}/sync/resources
-listDeadLetters	/workspaces/{workspaceSlug}/dead-letters
+listFailedEvents	/workspaces/{workspaceSlug}/failed-events
 listConversationEntries	/workspaces/{workspaceSlug}/conversation/entries
 listFeedbackDecisions	/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions
 listGitHubInstallations	/admin/github-installations
 listHiddenContributors	/workspaces/{workspaceSlug}/activity/hidden-contributors
-listInstanceDeadLetters	/admin/dead-letters
+listInstanceFailedEvents	/admin/failed-events
 listInstanceProviderResourceCleanups	/admin/provider-resource-cleanup
 listLinkedIdentities	/user/identities
 listMcpClientGrants	/workspaces/{workspaceSlug}/mcp-grants

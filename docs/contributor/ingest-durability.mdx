@@ -45,7 +45,7 @@ The stored GitLab event keeps the registration ID and the lifecycle generation o
 `WebhookDeliveryAuthority` compares that generation under the lifecycle lock before the handler starts, and again before it writes.
 An event that waits while its webhook is replaced is handled. An event from before a reconnect is dropped.
 A GitLab event without any part of this proof comes from an earlier version, so nothing shows if it is from before a reconnect.
-`GitLabEventInterceptor` throws `UnprovenDeliveryException` for it, and the inbox holds it as a dead letter with its payload on the first attempt.
+`GitLabEventInterceptor` throws `UnprovenDeliveryException` for it, and the inbox holds it as a failed event with its payload on the first attempt.
 A replay runs the same check and adds no proof. An event with a malformed proof is dropped.
 A sync reads the current state of a project, so it does not recover the effect of each event.
 The receiver stores one row for each admitted workspace.
@@ -104,7 +104,7 @@ Its handlers also apply a new account name and a changed list of repositories to
 
 For a row without a key, the claim transaction runs the same parser as the receiver.
 It stores the key under the lease epoch. If the server lacks the handler, the transaction returns the row to the queue with its original due time, attempt count and retry window.
-An older row without a key becomes a dead letter if its subject cannot be parsed.
+An older row without a key becomes a failed event if its subject cannot be parsed.
 A row with a key came from a server that could parse its subject.
 If the local parser disagrees, the server leaves the row queued and continues with another scope.
 After 16 rejected rows, the server commits the keys it resolved. Its next claim continues after the last due time and ID.
@@ -115,21 +115,21 @@ The row lock is `FOR UPDATE OF e SKIP LOCKED` inside the CTE, so concurrent clai
 The scope check reads the statement snapshot.
 A claimer therefore sees an older QUEUED row of its scope that another claimer locked but did not commit yet, and skips the scope.
 The partial unique index `uq_provider_event_leased_scope` (scope_key) WHERE state = 'LEASED' is the database backstop for one leased row per scope.
-A failed row returns to QUEUED with its retry time and stays the oldest row of its scope, so later rows of the scope wait for it.
+A row whose attempt failed returns to QUEUED with its retry time and stays the oldest row of its scope, so later rows of the scope wait for it.
 
 The claim increments `attempt` and `lease_epoch` and sets `leased_until` from `clock_timestamp()`.
 Every later write of the claimer names the epoch: `complete`, `retry`, `dead`, `renew` and `release` change nothing under a newer lease.
 The lease is 2 minutes. The claimer renews it every 30 seconds while its handler runs, up to `handler-timeout` (default `30m`).
 The reaper takes back an expired lease every 30 seconds on each server.
 A row that used `retry.max-attempts` becomes DEAD with `LeaseExpired`, so an event that stops every server cannot stop them in turn.
-The reaper logs and counts that dead letter, because no handler failure reports it.
+The reaper logs and counts that failed event, because no handler failure reports it.
 A stopping server releases its unfinished leases without counting the attempt.
 
 A lease row, not an advisory lock, holds the scope.
 A handler runs outside a database transaction for up to its timeout.
 A session advisory lock would pin a pooled connection for that time and end with the session, not at a fenced expiry.
 
-## Retries and dead letters
+## Retries and failed events
 
 Database and provider transport failures retry with bounded exponential delay (`retry.base-delay` 2 s to `retry.max-delay` 5 min).
 A provider rate limit or a read that times out also counts as a transient failure.
@@ -168,7 +168,7 @@ If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED`, the 
 - The row does not hold the later events of its scope. An event that needs no credential is handled at once, and another one waits after its own first attempt. The stored work only moves forward, so a late event does not undo a newer one.
 - An event that only removes never waits. A payload that does not parse, or a delivery without a proof of its registration, becomes DEAD as usual.
 - The row does not count in `integration.inbox.oldest.due.seconds`. The connection shows the problem, and its alert covers it.
-- The hourly retention pass deletes a row that still waits after `dead-letter-retention`, counted from its arrival or its last replay. It deletes an event that waits for the resume of its workspace after the same time.
+- The hourly retention pass deletes a row that still waits after `failed-event-retention`, counted from its arrival or its last replay. It deletes an event that waits for the resume of its workspace after the same time.
 
 ### A late event starts nothing
 
@@ -195,11 +195,11 @@ An edit that arrives after its message was handled changes the stored text and s
 If the new text asks for human help, the fixed support reply is still sent.
 An edit repeats that reply only if Slack did not get the first one, or if the outbox deleted its row.
 
-### Dead letters
+### Failed events
 
 A DEAD row keeps its payload, headers, subject and arrival time, and records its error class and end time.
 It stores no exception message or routing credential.
-It stays for `hephaestus.connections.inbox.dead-letter-retention` (default `30d`).
+It stays for `hephaestus.connections.inbox.failed-event-retention` (default `30d`).
 Workspace deletion cascades to its rows. Installation rows use NULL and separate instance-admin queries.
 All workspace list and replay queries bind the workspace.
 
@@ -232,7 +232,7 @@ A loop names each step by a stable item id, such as repository id and commit SHA
 Keep step names stable across releases while their events can stay in the inbox.
 A sync job passes `EventAttempt.none()`. Its writes follow their usual natural-key and version rules.
 A read can reconstruct the context that a later step needs after a committed step is skipped.
-Failures still reach the retry and poison budget, also when an earlier step committed.
+Failures still use the retry budget, also when an earlier step committed.
 
 Orchestration handlers read providers outside their write transactions.
 `GitHubInstallationEventHandler` reads the installation status from GitHub before its transaction opens.
@@ -280,7 +280,7 @@ A committed handler step that deliberately erases its own event is successful ha
 A caught write-fence failure still reaches the consumer, which can retry the unfinished work.
 
 Retention runs every hour on one server.
-It deletes DONE rows after `handled-retention` and DEAD rows after `dead-letter-retention`.
+It deletes DONE rows after `handled-retention` and DEAD rows after `failed-event-retention`.
 A failure leaves the rows in place and increments `integration_inbox_retention_failures_total`.
 [Alert response](../admin/production-operations-runbook#alert-response) owns the operator response.
 
@@ -299,7 +299,7 @@ A failure leaves the rows in place and increments `integration_inbox_retention_f
 | Slack app-uninstalled and tokens-revoked handlers | Claim the connection transition, the deletion of the token and the erasure date in the removal transaction. `ConnectionDataSweeper` erases the data on that date in a transaction of its own. |
 | Slack direct-message conversation and session-stopped handlers | Claim submission, edit, deletion and stop writes inside the active-connection transaction. The turn request id remains a natural idempotency key. |
 | Slack App Home handler | Reads database state and publishes the remote view. It has no database write step. |
-| Outline webhook handler | Mirror document writes and event recording have separate `REQUIRES_NEW` steps. A retry after the mirror commit finishes the missing event before the equal-version fast path. Collection writes use stable collection ids and a purpose. Failure and poison accounting remains per attempt. |
+| Outline webhook handler | Mirror document writes and event recording have separate `REQUIRES_NEW` steps. A retry after the mirror commit finishes the missing event before the equal-version fast path. Collection writes use stable collection ids and a purpose. Each attempt still counts its own failure. |
 
 A listener that writes inside the publisher's transaction joins its inbox step.
 An `AFTER_COMMIT` listener cannot roll back that step.
@@ -355,11 +355,11 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 
 ## Proofs
 
-`ProviderEventStoreIntegrationTest` stores a redelivery once, keeps a scope's order beside other scopes, holds a scope behind a failed row, and refuses a taken-back lease's outcome.
+`ProviderEventStoreIntegrationTest` stores a redelivery once, keeps a scope's order beside other scopes, holds a scope behind a row whose attempt failed, and refuses a taken-back lease's outcome.
 It also makes a reaped row DEAD after its attempts, replays a DEAD row with its payload and committed steps, and deletes ended rows after their window.
 `EventAttemptIntegrationTest` retries after commit, rolls back a partial step, reorders remaining items and runs concurrent dispatch threads against PostgreSQL.
 `GitLabWorkspaceEventRoutingIntegrationTest` receives over HTTP and waits until running claimers handle the rows of each subscribing workspace.
 `OutlineDocumentSyncIntegrationTest` stops between mirror commit and event recording, then proves that retry completes the event without another mirror write.
-`DeadLetterIntegrationTest` covers the dead-letter API, paging, permissions, workspace isolation, replay, the installation audit and person-data erasure.
+`FailedEventIntegrationTest` covers the failed event API, paging, permissions, workspace isolation, replay, the installation audit and person-data erasure.
 `SlackParticipantConsentFirewallIntegrationTest` resumes an edit after its base insert committed and checks that inbox steps contain no message or direct-message channel identifiers.
 `ProviderEventErrorHandlerTest` covers classification through wrapped causes and the unknown-failure budget.

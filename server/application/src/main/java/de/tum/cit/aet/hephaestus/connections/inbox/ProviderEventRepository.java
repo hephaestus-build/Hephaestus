@@ -78,8 +78,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
         int getLeaseEpoch();
     }
 
-    /** A dead event as the dead-letter API shows it. */
-    interface DeadRow {
+    /** A failed event as the API shows it. */
+    interface FailedEventRow {
         long getId();
 
         @Nullable
@@ -107,7 +107,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     interface BacklogRow {
         String getProvider();
 
-        String getState();
+        ProviderEventState getState();
 
         long getEvents();
 
@@ -115,7 +115,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
         long getOldestLockWaitSeconds();
 
-        long getNewestDeadEpochSeconds();
+        long getNewestFailedEpochSeconds();
     }
 
     /**
@@ -136,7 +136,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                         IS NOT TRUE)) AS bigint), 0)
                        AS "oldestLockWaitSeconds",
                    COALESCE(CAST(EXTRACT(EPOCH FROM max(ended_at) FILTER (WHERE state = 'DEAD')) AS bigint), 0)
-                       AS "newestDeadEpochSeconds"
+                       AS "newestFailedEpochSeconds"
             FROM provider_event e LEFT JOIN workspace_standing w ON w.workspace_id = e.workspace_id
             WHERE state IN ('QUEUED', 'LEASED', 'DEAD')
             GROUP BY provider, state
@@ -412,7 +412,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
         int getAttempt();
 
-        String getState();
+        ProviderEventState getState();
     }
 
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
@@ -432,7 +432,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     List<ReapedRow> reapExpired(@Param("maxAttempts") int maxAttempts);
 
     interface LeaseRow {
-        String getState();
+        ProviderEventState getState();
 
         int getLeaseEpoch();
     }
@@ -620,7 +620,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             WHERE state = 'DEAD' AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint) AND id > :idAfter
             ORDER BY id LIMIT :limit
             """, nativeQuery = true)
-    List<DeadRow> deadLetters(
+    List<FailedEventRow> failedEvents(
             @Param("workspaceId") @Nullable Long workspaceId,
             @Param("idAfter") long idAfter,
             @Param("limit") int limit);
@@ -639,7 +639,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                       e.replayed_at AS "replayedAt", e.replayed_by AS "replayedBy",
                       CASE WHEN e.available_at > clock_timestamp() THEN e.available_at END AS "earliestRetryAt"
             """, nativeQuery = true)
-    Optional<DeadRow> replay(
+    Optional<FailedEventRow> replay(
             @Param("workspaceId") @Nullable Long workspaceId, @Param("id") long id, @Param("actor") long actor);
 
     @Query(value = """

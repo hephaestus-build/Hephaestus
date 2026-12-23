@@ -30,10 +30,11 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 /**
- * Decides what a failed event does next. A proven operational failure retries with backoff within a time limit; a
- * payload that does not parse, a delivery without a proof of its registration, or an unknown failure that used its
- * attempts, becomes a dead letter that keeps its payload for a replay. An unknown failure under a refused credential
- * waits for a working one. Every other event that is retried stays at the head of its scope while it waits, so its scope keeps its order.
+ * Decides what happens to an event after a failed attempt. A proven operational failure retries with backoff within a
+ * time limit; a payload that does not parse, a delivery without a proof of its registration, or an unknown failure that
+ * used its attempts, becomes a failed event that keeps its payload for a replay. An unknown failure under a refused
+ * credential waits for a working one. Every other event that is retried stays at the head of its scope while it waits,
+ * so its scope keeps its order.
  */
 @Component
 @ConditionalOnServerRole
@@ -57,7 +58,7 @@ public class ProviderEventErrorHandler {
     private final ProviderEventStore store;
     private final Clock clock;
     private final Map<String, Counter> retryCounters = new ConcurrentHashMap<>();
-    private final Map<String, Counter> poisonCounters = new ConcurrentHashMap<>();
+    private final Map<String, Counter> failedEventCounters = new ConcurrentHashMap<>();
 
     public ProviderEventErrorHandler(
             ProviderEventConsumerProperties properties,
@@ -111,7 +112,7 @@ public class ProviderEventErrorHandler {
                 String state = sqlState(failure);
                 if (state != null) captured = captured.addKeyValue("db.response.status_code", state);
                 captured.log("Failed event stored for replay");
-                poisonCounter(subject).increment();
+                failedEventCounter(subject).increment();
             }
             return false;
         }
@@ -147,14 +148,14 @@ public class ProviderEventErrorHandler {
     void leaseExpired(ProviderEventStore.Reaped event) {
         captured("lease-expired", event.id(), event.workspaceId(), event.subject(), event.attempt())
                 .log("Event with an expired lease stored for replay");
-        poisonCounter(event.subject()).increment();
+        failedEventCounter(event.subject()).increment();
     }
 
     private static LoggingEventBuilder captured(
             String reason, long eventId, @Nullable Long workspaceId, String subject, int attempt) {
         return log.atError()
                 .addKeyValue("event.name", "integration.event.captured")
-                .addKeyValue("integration.dead_reason", reason)
+                .addKeyValue("integration.failed_reason", reason)
                 .addKeyValue("integration.operation", "capture-for-replay")
                 .addKeyValue("integration.event.id", eventId)
                 .addKeyValue("integration.route", EventSubject.routeLabel(subject))
@@ -262,11 +263,11 @@ public class ProviderEventErrorHandler {
                 k -> Counter.builder(InboxMetricNames.RETRY).tag("kind", k).register(meterRegistry));
     }
 
-    private Counter poisonCounter(String subject) {
+    private Counter failedEventCounter(String subject) {
         String kindTag = kindTag(subject);
-        return poisonCounters.computeIfAbsent(
+        return failedEventCounters.computeIfAbsent(
                 kindTag,
-                k -> Counter.builder(InboxMetricNames.DEAD_LETTERS)
+                k -> Counter.builder(InboxMetricNames.FAILED_EVENTS)
                         .tag("kind", k)
                         .register(meterRegistry));
     }

@@ -4189,14 +4189,14 @@ export const CursorPageDTOConversationEntrySchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTODeadLetterSchema = {
+export const CursorPageDTOFailedEventSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/DeadLetter",
+				$ref: "#/components/schemas/FailedEvent",
 			},
 		},
 		nextCursor: {
@@ -4390,47 +4390,6 @@ export const CursorPageDTOTeamVersionSchema = {
 export const DataHandlingTierSchema = {
 	type: "string",
 	enum: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
-} as const;
-
-export const DeadLetterSchema = {
-	type: "object",
-	description:
-		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
-	properties: {
-		earliestRetryAt: {
-			type: "string",
-			format: "date-time",
-			description:
-				"The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.",
-		},
-		errorClass: {
-			type: "string",
-		},
-		failedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		provider: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		receivedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		replayedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		replayedBy: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
 export const DeadlinePassedCardSchema = {
@@ -4977,6 +4936,47 @@ export const ExternalDeliverySchema = {
 		},
 	},
 	required: ["handler", "locator", "workspaceId"],
+} as const;
+
+export const FailedEventSchema = {
+	type: "object",
+	description:
+		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
+	properties: {
+		earliestRetryAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.",
+		},
+		errorClass: {
+			type: "string",
+		},
+		failedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		receivedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		replayedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		replayedBy: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
 export const FeatureFlagsSchema = {

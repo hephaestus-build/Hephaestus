@@ -2159,7 +2159,7 @@ export const zCreateConnectionResult = z.object({
 /**
  * A provider event that failed for good: its provider, why, and whether someone replayed it.
  */
-export const zDeadLetter = z.object({
+export const zFailedEvent = z.object({
 	earliestRetryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	errorClass: z.string(),
 	failedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -2173,8 +2173,8 @@ export const zDeadLetter = z.object({
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export const zCursorPageDtoDeadLetter = z.object({
-	content: z.array(zDeadLetter),
+export const zCursorPageDtoFailedEvent = z.object({
+	content: z.array(zFailedEvent),
 	nextCursor: z.string().optional(),
 });
 

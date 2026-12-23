@@ -133,7 +133,7 @@ tags:
   name: Workspace LLM
 - name: account-public-activity
 - name: catalog-admin
-- name: dead-letter
+- name: failed-event
 - name: feedback
 - name: feedback-admin
 - name: feedback-review
@@ -146,7 +146,7 @@ tags:
 - description: |-
     Lists only installation events that no workspace owns yet. The records of a workspace have their own
      workspace-scoped API.
-  name: instance-dead-letter
+  name: instance-failed-event
 - name: instance-feedback
 - name: instance-provider-resource-cleanup
 - name: item
@@ -757,108 +757,6 @@ paths:
       summary: Get redacted configuration readiness
       tags:
       - Configuration Readiness
-  /admin/dead-letters:
-    get:
-      operationId: listInstanceDeadLetters
-      parameters:
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 100
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTODeadLetter"
-          description: "A page of dead letters, oldest first"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The cursor is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an instance admin, or must sign in again"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List unassigned installation dead letters
-      tags:
-      - instance-dead-letter
-  /admin/dead-letters/{id}/replays:
-    post:
-      operationId: replayInstanceDeadLetter
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DeadLetter"
-          description: "The dead letter, which waits to be processed again"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an instance admin, or must sign in again"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No unassigned dead letter has this ID
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The replay could not be recorded, so nothing changed"
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Replay an unassigned installation dead letter
-      tags:
-      - instance-dead-letter
   /admin/email/status:
     get:
       operationId: getEmailStatus
@@ -929,6 +827,108 @@ paths:
       summary: Send a test email
       tags:
       - Instance Email
+  /admin/failed-events:
+    get:
+      operationId: listInstanceFailedEvents
+      parameters:
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOFailedEvent"
+          description: "A page of failed events, oldest first"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The cursor is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List unassigned installation failed events
+      tags:
+      - instance-failed-event
+  /admin/failed-events/{id}/replays:
+    post:
+      operationId: replayInstanceFailedEvent
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailedEvent"
+          description: "The failed event, which waits to be processed again"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No unassigned failed event has this ID
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The replay could not be recorded, so nothing changed"
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Replay an unassigned installation failed event
+      tags:
+      - instance-failed-event
   /admin/github-installations:
     get:
       operationId: listGitHubInstallations
@@ -11938,9 +11938,9 @@ paths:
       summary: Stop a turn
       tags:
       - Conversation
-  /workspaces/{workspaceSlug}/dead-letters:
+  /workspaces/{workspaceSlug}/failed-events:
     get:
-      operationId: listDeadLetters
+      operationId: listFailedEvents
       parameters:
       - description: Workspace slug
         in: path
@@ -11970,8 +11970,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CursorPageDTODeadLetter"
-          description: "A page of dead letters, oldest first"
+                $ref: "#/components/schemas/CursorPageDTOFailedEvent"
+          description: "A page of failed events, oldest first"
         "400":
           content:
             application/problem+json:
@@ -12002,12 +12002,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List this workspace's dead letters
+      summary: List this workspace's failed events
       tags:
-      - dead-letter
-  /workspaces/{workspaceSlug}/dead-letters/{id}/replays:
+      - failed-event
+  /workspaces/{workspaceSlug}/failed-events/{id}/replays:
     post:
-      operationId: replayDeadLetter
+      operationId: replayFailedEvent
       parameters:
       - description: Workspace slug
         in: path
@@ -12029,8 +12029,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DeadLetter"
-          description: "The dead letter, which waits to be processed again"
+                $ref: "#/components/schemas/FailedEvent"
+          description: "The failed event, which waits to be processed again"
         "403":
           content:
             application/problem+json:
@@ -12042,7 +12042,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no dead letter with this ID
+          description: The workspace has no failed event with this ID
         "4XX":
           content:
             application/problem+json:
@@ -12055,9 +12055,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Replay a dead letter in this workspace
+      summary: Replay a failed event in this workspace
       tags:
-      - dead-letter
+      - failed-event
   /workspaces/{workspaceSlug}/features:
     patch:
       operationId: updateFeatures
@@ -26768,14 +26768,14 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
-    CursorPageDTODeadLetter:
+    CursorPageDTOFailedEvent:
       type: object
       description: One page of a list that a client reads forward with a cursor
       properties:
         content:
           type: array
           items:
-            $ref: "#/components/schemas/DeadLetter"
+            $ref: "#/components/schemas/FailedEvent"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -26917,41 +26917,6 @@ components:
       - IN_HOUSE
       - CLOUD
       - UNDECLARED
-    DeadLetter:
-      type: object
-      description: "A provider event that failed for good: its provider, why, and\
-        \ whether someone replayed it."
-      properties:
-        earliestRetryAt:
-          type: string
-          format: date-time
-          description: The earliest time a replay can run after a rate limit. The
-            wait is at most 24 hours. Absent when no provider wait remains.
-        errorClass:
-          type: string
-        failedAt:
-          type: string
-          format: date-time
-        id:
-          type: integer
-          format: int64
-        provider:
-          $ref: "#/components/schemas/IntegrationKind"
-        receivedAt:
-          type: string
-          format: date-time
-        replayedAt:
-          type: string
-          format: date-time
-        replayedBy:
-          type: integer
-          format: int64
-      required:
-      - errorClass
-      - failedAt
-      - id
-      - provider
-      - receivedAt
     DeadlinePassedCard:
       type: object
       description: A composed copy whose first write did not start by its deadline;
@@ -27389,6 +27354,41 @@ components:
       - handler
       - locator
       - workspaceId
+    FailedEvent:
+      type: object
+      description: "A provider event that failed for good: its provider, why, and\
+        \ whether someone replayed it."
+      properties:
+        earliestRetryAt:
+          type: string
+          format: date-time
+          description: The earliest time a replay can run after a rate limit. The
+            wait is at most 24 hours. Absent when no provider wait remains.
+        errorClass:
+          type: string
+        failedAt:
+          type: string
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        provider:
+          $ref: "#/components/schemas/IntegrationKind"
+        receivedAt:
+          type: string
+          format: date-time
+        replayedAt:
+          type: string
+          format: date-time
+        replayedBy:
+          type: integer
+          format: int64
+      required:
+      - errorClass
+      - failedAt
+      - id
+      - provider
+      - receivedAt
     FeatureFlags:
       type: object
       description: Feature flags evaluated for the current user

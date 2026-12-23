@@ -26,24 +26,24 @@ import org.springframework.web.bind.annotation.RequestParam;
 @WorkspaceScopedController
 @TeamOnly
 @RequireAtLeastWorkspaceAdmin
-@RequestMapping("/dead-letters")
+@RequestMapping("/failed-events")
 @Validated
 @ApiResponse(
         responseCode = "403",
         description = "The account is not an admin of this workspace",
         content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-public class DeadLetterController {
-    private final DeadLetterService service;
-    private final DeadLetterReplayService replays;
+public class FailedEventController {
+    private final FailedEventService service;
+    private final FailedEventReplayService replays;
 
-    public DeadLetterController(DeadLetterService service, DeadLetterReplayService replays) {
+    public FailedEventController(FailedEventService service, FailedEventReplayService replays) {
         this.service = service;
         this.replays = replays;
     }
 
     @GetMapping
-    @Operation(operationId = "listDeadLetters", summary = "List this workspace's dead letters")
-    @ApiResponse(responseCode = "200", description = "A page of dead letters, oldest first")
+    @Operation(operationId = "listFailedEvents", summary = "List this workspace's failed events")
+    @ApiResponse(responseCode = "200", description = "A page of failed events, oldest first")
     @ApiResponse(
             responseCode = "400",
             description = "The cursor is not valid",
@@ -52,7 +52,7 @@ public class DeadLetterController {
             responseCode = "404",
             description = "The workspace does not exist, or the account cannot open it",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public CursorPageDTO<DeadLetterDTO> list(
+    public CursorPageDTO<FailedEventDTO> list(
             WorkspaceContext workspace,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "100") @Min(1) @Max(100) int size) {
@@ -60,14 +60,14 @@ public class DeadLetterController {
     }
 
     @PostMapping("/{id}/replays")
-    @Operation(operationId = "replayDeadLetter", summary = "Replay a dead letter in this workspace")
-    @ApiResponse(responseCode = "200", description = "The dead letter, which waits to be processed again")
+    @Operation(operationId = "replayFailedEvent", summary = "Replay a failed event in this workspace")
+    @ApiResponse(responseCode = "200", description = "The failed event, which waits to be processed again")
     @ApiResponse(
             responseCode = "404",
-            description = "The workspace has no dead letter with this ID",
+            description = "The workspace has no failed event with this ID",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @AuditExempt(reason = "The replay row records the requesting account and completion time")
-    public DeadLetterDTO replay(WorkspaceContext workspace, @PathVariable Long id) {
+    public FailedEventDTO replay(WorkspaceContext workspace, @PathVariable Long id) {
         return replays.replayWorkspace(workspace.id(), id, actorId());
     }
 

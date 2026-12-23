@@ -31,40 +31,40 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnServerRole
 @RequireInstanceAdmin
-@RequestMapping("/admin/dead-letters")
+@RequestMapping("/admin/failed-events")
 @Validated
 @ApiResponse(
         responseCode = "403",
         description = "The account is not an instance admin, or must sign in again",
         content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-public class InstanceDeadLetterController {
-    private final DeadLetterService service;
-    private final DeadLetterReplayService replays;
+public class InstanceFailedEventController {
+    private final FailedEventService service;
+    private final FailedEventReplayService replays;
 
-    public InstanceDeadLetterController(DeadLetterService service, DeadLetterReplayService replays) {
+    public InstanceFailedEventController(FailedEventService service, FailedEventReplayService replays) {
         this.service = service;
         this.replays = replays;
     }
 
     @GetMapping
-    @Operation(operationId = "listInstanceDeadLetters", summary = "List unassigned installation dead letters")
-    @ApiResponse(responseCode = "200", description = "A page of dead letters, oldest first")
+    @Operation(operationId = "listInstanceFailedEvents", summary = "List unassigned installation failed events")
+    @ApiResponse(responseCode = "200", description = "A page of failed events, oldest first")
     @ApiResponse(
             responseCode = "400",
             description = "The cursor is not valid",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public CursorPageDTO<DeadLetterDTO> list(
+    public CursorPageDTO<FailedEventDTO> list(
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "100") @Min(1) @Max(100) int size) {
         return service.listInstallation(cursor, size);
     }
 
     @PostMapping("/{id}/replays")
-    @Operation(operationId = "replayInstanceDeadLetter", summary = "Replay an unassigned installation dead letter")
-    @ApiResponse(responseCode = "200", description = "The dead letter, which waits to be processed again")
+    @Operation(operationId = "replayInstanceFailedEvent", summary = "Replay an unassigned installation failed event")
+    @ApiResponse(responseCode = "200", description = "The failed event, which waits to be processed again")
     @ApiResponse(
             responseCode = "404",
-            description = "No unassigned dead letter has this ID",
+            description = "No unassigned failed event has this ID",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
@@ -72,7 +72,7 @@ public class InstanceDeadLetterController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "INSTANCE_EVENT_REPLAYED")
     @RequiresRecentSignIn
-    public DeadLetterDTO replay(@PathVariable Long id) {
+    public FailedEventDTO replay(@PathVariable Long id) {
         return replays.replayInstallation(id, actorId());
     }
 

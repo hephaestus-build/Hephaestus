@@ -1,27 +1,28 @@
 ---
 title: Replay a failed webhook event
-description: List the provider events that became dead letters, and replay one after you fix its cause.
+description: List the failed events, and replay one after you fix its cause.
 page_type: how-to
 ---
 
-Replay a provider event after you fix the cause that made it a dead letter.
-An event becomes a dead letter in these cases:
+Replay a failed event after you fix its cause.
+A failed event is a provider event that Hephaestus stopped trying to handle.
+An event becomes a failed event in these cases:
 
 - Its parser fails.
 - An unknown failure repeats 10 times (`hephaestus.connections.inbox.retry.max-attempts`). An expired lease counts as one such failure. If the provider refuses the token or API key of the connection, the event [waits for a new one](./webhook-ingestion-operations#when-an-event-waits-for-a-new-credential) instead.
 - A temporary failure recurs after the 6-hour window (`hephaestus.connections.inbox.retry.transient-window`). The first temporary failure starts the window. Provider outages and database locks count.
-- A GitHub or GitLab rate limit ends after those 6 hours. The event becomes a dead letter at once.
+- A GitHub or GitLab rate limit ends after those 6 hours. The event becomes a failed event at once.
 - An earlier version of Hephaestus stored a GitLab event without the webhook registration that sent it. Its `errorClass` ends with `UnprovenDeliveryException`.
 
-After a provider outage, replay its dead letters when the provider answers again.
-A dead letter keeps its payload in the provider event inbox for 30 days (`hephaestus.connections.inbox.dead-letter-retention`).
+After a provider outage, replay its failed events when the provider answers again.
+A failed event keeps its payload in the provider event inbox for 30 days (`hephaestus.connections.inbox.failed-event-retention`).
 [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) has every retention time.
 The 10 times, the 6 hours and the 30 days are defaults.
 
 ## GitLab events from an earlier version
 
 Do not replay a record whose `errorClass` ends with `UnprovenDeliveryException`.
-Hephaestus cannot check that the connection still accepts the event, and a replay does not change that. The event becomes a dead letter again.
+Hephaestus cannot check that the connection still accepts the event, and a replay does not change that. The event becomes a failed event again.
 Compare the project in GitLab with the workspace, and start a sync if work is missing ([Integrations](/user/integrations)).
 A sync reads the current work in GitLab. It does not bring back every change that the event described.
 
@@ -64,7 +65,7 @@ The authentication audit trail records each installation replay.
 1. Keep the page open. It reads the list again every 15 seconds after a replay.
 2. Check that the event does not change to **Failed again**.
 
-An unknown failure can repeat for several minutes before the event becomes a dead letter again.
+An unknown failure can repeat for several minutes before the event becomes a failed event again.
 A temporary failure repeats for about 6 hours first.
 The page cannot show that the replay succeeded. It shows only when the event fails again.
 After you reload the page, a replayed event is in the list only if it failed again.
@@ -77,8 +78,8 @@ A script can do the same steps. [Call the API](./instance-admin#call-the-api) de
 
 | Task | Workspace events | Installation events |
 | --- | --- | --- |
-| List a page of up to 100 records | `GET /api/workspaces/<workspace slug>/dead-letters` | `GET /api/admin/dead-letters` |
-| Replay one record | `POST /api/workspaces/<workspace slug>/dead-letters/<id>/replays` | `POST /api/admin/dead-letters/<id>/replays` |
+| List a page of up to 100 records | `GET /api/workspaces/<workspace slug>/failed-events` | `GET /api/admin/failed-events` |
+| Replay one record | `POST /api/workspaces/<workspace slug>/failed-events/<id>/replays` | `POST /api/admin/failed-events/<id>/replays` |
 
 If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to read the next page.
 
@@ -86,5 +87,5 @@ If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to
 
 | Message | API answer | Cause |
 | --- | --- | --- |
-| **We could not replay event …** | `404` | The record is not a dead letter of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. A [closed workspace](/user/workspace#a-closed-workspace) has no resume: it must be reopened first. |
+| **We could not replay event …** | `404` | The record is not a failed event of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. A [closed workspace](/user/workspace#a-closed-workspace) has no resume: it must be reopened first. |
 | **The replay could not be recorded.** | `503` on an installation replay | The server could not write the audit record. It queued nothing. Try again. |

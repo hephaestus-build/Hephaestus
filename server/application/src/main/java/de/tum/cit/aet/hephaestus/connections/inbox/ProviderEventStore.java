@@ -56,7 +56,7 @@ public class ProviderEventStore {
 
     /**
      * A leased event: what the handler reads, and the epoch that fences its outcome. {@code attempt} counts its claims, also the ones that failed for an operational reason;
-     * {@code failures} counts only the failed attempts that spend the poison budget.
+     * {@code failures} counts only the failed attempts that spend the retry budget.
      */
     public record Claimed(
             long id,
@@ -77,8 +77,8 @@ public class ProviderEventStore {
         BUSY
     }
 
-    /** A failed event, as the dead-letter API shows it; {@code earliestRetryAt} only while a provider limit holds. */
-    public record DeadLetter(
+    /** A failed event, as the API shows it; {@code earliestRetryAt} only while a provider limit holds. */
+    public record FailedEvent(
             long id,
             @Nullable Long workspaceId,
             IntegrationKind provider,
@@ -291,7 +291,7 @@ public class ProviderEventStore {
     }
 
     /**
-     * Ends a leased event as a dead letter. It keeps its payload, so a replay needs nothing else, and a replay before
+     * Ends a leased event as a failed event. It keeps its payload, so a replay needs nothing else, and a replay before
      * {@code wait} ends waits for the rest of it.
      */
     @Transactional
@@ -339,7 +339,7 @@ public class ProviderEventStore {
 
     /**
      * Takes back the leases that expired: the server that held them stopped. An event that used its attempts becomes a
-     * dead letter, so an event that stops each server that handles it cannot stop them all in turn.
+     * failed event, so an event that stops each server that handles it cannot stop them all in turn.
      *
      * @return the events taken back
      */
@@ -352,7 +352,7 @@ public class ProviderEventStore {
                         row.getWorkspaceId(),
                         row.getSubject(),
                         row.getAttempt(),
-                        "DEAD".equals(row.getState())))
+                        row.getState() == ProviderEventState.DEAD))
                 .toList();
     }
 
@@ -406,7 +406,7 @@ public class ProviderEventStore {
     private static void checkLease(Optional<? extends ProviderEventRepository.LeaseRow> candidate, int leaseEpoch) {
         var row = candidate.orElseThrow(
                 () -> new ProviderEventFenceException(ProviderEventFenceException.Reason.ERASED_DURING_PROCESSING));
-        if (!"LEASED".equals(row.getState()) || row.getLeaseEpoch() != leaseEpoch) {
+        if (row.getState() != ProviderEventState.LEASED || row.getLeaseEpoch() != leaseEpoch) {
             throw new ProviderEventFenceException(ProviderEventFenceException.Reason.LEASE_LOST);
         }
         if (row instanceof ProviderEventRepository.LeaseAttemptRow attempted && !attempted.getAcquired()) {
@@ -452,25 +452,25 @@ public class ProviderEventStore {
         return erased.size();
     }
 
-    /** The dead letters of one workspace, or of the installation when {@code workspaceId} is null, after {@code idAfter}. */
+    /** The failed events of one workspace, or of the installation when {@code workspaceId} is null, after {@code idAfter}. */
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("The workspace is bound explicitly; null selects only installation rows")
-    public List<DeadLetter> deadLetters(@Nullable Long workspaceId, long idAfter, int limit) {
-        return events.deadLetters(workspaceId, idAfter, limit).stream()
-                .map(ProviderEventStore::deadLetter)
+    public List<FailedEvent> failedEvents(@Nullable Long workspaceId, long idAfter, int limit) {
+        return events.failedEvents(workspaceId, idAfter, limit).stream()
+                .map(ProviderEventStore::failedEvent)
                 .toList();
     }
 
     /**
-     * Queues a dead letter again, as its first attempt. The steps it committed stay, so its handler skips them. A
+     * Queues a failed event again, as its first attempt. The steps it committed stay, so its handler skips them. A
      * provider limit that still holds delays that attempt.
      *
-     * @return the replayed event, or empty when no dead letter of that workspace has the id
+     * @return the replayed event, or empty when no failed event of that workspace has the id
      */
     @Transactional
     @WorkspaceAgnostic("The workspace is bound explicitly; null selects only installation rows")
-    public Optional<DeadLetter> replay(@Nullable Long workspaceId, long id, long actor) {
-        Optional<DeadLetter> replayed = events.replay(workspaceId, id, actor).map(ProviderEventStore::deadLetter);
+    public Optional<FailedEvent> replay(@Nullable Long workspaceId, long id, long actor) {
+        Optional<FailedEvent> replayed = events.replay(workspaceId, id, actor).map(ProviderEventStore::failedEvent);
         replayed.ifPresent(ignored -> notifications.queuedAfterCommit());
         return replayed;
     }
@@ -502,8 +502,8 @@ public class ProviderEventStore {
         return workspaceId + ":" + (lastDot > 0 ? subject.substring(0, lastDot) : subject);
     }
 
-    private static DeadLetter deadLetter(ProviderEventRepository.DeadRow row) {
-        return new DeadLetter(
+    private static FailedEvent failedEvent(ProviderEventRepository.FailedEventRow row) {
+        return new FailedEvent(
                 row.getId(),
                 row.getWorkspaceId(),
                 ProviderEventKindConverter.read(row.getProvider()),

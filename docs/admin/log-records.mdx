@@ -25,7 +25,7 @@ This page lists the fields and the events.
 | `context.installation.id`                         | The GitHub App installation of a sync run, when it has one                                      |
 | `context.proxy.principal`, `context.proxy.api_protocol` | The proxy caller's scope ID and selected API protocol. These contain no credential |
 | `context.action.id`, `context.action.kind`, `context.action.attempt` | The outbox action, kind, and attempt count. Logs inside an attempt carry these fields according to the context rules below. A workspace action also carries `workspace.id` |
-| `context.integration.route`, `context.integration.delivery` | On `integration.event.failed`: provider and event (`github.push`), and the delivery count. `integration.event.retry` also has the delivery count. It is a warning when a provider event waits for a lock in as many deliveries as a failing handler can have |
+| `context.integration.route`, `context.integration.delivery` | On `integration.event.attempt_failed`: provider and event (`github.push`), and the delivery count. `integration.event.retry` also has the delivery count. It is a warning when a provider event waits for a lock in as many deliveries as a failing handler can have |
 | `context.*`                                       | Every other event field and thread-scoped value                                                  |
 | `error.type`, `error.stack_trace`                 | Exception class and frames when a call site includes the exception. Not present on every failure |
 
@@ -82,7 +82,7 @@ The subject, which names an owner and a repository, stays out of the record.
 Workspaces are identified by `workspace.id`. The workspace slug is not a log field.
 
 Provider-event failures identify `integration.operation` and `integration.event.id`.
-When a database failure supplies a valid five-character SQLSTATE, the failed and dead-letter records include it as `db.response.status_code`.
+When a database failure supplies a valid five-character SQLSTATE, the records of a failed attempt and of a failed event include it as `db.response.status_code`.
 
 The bounded frame list keeps the failure origin and the first application call site, even when framework proxies fill its 32-frame budget.
 An omission marker counts the framework frames between the retained sections.
@@ -91,15 +91,15 @@ The operation values are `handle`, `write-fence` and `capture-for-replay`.
 
 Expected inbox write-fence contention uses `integration.event.retry` at `DEBUG`, with its reason and event ID. It starts the same 6-hour window as a provider outage. It does not spend the failure budget.
 
-A failed delivery is a retry, so `integration.event.failed` is a `WARN` with its delivery count.
-The verdict is the one `ERROR`: `integration.event.captured`, when the event becomes a dead letter.
+A failed attempt is a retry, so `integration.event.attempt_failed` is a `WARN` with its delivery count.
+The verdict is the one `ERROR`: `integration.event.captured`, when the event becomes a failed event.
 A transient outage, such as a provider that is down, retries the event at `WARN` for up to 6 hours from its first transient failure (`hephaestus.connections.inbox.retry.transient-window`).
 The next transient failure after that window is the `ERROR` `integration.event.captured`.
 
 If the provider refuses the credential of the connection, the event waits instead, with `integration.event.credential_wait` at `INFO`. It names the event, its route and its workspace.
 If the hourly retention deletes events that waited for 30 days, it logs `provider_event.wait_expired` as a `WARN` with their `count` and the `reason`: `credential_refused` or `workspace_suspended`.
 
-`integration.dead_reason` on `integration.event.captured` says why the event became a dead letter:
+`integration.failed_reason` on `integration.event.captured` says why the event became a failed event:
 
 - `parse`: the payload does not parse.
 - `registration-unproven`: an earlier version stored a GitLab event without its webhook registration. A replay does not help ([GitLab events from an earlier version](./webhook-replay#gitlab-events-from-an-earlier-version)).

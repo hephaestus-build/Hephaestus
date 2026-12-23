@@ -770,10 +770,10 @@ hephaestus:
         oauth-state:
             key: ${HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY:}
         # The provider event inbox (ProviderEventConsumerProperties). A handled event stays for its retention,
-        # so a provider that sends it again finds it; a dead letter stays for its own.
+        # so a provider that sends it again finds it; a failed event stays for its own.
         inbox:
             handled-retention: ${HEPHAESTUS_CONNECTIONS_INBOX_HANDLED_RETENTION:3d}
-            dead-letter-retention: ${HEPHAESTUS_CONNECTIONS_INBOX_DEAD_LETTER_RETENTION:30d}
+            failed-event-retention: ${HEPHAESTUS_CONNECTIONS_INBOX_FAILED_EVENT_RETENTION:30d}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # CONTRIBUTORS (Hephaestus meta — who built the app)

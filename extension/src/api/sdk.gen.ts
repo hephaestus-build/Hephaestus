@@ -832,10 +832,10 @@ import type {
 	ListConversationEntriesErrors,
 	ListConversationEntriesResponses,
 	ListData,
-	ListDeadLettersData,
-	ListDeadLettersErrors,
-	ListDeadLettersResponses,
 	ListErrors,
+	ListFailedEventsData,
+	ListFailedEventsErrors,
+	ListFailedEventsResponses,
 	ListFeedbackDecisionsData,
 	ListFeedbackDecisionsErrors,
 	ListFeedbackDecisionsResponses,
@@ -860,9 +860,9 @@ import type {
 	ListIdentityProvidersData,
 	ListIdentityProvidersErrors,
 	ListIdentityProvidersResponses,
-	ListInstanceDeadLettersData,
-	ListInstanceDeadLettersErrors,
-	ListInstanceDeadLettersResponses,
+	ListInstanceFailedEventsData,
+	ListInstanceFailedEventsErrors,
+	ListInstanceFailedEventsResponses,
 	ListInstanceProviderResourceCleanupsData,
 	ListInstanceProviderResourceCleanupsErrors,
 	ListInstanceProviderResourceCleanupsResponses,
@@ -1143,12 +1143,12 @@ import type {
 	ReplaceOwnFeedbackResponseData,
 	ReplaceOwnFeedbackResponseErrors,
 	ReplaceOwnFeedbackResponseResponses,
-	ReplayDeadLetterData,
-	ReplayDeadLetterErrors,
-	ReplayDeadLetterResponses,
-	ReplayInstanceDeadLetterData,
-	ReplayInstanceDeadLetterErrors,
-	ReplayInstanceDeadLetterResponses,
+	ReplayFailedEventData,
+	ReplayFailedEventErrors,
+	ReplayFailedEventResponses,
+	ReplayInstanceFailedEventData,
+	ReplayInstanceFailedEventErrors,
+	ReplayInstanceFailedEventResponses,
 	ReportBrowserFaultsData,
 	ReportBrowserFaultsErrors,
 	ReportBrowserFaultsResponses,
@@ -1708,50 +1708,6 @@ export const adminGetConfigurationReadiness = <ThrowOnError extends boolean = fa
 	});
 
 /**
- * List unassigned installation dead letters
- */
-export const listInstanceDeadLetters = <ThrowOnError extends boolean = false>(
-	options?: Options<ListInstanceDeadLettersData, ThrowOnError>,
-): RequestResult<ListInstanceDeadLettersResponses, ListInstanceDeadLettersErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		ListInstanceDeadLettersResponses,
-		ListInstanceDeadLettersErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/dead-letters",
-		...options,
-	});
-
-/**
- * Replay an unassigned installation dead letter
- */
-export const replayInstanceDeadLetter = <ThrowOnError extends boolean = false>(
-	options: Options<ReplayInstanceDeadLetterData, ThrowOnError>,
-): RequestResult<ReplayInstanceDeadLetterResponses, ReplayInstanceDeadLetterErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		ReplayInstanceDeadLetterResponses,
-		ReplayInstanceDeadLetterErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/dead-letters/{id}/replays",
-		...options,
-	});
-
-/**
  * Whether this instance can send email at all
  */
 export const getEmailStatus = <ThrowOnError extends boolean = false>(
@@ -1795,6 +1751,54 @@ export const adminSendTestEmail = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options?.headers,
 		},
+	});
+
+/**
+ * List unassigned installation failed events
+ */
+export const listInstanceFailedEvents = <ThrowOnError extends boolean = false>(
+	options?: Options<ListInstanceFailedEventsData, ThrowOnError>,
+): RequestResult<ListInstanceFailedEventsResponses, ListInstanceFailedEventsErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		ListInstanceFailedEventsResponses,
+		ListInstanceFailedEventsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/failed-events",
+		...options,
+	});
+
+/**
+ * Replay an unassigned installation failed event
+ */
+export const replayInstanceFailedEvent = <ThrowOnError extends boolean = false>(
+	options: Options<ReplayInstanceFailedEventData, ThrowOnError>,
+): RequestResult<
+	ReplayInstanceFailedEventResponses,
+	ReplayInstanceFailedEventErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		ReplayInstanceFailedEventResponses,
+		ReplayInstanceFailedEventErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/failed-events/{id}/replays",
+		...options,
 	});
 
 /**
@@ -7733,12 +7737,12 @@ export const updateConversationTurnStatus = <ThrowOnError extends boolean = fals
 	});
 
 /**
- * List this workspace's dead letters
+ * List this workspace's failed events
  */
-export const listDeadLetters = <ThrowOnError extends boolean = false>(
-	options: Options<ListDeadLettersData, ThrowOnError>,
-): RequestResult<ListDeadLettersResponses, ListDeadLettersErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListDeadLettersResponses, ListDeadLettersErrors, ThrowOnError>({
+export const listFailedEvents = <ThrowOnError extends boolean = false>(
+	options: Options<ListFailedEventsData, ThrowOnError>,
+): RequestResult<ListFailedEventsResponses, ListFailedEventsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListFailedEventsResponses, ListFailedEventsErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -7746,17 +7750,21 @@ export const listDeadLetters = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/dead-letters",
+		url: "/workspaces/{workspaceSlug}/failed-events",
 		...options,
 	});
 
 /**
- * Replay a dead letter in this workspace
+ * Replay a failed event in this workspace
  */
-export const replayDeadLetter = <ThrowOnError extends boolean = false>(
-	options: Options<ReplayDeadLetterData, ThrowOnError>,
-): RequestResult<ReplayDeadLetterResponses, ReplayDeadLetterErrors, ThrowOnError> =>
-	(options.client ?? client).post<ReplayDeadLetterResponses, ReplayDeadLetterErrors, ThrowOnError>({
+export const replayFailedEvent = <ThrowOnError extends boolean = false>(
+	options: Options<ReplayFailedEventData, ThrowOnError>,
+): RequestResult<ReplayFailedEventResponses, ReplayFailedEventErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ReplayFailedEventResponses,
+		ReplayFailedEventErrors,
+		ThrowOnError
+	>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -7764,7 +7772,7 @@ export const replayDeadLetter = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/dead-letters/{id}/replays",
+		url: "/workspaces/{workspaceSlug}/failed-events/{id}/replays",
 		...options,
 	});
 

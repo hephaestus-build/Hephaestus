@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -73,13 +75,14 @@ public class ProviderEventRow {
     @Column(name = "received_at", nullable = false)
     private Instant receivedAt;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false, length = 8)
-    private String state;
+    private ProviderEventState state;
 
     @Column(name = "attempt", nullable = false)
     private int attempt;
 
-    /** Failed attempts whose failure is not known to be operational; they spend the poison budget. */
+    /** Failed attempts whose failure is not known to be operational; they spend the retry budget. */
     @Column(name = "failures", nullable = false)
     private int failures;
 

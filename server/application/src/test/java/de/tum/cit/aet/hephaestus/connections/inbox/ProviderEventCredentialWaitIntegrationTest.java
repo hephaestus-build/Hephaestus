@@ -243,14 +243,14 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDeleteAnEventThatWaitedForTheRetentionOfADeadLetter() {
+    void shouldDeleteAnEventThatWaitedForTheRetentionOfAFailedEvent() {
         var connection = connected(IntegrationKind.GITLAB);
         var ids = new ArrayList<Long>();
         for (String name : List.of("expired", "recent", "replayed")) ids.add(stored(connection, name));
         refuse(connection);
         for (long id : ids) failures.handleFailure(claim(id), unauthorized());
         long due = stored(connection, "due");
-        long retention = properties.deadLetterRetention().toSeconds();
+        long retention = properties.failedEventRetention().toSeconds();
         age(ids.get(0), retention + 3600);
         age(ids.get(1), retention - 3600);
         age(ids.get(2), retention + 3600);
@@ -279,7 +279,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                         new byte[0]))))
                 .isOne();
         long active = stored(connected(IntegrationKind.GITLAB), "active");
-        long retention = properties.deadLetterRetention().toSeconds();
+        long retention = properties.failedEventRetention().toSeconds();
         jdbc.update(
                 "UPDATE provider_event SET received_at = now() - make_interval(secs => ?) WHERE id <> ?",
                 retention + 3600,

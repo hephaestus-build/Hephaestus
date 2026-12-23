@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
 /**
  * Handles the provider events in the inbox. A claim leases the oldest due event of a scope ({@link
  * ProviderEventStore#claim}), runs its handler under the handler timeout, and ends the lease: done, retried later, or a
- * dead letter. {@link ProviderEventClaimers} claim on their own threads. The lease is renewed while the handler runs, so a server that stops loses its leases within {@link
+ * failed event. {@link ProviderEventClaimers} claim on their own threads. The lease is renewed while the handler runs, so a server that stops loses its leases within {@link
  * #LEASE}, and the reaper gives them to another server.
  *
  * <p>A handler that outlives the handler timeout is interrupted. One that stops within {@link #HANDLER_STOP_GRACE}
@@ -133,7 +133,7 @@ public class ProviderEventConsumer {
         return lastFailedAt;
     }
 
-    /** Gives the leases of a stopped server to another; an event that used its attempts becomes a dead letter. */
+    /** Gives the leases of a stopped server to another; an event that used its attempts becomes a failed event. */
     @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
     public void reap() {
@@ -155,8 +155,8 @@ public class ProviderEventConsumer {
     }
 
     /**
-     * Deletes the handled events and the dead letters, each after its retention. An event that waits for a credential or
-     * for the resume of its workspace has the retention of a dead letter.
+     * Deletes the handled events and the failed events, each after its retention. An event that waits for a credential or
+     * for the resume of its workspace has the retention of a failed event.
      */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
     @SchedulerLock(name = "provider-event-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
@@ -165,9 +165,9 @@ public class ProviderEventConsumer {
         Instant now = clock.instant();
         try {
             int deleted = store.deleteEnded(
-                    now.minus(properties.handledRetention()), now.minus(properties.deadLetterRetention()));
+                    now.minus(properties.handledRetention()), now.minus(properties.failedEventRetention()));
             log.debug("Deleted ended provider events: count={}", deleted);
-            var expired = store.deleteWaiting(now.minus(properties.deadLetterRetention()));
+            var expired = store.deleteWaiting(now.minus(properties.failedEventRetention()));
             reportExpired("credential_refused", expired.credential());
             reportExpired("workspace_suspended", expired.resume());
         } catch (RuntimeException failure) {
@@ -351,7 +351,7 @@ public class ProviderEventConsumer {
         }
         if (ProviderEventErrorHandler.isLockContention(thrown)) {
             if (!retryContention(claimed, thrown, start)) return;
-            // Contention, not a handler fault, so it spends no poison budget. A lock cycle that PostgreSQL cannot see,
+            // Contention, not a handler fault, so it spends no retry budget. A lock cycle that PostgreSQL cannot see,
             // such as one thread that waits on its own other connection, recurs on every attempt: it warns once the
             // event has been claimed as often as a failing handler may fail.
             boolean recurring = claimed.attempt() >= properties.retry().maxAttempts();
@@ -365,9 +365,9 @@ public class ProviderEventConsumer {
             return;
         }
         // Exception messages can contain raw provider payloads. Log only the failure type.
-        // One failed delivery is a retry, at WARN with its delivery count; the dead letter is the verdict, at ERROR.
+        // One failed attempt is a retry, at WARN with its delivery count; the failed event is the verdict, at ERROR.
         var logged = log.atWarn()
-                .addKeyValue("event.name", "integration.event.failed")
+                .addKeyValue("event.name", "integration.event.attempt_failed")
                 .addKeyValue("integration.operation", "handle")
                 .addKeyValue("integration.event.id", claimed.id())
                 .addKeyValue("integration.route", EventSubject.routeLabel(event.subject()))
