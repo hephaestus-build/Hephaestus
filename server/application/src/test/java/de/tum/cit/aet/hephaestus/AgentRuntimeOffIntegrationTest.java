@@ -18,7 +18,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 @SpringBootTest(
-        classes = Application.class,
         properties = {
             "AGENT_ENABLED=false",
             "hephaestus.runtime.server.enabled=true",

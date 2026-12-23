@@ -546,15 +546,13 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Two sealed reviews, in the order in which the purge's review deletion reaches them. The first has the lower item
-     * id and comes first in the heap. A rolled-back probe of the same statement proves that order, so a plan change
-     * cannot make a race pass without its contention.
+     * Two sealed reviews, in the order in which the purge's review deletion reaches them. A rolled-back probe of the
+     * same statement tells that order: a table that held rows before can store the second review in front of the first.
      */
     private List<UUID> reviewsInPurgeOrder() {
         var first = fixture.sealed("MENTOR").review();
         var second = fixture.sealed("MENTOR").review();
-        assertThat(firstReviewDeleted()).isEqualTo(first);
-        return List.of(first, second);
+        return firstReviewDeleted().equals(first) ? List.of(first, second) : List.of(second, first);
     }
 
     private UUID firstReviewDeleted() {

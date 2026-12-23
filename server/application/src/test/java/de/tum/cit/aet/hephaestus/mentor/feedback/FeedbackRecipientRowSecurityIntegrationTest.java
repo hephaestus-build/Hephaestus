@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.Application;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.delivery.spi.ConversationCopyWriteFence;
@@ -68,7 +67,6 @@ import org.springframework.web.server.ResponseStatusException;
  * connection fails, and each claim reuses the connection of the one before it.
  */
 @SpringBootTest(
-        classes = Application.class,
         properties = {
             "spring.datasource.hikari.maximum-pool-size=1",
             "spring.datasource.hikari.minimum-idle=0",
