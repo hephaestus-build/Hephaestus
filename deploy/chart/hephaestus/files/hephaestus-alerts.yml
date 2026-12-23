@@ -202,9 +202,10 @@ groups:
         annotations:
           summary: Durable server work failed every attempt and is retried no more
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # The gauge exists only while the job is enabled. A queue that does not shrink means provider answers stopped.
+      # The gauge exists only while the job is enabled. It leaves out the emails that wait for a connection. A connection
+      # that works again adds its emails at once, so the rule looks for any decrease and not for a lower value.
       - alert: HephaestusCommitIdentityResolutionStalled
-        expr: commit_identity_pending{job="hephaestus"} > 0 and delta(commit_identity_pending{job="hephaestus"}[6h]) >= 0
+        expr: commit_identity_pending{job="hephaestus"} > 0 and resets(commit_identity_pending{job="hephaestus"}[6h]) == 0
         for: 1h
         labels:
           severity: warning
@@ -212,7 +213,7 @@ groups:
           summary: Commit link correction made no progress for 6 hours
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # An email leaves the queue after its last attempt, so replies without an answer shrink the queue and the alert
-      # above stays quiet. An outage never spends the last attempt.
+      # above stays quiet. Only a reply of the provider spends the last attempt.
       - alert: HephaestusCommitIdentityResolutionUnanswered
         expr: >-
           sum(increase(commit_identity_resolutions_total{job="hephaestus",outcome="unanswered"}[6h]))
