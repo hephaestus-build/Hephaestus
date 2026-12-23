@@ -275,7 +275,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
         return context.getApplicationListeners().stream()
                 .filter(TransactionalApplicationListenerMethodAdapter.class::isInstance)
                 .map(TransactionalApplicationListenerMethodAdapter.class::cast)
-                .filter(registry::triggersRegistry)
+                .filter(listener -> registry.triggersRegistry(listener.getTargetMethod()))
                 .collect(Collectors.toMap(
                         TransactionalApplicationListenerMethodAdapter::getListenerId,
                         TransactionalApplicationListenerMethodAdapter::getTargetMethod));
