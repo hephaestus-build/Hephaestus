@@ -650,6 +650,20 @@ void describe("ci-contract: server", () => {
 			await pluginRepositories("server/settings.gradle.kts"),
 			"the Kotlin client resolves plugins from the server's repositories",
 		);
+		// Every server job downloads the whole build cache, so the producer saves the outputs of one build.
+		const producerSteps = producer.getIn(["jobs", "gradle", "steps"]);
+		assert.ok(isSeq(producerSteps));
+		const names = producerSteps.items.map((item) => (isMap(item) ? String(item.get("name")) : ""));
+		assert.equal(
+			runScript(producer, ["jobs", "gradle"], "Drop the outputs of earlier builds"),
+			"rm -rf ~/.gradle/caches/build-cache-1",
+		);
+		const drop = names.indexOf("Drop the outputs of earlier builds");
+		const restore = producerSteps.items.findIndex(
+			(item) => isMap(item) && item.get("uses") === "./.github/actions/setup-caches",
+		);
+		assert.ok(restore !== -1 && restore < drop, "The restore puts the earlier outputs back");
+		assert.ok(drop < names.indexOf("Build what the server jobs restore"));
 		// The producer runs what consumers resolve: packaging, test runtime and the server gates.
 		const build = runScript(producer, ["jobs", "gradle"], "Build what the server jobs restore");
 		for (const task of [
