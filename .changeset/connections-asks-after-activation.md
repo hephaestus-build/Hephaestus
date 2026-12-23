@@ -1,4 +1,5 @@
 ---
+"hephaestus": patch
 ---
 
-Connections itself now receives the activation of a connection and asks GitHub's code to read the installation again. A check that waits for GitHub at the upgrade keeps its place. Nothing that an operator or a user sees changes.
+When GitHub ends the suspension of an installation, the sync of its workspace now also adds the repositories that the installation got during the suspension. The sync now also runs if the suspension ended while the server was stopped and `SYNC_RUN_ON_STARTUP` is `false`.
