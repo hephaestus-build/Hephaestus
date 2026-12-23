@@ -1,4 +1,9 @@
 # debt: shrink-only
+AI agent_run database-writes x1
+Accounts account_export database-writes x9
 Instance ResearchDatasetSource x1
 Instance ResearchRows x1
 Instance ResearchWindow x1
+Reviews problem writes x1
+Reviews result_mark writes x1
+Work slack_thread writes x1

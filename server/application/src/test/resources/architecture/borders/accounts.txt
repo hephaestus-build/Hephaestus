@@ -1,2 +1,16 @@
 # debt: shrink-only
+AI agent_run database-reads x3
+Delivery agent_action reads x2
+Instance instance_settings writes x1
 Mentor RestoredPersonalContextGrants x1
+Mentor conversation database-reads x3
+Mentor conversation database-writes x3
+Mentor conversation_entry database-reads x3
+Mentor conversation_entry database-writes x3
+Mentor conversation_turn database-reads x3
+Mentor conversation_turn database-writes x3
+Mentor feedback database-reads x1
+Mentor feedback_copy database-reads x1
+Work user key x1
+Workspaces workspace database-reads x3
+Workspaces workspace key x3

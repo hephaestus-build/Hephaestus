@@ -4,11 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import java.io.IOException;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -38,11 +43,60 @@ class ForeignKeyDirectionDatabaseTest {
             ORDER BY 1
             """;
 
+    private static final String FUNCTIONS = """
+            SELECT p.proname, coalesce(p.prosrc, '') || ' ' || coalesce(pg_get_function_sqlbody(p.oid), '')
+            FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p')
+              AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
+                AND d.deptype = 'e')
+            ORDER BY 1
+            """;
+
+    private static final String TRIGGERS = """
+            SELECT c.relname, p.proname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+            JOIN pg_proc p ON p.oid = t.tgfoid
+            WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace AND NOT c.relispartition
+            ORDER BY 1, 2
+            """;
+
+    private static final TestDatabase MIGRATED =
+            PostgreSQLTestContainer.createMigratedDatabase("foreign_key_direction");
+
+    /** The part of {@link ModuleBordersArchTest} that only the finished schema shows. */
+    @Test
+    void shouldAddNoUseAcrossABorderInAFunctionATriggerOrAForeignKey() throws SQLException, IOException {
+        var production = HephaestusArchitectureTest.classes;
+        var schema = TableUses.Schema.of(ModulithVerificationTest.applicationModules(), production);
+        var bodies = new TreeMap<String, String>();
+        var triggers = new TreeMap<String, Set<String>>();
+        var keys = new HashSet<Borders.Use>();
+        try (var connection =
+                        DriverManager.getConnection(MIGRATED.jdbcUrl(), MIGRATED.username(), MIGRATED.password());
+                var statement = connection.createStatement()) {
+            try (var rows = statement.executeQuery(FUNCTIONS)) {
+                // Two functions can share a name with other parameters.
+                while (rows.next()) bodies.merge(rows.getString(1), rows.getString(2), (one, two) -> one + "; " + two);
+            }
+            try (var rows = statement.executeQuery(TRIGGERS)) {
+                while (rows.next())
+                    triggers.computeIfAbsent(rows.getString(1), table -> new TreeSet<>())
+                            .add(rows.getString(2));
+            }
+            try (var rows = statement.executeQuery(FOREIGN_KEYS)) {
+                while (rows.next()) keys.add(new Borders.Use(rows.getString(2), rows.getString(3)));
+            }
+        }
+        var uses = new TreeMap<String, Set<Borders.Use>>(
+                TableUses.inFunctions(triggers, bodies, TableUses.statements(production), schema));
+        uses.put(TableUses.KEY, keys);
+        assertThat(uses.values()).as("The schema has functions and keys").noneMatch(Set::isEmpty);
+        var modules = TargetModules.read();
+        Borders.assertListed(modules, uses.keySet(), TableUses.refused(uses, modules, schema));
+    }
+
     @Test
     void shouldGiveEveryTableAnOwnerAndPointEveryForeignKeyAlongAModuleEdge() throws SQLException {
-        var database = PostgreSQLTestContainer.createMigratedDatabase("foreign_key_direction");
         var owners = TableOwners.byTable(ModulithVerificationTest.applicationModules());
-        var keys = keys(database, owners, ModulithVerificationTest.declaredDependencies());
+        var keys = keys(MIGRATED, owners, ModulithVerificationTest.declaredDependencies());
         assertThat(keys.refused())
                 .as("Register an owner for each table, and store a reference against a mentoring edge as a plain id")
                 .isEmpty();

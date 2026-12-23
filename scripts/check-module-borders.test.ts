@@ -25,6 +25,10 @@ void test("the uses of one module by another cannot grow", () => {
 	);
 	assert.match(problems(`${list}Mentor New x1`).join(","), /from 3 to 4/u);
 	assert.match(problems("Practices Practice x1").join(","), /Practices grew from 0 to 1/u);
+	assert.match(
+		problems("Mentor Told x1\nMentor feedback writes x1").join(","),
+		/Mentor \(writes\) grew from 0 to 1/u,
+	);
 });
 
 void test("only the change that closes a module lists the uses of it", () => {

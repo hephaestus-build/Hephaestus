@@ -1,4 +1,6 @@
 # debt: shrink-only
+Accounts account database-writes x1
+Connections connection database-writes x1
 Mentor TeamDecisionRepository x1
 Reviews OfferTeamReviewSetupRequestDTO x1
 Reviews PracticeReviewPolicy x3
@@ -20,3 +22,11 @@ Work RepositoryToMonitorRepository x8
 Work ResourceReaderRepository x1
 Work SyncSchedulerProperties x2
 Work WorkspaceStoppedRepositories x1
+Work organization key x1
+Work resource_reader database-reads x1
+Work resource_reader database-writes x1
+Work team_context database-writes x1
+Work team_item database-reads x3
+Work team_item database-writes x1
+Work team_item_version database-reads x3
+Work team_project_work_end database-writes x1
