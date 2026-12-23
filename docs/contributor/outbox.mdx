@@ -27,10 +27,14 @@ Feedback on the reviewed work uses `DELIVER_FEEDBACK`, `EDIT_FEEDBACK` and `RETR
 
 A review command that produces no feedback uses `REVIEW_COMMAND_REPLY`.
 Each action identifies the workspace, provider and native comment.
-Before each write, the adapter reads the comments on the pull request or the notes on the merge request.
+Before the write, the adapter reads the comments on the pull request or the notes on the merge request.
 It looks for the command and a reply that the connected account wrote with the same delivery key.
 If it finds a reply, the provider's comment ID becomes the receipt.
 An incomplete read prevents the write. A complete read without the command cancels the reply.
+If an earlier attempt may have written, the adapter reads again and does not write a second time.
+Somebody can have deleted the reply, so a complete read without it does not prove that nothing was posted.
+If no read finds the reply, the action ends `UNCERTAIN` at its last attempt.
+After a database restore, the [restore check](#the-restore-barrier) decides.
 GitLab replies stay in the original discussion.
 
 Slack answers use `SLACK_POST`.

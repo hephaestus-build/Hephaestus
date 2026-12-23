@@ -80,6 +80,19 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         verify(sink).reply(2L, 3L, target, "Answer", marker);
     }
 
+    /** Somebody can delete the answer, also together with the command, before the next attempt reads. */
+    @Test
+    void shouldOnlyReadAgainWhenTheAnswerOfAnEarlierWriteIsNotFound() {
+        var request = queue();
+        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+                .thenReturn(new Target("pr", null, true, null))
+                .thenReturn(new Target("pr", null, false, null));
+
+        assertThat(adapter.execute(attempt(request, true))).isInstanceOf(ActionResult.Reread.class);
+        assertThat(adapter.execute(attempt(request, true))).isInstanceOf(ActionResult.Reread.class);
+        verifyNoInteractions(fence);
+    }
+
     @Test
     void shouldNeverWriteOnAnIncompleteReadOrWithoutTheOriginalCommand() {
         var request = queue();
