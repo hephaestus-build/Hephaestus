@@ -317,6 +317,8 @@ export const accountHandlers = [
 			}),
 		]),
 	),
+	// Before the page's own `*/workspaces/:workspaceSlug`, which matches this path too.
+	http.get("*/workspaces/providers", () => HttpResponse.json({ available: [] })),
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
 	),
