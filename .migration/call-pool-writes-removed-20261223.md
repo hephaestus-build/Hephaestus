@@ -16,7 +16,8 @@ WHERE NOT dedicated
    OR requests_per_minute IS NOT NULL
    OR tokens_per_minute IS NOT NULL
    OR input_tokens_per_minute IS NOT NULL
-   OR output_tokens_per_minute IS NOT NULL;
+   OR output_tokens_per_minute IS NOT NULL
+   OR tokens_per_call IS NOT NULL;
 ```
 
 If the list is empty, you have nothing to do.
