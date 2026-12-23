@@ -79,7 +79,7 @@ class ScmCapturePreparationTest extends BaseUnitTest {
     void shouldAnswerForAFailedFetchOnlyWhenASourceReadsTheClone() {
         var unreachable = new ScmCapturePreparation();
         unreachable.fetch(() -> {
-            throw new GitRepositoryManager.RepositoryFetchException(new InvalidRemoteException("upstream"));
+            throw new GitRepositoryManager.RepositoryFetchException(new InvalidRemoteException("upstream"), false);
         });
         var uncredentialed = new ScmCapturePreparation();
         var missing = new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "credentials");

@@ -177,6 +177,7 @@ public class GitRepositoryManager {
         locks.withWriteLock(repository, abandoned, () -> {
             if (abandoned.getAsBoolean()) throw new CancellationException("The reader stopped waiting for the mirror");
             Path mirror = mirror(repository);
+            var fetch = transports.callback(cloneUrl);
             try {
                 if (!isRepositoryCloned(repository) || !hasOrigin(mirror, cloneUrl)) {
                     // A mirror is a cache keyed by ids a restore can reuse for another
@@ -206,7 +207,7 @@ public class GitRepositoryManager {
                             .setTagOpt(TagOpt.NO_TAGS)
                             .setRemoveDeletedRefs(true)
                             .setCredentialsProvider(credentials(token))
-                            .setTransportConfigCallback(transports.callback(cloneUrl))
+                            .setTransportConfigCallback(fetch)
                             .setTimeout(timeoutSeconds)
                             .call();
                 }
@@ -215,7 +216,7 @@ public class GitRepositoryManager {
                 return null;
             } catch (InvalidRemoteException | TransportException e) {
                 if (silent(e)) stopped(transportSilent, repository, "transport_silent");
-                throw new RepositoryFetchException(e);
+                throw new RepositoryFetchException(e, fetch.refused());
             } catch (GitAPIException | JGitInternalException | IOException e) {
                 throw new GitOperationException("Cannot fetch repository " + repository.repositoryId(), e);
             }
@@ -252,6 +253,7 @@ public class GitRepositoryManager {
         }
         return locks.withWriteLock(repository, () -> {
             String localRef = REVIEW_REFS + expectedSha.toLowerCase(Locale.ROOT);
+            var fetch = transports.callback(cloneUrl);
             try (Git git = Git.open(mirror(repository).toFile())) {
                 if (!hasOrigin(mirror(repository), cloneUrl)) throw new IOException("Mirror origin differs");
                 git.fetch()
@@ -259,14 +261,14 @@ public class GitRepositoryManager {
                         .setRefSpecs(new RefSpec("+" + remoteRef + ":" + localRef))
                         .setTagOpt(TagOpt.NO_TAGS)
                         .setCredentialsProvider(credentials(token))
-                        .setTransportConfigCallback(transports.callback(cloneUrl))
+                        .setTransportConfigCallback(fetch)
                         .setTimeout(timeoutSeconds)
                         .call();
                 ObjectId resolved = git.getRepository().resolve(localRef);
                 return resolved != null && resolved.getName().equals(expectedSha.toLowerCase(Locale.ROOT));
             } catch (InvalidRemoteException | TransportException e) {
                 if (silent(e)) stopped(transportSilent, repository, "transport_silent");
-                throw new RepositoryFetchException(e);
+                throw new RepositoryFetchException(e, fetch.refused());
             } catch (GitAPIException | IOException e) {
                 throw new GitOperationException("Cannot fetch review commit " + expectedSha, e);
             }
@@ -432,12 +434,24 @@ public class GitRepositoryManager {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        public RepositoryFetchException(GitAPIException cause) {
-            super("Repository Git transport is unavailable", cause);
+        private final boolean refused;
+
+        public RepositoryFetchException(GitAPIException cause, boolean refused) {
+            super(refused ? "The Git server refused the fetch" : "Repository Git transport is unavailable", cause);
+            this.refused = refused;
         }
 
         RepositoryFetchException(String message, Throwable cause) {
             super(message, cause);
+            this.refused = false;
+        }
+
+        /**
+         * Whether the server answered with a refusal. That is no proof against the credential: it can be good for the
+         * API, or the repository can be gone. False for a server that did not answer, or answered with a fault.
+         */
+        public boolean refused() {
+            return refused;
         }
     }
 

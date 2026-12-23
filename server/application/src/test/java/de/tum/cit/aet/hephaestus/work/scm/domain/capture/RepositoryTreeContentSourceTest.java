@@ -252,8 +252,8 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
         var request = job(17L, "a".repeat(40));
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
         when(preparer.prepare(request))
-                .thenThrow(
-                        new GitRepositoryManager.RepositoryFetchException(new TransportException("private upstream")));
+                .thenThrow(new GitRepositoryManager.RepositoryFetchException(
+                        new TransportException("private upstream"), false));
 
         var captured = source.capture(request, Set.of(RepositoryTreeContentSource.KIND));
 

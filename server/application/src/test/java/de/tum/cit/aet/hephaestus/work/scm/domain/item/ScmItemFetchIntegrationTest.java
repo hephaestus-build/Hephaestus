@@ -853,7 +853,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldFetchTheReviewedRepositoryWithNoTransactionWhenAPullRequestCaptureReadsTheClone() {
         doAnswer(call -> {
                     transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
-                    throw new GitRepositoryManager.RepositoryFetchException(new InvalidRemoteException("unreachable"));
+                    throw new GitRepositoryManager.RepositoryFetchException(
+                            new InvalidRemoteException("unreachable"), false);
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any());
@@ -921,7 +922,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreNoLinkedWorkFingerprintWhenTheCaptureFetchFailsSoAFullReadCannotFindAChange() {
         doAnswer(call -> {
-                    throw new GitRepositoryManager.RepositoryFetchException(new InvalidRemoteException("unreachable"));
+                    throw new GitRepositoryManager.RepositoryFetchException(
+                            new InvalidRemoteException("unreachable"), false);
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any());
