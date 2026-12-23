@@ -1571,6 +1571,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             throws Exception {
         long refused = member();
         long answeredLater = member();
+        // Only an active account chooses how Hephaestus may use AI.
+        jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id IN (?, ?)", refused, answeredLater);
         Instant backedUpAt = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MICROS);
         Instant laterAnswer = Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MICROS);
         restoreAiChoice(refused, AiChoice.CLOUD, backedUpAt);
