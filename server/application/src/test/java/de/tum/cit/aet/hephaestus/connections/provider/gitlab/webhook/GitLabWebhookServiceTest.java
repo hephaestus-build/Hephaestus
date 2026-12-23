@@ -1811,12 +1811,13 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
             GitLabWebhookRegistrationResult result = webhookService.registerWebhook(workspace);
 
-            assertThat(result.reason()).isEqualTo(GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE);
+            assertThat(result.reason()).isEqualTo(GitLabWebhookRegistrationResult.Reason.GROUP_HOOK_KEPT);
             assertThat(result.httpStatus()).isEqualTo(403);
             assertThat(held).isEqualTo(stored);
             assertThat(registeredOn).isEmpty();
             assertThat(released).isEmpty();
-            assertThat(withoutWebhook).containsExactly(8L);
+            // The group webhook can still serve both projects, or neither.
+            assertThat(problems).isEmpty();
         }
 
         @ParameterizedTest
@@ -1829,7 +1830,8 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
             GitLabWebhookRegistrationResult result = webhookService.registerWebhook(workspace);
 
-            assertThat(result.reason()).isEqualTo(GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE);
+            assertThat(result.reason()).isEqualTo(GitLabWebhookRegistrationResult.Reason.GROUP_HOOK_KEPT);
+            assertThat(problems).isEmpty();
             assertThat(held).isEqualTo(stored);
             assertThat(released)
                     .extracting(Resource::type, Resource::resourceId)

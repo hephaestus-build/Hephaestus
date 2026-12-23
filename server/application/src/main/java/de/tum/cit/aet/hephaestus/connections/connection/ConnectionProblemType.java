@@ -5,7 +5,7 @@ import org.springframework.modulith.NamedInterface;
 /**
  * What is wrong with a connection, as the database, the API and the emails name it. A connection can have several of
  * them at once. A page shows the first one in this order: the server cannot read the credential, then the provider
- * refuses, then live changes do not arrive.
+ * refuses, then live changes do not arrive. A problem of only some projects comes after the others.
  */
 @NamedInterface(name = "connection", propagate = false)
 public enum ConnectionProblemType {

@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.EnumSource.Mode;
 import org.junit.jupiter.params.provider.MethodSource;
+import tools.jackson.databind.ObjectMapper;
 
 class ConnectionProblemsTest extends BaseUnitTest {
     private static final Instant UNREADABLE = Instant.parse("2026-09-01T00:00:00Z");
@@ -104,6 +105,30 @@ class ConnectionProblemsTest extends BaseUnitTest {
         assertThat(ConnectionProblems.of(reported(APP, UNREADABLE, REPORTED_TYPES)))
                 .extracting(ConnectionProblem::type)
                 .containsExactly(REPORTED_TYPES);
+    }
+
+    @Test
+    void shouldShowAFailedDeliveryBeforeARefusalOfSomeProjects() {
+        var facts = new Facts(
+                ConnectionState.ACTIVE,
+                CredentialUse.PASTED,
+                null,
+                Map.of(
+                        ConnectionProblemType.WEBHOOK_UNAVAILABLE,
+                        new ReportedProblem(REPORTED, 1, Set.of(7L)),
+                        ConnectionProblemType.WEBHOOK_HTTP_ERROR,
+                        new ReportedProblem(REPORTED, 2, Set.of())));
+
+        assertThat(ConnectionProblems.first(facts))
+                .isNotNull()
+                .extracting(ConnectionProblem::type)
+                .isEqualTo(ConnectionProblemType.WEBHOOK_HTTP_ERROR);
+    }
+
+    @Test
+    void shouldReadAProblemOfAnEarlierReleaseWithoutProjects() {
+        assertThat(new ObjectMapper().readValue("{\"since\":null,\"revision\":3}", ReportedProblem.class))
+                .isEqualTo(new ReportedProblem(null, 3, Set.of()));
     }
 
     @Test

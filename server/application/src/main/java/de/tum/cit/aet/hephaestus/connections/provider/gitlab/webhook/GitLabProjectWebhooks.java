@@ -219,7 +219,7 @@ class GitLabProjectWebhooks {
             int groupRefusal) {
         long scopeId = target.workspaceId();
         List<Long> accepting = new ArrayList<>();
-        Set<Long> refused = new HashSet<>();
+        boolean refused = false;
         int lastRefusal = groupRefusal;
         // GitLab answers for every project before the first webhook is created.
         for (long projectId : monitored) {
@@ -228,11 +228,12 @@ class GitLabProjectWebhooks {
                 accepting.add(projectId);
             } catch (WebClientResponseException e) {
                 lastRefusal = refusal(target, projectId, e);
-                refused.add(projectId);
+                refused = true;
             }
         }
-        if (!accepting.isEmpty() && !refused.isEmpty())
-            return GitLabWebhookRegistrationResult.incomplete(lastRefusal, refused);
+        if (!accepting.isEmpty() && refused)
+            return GitLabWebhookRegistrationResult.failed(
+                    GitLabWebhookRegistrationResult.Reason.GROUP_HOOK_KEPT, lastRefusal);
 
         UUID registration = UUID.randomUUID();
         Map<UUID, Resource> created = new LinkedHashMap<>();
@@ -247,11 +248,12 @@ class GitLabProjectWebhooks {
                     projectHooks.add(hook);
                 } catch (WebClientResponseException e) {
                     lastRefusal = refusal(target, projectId, e);
-                    refused.add(projectId);
+                    refused = true;
                 }
-                if (!refused.isEmpty() && !created.isEmpty()) {
+                if (refused && !created.isEmpty()) {
                     discard(target, created);
-                    return GitLabWebhookRegistrationResult.incomplete(lastRefusal, refused);
+                    return GitLabWebhookRegistrationResult.failed(
+                            GitLabWebhookRegistrationResult.Reason.GROUP_HOOK_KEPT, lastRefusal);
                 }
             }
             if (created.isEmpty())

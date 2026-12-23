@@ -259,10 +259,9 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             }
 
             // A group webhook registered by a 1.0 release candidate records no ownership. If it posts to exactly the
-            // route
-            // that a release candidate gave this connection, the URL that GitLab reports is its ownership. At any other
-            // URL it stays unowned, because someone may have changed it. Remove this with the rc-to-1.0 cutover code
-            // (#4559).
+            // route that a release candidate gave this connection, the URL that GitLab reports is its ownership. At any
+            // other URL it stays unowned, because someone may have changed it. Remove this with the rc-to-1.0 cutover
+            // code (#4559).
             if (groupHook != null
                     && live.isPresent()
                     && groupHook.ownershipHash() == null
@@ -395,8 +394,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                 && !result.registered()
                 && result.reason() != GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE) return;
         // GitLab refuses a webhook only after no stored webhook showed another address, so one problem ends the other.
-        // The
-        // connection read before the provider calls only spares a write; the problem service decides under lock.
+        // The connection read before the provider calls only spares a write; the problem service decides under lock.
         for (var type : REGISTRATION_PROBLEMS) {
             if (type != found && connection.hasReported(type)) problem.report(connectionId, scopeId, type, true);
         }
@@ -484,7 +482,8 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                 if (registration == null) continue;
                 GitLabWebhookRegistrationResult result = registerWebhook(workspace, true);
                 if (result.registered()
-                        || result.reason() == GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE) {
+                        || result.reason() == GitLabWebhookRegistrationResult.Reason.PROJECT_HOOKS_INCOMPLETE
+                        || result.reason() == GitLabWebhookRegistrationResult.Reason.GROUP_HOOK_KEPT) {
                     checkDeliveries(client, workspaceId, registration.connectionId());
                 }
                 if (!result.registered()) {

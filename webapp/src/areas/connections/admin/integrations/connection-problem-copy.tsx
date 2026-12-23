@@ -116,7 +116,7 @@ export const PROBLEM_COPY = {
 		projects
 			? {
 					title: "New work in some projects shows only after a sync",
-					happened: `${name} refused the webhook of ${projectList(projects)}. Changes there show after the scheduled sync or Sync now.`,
+					happened: `${name} refused the webhook of ${projectList(projects)}. Changes there may show only after the scheduled sync or Sync now.`,
 					repair:
 						"Give the token the Maintainer role on these projects, or stop monitoring them. If it has the role, ask your instance operator to check the server log.",
 					afterwards: "Hephaestus tries again every 6 hours.",

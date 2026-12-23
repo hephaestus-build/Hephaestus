@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProbl
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,9 +46,14 @@ final class ConnectionProblems {
         return List.copyOf(problems);
     }
 
-    /** The problem that an admin fixes first, or {@code null} when nothing is wrong. */
+    /**
+     * The problem that an admin fixes first, or {@code null} when nothing is wrong. A problem of some projects comes last,
+     * so it does not hide that the webhooks of the others fail.
+     */
     static @Nullable ConnectionProblem first(Facts facts) {
-        return of(facts).stream().findFirst().orElse(null);
+        return of(facts).stream()
+                .min(Comparator.comparing(problem -> !problem.projectIds().isEmpty()))
+                .orElse(null);
     }
 
     private static ConnectionProblem problem(

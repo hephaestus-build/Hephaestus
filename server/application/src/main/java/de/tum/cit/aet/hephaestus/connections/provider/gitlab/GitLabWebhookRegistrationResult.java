@@ -49,6 +49,11 @@ public record GitLabWebhookRegistrationResult(
         HOOKS_REFUSED,
         /** GitLab refused the webhooks of some monitored projects. */
         PROJECT_HOOKS_INCOMPLETE,
+        /**
+         * GitLab hides or lost the stored group webhook and refused some monitored projects, so the group webhook stays. It
+         * can serve every project or none, so nothing is known about a single project.
+         */
+        GROUP_HOOK_KEPT,
         API_ERROR,
     }
 

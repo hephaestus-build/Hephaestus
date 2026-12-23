@@ -578,4 +578,43 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 null,
                                 "\"5\""));
     }
+
+    /** A project that is no longer monitored has no name, so an empty list is not the same as no list. */
+    @Test
+    void shouldNameTheProjectsOfAProblemThatTheWorkspaceStillMonitors() {
+        when(connectionRepository.findSummaryRows(7L))
+                .thenReturn(List.of(gitLabWithoutWebhooksOf(41L, 42L), gitLabWithoutWebhooksOf(43L)));
+        when(monitors.monitoredNames(7L, Set.of(41L, 42L))).thenReturn(List.of("team/api"));
+        when(monitors.monitoredNames(7L, Set.of(43L))).thenReturn(List.of());
+
+        assertThat(catalog.listForWorkspace(7L))
+                .extracting(ConnectionSummaryDTO::problem)
+                .containsExactly(webhookMissingFor(List.of("team/api")), webhookMissingFor(List.of()));
+    }
+
+    private static SummaryRow gitLabWithoutWebhooksOf(Long... projects) {
+        return new SummaryRow(
+                12,
+                IntegrationKind.GITLAB,
+                ConnectionState.ACTIVE,
+                null,
+                Instant.EPOCH,
+                Instant.EPOCH,
+                config(IntegrationKind.GITLAB, false),
+                true,
+                null,
+                Map.of(
+                        ConnectionProblemType.WEBHOOK_UNAVAILABLE,
+                        new ReportedProblem(Instant.EPOCH, 1, Set.of(projects))),
+                null,
+                3L);
+    }
+
+    private static ConnectionProblemDTO webhookMissingFor(List<String> projects) {
+        return new ConnectionProblemDTO(
+                ConnectionProblemType.WEBHOOK_UNAVAILABLE,
+                ConnectionProblemAction.GRANT_WEBHOOK_ACCESS,
+                Instant.EPOCH,
+                projects);
+    }
 }

@@ -240,8 +240,12 @@ GitLab Community Edition and the Free tier have no group webhooks.
 
 If GitLab refuses the group webhook, Hephaestus registers one webhook on each monitored project instead.
 A project webhook needs the Maintainer role on the project, in every GitLab tier.
+
 If the workspace already has a group webhook, that webhook stays until GitLab accepts a webhook on every monitored project.
+Until then, the page of the workspace names no project, because the group webhook can still serve all of them.
+The server log says which projects GitLab refused.
 To complete the change, give the token the Maintainer role on each project, or stop monitoring the project.
+
 Hephaestus manages project webhooks as it manages the group webhook:
 
 - A project that Hephaestus starts to monitor gets its webhook within about 5 minutes.
@@ -252,7 +256,7 @@ Hephaestus manages project webhooks as it manages the group webhook:
   A project keeps its old webhook if GitLab refuses the new one.
 - If GitLab refuses the webhook of a project, Hephaestus tries again every 6 hours.
   The GitLab page of the workspace says how many projects have no webhook, and names up to three of them.
-  The server log says `GitLab refused a project hook`, with the ID of the project.
+  The server log says `GitLab refused a project webhook`, with the ID of the project.
 - Every 6 hours, Hephaestus replaces a project webhook that GitLab deleted or disabled.
 - A disconnect or a workspace removal removes the webhooks of the connection.
 
@@ -283,10 +287,11 @@ The list shows the webhook that Hephaestus registered.
 If GitLab refuses the group webhook and every project webhook, the GitLab page of the workspace shows **New work shows only after a sync**.
 If GitLab refuses only some project webhooks, the page shows **New work in some projects shows only after a sync**.
 It gives the number of these projects and up to three names.
+If the connection has another problem too, the page shows that one first.
 
 Workspace admins also get an email. If only the projects change, no second email follows.
-Hephaestus tries again every 6 hours, and clears the notice when GitLab refuses no webhook.
-Until then, Hephaestus sees changes in the affected projects only when a sync runs:
+Hephaestus tries again every 6 hours, and clears the notice when each monitored project has a webhook.
+Until then, Hephaestus can miss changes in the affected projects until a sync runs:
 
 - The scheduled sync reads new and changed work. `config.sync.syncCron` sets it, hourly by default ([Values](./helm-chart#values)).
 - **Sync now** on the connection runs a sync at once.
@@ -295,11 +300,12 @@ Until then, Hephaestus sees changes in the affected projects only when a sync ru
 
 To fix it, give the token the Owner role on the group, or the Maintainer role on each project.
 If you do not need a project that GitLab refuses, stop monitoring it.
-After about 5 minutes, the notice no longer counts it.
+If GitLab accepts the webhooks of other projects, the notice no longer counts it after about 5 minutes.
+Otherwise, the notice stays until the next check, within 6 hours.
 
 If the workspace or the project never had a webhook, Hephaestus tries a new token within about 5 minutes.
 Otherwise, it tries the token at the next check, within 6 hours.
-If the token has the role, find `GitLab webhook registration failed` or `GitLab refused a project hook` in the server log.
+If the token has the role, find `GitLab webhook registration failed` or `GitLab refused a project webhook` in the server log.
 With status 400 or 422, GitLab rejects the webhook itself, for example its address.
 Do not add a webhook yourself: Hephaestus accepts only the webhooks that it registers.
 

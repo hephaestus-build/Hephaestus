@@ -104,7 +104,8 @@ The end of one problem does not change the others, and an alert about a problem 
 Whether a sync stops depends on the types of the problems, never on the one that a page shows.
 
 The server decides once which problem an admin fixes first, and each surface shows that answer.
-`ConnectionProblems.of` lists the problems that apply, in the order of `ConnectionProblemType`, and `ConnectionProblems.first` gives the first one.
+`ConnectionProblems.of` lists the problems that apply, in the order of `ConnectionProblemType`, and `ConnectionProblems.first` gives the one that a page shows.
+That is the first in this order, but a problem of only some projects comes after all others.
 It returns no problem for a connection that is not `ACTIVE`.
 
 | Source | Problem types | `since` |
