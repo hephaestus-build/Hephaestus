@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,12 +35,15 @@ import org.springframework.asm.ClassReader;
 import org.springframework.asm.ClassVisitor;
 import org.springframework.asm.MethodVisitor;
 import org.springframework.asm.Opcodes;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
 
 /**
  * Only the client in {@code connections.provider.<tool>.client} calls a provider. It knows the token, the limits and
@@ -105,6 +109,32 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
                 .as("each call to a provider goes through its client in connections.provider.<tool>.client, which knows"
                         + " the token and the limits of the connection")
                 .isEmpty();
+    }
+
+    /**
+     * A client gets the longest time of a call once, and ends its attempts and the waits between them in it. A time that
+     * the caller sets beside it ends the call from outside, so the client cannot count it. The two can also differ.
+     */
+    @Test
+    void shouldGiveTheTimeOfACallOnlyToTheClient() {
+        var found = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            if (!CLIENT_FOLDER.matcher(type.getPackageName()).matches()) found.addAll(secondTimes(type));
+        }
+        assertThat(found)
+                .as("give the time to the client: forScope(workspaceId, longest), and wait with block()")
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {BlocksForATime.class, EndsTheAnswer.class, EndsAnAnswerThatItGets.class})
+    void shouldSeeEachFormOfASecondTime(Class<?> form) {
+        assertThat(secondTimes(imported(form))).isNotEmpty();
+    }
+
+    @Test
+    void shouldAllowACallWithOneTime() {
+        assertThat(secondTimes(imported(UsesTheTypedClients.class))).isEmpty();
     }
 
     @Test
@@ -188,6 +218,24 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
                     .filter(text -> TOKEN_HEADER.matcher(text).matches())
                     .forEach(text -> found.add("names the header " + text));
         return found;
+    }
+
+    /** Only a method that sends a GraphQL call or gets its answer: another {@code Mono} can need a time of its own. */
+    private static Set<String> secondTimes(JavaClass type) {
+        return type.getCodeUnits().stream()
+                .filter(method -> method.getMethodCallsFromSelf().stream()
+                                .anyMatch(call -> call.getTargetOwner().isAssignableTo(GraphQlClient.RequestSpec.class)
+                                        && call.getName().startsWith("execute"))
+                        || method.getParameters().stream()
+                                .flatMap(parameter -> parameter.getType().getAllInvolvedRawTypes().stream())
+                                .anyMatch(involved -> involved.isEquivalentTo(ClientGraphQlResponse.class)))
+                .flatMap(method -> method.getMethodCallsFromSelf().stream())
+                .filter(call -> call.getTargetOwner().isAssignableTo(Mono.class))
+                .filter(call -> call.getName().startsWith("timeout")
+                        || (call.getName().startsWith("block")
+                                && !call.getTarget().getRawParameterTypes().isEmpty()))
+                .map(call -> call.getOrigin().getFullName() + " " + call.getName())
+                .collect(Collectors.toSet());
     }
 
     private static Set<String> gitSignIns(JavaClass type) {
@@ -296,6 +344,26 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
     static final class GivesAnSdkAToken {
         static void send(MethodsClient slack, String token) throws IOException, SlackApiException {
             slack.authTest(request -> request.token(token));
+        }
+    }
+
+    static final class BlocksForATime {
+        static @Nullable Object read(GraphQlClient client) {
+            return client.document("{ viewer { login } }").execute().block(Duration.ofSeconds(15));
+        }
+    }
+
+    static final class EndsTheAnswer {
+        static Mono<Object> read(GraphQlClient client) {
+            return Mono.defer(() -> client.document("{ viewer { login } }").execute())
+                    .timeout(Duration.ofSeconds(15))
+                    .cast(Object.class);
+        }
+    }
+
+    static final class EndsAnAnswerThatItGets {
+        static @Nullable Object read(Mono<ClientGraphQlResponse> answer) {
+            return answer.block(Duration.ofSeconds(15));
         }
     }
 

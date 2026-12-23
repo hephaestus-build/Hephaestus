@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @OutboundEgressGateway
 public class GitHubCommentReplySink implements ScmCommentReplySink {
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration GRAPHQL_TIMEOUT = Duration.ofSeconds(10);
 
     private final GitHubGraphQlClientProvider gitHub;
@@ -69,7 +70,7 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
     public Target read(long workspaceId, String address, String command, String marker) {
         var pr = GitHubSummaryWriter.parseSubjectExternalId(address);
         String subject = pullRequestNodes.resolve(workspaceId, pr.owner(), pr.name(), pr.number());
-        var client = gitHub.forScope(workspaceId);
+        var client = gitHub.forScope(workspaceId, READ_TIMEOUT);
         var read = new ReplyRead(marker);
         WorkMarkerPages.pages(
                 after -> {
@@ -91,11 +92,11 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
         String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
         egressGuard.requireDeliveryAllowed("github.answer-request-comment");
         var write = new GraphQlWrite(egressGuard);
-        var request = gitHub.forWrites(workspaceId, write)
+        var request = gitHub.forWrites(workspaceId, GRAPHQL_TIMEOUT, write)
                 .documentName("AddPullRequestComment")
                 .variable("subjectId", target.subject())
                 .variable("body", body);
-        var response = write.send(request, GRAPHQL_TIMEOUT);
+        var response = write.send(request);
         if (response == null
                 || !response.isValid()
                 || !response.getErrors().isEmpty()

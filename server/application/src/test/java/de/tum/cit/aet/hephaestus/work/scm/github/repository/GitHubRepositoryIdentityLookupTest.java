@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionF
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -54,7 +55,7 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
                 .thenReturn(true);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
         lenient()
-                .when(clients.forConnection(WORKSPACE_ID, connection.fencingToken()))
+                .when(clients.forConnection(eq(WORKSPACE_ID), eq(connection.fencingToken()), any()))
                 .thenReturn(client(answer));
         return new GitHubRepositoryIdentityLookup(clients, connections, properties);
     }
@@ -70,7 +71,7 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
                 .contains(new RepositoryIdentity(2_147_483_647L, "Shared-Org/Private-Repository"));
         assertThat(requests).hasValue(1);
         // Only the connection whose server was checked is asked, so the scope is not resolved again.
-        verify(clients, never()).forScope(anyLong());
+        verify(clients, never()).forScope(anyLong(), any());
     }
 
     @ParameterizedTest

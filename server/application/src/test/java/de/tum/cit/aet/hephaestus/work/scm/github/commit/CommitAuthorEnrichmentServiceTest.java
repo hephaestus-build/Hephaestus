@@ -130,7 +130,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             var request = mock(GraphQlClient.RequestSpec.class);
             var response = mock(ClientGraphQlResponse.class);
             var field = mock(ClientResponseField.class);
-            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any()))
+            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any(), any()))
                     .thenReturn(client);
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.just(response));
@@ -198,7 +198,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         private CommitAuthorEnrichmentService.CommitActors readBody(String body, List<String> shas) {
             var client = mock(HttpGraphQlClient.class);
             var request = mock(GraphQlClient.RequestSpec.class);
-            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any()))
+            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any(), any()))
                     .thenReturn(client);
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.just(GitHubGraphQlTestResponses.decode(body)));
@@ -330,7 +330,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         private CommitAuthorEnrichmentService.CommitActors refuse(RuntimeException refusal) {
             var client = mock(HttpGraphQlClient.class);
             var request = mock(GraphQlClient.RequestSpec.class);
-            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any()))
+            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any(), any()))
                     .thenReturn(client);
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.error(refusal));
@@ -530,7 +530,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
             when(client.document(anyString())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.just(response));
-            when(graphQlClientProvider.forScope(1L)).thenReturn(client);
+            when(graphQlClientProvider.forScope(eq(1L), any())).thenReturn(client);
             lenient().when(authorResolver.resolveByLogin("author", 2L)).thenReturn(7L);
             lenient().when(authorResolver.resolveByLogin("committer", 2L)).thenReturn(8L);
         }

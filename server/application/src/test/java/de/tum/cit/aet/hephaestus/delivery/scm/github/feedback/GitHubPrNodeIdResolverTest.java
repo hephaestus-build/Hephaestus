@@ -42,7 +42,7 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         resolver = new GitHubPrNodeIdResolver(gitHubProvider);
-        when(gitHubProvider.forScope(1L)).thenReturn(client);
+        when(gitHubProvider.forScope(eq(1L), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
     }

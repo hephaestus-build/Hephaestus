@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.endsWith;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -175,7 +176,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         repository = mirror();
         workspaceId = workspaceMonitoring(repository);
         workspaceMonitoring(repository);
-        lenient().when(clients.forScope(workspaceId)).thenReturn(client);
+        lenient().when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
         lenient().when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
         // The probe for updates gets no usable answer, so the sync reads the page.
         lenient().when(client.documentName(anyString())).thenAnswer(invocation -> mock(RequestSpec.class));

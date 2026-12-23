@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -195,7 +196,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 new RepositoryMonitoringChangedEvent(authorized.getId(), List.of(shared.getId()))));
         assertThat(directoryText(authorized)).contains(ISSUE_TITLE, PULL_TITLE);
         // B's own token: GitHub resolves no such repository for it, whatever it is asked about this path.
-        when(gitHubClients.forConnection(refused.getId(), stored(refused))).thenReturn(answering("""
+        when(gitHubClients.forConnection(eq(refused.getId()), eq(stored(refused)), any()))
+                .thenReturn(answering("""
                 {"data":null,"errors":[{"type":"NOT_FOUND","path":["repository"],
                   "message":"Could not resolve to a Repository with the name '%s'."}]}
                 """.formatted(path)));
@@ -221,7 +223,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
         // GitHub names the repository, at the mirror's id, to this workspace's own token.
-        when(gitHubClients.forConnection(confirmed.getId(), stored(confirmed)))
+        when(gitHubClients.forConnection(eq(confirmed.getId()), eq(stored(confirmed)), any()))
                 .thenReturn(answering(gitHubRepository(9201L, path)));
 
         monitorService.addRepositoryToMonitor(confirmed.getWorkspaceSlug(), path);
@@ -252,8 +254,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
         assertThat(refusal).isInstanceOf(RepositoryOriginNotSupportedException.class);
         // Nothing reached GitHub's client: neither for the scope nor for its connection.
-        verify(gitHubClients, never()).forScope(anyLong());
-        verify(gitHubClients, never()).forConnection(anyLong(), any());
+        verify(gitHubClients, never()).forScope(anyLong(), any());
+        verify(gitHubClients, never()).forConnection(anyLong(), any(), any());
         assertThat(monitors.findByWorkspaceIdAndNameWithOwner(onServer.getId(), path))
                 .isEmpty();
         assertThat(items.findSource(onServer.getId(), "scm.repository", mirrored.getId()))
@@ -307,7 +309,9 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         };
         // Only a request with this connection's stored token, to its stored server, is answered.
         if (gitLab) answerGitLab(own, source.getServerUrl(), held);
-        else when(gitHubClients.forConnection(own.getId(), stored(own))).thenReturn(gitHubClient(held));
+        else
+            when(gitHubClients.forConnection(eq(own.getId()), eq(stored(own)), any()))
+                    .thenReturn(gitHubClient(held));
 
         try (var threads = Executors.newSingleThreadExecutor()) {
             Future<?> add = threads.submit(() -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), path));
@@ -349,8 +353,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                     // The provider was asked once, for the connection as it was before the change.
                     assertThat(requests).hasValue(1);
                     if (!gitLab) {
-                        verify(gitHubClients, times(1)).forConnection(anyLong(), any());
-                        verify(gitHubClients, never()).forScope(anyLong());
+                        verify(gitHubClients, times(1)).forConnection(anyLong(), any(), any());
+                        verify(gitHubClients, never()).forScope(anyLong(), any());
                     }
                 } else {
                     assertSoftly(softly -> {

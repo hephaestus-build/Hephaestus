@@ -48,6 +48,7 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.LongStream;
@@ -111,9 +112,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     void setUp() {
         // The handle's checkpoint is the code under test, over the stubbed request flag.
         lenient().doCallRealMethod().when(handle).stopsHere();
-        service = serviceWithDeadline(Duration.ofSeconds(30));
+        service = service();
 
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
         lenient()
@@ -121,9 +122,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 .thenAnswer(invocation -> scriptedResponses.isEmpty() ? Mono.empty() : scriptedResponses.poll());
     }
 
-    private GitHubDeletionSweepService serviceWithDeadline(Duration graphqlTimeout) {
+    private GitHubDeletionSweepService service() {
         GitHubSyncProperties syncProperties = new GitHubSyncProperties(
-                graphqlTimeout,
+                Duration.ofSeconds(30),
                 Duration.ofSeconds(60),
                 Duration.ofSeconds(120),
                 Duration.ZERO,
@@ -271,7 +272,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         Mono<ClientGraphQlResponse> second = switch (answer) {
             case COMPLETE -> Mono.just(issuePage(List.of(3), false, 2));
             case INCOMPLETE -> Mono.just(issuePage(List.of(), false, 2));
-            case SLOW -> Mono.never();
+            case SLOW -> Mono.error(new TimeoutException("GitHub did not answer in time"));
             case LIMITED -> Mono.just(refused);
         };
         Mono<ClientGraphQlResponse> pullRequests = Mono.just(pullRequestPage(List.of(), false, 0));
@@ -281,8 +282,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         var pullRequestRequest = answering(() -> pullRequests);
         lenient().when(client.documentName("GetRepositoryIssueNumbers")).thenReturn(issueRequest);
         lenient().when(client.documentName("GetRepositoryPullRequestNumbers")).thenReturn(pullRequestRequest);
-        serviceWithDeadline(answer == Answer.SLOW ? Duration.ofMillis(100) : Duration.ofSeconds(30))
-                .sweepRepository(SCOPE_ID, repository(), handle);
+        service.sweepRepository(SCOPE_ID, repository(), handle);
         return removed;
     }
 

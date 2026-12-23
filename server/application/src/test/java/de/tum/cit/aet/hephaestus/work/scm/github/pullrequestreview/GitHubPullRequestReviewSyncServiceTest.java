@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -43,7 +44,7 @@ class GitHubPullRequestReviewSyncServiceTest extends BaseUnitTest {
     /** One review on the page has more comments than its first page, and the read of the rest fails. */
     @Test
     void shouldNotReportTheReviewsReadWholeWhenAReviewsCommentsWereNotAllRead() {
-        lenient().when(clients.forScope(SCOPE)).thenReturn(client);
+        lenient().when(clients.forScope(eq(SCOPE), any())).thenReturn(client);
         lenient().when(clients.getRateLimitRemaining(SCOPE)).thenReturn(5000);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
         stub("GetPullRequestReviews", "repository.pullRequest.reviews", GHPullRequestReviewConnection.class, page());
@@ -68,7 +69,7 @@ class GitHubPullRequestReviewSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldStopReviewPagingWithoutDeletingDataWhenGitHubReportsANativeMissingParent() {
-        when(clients.forScope(SCOPE)).thenReturn(client);
+        when(clients.forScope(eq(SCOPE), any())).thenReturn(client);
         lenient().when(clients.getRateLimitRemaining(SCOPE)).thenReturn(5000);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
         var spec = mock(RequestSpec.class);

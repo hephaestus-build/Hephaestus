@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.spi;
 
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
-import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -11,10 +10,11 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
 
-/** Reads GraphQL marker pages and fails closed on a partial response or a cursor loop. */
+/**
+ * Reads GraphQL marker pages and fails closed on a partial response or a cursor loop. The client of the caller ends each
+ * request in its own time.
+ */
 public final class WorkMarkerPages {
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
-
     private WorkMarkerPages() {}
 
     public static void pages(
@@ -47,7 +47,7 @@ public final class WorkMarkerPages {
             @Nullable String cursor) {
         var request = client.document(document).variables(variables);
         if (cursor != null) request.variable(cursorField, cursor);
-        var response = request.execute().block(REQUEST_TIMEOUT);
+        var response = request.execute().block();
         if (response == null || !response.isValid() || !response.getErrors().isEmpty())
             throw new ReadFailure("incomplete-page");
         return response;

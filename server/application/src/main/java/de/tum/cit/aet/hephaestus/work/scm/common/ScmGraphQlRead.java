@@ -20,19 +20,11 @@ public final class ScmGraphQlRead {
                 instanceof ProviderReply.Throttled;
     }
 
-    /** For a client that ends each read in its own time. */
+    /** The client ends each attempt in its own time. The wait for a limit is not a part of that time. */
     public static @Nullable ClientGraphQlResponse execute(GraphQlClient.RequestSpec request) {
-        return execute(Mono.defer(request::execute), null);
-    }
-
-    public static @Nullable ClientGraphQlResponse execute(GraphQlClient.RequestSpec request, Duration timeout) {
-        return execute(Mono.defer(request::execute), timeout);
-    }
-
-    public static @Nullable ClientGraphQlResponse execute(
-            Mono<ClientGraphQlResponse> read, @Nullable Duration timeout) {
+        Mono<ClientGraphQlResponse> read = Mono.defer(request::execute);
         try {
-            return attempt(read, timeout);
+            return attempt(read);
         } catch (ProviderReply.ThrottleException throttle) {
             Duration wait = Duration.between(Instant.now(), throttle.until());
             if (wait.compareTo(INLINE_WAIT) > 0) throw throttle;
@@ -45,13 +37,12 @@ public final class ScmGraphQlRead {
             }
         }
         // One replay only. A second refusal leaves the new deadline in the credential's throttle.
-        return attempt(read, timeout);
+        return attempt(read);
     }
 
-    private static @Nullable ClientGraphQlResponse attempt(
-            Mono<ClientGraphQlResponse> read, @Nullable Duration timeout) {
+    private static @Nullable ClientGraphQlResponse attempt(Mono<ClientGraphQlResponse> read) {
         try {
-            return timeout == null ? read.block() : read.block(timeout);
+            return read.block();
         } catch (RuntimeException failure) {
             var throttle = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
             if (throttle != null) throw throttle;

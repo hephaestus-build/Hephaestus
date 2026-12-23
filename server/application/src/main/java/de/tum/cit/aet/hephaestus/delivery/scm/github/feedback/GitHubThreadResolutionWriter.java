@@ -51,10 +51,10 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
     public @Nullable String actor(FeedbackTarget target) {
         try {
             var response = gitHubProvider
-                    .forScope(target.item().workspaceId())
+                    .forScope(target.item().workspaceId(), GRAPHQL_TIMEOUT)
                     .document("query FeedbackThreadActor{viewer{databaseId}}")
                     .execute()
-                    .block(GRAPHQL_TIMEOUT);
+                    .block();
             if (response == null || !response.getErrors().isEmpty()) return null;
             Object id = response.field("viewer.databaseId").getValue();
             return id instanceof Number number && number.longValue() > 0 ? Long.toString(number.longValue()) : null;
@@ -106,13 +106,13 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
             String field = resolved ? "resolveReviewThread" : "unresolveReviewThread";
             var write = new GraphQlWrite(egressGuard);
             var request = gitHubProvider
-                    .forWrites(workspaceId, write)
+                    .forWrites(workspaceId, GRAPHQL_TIMEOUT, write)
                     .document(
                             resolved
                                     ? "mutation ResolveFeedbackThread($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}"
                                     : "mutation ReopenFeedbackThread($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}")
                     .variable("id", thread);
-            var written = write.send(request, GRAPHQL_TIMEOUT);
+            var written = write.send(request);
             if (written == null || !written.getErrors().isEmpty())
                 return ThreadChange.of(
                         copy.copyId(), ThreadChange.Outcome.TRANSIENT, "Provider did not confirm the thread state");
@@ -155,13 +155,13 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
 
     private @Nullable ClientGraphQlResponse readThread(long workspaceId, String thread) {
         return gitHubProvider
-                .forScope(workspaceId)
+                .forScope(workspaceId, GRAPHQL_TIMEOUT)
                 .document("query ReadFeedbackThread($id:ID!){node(id:$id){__typename ... on"
                         + " PullRequestReviewThread{id isResolved resolvedBy{databaseId}"
                         + " comments(first:100){totalCount nodes{id viewerDidAuthor}}}}}")
                 .variable("id", thread)
                 .execute()
-                .block(GRAPHQL_TIMEOUT);
+                .block();
     }
 
     /**

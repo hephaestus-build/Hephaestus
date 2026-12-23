@@ -65,12 +65,10 @@ public class GitHubBackfillRepair {
         try {
             var name = GitHubRepositoryNameParser.parse(repo.getNameWithOwner());
             if (name.isEmpty()) return target;
-            var response = ScmGraphQlRead.execute(
-                    clients.forScope(target.scopeId())
-                            .documentName("GetRepositoryPullRequestLatestUpdate")
-                            .variable("owner", name.get().owner())
-                            .variable("name", name.get().name()),
-                    properties.graphqlTimeout());
+            var response = ScmGraphQlRead.execute(clients.forScope(target.scopeId(), properties.graphqlTimeout())
+                    .documentName("GetRepositoryPullRequestLatestUpdate")
+                    .variable("owner", name.get().owner())
+                    .variable("name", name.get().name()));
             if (response == null || !response.isValid()) {
                 if (manual) throw new IllegalStateException("Provider coverage check returned no valid response");
                 return target;

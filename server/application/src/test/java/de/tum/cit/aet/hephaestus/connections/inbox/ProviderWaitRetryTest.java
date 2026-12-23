@@ -49,7 +49,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
@@ -94,15 +93,11 @@ class ProviderWaitRetryTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheEventWhenTheProviderDoesNotAnswerInTime() {
-        var client = HttpGraphQlClient.builder(WebClient.builder()
-                        .baseUrl("https://gitlab.example.com/api/graphql")
-                        .exchangeFunction(request -> Mono.never())
-                        .build())
-                .build();
+        var client = GitLabCallsFixture.answeredBy(1L, "https://gitlab.example.com", "token", request -> Mono.never())
+                .ofWorkspace(1L)
+                .graphQl(Duration.ofMillis(50), GitLabCallsFixture.NO_DOCUMENTS);
 
-        handler.handleFailure(
-                atTheBudget(),
-                failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"), Duration.ofMillis(50))));
+        handler.handleFailure(atTheBudget(), failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"))));
 
         assertRetriedWithoutCounting();
     }
@@ -220,7 +215,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
                                 .build()))
                 .ofWorkspace(1L)
                 .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS);
-        return failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"), Duration.ofSeconds(5)));
+        return failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }")));
     }
 
     private static Throwable failureOf(Runnable call) {

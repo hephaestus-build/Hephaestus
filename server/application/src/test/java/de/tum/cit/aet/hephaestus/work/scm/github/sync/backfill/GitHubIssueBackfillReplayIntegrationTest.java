@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -154,7 +156,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                             .body(body)
                             .build();
                 }));
-        when(clients.forScope(workspace.getId())).thenReturn(client);
+        when(clients.forScope(eq(workspace.getId()), any())).thenReturn(client);
 
         assertThat(service().backfillRepository(target, 1, BackfillPageObserver.NOOP))
                 .isTrue();

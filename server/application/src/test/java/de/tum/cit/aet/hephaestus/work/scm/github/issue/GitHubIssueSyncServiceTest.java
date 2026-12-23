@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -52,7 +53,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
         var clients = mock(GitHubGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(RequestSpec.class);
-        when(clients.forScope(42L)).thenReturn(client);
+        when(clients.forScope(eq(42L), any())).thenReturn(client);
         when(client.documentName("GetRepositoryIssues")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         var connection = new GHIssueConnection();

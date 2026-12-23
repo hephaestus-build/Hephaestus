@@ -120,12 +120,11 @@ public class GitHubOrganizationSyncService {
         String logScopeId = scopeId.toString();
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         try {
             ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                    client.documentName(GET_ORGANIZATION_DOCUMENT).variable("login", organizationLogin),
-                    syncProperties.graphqlTimeout());
+                    client.documentName(GET_ORGANIZATION_DOCUMENT).variable("login", organizationLogin));
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
@@ -270,15 +269,13 @@ public class GitHubOrganizationSyncService {
                 break;
             }
 
-            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                    client.documentName(GET_ORGANIZATION_MEMBERS_DOCUMENT)
-                            .variable("login", organization.getLogin())
-                            .variable(
-                                    "first",
-                                    adaptPageSize(
-                                            LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                            .variable("after", cursor),
-                    syncProperties.graphqlTimeout());
+            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                            GET_ORGANIZATION_MEMBERS_DOCUMENT)
+                    .variable("login", organization.getLogin())
+                    .variable(
+                            "first",
+                            adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                    .variable("after", cursor));
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);

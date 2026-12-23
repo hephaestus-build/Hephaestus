@@ -177,7 +177,7 @@ public class GitHubIssueCommentSyncService {
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         List<GHIssueComment> fetched = new ArrayList<>();
         boolean deletedFromGitHub = false;
@@ -208,18 +208,14 @@ public class GitHubIssueCommentSyncService {
             }
 
             try {
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(queryDocument)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable("number", issue.getNumber())
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                DEFAULT_PAGE_SIZE,
-                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(queryDocument)
+                        .variable("owner", ownerAndName.owner())
+                        .variable("name", ownerAndName.name())
+                        .variable("number", issue.getNumber())
+                        .variable(
+                                "first",
+                                adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (response == null || !response.isValid()) {
                     if (isNotFoundError(response, parentPath)) {

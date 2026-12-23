@@ -62,11 +62,11 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
                     .map(GitHubFeedbackCopyReader::nodeId)
                     .distinct()
                     .toList();
-            var response = provider.forScope(workspace)
+            var response = provider.forScope(workspace, GRAPHQL_TIMEOUT)
                     .documentName("GetOwnedFeedbackCopies")
                     .variable("ids", ids)
                     .execute()
-                    .block(GRAPHQL_TIMEOUT);
+                    .block();
             if (response == null || !response.getErrors().isEmpty()) return unavailable(copies);
             String viewer = response.field("viewer.login").getValue();
             Object payload = response.field("nodes").getValue();

@@ -77,8 +77,8 @@ class GitHubReadbackLiveTest {
                 String.valueOf(head.get("headRefOid")));
         var provider = mock(GitHubGraphQlClientProvider.class);
         when(provider.getRateLimitRemaining(anyLong())).thenReturn(5000);
-        when(provider.forScope(anyLong())).thenReturn(client);
-        when(provider.forWrites(anyLong(), any())).thenReturn(client);
+        when(provider.forScope(anyLong(), any())).thenReturn(client);
+        when(provider.forWrites(anyLong(), any(), any())).thenReturn(client);
         var nodeIds = mock(GitHubPrNodeIdResolver.class);
         when(nodeIds.resolve(1L, pr.owner(), pr.name(), pr.number())).thenReturn(String.valueOf(head.get("id")));
         var current = writer(provider, nodeIds, ScmFeedbackFixtures.formatter("readback"));

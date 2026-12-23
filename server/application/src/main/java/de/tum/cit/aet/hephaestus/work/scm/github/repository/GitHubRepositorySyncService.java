@@ -39,16 +39,12 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
-import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Scheduler;
-import reactor.core.scheduler.Schedulers;
 
 /**
  * Service for syncing GitHub repository metadata via GraphQL API.
@@ -75,10 +71,7 @@ public class GitHubRepositorySyncService {
     // Absent in a role without the workspace filter, and such a role syncs no workspace's repository.
     private final List<RepositoryScopeFilter> scopeFilters;
     private final List<SyncTargetProvider> syncTargets;
-    /** Counts the GitHub timeouts; a test passes a virtual clock, so no wall time decides its outcome. */
-    private final Scheduler timeouts;
 
-    @Autowired
     public GitHubRepositorySyncService(
             GitHubGraphQlClientProvider graphQlClientProvider,
             RepositoryObservationStore observations,
@@ -90,33 +83,6 @@ public class GitHubRepositorySyncService {
             SourceWrites sourceWrites,
             List<RepositoryScopeFilter> scopeFilters,
             List<SyncTargetProvider> syncTargets) {
-        this(
-                graphQlClientProvider,
-                observations,
-                organizationRepository,
-                syncProperties,
-                exceptionClassifier,
-                graphQlSyncHelper,
-                calls,
-                sourceWrites,
-                scopeFilters,
-                syncTargets,
-                Schedulers.parallel());
-    }
-
-    GitHubRepositorySyncService(
-            GitHubGraphQlClientProvider graphQlClientProvider,
-            RepositoryObservationStore observations,
-            OrganizationRepository organizationRepository,
-            GitHubSyncProperties syncProperties,
-            GitHubExceptionClassifier exceptionClassifier,
-            GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            GitHubCalls calls,
-            SourceWrites sourceWrites,
-            List<RepositoryScopeFilter> scopeFilters,
-            List<SyncTargetProvider> syncTargets,
-            Scheduler timeouts) {
-        this.timeouts = timeouts;
         this.scopeFilters = List.copyOf(scopeFilters);
         this.syncTargets = List.copyOf(syncTargets);
         this.calls = calls;
@@ -196,14 +162,10 @@ public class GitHubRepositorySyncService {
 
         try {
             SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
-                                    .variable("owner", repoOwner)
-                                    .variable("name", repoName)
-                                    .execute())
-                            .timeout(syncProperties.graphqlTimeout(), timeouts),
-                    syncProperties.graphqlTimeout());
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(QUERY_DOCUMENT)
+                    .variable("owner", repoOwner)
+                    .variable("name", repoName));
 
             if (response == null || !response.isValid() || !response.getErrors().isEmpty()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);

@@ -105,8 +105,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                 provider, resolver, guard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
         var client = mock(HttpGraphQlClient.class);
         lenient().when(provider.getRateLimitRemaining(1L)).thenReturn(5000);
-        lenient().when(provider.forScope(1L)).thenReturn(client);
-        lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
+        lenient().when(provider.forScope(eq(1L), any())).thenReturn(client);
+        lenient().when(provider.forWrites(eq(1L), any(), any())).thenReturn(client);
         lenient().when(resolver.resolve(1L, "owner", "repo", 42)).thenReturn("PR_42");
         lenient().when(client.documentName(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
@@ -135,8 +135,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         var replacement = note("revision", 10, "Corrected words");
         var copy = new CopyReceipt(replacement.copyId(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
         var client = mock(HttpGraphQlClient.class);
-        when(provider.forScope(1L)).thenReturn(client);
-        lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
+        when(provider.forScope(eq(1L), any())).thenReturn(client);
+        lenient().when(provider.forWrites(eq(1L), any(), any())).thenReturn(client);
         when(client.document(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
             var request = mock(GraphQlClient.RequestSpec.class);
@@ -184,7 +184,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     @Test
     void shouldSayThatALimitRefusedTheEdit() {
         var original = note("original", 10);
-        when(provider.forScope(1L))
+        when(provider.forScope(eq(1L), any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(GraphQlResponses.of(
                         Map.of(
                                 "node",
@@ -198,7 +198,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                                         "body",
                                         delivered("Old words", "original"))),
                         List.of()))));
-        when(provider.forWrites(eq(1L), any()))
+        when(provider.forWrites(eq(1L), any(), any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(new GraphQlTransportException(
                         "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)))));
         var replacement = note("revision", 10, "Corrected words");
@@ -214,7 +214,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     @CsvSource({"true, true, GONE", "false, true, GONE", "true, false, TRANSIENT", "false, false, TRANSIENT"})
     void shouldReportALineNoteGoneOnlyWhileItsPullRequestIsReadable(
             boolean error, boolean readable, CopyUpdateKind expected) {
-        when(provider.forScope(1L)).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(provider.forScope(eq(1L), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             if (request.document().equals("GetPullRequestNodeId"))
                 return Mono.just(GraphQlResponses.of(
                         readable ? Map.of("repository", Map.of("pullRequest", Map.of("id", "PR_42"))) : Map.of(),

@@ -444,9 +444,9 @@ public class CommitAuthorEnrichmentService {
         int retryAttempt = 0;
         while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
             try {
-                var client = graphQlClientProvider.forScope(scopeId);
+                var client = graphQlClientProvider.forScope(scopeId, GRAPHQL_TIMEOUT);
                 ClientGraphQlResponse response =
-                        client.document(queryString).execute().block(GRAPHQL_TIMEOUT);
+                        client.document(queryString).execute().block();
 
                 // Classify GraphQL errors
                 if (response == null || !response.isValid()) {
@@ -557,8 +557,8 @@ public class CommitAuthorEnrichmentService {
             List<String> batch,
             Map<String, List<CommitActor>> actors) {
         var exchange = new ProviderReply.Exchange();
-        var client = graphQlClientProvider.forConnection(scopeId, connection, exchange);
-        var response = client.document(queryString).execute().block(GRAPHQL_TIMEOUT);
+        var client = graphQlClientProvider.forConnection(scopeId, connection, GRAPHQL_TIMEOUT, exchange);
+        var response = client.document(queryString).execute().block();
         if (response == null) {
             return new ProviderReply.Failed("no response");
         }

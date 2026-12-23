@@ -162,7 +162,7 @@ public class GitHubCollaboratorSyncService {
         List<ListedCollaborator> fetched = new ArrayList<>();
         Set<Long> distinctReaders = new HashSet<>();
         try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
             int edgesReceived = 0;
             int reportedTotalCount = -1;
             String cursor = null;
@@ -182,16 +182,14 @@ public class GitHubCollaboratorSyncService {
                             grant, CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "pageLimit");
                 }
 
-                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                        client.documentName(GET_COLLABORATORS_DOCUMENT)
-                                .variable("owner", owner)
-                                .variable("name", name)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                                GET_COLLABORATORS_DOCUMENT)
+                        .variable("owner", owner)
+                        .variable("name", name)
+                        .variable(
+                                "first",
+                                adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 // A valid response can still carry field errors, such as a rate limit or a refused repository.
                 if (graphQlResponse == null

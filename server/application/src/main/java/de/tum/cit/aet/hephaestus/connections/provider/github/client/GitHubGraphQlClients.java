@@ -31,6 +31,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 import reactor.netty.http.client.HttpClient;
+import reactor.netty.http.client.HttpClientRequest;
 import reactor.netty.resources.ConnectionProvider;
 
 /** GitHub's GraphQL API behind the same credentials, limits and repeats as its REST API. */
@@ -39,11 +40,8 @@ class GitHubGraphQlClients {
     /** A page of pull requests with their reviews is larger than the default of 256 KB. */
     private static final int MAX_BUFFER_SIZE = 16 * 1024 * 1024;
 
-    /** Longer than the longest time that a caller gives a call, so that this never ends one. */
-    private static final Duration RESPONSE_TIMEOUT = Duration.ofSeconds(150);
-
-    /** One attempt on its way: the token that it carries, and what the transport sees of the answer. */
-    private record Attempt(String token, ProviderReply.Exchange answer) {
+    /** One attempt on its way: the token and the time that it has, and what the transport sees of the answer. */
+    private record Attempt(String token, Duration left, ProviderReply.Exchange answer) {
         /** Without the token, because this text can reach a log line. */
         @Override
         public String toString() {
@@ -98,9 +96,7 @@ class GitHubGraphQlClients {
                 .evictInBackground(Duration.ofSeconds(60))
                 .lifo()
                 .build();
-        return HttpClient.create(pool)
-                .resolver(DefaultAddressResolverGroup.INSTANCE)
-                .responseTimeout(RESPONSE_TIMEOUT);
+        return HttpClient.create(pool).resolver(DefaultAddressResolverGroup.INSTANCE);
     }
 
     /** Fails for a request without an attempt, so that none leaves without a credential. */
@@ -109,6 +105,11 @@ class GitHubGraphQlClients {
             Attempt attempt = context.get(Attempt.class);
             var withToken = ClientRequest.from(request)
                     .headers(headers -> headers.setBearerAuth(attempt.token()))
+                    // The caller knows how long its call may take, so the transport has no time of its own.
+                    .httpRequest(sent -> {
+                        HttpClientRequest onTheWire = sent.getNativeRequest();
+                        onTheWire.responseTimeout(attempt.left());
+                    })
                     .build();
             return next.exchange(withToken)
                     .doOnNext(response -> attempt.answer()
@@ -155,15 +156,17 @@ class GitHubGraphQlClients {
             return reads.readAsync("GitHub GraphQL", longest, left -> {
                 Instant end = Instant.now().plus(left);
                 var first = usable(credential, left);
-                return exchange(first, given, request, chain).onErrorResume(failure -> {
+                return exchange(first, left, given, request, chain).onErrorResume(failure -> {
                     // GitHub can end an installation token early. A second refusal is about more than the token.
                     if (!isUnauthorized(failure)
                             || first.installationId() == null
                             || !renewed.compareAndSet(false, true)) {
                         return Mono.error(failure);
                     }
-                    return Mono.defer(() -> exchange(
-                                    usable(credential, Duration.between(Instant.now(), end)), given, request, chain))
+                    return Mono.defer(() -> {
+                                var rest = Duration.between(Instant.now(), end);
+                                return exchange(usable(credential, rest), rest, given, request, chain);
+                            })
                             .subscribeOn(Schedulers.boundedElastic());
                 });
             });
@@ -182,7 +185,7 @@ class GitHubGraphQlClients {
             if (guard == null) throw new IllegalStateException("The client may only read: operation=" + operation);
             var current = usable(credential, longest);
             guard.requireAllowed(operation);
-            return exchange(current, null, request, chain).timeout(longest);
+            return exchange(current, longest, null, request, chain).timeout(longest);
         });
     }
 
@@ -194,13 +197,14 @@ class GitHubGraphQlClients {
 
     private Mono<ClientGraphQlResponse> exchange(
             GitHubCredential credential,
+            Duration left,
             ProviderReply.@Nullable Exchange given,
             ClientGraphQlRequest request,
             Chain chain) {
         var answer = given != null ? given : new ProviderReply.Exchange();
         Instant askedAt = limits.now();
         return chain.next(request)
-                .contextWrite(context -> context.put(Attempt.class, new Attempt(credential.token(), answer)))
+                .contextWrite(context -> context.put(Attempt.class, new Attempt(credential.token(), left, answer)))
                 .onErrorResume(failure -> {
                     var refusal = ProviderReply.refusalOf(failure);
                     if (refusal == null) return Mono.error(failure);

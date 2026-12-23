@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
@@ -36,12 +37,10 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.SocketTimeoutException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import org.junit.jupiter.api.AfterEach;
@@ -65,8 +64,6 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Scheduler;
-import reactor.test.scheduler.VirtualTimeScheduler;
 
 class GitHubRepositorySyncServiceTest extends BaseUnitTest {
     private static ReadersRead unmonitoredRead() {
@@ -107,8 +104,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 GitHubCallsFixture.over(github, "test-token"),
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 List.of(),
-                List.of(),
-                VirtualTimeScheduler.create());
+                List.of());
     }
 
     @ParameterizedTest
@@ -316,7 +312,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         var webClient =
                 WebClient.builder().baseUrl(upstream.url("/graphql").toString()).build();
         var clients = mock(GitHubGraphQlClientProvider.class);
-        when(clients.forScope(7L))
+        when(clients.forScope(eq(7L), any()))
                 .thenReturn(HttpGraphQlClient.builder(webClient)
                         .codecConfigurer(codecs -> {
                             var mapper = GitHubGraphQlTestMapper.create();
@@ -342,19 +338,16 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 mock(GitHubCalls.class),
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 filters,
-                targets,
-                VirtualTimeScheduler.create());
+                targets);
     }
 
-    /** The timeout counts on {@code timeouts}: a virtual clock fires it only when a test advances it. */
     private static GitHubRepositorySyncService syncService(
             GitHubGraphQlClientProvider clients,
             GitHubGraphQlSyncCoordinator coordinator,
             RepositoryObservationStore repositories,
-            OrganizationRepository organizations,
-            Scheduler timeouts) {
+            OrganizationRepository organizations) {
         var properties = mock(GitHubSyncProperties.class);
-        lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
+        lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofMillis(100));
         return new GitHubRepositorySyncService(
                 clients,
                 repositories,
@@ -365,21 +358,20 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 mock(GitHubCalls.class),
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 List.of(),
-                List.of(),
-                timeouts);
+                List.of());
     }
 
     @Test
     void shouldRetryAFailureOutsideTheResponseAsItsPolicySaysThenSkipTheRound() {
         var clients = mock(GitHubGraphQlClientProvider.class);
-        when(clients.forScope(7L))
+        when(clients.forScope(eq(7L), any()))
                 .thenThrow(new UncheckedIOException(new SocketTimeoutException("installation token request")));
         var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
         // The policy, not this test, owns the backoff: it allows two retries and then gives up.
         when(coordinator.handleGraphQlClassification(any())).thenReturn(true, true, false);
         var repositories = mock(RepositoryObservationStore.class);
         var organizations = mock(OrganizationRepository.class);
-        var service = syncService(clients, coordinator, repositories, organizations, VirtualTimeScheduler.create());
+        var service = syncService(clients, coordinator, repositories, organizations);
 
         assertThat(service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()))
                 .isEmpty();
@@ -392,37 +384,26 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         assertThat(asked.getAllValues())
                 .extracting(context -> context.classification().category())
                 .containsOnly(GitHubExceptionClassifier.Category.UNAVAILABLE);
-        verify(clients, times(3)).forScope(7L);
+        verify(clients, times(3)).forScope(eq(7L), any());
         verifyNoInteractions(repositories, organizations);
     }
 
     @Test
-    void shouldTreatAGitHubThatDoesNotAnswerWithinTheTimeoutAsUnavailable() throws Exception {
-        var requested = new CountDownLatch(1);
-        var webClient = WebClient.builder()
-                .exchangeFunction(request -> {
-                    requested.countDown();
-                    return Mono.never();
-                })
-                .build();
-        var clients = mock(GitHubGraphQlClientProvider.class);
-        when(clients.forScope(7L))
-                .thenReturn(HttpGraphQlClient.builder(webClient)
-                        .documentSource(new ResourceDocumentSource(new ClassPathResource("graphql/github/operations/")))
-                        .build());
+    void shouldTreatAGitHubThatDoesNotAnswerInTimeAsUnavailable() {
+        var clients = new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
+                WebClient.builder().exchangeFunction(request -> Mono.never()),
+                "token",
+                new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()),
+                new SimpleMeterRegistry(),
+                Clock.systemUTC()));
         var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
         var repositories = mock(RepositoryObservationStore.class);
         var organizations = mock(OrganizationRepository.class);
-        var clock = VirtualTimeScheduler.create();
-        var service = syncService(clients, coordinator, repositories, organizations, clock);
+        var service = syncService(clients, coordinator, repositories, organizations);
 
-        var synced = CompletableFuture.supplyAsync(
-                () -> service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()));
-        // The exchange is under way: only the virtual clock can end it now. The waits keep a broken test from hanging.
-        assertThat(requested.await(1, TimeUnit.MINUTES)).isTrue();
-        clock.advanceTimeBy(Duration.ofSeconds(2));
+        assertThat(service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()))
+                .isEmpty();
 
-        assertThat(synced.get(1, TimeUnit.MINUTES)).isEmpty();
         var asked = ArgumentCaptor.forClass(GraphQlClassificationContext.class);
         verify(coordinator).handleGraphQlClassification(asked.capture());
         assertThat(asked.getValue().classification().category())
@@ -471,13 +452,12 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
     @Test
     void shouldNotReportARepositoryAsLostWhileTheInstallationIsSuspended() {
         var clients = mock(GitHubGraphQlClientProvider.class);
-        when(clients.forScope(7L)).thenThrow(new InstallationSuspendedException(9L));
+        when(clients.forScope(eq(7L), any())).thenThrow(new InstallationSuspendedException(9L));
         var service = syncService(
                 clients,
                 mock(GitHubGraphQlSyncCoordinator.class),
                 mock(RepositoryObservationStore.class),
-                mock(OrganizationRepository.class),
-                VirtualTimeScheduler.create());
+                mock(OrganizationRepository.class));
 
         assertThat(service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
                 .isEmpty();

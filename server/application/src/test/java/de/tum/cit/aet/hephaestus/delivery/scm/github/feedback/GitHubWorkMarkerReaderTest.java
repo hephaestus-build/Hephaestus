@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -32,7 +34,7 @@ class GitHubWorkMarkerReaderTest {
         var github = mock(GitHubGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
-        when(github.afterRestore(9L, connection.fencingToken())).thenReturn(client);
+        when(github.afterRestore(eq(9L), eq(connection.fencingToken()), any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(request);
         when(request.variables(Map.<String, @Nullable Object>of("owner", "group", "name", "project", "number", 31)))
                 .thenReturn(request);
@@ -78,7 +80,7 @@ class GitHubWorkMarkerReaderTest {
         var github = mock(GitHubGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class, RETURNS_SELF);
-        when(github.afterRestore(9L, connection.fencingToken())).thenReturn(client);
+        when(github.afterRestore(eq(9L), eq(connection.fencingToken()), any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(request);
         when(request.execute())
                 .thenReturn(pullRequestPage("comments", List.of()))

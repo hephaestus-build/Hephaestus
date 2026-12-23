@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component;
 /**
  * The GraphQL client of {@link GitHubCalls} for a workspace, and when a sync slows down for GitHub's count. Only
  * {@link #forWrites} gives a client that may send a mutation.
+ *
+ * <p>{@code longest} ends each call of the client, with all its attempts. A caller sets no second time beside it.
  */
 @Component
 @RequiredArgsConstructor
@@ -27,37 +29,34 @@ public class GitHubGraphQlClientProvider {
 
     private static final int CRITICAL = 100;
 
-    /** Longer than every time that a caller here blocks for, so the caller's own time ends all attempts of a call. */
-    private static final Duration LONGEST = Duration.ofSeconds(135);
-
     private static final Duration LONGEST_PAUSE = Duration.ofMinutes(5);
 
     private final GitHubCalls gitHub;
 
     /** @throws IllegalStateException if the scope has no active GitHub connection with a usable credential */
-    public HttpGraphQlClient forScope(Long scopeId) {
-        return gitHub.ofWorkspace(scopeId).graphQl(LONGEST);
+    public HttpGraphQlClient forScope(Long scopeId, Duration longest) {
+        return gitHub.ofWorkspace(scopeId).graphQl(longest);
     }
 
-    /** As {@link #forScope(Long)}, for a caller that writes: a mutation asks {@code guard} first and is sent once. */
-    public HttpGraphQlClient forWrites(Long scopeId, ProviderWriteGuard guard) {
-        return gitHub.ofWorkspace(scopeId).graphQl(LONGEST, guard);
+    /** As {@link #forScope(Long, Duration)}, for a caller that writes: a mutation asks {@code guard} first and is sent once. */
+    public HttpGraphQlClient forWrites(Long scopeId, Duration longest, ProviderWriteGuard guard) {
+        return gitHub.ofWorkspace(scopeId).graphQl(longest, guard);
     }
 
-    /** As {@link #forScope(Long)}, for the connection that the caller has read already. */
-    public HttpGraphQlClient forConnection(long scopeId, ConnectionFencingToken connection) {
-        return gitHub.ofWorkspace(scopeId, connection).graphQl(LONGEST);
+    /** As {@link #forScope(Long, Duration)}, for the connection that the caller has read already. */
+    public HttpGraphQlClient forConnection(long scopeId, ConnectionFencingToken connection, Duration longest) {
+        return gitHub.ofWorkspace(scopeId, connection).graphQl(longest);
     }
 
-    /** As {@link #forConnection(long, ConnectionFencingToken)}. The caller decides about each limit. */
+    /** As {@link #forConnection(long, ConnectionFencingToken, Duration)}. The caller decides about each limit. */
     public HttpGraphQlClient forConnection(
-            long scopeId, ConnectionFencingToken connection, ProviderReply.Exchange answer) {
-        return gitHub.ofWorkspace(scopeId, connection).graphQl(LONGEST, answer);
+            long scopeId, ConnectionFencingToken connection, Duration longest, ProviderReply.Exchange answer) {
+        return gitHub.ofWorkspace(scopeId, connection).graphQl(longest, answer);
     }
 
     /** Reads for the check after a restore, which records no refusal of the credential. */
-    public HttpGraphQlClient afterRestore(long scopeId, ConnectionFencingToken connection) {
-        return gitHub.afterRestore(scopeId, connection).graphQl(LONGEST);
+    public HttpGraphQlClient afterRestore(long scopeId, ConnectionFencingToken connection, Duration longest) {
+        return gitHub.afterRestore(scopeId, connection).graphQl(longest);
     }
 
     /** Whether a sync must stop now, so that it does not spend the last calls of the scope. */

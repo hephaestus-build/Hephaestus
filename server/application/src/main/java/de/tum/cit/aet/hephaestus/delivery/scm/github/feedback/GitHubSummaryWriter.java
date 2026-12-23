@@ -104,11 +104,11 @@ public class GitHubSummaryWriter implements SummaryWriter {
                 body = reviewBody(targets, target, parseSubjectExternalId(subject), body);
             var write = new GraphQlWrite(egressGuard);
             var request = gitHubProvider
-                    .forWrites(scopeId, write)
+                    .forWrites(scopeId, GRAPHQL_TIMEOUT, write)
                     .documentName(review ? "UpdateFeedbackReview" : "UpdateIssueComment")
                     .variable("id", externalId)
                     .variable("body", body);
-            response = write.send(request, GRAPHQL_TIMEOUT);
+            response = write.send(request);
         } catch (OutboundEgressSuppressedException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -156,13 +156,13 @@ public class GitHubSummaryWriter implements SummaryWriter {
             long scopeId, String subject, String externalId, UUID copyId, List<String> errors) {
         try {
             var read = gitHubProvider
-                    .forScope(scopeId)
+                    .forScope(scopeId, GRAPHQL_TIMEOUT)
                     .document("query ReadSummaryAuthor($id:ID!){node(id:$id){__typename"
                             + " ... on PullRequestReview{id viewerDidAuthor viewerCanUpdate}"
                             + " ... on IssueComment{id viewerDidAuthor viewerCanUpdate}}}")
                     .variable("id", externalId)
                     .execute()
-                    .block(GRAPHQL_TIMEOUT);
+                    .block();
             if (read != null && nodeIds.commentGone(scopeId, subject, read))
                 return CopyUpdateReceipt.gone(copyId, "The summary no longer exists");
             if (read != null

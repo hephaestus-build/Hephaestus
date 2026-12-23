@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.subissue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -160,7 +162,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 "target", page(targetPath, nativeId + 1, nativeId + 5, 42),
                 "sibling", page(siblingPath, nativeId + 3, nativeId + 4, 99)));
         var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(workspace.getId())).thenReturn(client);
+        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client);
         var service = new GitHubSubIssueSyncService(
                 issues,
                 repositories,
@@ -257,7 +259,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         Map<String, String> pages = new HashMap<>();
         pages.put("target", page(path, nativeId + 1, nativeId + 2, 2));
         var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(workspace.getId())).thenReturn(client(pages));
+        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client(pages));
         var service = new GitHubSubIssueSyncService(
                 issues,
                 repositories,

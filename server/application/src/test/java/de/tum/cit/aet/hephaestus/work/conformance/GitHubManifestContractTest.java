@@ -57,7 +57,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
     @Override
     Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client) {
         var provider = mock(GitHubGraphQlClientProvider.class);
-        when(provider.forWrites(eq(WORKSPACE), any())).thenReturn(client);
+        when(provider.forWrites(eq(WORKSPACE), any(), any())).thenReturn(client);
         return new Summary(
                 GitHubCorrectionTestFixture.summaryWriter(provider, mock(OutboundEgressGuard.class), targets),
                 new SummaryHandle("PRR_prior", null));

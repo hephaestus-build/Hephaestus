@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -500,8 +499,7 @@ public class GitHubDeletionSweepService {
             SweptEntity entity,
             String safeNameWithOwner,
             @Nullable SyncExecutionHandle handle) {
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-        Duration timeout = syncProperties.graphqlTimeout();
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         Set<Integer> numbers = new LinkedHashSet<>();
         String cursor = null;
@@ -522,15 +520,13 @@ public class GitHubDeletionSweepService {
 
             ClientGraphQlResponse response;
             try {
-                response = ScmGraphQlRead.execute(
-                        client.documentName(entity.document)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable("first", SWEEP_PAGE_SIZE)
-                                .variable("after", cursor),
-                        timeout);
+                response = ScmGraphQlRead.execute(client.documentName(entity.document)
+                        .variable("owner", ownerAndName.owner())
+                        .variable("name", ownerAndName.name())
+                        .variable("first", SWEEP_PAGE_SIZE)
+                        .variable("after", cursor));
             } catch (RuntimeException e) {
-                // Includes an outage that the client's repeats did not pass, and the block() timeout. Whatever the
+                // Includes an outage that the client's repeats did not pass, and the end of its time. Whatever the
                 // cause, the set is short — refuse it.
                 log.warn(
                         "Deletion sweep listing failed: entity={}, repoName={}, page={}, message={}",

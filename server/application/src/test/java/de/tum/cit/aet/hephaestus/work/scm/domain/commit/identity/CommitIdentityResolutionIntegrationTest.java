@@ -366,12 +366,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     suppression);
         }
         var clients = mock(GitHubGraphQlClientProvider.class);
-        when(clients.forConnection(anyLong(), any(), any()))
+        when(clients.forConnection(anyLong(), any(), any(), any()))
                 .thenAnswer(call -> answeredAt(
                         endpoint,
                         // A limit that one case meets must not hold the next one.
                         gitHub.ofToken(UUID.randomUUID().toString())
-                                .graphQl(Duration.ofSeconds(30), call.<ProviderReply.Exchange>getArgument(2))));
+                                .graphQl(Duration.ofSeconds(30), call.<ProviderReply.Exchange>getArgument(3))));
         var users = mock(GitHubUserProcessor.class);
         var reader = new CommitAuthorEnrichmentService(
                 commits,

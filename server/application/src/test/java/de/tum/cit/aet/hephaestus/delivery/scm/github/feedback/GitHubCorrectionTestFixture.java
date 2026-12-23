@@ -18,8 +18,8 @@ public final class GitHubCorrectionTestFixture {
 
     public static LineNoteWriter writer(HttpGraphQlClient client) {
         var provider = mock(GitHubGraphQlClientProvider.class);
-        when(provider.forScope(1L)).thenReturn(client);
-        lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
+        when(provider.forScope(eq(1L), any())).thenReturn(client);
+        lenient().when(provider.forWrites(eq(1L), any(), any())).thenReturn(client);
         return new GitHubLineNoteWriter(
                 provider,
                 mock(GitHubPrNodeIdResolver.class),

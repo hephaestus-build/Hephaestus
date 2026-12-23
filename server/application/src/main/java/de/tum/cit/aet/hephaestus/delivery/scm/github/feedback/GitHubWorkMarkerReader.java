@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
+import java.time.Duration;
 import java.util.Map;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class GitHubWorkMarkerReader implements WorkMarkerReader {
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
     private static final String GITHUB_WORK = """
         query WorkDeliveryMarkerPage($owner: String!, $name: String!, $number: Int!, $after: String) {
             repository(owner: $owner, name: $name) {
@@ -65,7 +67,7 @@ class GitHubWorkMarkerReader implements WorkMarkerReader {
         var path = target.repositoryPath().split("/", -1);
         long repositoryId = target.repositoryId();
         if (path.length != 2) throw new ReadFailure("no-binding");
-        var client = github.afterRestore(workspaceId, connection.fencingToken());
+        var client = github.afterRestore(workspaceId, connection.fencingToken(), REQUEST_TIMEOUT);
         var variables = Map.<String, @Nullable Object>of("owner", path[0], "name", path[1], "number", target.number());
         String comments = GITHUB_WORK.formatted(
                 "... on Issue {" + GITHUB_COMMENTS + "} ... on PullRequest {" + GITHUB_COMMENTS + "}");

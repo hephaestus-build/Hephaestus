@@ -193,7 +193,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         // This prevents test pollution when async syncs mark installations as suspended
         gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
         // GitHub confirms the shared repository, at its mirror's id, to a token workspace.
-        when(gitHubClients.forConnection(anyLong(), any()))
+        when(gitHubClients.forConnection(anyLong(), any(), any()))
                 .thenReturn(HttpGraphQlClient.builder(WebClient.builder()
                                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
                                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)

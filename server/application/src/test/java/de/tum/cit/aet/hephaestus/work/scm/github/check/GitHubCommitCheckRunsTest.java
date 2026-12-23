@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -164,14 +165,14 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         when(request.execute())
                 .thenReturn(Mono.error(new GraphQlTransportException(
                         "fixture transport failure", new IOException(), mock(GraphQlRequest.class))));
-        when(clients.forScope(1L)).thenReturn(client);
+        when(clients.forScope(eq(1L), any())).thenReturn(client);
 
         assertNothingRead();
     }
 
     @Test
     void shouldReadNothingWhenGitHubNoLongerKnowsTheInstallation() {
-        when(clients.forScope(1L)).thenThrow(new InstallationNotFoundException(42L));
+        when(clients.forScope(eq(1L), any())).thenThrow(new InstallationNotFoundException(42L));
 
         assertNothingRead();
     }
@@ -179,7 +180,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource(RejectedInboxWrite.REFUSALS)
     void shouldPassOnAWriteTheInboxRefusedDuringTheRead(RuntimeException refused) {
-        when(clients.forScope(1L)).thenAnswer(call -> {
+        when(clients.forScope(eq(1L), any())).thenAnswer(call -> {
             DeliveryInbox.current().claim("credential");
             return mock(HttpGraphQlClient.class);
         });

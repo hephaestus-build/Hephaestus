@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCom
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -151,8 +150,7 @@ public class GitHubIssueSyncService {
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-        Duration timeout = syncProperties.graphqlTimeout();
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         OffsetDateTime sinceDateTime;
         if (lastSyncTimestamp != null) {
@@ -180,7 +178,7 @@ public class GitHubIssueSyncService {
         // incremental issue syncs returned 0 issues — wasting ~7,000 points per run.
         // This lightweight probe costs ~1 point and lets us skip the expensive query entirely.
         if (resumeCursor == null) {
-            int updatedCount = probeIssueCount(client, ownerAndName, sinceDateTime, timeout, safeNameWithOwner);
+            int updatedCount = probeIssueCount(client, ownerAndName, sinceDateTime, safeNameWithOwner);
             if (updatedCount == 0) {
                 log.info(
                         "Skipped issue sync: reason=noUpdatedIssues, repoName={}, since={}",
@@ -229,18 +227,15 @@ public class GitHubIssueSyncService {
 
                 SourceGrant pageGrant = sourceWrites.renewed(grant);
                 Instant observedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(QUERY_DOCUMENT)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                ISSUE_SYNC_PAGE_SIZE,
-                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor)
-                                .variable("since", sinceDateTime.toString()),
-                        timeout);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(QUERY_DOCUMENT)
+                        .variable("owner", ownerAndName.owner())
+                        .variable("name", ownerAndName.name())
+                        .variable(
+                                "first",
+                                adaptPageSize(
+                                        ISSUE_SYNC_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor)
+                        .variable("since", sinceDateTime.toString()));
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
@@ -515,7 +510,6 @@ public class GitHubIssueSyncService {
      * @param client           the GraphQL client
      * @param ownerAndName     the parsed repository owner and name
      * @param sinceDateTime    the timestamp to filter issues by (updatedAt >= since)
-     * @param timeout          the GraphQL request timeout
      * @param safeNameWithOwner sanitized repository name for logging
      * @return totalCount of matching issues, or -1 if the probe failed
      */
@@ -523,15 +517,12 @@ public class GitHubIssueSyncService {
             HttpGraphQlClient client,
             RepositoryOwnerAndName ownerAndName,
             OffsetDateTime sinceDateTime,
-            Duration timeout,
             String safeNameWithOwner) {
         try {
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    client.documentName("GetRepositoryIssueCount")
-                            .variable("owner", ownerAndName.owner())
-                            .variable("name", ownerAndName.name())
-                            .variable("since", sinceDateTime.toString()),
-                    timeout);
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName("GetRepositoryIssueCount")
+                    .variable("owner", ownerAndName.owner())
+                    .variable("name", ownerAndName.name())
+                    .variable("since", sinceDateTime.toString()));
 
             if (response == null || !response.isValid()) {
                 log.warn(

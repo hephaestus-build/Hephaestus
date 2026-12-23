@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -102,7 +103,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         created.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositories.save(created);
 
-        when(clients.forScope(SCOPE_ID)).thenReturn(client);
+        when(clients.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         var spec = mock(RequestSpec.class);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.execute()).thenAnswer(invocation -> {

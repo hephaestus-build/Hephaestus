@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -342,7 +344,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
         private Supplier<Object> githubListing(GraphQlReplay pages) {
             long scope = workspace.getId();
             var clients = mock(GitHubGraphQlClientProvider.class);
-            when(clients.forScope(scope))
+            when(clients.forScope(eq(scope), any()))
                     .thenReturn(pages.client(
                             context.getBean(GitHubCalls.class).ofToken("test").graphQl(Duration.ofSeconds(30))));
             when(clients.getRateLimitRemaining(scope)).thenReturn(5000);

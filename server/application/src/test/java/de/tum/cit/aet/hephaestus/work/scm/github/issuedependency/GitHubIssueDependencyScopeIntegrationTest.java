@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issuedependency;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -463,7 +465,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
                 .interceptor(route)
                 .build();
         var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(workspace.getId())).thenReturn(client);
+        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client);
         return new GitHubIssueDependencySyncService(
                 issues,
                 repositories,

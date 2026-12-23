@@ -137,7 +137,7 @@ public class GitHubPullRequestReviewSyncService {
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         int totalSynced = 0;
         int reviewsReceived = 0;
@@ -176,18 +176,14 @@ public class GitHubPullRequestReviewSyncService {
             try {
 
                 SourceGrant pageGrant = sourceWrites.renewed(grant);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(QUERY_DOCUMENT)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable("number", pullRequest.getNumber())
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                DEFAULT_PAGE_SIZE,
-                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(QUERY_DOCUMENT)
+                        .variable("owner", ownerAndName.owner())
+                        .variable("name", ownerAndName.name())
+                        .variable("number", pullRequest.getNumber())
+                        .variable(
+                                "first",
+                                adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (response == null || !response.isValid()) {
                     // Check if this is a NOT_FOUND error (PR deleted from GitHub)
@@ -472,15 +468,13 @@ public class GitHubPullRequestReviewSyncService {
 
             try {
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(REVIEW_COMMENTS_QUERY_DOCUMENT)
-                                .variable("reviewId", reviewId)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(
+                                REVIEW_COMMENTS_QUERY_DOCUMENT)
+                        .variable("reviewId", reviewId)
+                        .variable(
+                                "first",
+                                adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);

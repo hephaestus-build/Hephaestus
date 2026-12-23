@@ -87,13 +87,12 @@ public class GitHubCommitCheckRuns {
         if (name == null) return Optional.empty();
         try {
             Instant observedAt = Instant.now();
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    clients.forScope(scopeId)
+            ClientGraphQlResponse response =
+                    ScmGraphQlRead.execute(clients.forScope(scopeId, syncProperties.graphqlTimeout())
                             .documentName(QUERY_DOCUMENT)
                             .variable("owner", name.owner())
                             .variable("name", name.name())
-                            .variable("oid", sha),
-                    syncProperties.graphqlTimeout());
+                            .variable("oid", sha));
             if (response == null || !response.isValid() || !response.getErrors().isEmpty()) {
                 log.warn("Check run read got no whole answer: repoName={}, sha={}", sanitizeForLog(nameWithOwner), sha);
                 return Optional.empty();

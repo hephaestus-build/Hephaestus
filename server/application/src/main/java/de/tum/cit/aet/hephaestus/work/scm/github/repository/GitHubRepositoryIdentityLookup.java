@@ -52,7 +52,9 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup 
                         && source.authMode() == AuthMode.ACCESS_TOKEN
                         && source.isAt(CLIENT_ORIGIN)
                         && connections.hasToken(workspaceId, IntegrationKind.GITHUB))
-                .flatMap(source -> resolve(clients.forConnection(workspaceId, source.fencingToken()), fullPath));
+                .flatMap(source -> resolve(
+                        clients.forConnection(workspaceId, source.fencingToken(), syncProperties.graphqlTimeout()),
+                        fullPath));
     }
 
     private Optional<RepositoryIdentity> resolve(HttpGraphQlClient client, String fullPath) {
@@ -64,7 +66,7 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup 
                 .variable("owner", name.owner())
                 .variable("name", name.name())
                 .execute()
-                .block(syncProperties.graphqlTimeout());
+                .block();
         // A refusal, a repository the token cannot see and a partial answer all confirm nothing.
         if (response == null || !response.isValid() || !response.getErrors().isEmpty()) return Optional.empty();
         GHRepository repository = response.field("repository").toEntity(GHRepository.class);
