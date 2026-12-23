@@ -1034,7 +1034,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         subIssueSyncService = subIssues;
         Repository project = prepareProject();
         project.setVisibility(Repository.Visibility.PRIVATE);
-        var start = projectAdmission.capture(WORKSPACE_ID, project).orElseThrow();
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
         var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
         when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
                 .thenAnswer(invocation -> {

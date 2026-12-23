@@ -141,7 +141,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         var users = mock(GitLabUserService.class);
         var client = productionCodecClient(page(STUDENT));
         when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
-        var start = projectAdmission.capture(2L, project).orElseThrow();
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, 2L, project, 7L);
         GitLabAdmissionTestFixtures.renew(projectAdmission, start);
 
         var result = service(users).syncCollaboratorsForRepository(2L, project, start);

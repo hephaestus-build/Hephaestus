@@ -181,7 +181,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
         var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
         GitLabIssueDependencySyncService reading = serviceAnswering(issues, request -> {
             if (renewed.get() == null) {
-                var start = projectAdmission.capture(SCOPE_ID, repository).orElseThrow();
+                var start = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
                 renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
             }
             return links("[]");
