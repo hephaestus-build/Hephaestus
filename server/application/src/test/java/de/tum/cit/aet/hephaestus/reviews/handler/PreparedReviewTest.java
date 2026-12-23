@@ -101,6 +101,7 @@ class PreparedReviewTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheSupportedSummaryWhenTheNoteHasLostItsAnchor() {
+        noCitationsAdmitted();
         var trace = new FeedbackCompositionTrace(
                 List.of(
                         new CopySupport(FeedbackCopyKind.SUMMARY, 0, List.of(support)),
@@ -120,6 +121,7 @@ class PreparedReviewTest extends BaseUnitTest {
 
     @Test
     void shouldIgnoreAnUncomposedReceipt() {
+        noCitationsAdmitted();
         var skipped = new QuietDecision(List.of(support), QuietDecision.NOT_COMPOSED, List.of());
         stored(new PreparedReviewOnWork(
                 null, List.of(), new FeedbackCompositionTrace(List.of(), List.of(skipped), null, null)));
@@ -129,11 +131,17 @@ class PreparedReviewTest extends BaseUnitTest {
 
     @Test
     void shouldKeepADecisionToStayQuietEvenWithoutText() {
+        noCitationsAdmitted();
         var quiet = new QuietDecision(List.of(support), "BELOW_BAR", List.of());
         stored(new PreparedReviewOnWork(
                 null, List.of(), new FeedbackCompositionTrace(List.of(), List.of(quiet), null, null)));
 
         assertThat(admission.preparedReview(job).orElseThrow().withheld()).containsExactly(quiet);
+    }
+
+    private void noCitationsAdmitted() {
+        when(projection.admitted(job, List.of(), false))
+                .thenReturn(new AdmittedResultProjectionService.Admitted(List.of(), Set.of(), Map.of()));
     }
 
     private void stored(PreparedReviewOnWork review) {

@@ -133,7 +133,8 @@ public class FeedbackCompositionService {
             Read context,
             boolean publish) {
         if (!request.publicComposition() || request.editOf() == null) throw new AdmissionConflictException();
-        var drafts = drafts(job, request, admitted, context);
+        var drafts = FeedbackDraftBuilder.build(
+                job, request, admitted.rows(), admitted.publicResults(), context.support(), admitted.anchors());
         if (drafts.size() != 1) throw new AdmissionConflictException();
         var draft = drafts.getFirst().withCopiedPeople(context.copiedPeople());
         Long itemId = draft.itemId();
@@ -159,19 +160,14 @@ public class FeedbackCompositionService {
         return receipt;
     }
 
-    private static List<FeedbackDraft> drafts(
-            ReviewJob job, FeedbackPackage request, AdmittedResultProjectionService.Admitted admitted, Read context) {
-        return FeedbackDraftBuilder.build(
-                job, request, admitted.rows(), admitted.publicResults(), context.support(), admitted.anchors());
-    }
-
     private List<FeedbackDraft> checkedDrafts(
             ReviewJob job,
             FeedbackPackage request,
             AdmittedResultProjectionService.Admitted admitted,
             Read context,
             boolean publicAlreadyAccepted) {
-        var drafts = drafts(job, request, admitted, context);
+        var drafts = FeedbackDraftBuilder.build(
+                job, request, admitted.rows(), admitted.publicResults(), context.support(), admitted.anchors());
         boolean hasPublic = drafts.stream().anyMatch(draft -> draft.destination() == FeedbackDestination.ON_WORK);
         if (hasPublic && !request.publicComposition()) throw new AdmissionConflictException();
         if (request.publicComposition()
