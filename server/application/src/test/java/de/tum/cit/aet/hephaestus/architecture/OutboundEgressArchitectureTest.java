@@ -17,6 +17,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubUserTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
@@ -174,11 +175,12 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
                 .resideInAnyPackage(
-                        "..connections.provider.github.connection..",
                         "..connections.provider.github.credential..",
                         "..connections.provider.github.webhook..",
                         "..work.scm.github.app..",
                         "..connections.provider.slack..")
+                .orShould()
+                .haveFullyQualifiedName(GitHubUserTokens.class.getName())
                 .orShould()
                 .haveFullyQualifiedName(GitLabWebhookClient.class.getName())
                 .orShould()

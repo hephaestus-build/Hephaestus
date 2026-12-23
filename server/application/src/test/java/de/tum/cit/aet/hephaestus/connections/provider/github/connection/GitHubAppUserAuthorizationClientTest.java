@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -16,7 +17,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.client.RestClient;
 
 class GitHubAppUserAuthorizationClientTest extends BaseUnitTest {
 
@@ -62,6 +62,7 @@ class GitHubAppUserAuthorizationClientTest extends BaseUnitTest {
         respond(502, "bad gateway");
 
         assertThatThrownBy(() -> client.exchangeCode("code-1")).isInstanceOf(GitHubUserAuthorizationException.class);
+        assertThat(github.getRequestCount()).as("GitHub takes a code once").isOne();
     }
 
     @Test
@@ -126,7 +127,7 @@ class GitHubAppUserAuthorizationClientTest extends BaseUnitTest {
 
     @Test
     void shouldFailWhenGitHubCannotAnswerForTheMembership() {
-        respond(500, "{}");
+        for (int attempt = 0; attempt < 3; attempt++) respond(500, "{}");
 
         assertThatThrownBy(() -> client.ownsOrganization("ghu_user", "acme"))
                 .isInstanceOf(GitHubUserAuthorizationException.class);
@@ -140,12 +141,12 @@ class GitHubAppUserAuthorizationClientTest extends BaseUnitTest {
     }
 
     private GitHubAppUserAuthorizationClient client(@Nullable String clientId, @Nullable String clientSecret) {
-        String base = github.url("/").toString().replaceAll("/$", "");
+        String standIn = github.url("/").toString();
         return new GitHubAppUserAuthorizationClient(
-                new GitHubProperties(new GitHubProperties.App(1, null, null, null, clientId, clientSecret)),
-                base,
-                base,
-                RestClient.builder());
+                GitHubCallsFixture.userTokens(
+                        new GitHubProperties(new GitHubProperties.App(1, null, null, null, clientId, clientSecret)),
+                        standIn),
+                GitHubCallsFixture.over(GitHubCallsFixture.answeredBy(standIn), "no workspace asks here"));
     }
 
     private void respond(int status, String body) {

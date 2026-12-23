@@ -46,9 +46,18 @@ public final class GitHubCallsFixture {
 
     /** The client knows only GitHub's own address, so this sends its requests to the server at {@code standIn}. */
     public static WebClient.Builder answeredBy(String standIn) {
+        return answeredBy(standIn, GitHubRestApi.BASE_URL);
+    }
+
+    /** The exchange of a code at GitHub's website, answered by the server at {@code standIn}. */
+    public static GitHubUserTokens userTokens(GitHubProperties properties, String standIn) {
+        return new GitHubUserTokens(properties, answeredBy(standIn, "https://github.com"));
+    }
+
+    private static WebClient.Builder answeredBy(String standIn, String address) {
         return WebClient.builder()
                 .filter((request, next) -> next.exchange(ClientRequest.from(request)
-                        .url(URI.create(request.url().toString().replace(GitHubRestApi.BASE_URL + "/", standIn)))
+                        .url(URI.create(request.url().toString().replace(address + "/", standIn)))
                         .build()));
     }
 
