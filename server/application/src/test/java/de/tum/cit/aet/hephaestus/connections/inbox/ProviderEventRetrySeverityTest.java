@@ -44,7 +44,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
     void shouldLogOneErrorForARetrySequenceThatRunsOutOfAttempts() {
         doThrow(new IllegalStateException("handler defect")).when(handler).handle(any(), any());
 
-        List<ILoggingEvent> records = deliver(properties.poison().maxAttempts());
+        List<ILoggingEvent> records = deliver(properties.retry().maxAttempts());
 
         assertThat(records)
                 .filteredOn(record -> record.getLevel() == Level.ERROR)
@@ -63,7 +63,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
                 .when(handler)
                 .handle(any(), any());
 
-        List<ILoggingEvent> records = deliver(3 * properties.poison().maxAttempts());
+        List<ILoggingEvent> records = deliver(3 * properties.retry().maxAttempts());
 
         assertThat(records).noneMatch(record -> record.getLevel() == Level.ERROR);
         assertThat(records)

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.webhook;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
@@ -105,7 +105,7 @@ public class WebhookIngestPipeline {
 
     private Counter unverified(IntegrationKind kind) {
         return meterRegistry.counter(
-                ConnectionMetricNames.WEBHOOK_REJECTED, "provider", kind.path(), "reason", UNVERIFIED_REASON);
+                InboxMetricNames.WEBHOOK_REJECTED, "provider", kind.path(), "reason", UNVERIFIED_REASON);
     }
 
     /**
@@ -152,7 +152,7 @@ public class WebhookIngestPipeline {
             case VerificationResult.EarlierVersion() -> {
                 meterRegistry
                         .counter(
-                                ConnectionMetricNames.WEBHOOK_REJECTED,
+                                InboxMetricNames.WEBHOOK_REJECTED,
                                 "provider",
                                 kind.path(),
                                 "reason",
@@ -197,7 +197,7 @@ public class WebhookIngestPipeline {
             if (!holding.add(body.length * WebhookInFlightBudget.PUBLISH_HEAP_PER_BODY_BYTE)) {
                 String provider = kind.path();
                 meterRegistry
-                        .counter(ConnectionMetricNames.WEBHOOK_REJECTED, "provider", provider, "reason", BUSY_REASON)
+                        .counter(InboxMetricNames.WEBHOOK_REJECTED, "provider", provider, "reason", BUSY_REASON)
                         .increment();
                 return busy();
             }
@@ -232,11 +232,7 @@ public class WebhookIngestPipeline {
         } catch (IllegalArgumentException invalid) {
             meterRegistry
                     .counter(
-                            ConnectionMetricNames.WEBHOOK_REJECTED,
-                            "provider",
-                            kind.path(),
-                            "reason",
-                            "invalid-event-route")
+                            InboxMetricNames.WEBHOOK_REJECTED, "provider", kind.path(), "reason", "invalid-event-route")
                     .increment();
             log.info("Refused webhook route: kind={}, reason=invalid-event-route", kind);
             return problem(HttpStatus.BAD_REQUEST, "invalid-event-route");
@@ -249,7 +245,7 @@ public class WebhookIngestPipeline {
             reception = receiver.receive(kind, event, dedupId, content);
         } catch (DataAccessException | TransactionException e) {
             meterRegistry
-                    .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
+                    .counter(WebhookMetricNames.PUBLISH, "stream", provider, "outcome", "failure")
                     .increment();
             log.atError()
                     .addKeyValue("event.name", "webhook.publish.failed")
@@ -262,13 +258,13 @@ public class WebhookIngestPipeline {
         }
         if (reception instanceof Reception.Unread(String eventType)) {
             meterRegistry
-                    .counter(ConnectionMetricNames.WEBHOOK_UNHANDLED, "provider", provider, "event_type", eventType)
+                    .counter(WebhookMetricNames.UNHANDLED, "provider", provider, "event_type", eventType)
                     .increment();
             return accepted(verified, "dropped");
         }
         int stored = ((Reception.Stored) reception).events();
         meterRegistry
-                .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "success")
+                .counter(WebhookMetricNames.PUBLISH, "stream", provider, "outcome", "success")
                 .increment();
         if (stored == 0) {
             log.info("{} webhook added no event: dedupId={}", kind, sanitizeForLog(dedupId));
@@ -292,7 +288,7 @@ public class WebhookIngestPipeline {
     private ResponseEntity<?> invalidJson(IntegrationKind kind) {
         meterRegistry
                 .counter(
-                        ConnectionMetricNames.WEBHOOK_REJECTED,
+                        InboxMetricNames.WEBHOOK_REJECTED,
                         "provider",
                         kind.name().toLowerCase(Locale.ROOT),
                         "reason",

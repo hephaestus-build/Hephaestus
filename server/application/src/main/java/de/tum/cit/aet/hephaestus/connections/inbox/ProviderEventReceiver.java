@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -199,7 +198,7 @@ public class ProviderEventReceiver {
 
     private void rejected(String provider, String reason) {
         log.info("Webhook admission refused: provider={}, reason={}", provider, reason);
-        meters.counter(ConnectionMetricNames.WEBHOOK_REJECTED, "provider", provider, "reason", reason)
+        meters.counter(InboxMetricNames.WEBHOOK_REJECTED, "provider", provider, "reason", reason)
                 .increment();
     }
 

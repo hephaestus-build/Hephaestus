@@ -66,7 +66,7 @@ final class SlackTransport {
     static SlackConfig configOf(SlackProperties properties) {
         SlackConfig config = new SlackConfig();
         config.setHttpClientCallTimeoutMillis(Math.toIntExact(SlackCalls.LONGEST_CALL.toMillis()));
-        config.setMethodsEndpointUrlPrefix(properties.apiBase() + "/api/");
+        config.setMethodsEndpointUrlPrefix(properties.apiBaseUrl() + "/api/");
         // SDK statistics can issue auth.test before a method call. An admitted post must make only its own request.
         config.getMethodsConfig().setStatsEnabled(false);
         return config;

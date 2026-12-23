@@ -12,32 +12,32 @@ import org.springframework.boot.convert.DurationUnit;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * How the server handles the provider events in its inbox, bound to {@code hephaestus.integration.consumer}.
+ * How the server handles the provider events in its inbox, bound to {@code hephaestus.connections.inbox}.
  *
  * @param handlerTimeout Longest time that one provider event may take to handle. A handler that takes longer gives its
  *     event back, as a failed attempt that is retried and, after its attempts, kept as a dead letter. The default leaves
  *     room for the first fetch of a large repository (estimated).
- * @param claimers How many events one server handles at once, each of another scope. 0 claims none.
- * @param replayWindow How long a handled event stays, so a provider that sends it again finds it and it is not handled
+ * @param concurrency How many events one server handles at once, each of another scope. 0 claims none.
+ * @param handledRetention How long a handled event stays, so a provider that sends it again finds it and it is not handled
  *     twice.
- * @param deadRetention How long a dead letter stays for a replay.
- * @param poison The retry budget of a failed event.
+ * @param deadLetterRetention How long a dead letter stays for a replay.
+ * @param retry The retry budget of a failed event.
  */
 @Validated
-@ConfigurationProperties(prefix = "hephaestus.integration.consumer")
+@ConfigurationProperties(prefix = "hephaestus.connections.inbox")
 public record ProviderEventConsumerProperties(
         @DurationUnit(ChronoUnit.MINUTES) @DefaultValue("30m") @DurationMin(minutes = 1)
         Duration handlerTimeout,
 
-        @DefaultValue("8") @PositiveOrZero int claimers,
+        @DefaultValue("8") @PositiveOrZero int concurrency,
 
         @DurationUnit(ChronoUnit.DAYS) @DefaultValue("3d") @DurationMin(hours = 1)
-        Duration replayWindow,
+        Duration handledRetention,
 
         @DurationUnit(ChronoUnit.DAYS) @DefaultValue("30d") @DurationMin(days = 1)
-        Duration deadRetention,
+        Duration deadLetterRetention,
 
-        @DefaultValue @Valid Poison poison) {
+        @DefaultValue @Valid Retry retry) {
 
     /**
      * @param maxAttempts Attempts of an event whose failure is not known to be operational, before it becomes a dead
@@ -46,7 +46,7 @@ public record ProviderEventConsumerProperties(
      * @param maxDelay Longest wait between two attempts.
      * @param transientWindow Time from the first transient failure until the next such failure ends the event as a dead letter.
      */
-    public record Poison(
+    public record Retry(
             @DefaultValue("10") @Positive int maxAttempts,
 
             @DurationUnit(ChronoUnit.SECONDS) @DefaultValue("2s") @DurationMin(seconds = 1)

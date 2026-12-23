@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRequestType;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,7 +15,8 @@ class SlackConnectConfiguration {
 
     @Bean
     ConnectableTool slackTool(@Value("${hephaestus.integration.slack.enabled:false}") boolean turnedOn) {
-        return new ConnectableTool(IntegrationKind.SLACK, turnedOn);
+        return new ConnectableTool(
+                IntegrationKind.SLACK, turnedOn, Set.of("/webhooks/slack", "/webhooks/slack/interactivity"));
     }
 
     @Bean

@@ -49,7 +49,7 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
                 configured.conversationTurns(),
                 configured.reviewRequest(),
                 configured.syncTrigger(),
-                configured.gitlabPreflight(),
+                configured.gitlabTokenValidation(),
                 configured.mcpCall(),
                 configured.publicActivity(),
                 configured.publicUsage(),

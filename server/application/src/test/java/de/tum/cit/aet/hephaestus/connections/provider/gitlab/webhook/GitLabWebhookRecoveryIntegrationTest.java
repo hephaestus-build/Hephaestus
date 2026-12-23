@@ -447,7 +447,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** The URL that a release candidate gave this connection: its route names the owner and no webhook. */
     private String releaseCandidateUrl() {
-        return releaseCandidateUrl(Objects.requireNonNull(routing.secret()));
+        return releaseCandidateUrl(Objects.requireNonNull(routing.signingKey()));
     }
 
     private String releaseCandidateUrl(String secret) {

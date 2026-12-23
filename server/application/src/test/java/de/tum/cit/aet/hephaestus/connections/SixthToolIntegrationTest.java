@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -44,8 +42,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -73,23 +71,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.JsonNode;
 
 /**
  * A tool that no shared code knows connects with a pasted token, sends an event, refuses the token, asks for a wait,
- * disconnects and leaves nothing at its provider, through its own beans alone. Its enum value, its source namespace and the database checks that name each tool
- * are the edits that a new tool still needs outside its folder, and {@link TestTool} borrows them.
+ * disconnects and leaves nothing at its provider, through its own beans alone. Its enum value, its source
+ * namespace and the database checks that name each tool are the edits that a new tool still needs outside its folder, and
+ * {@link TestTool} borrows them.
  * {@link WithdrawnToolIntegrationTest} runs without the adapter.
- *
- * <p>The delivery enters at the controller, because {@code SecurityConfig} lists each open path.
  */
 @Import({TestTool.Stored.class, SixthToolIntegrationTest.Adapter.class})
 @WithAdminUser
@@ -99,7 +96,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TOKEN_PREFIX = "token-of-";
 
     @Autowired
-    private WebhookController webhooks;
+    private ApplicationContext context;
 
     @Autowired
     private ProviderEventConsumer consumer;
@@ -146,13 +143,12 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldStoreAndHandleOneEventOfTheNewToolForItsWorkspaceOnly() throws Exception {
+    void shouldStoreAndHandleOneEventOfTheNewToolForItsWorkspaceOnly() {
         var connected = connection(connect(workspace("sixth-a"), "team-a"));
         connect(workspace("sixth-b"), "team-b");
-        var delivery = post("/webhooks/figma").header("X-Sixth", "signed").content("{\"team\":\"team-a\"}");
 
-        deliver(delivery, 202);
-        deliver(delivery, 202);
+        deliver("signed", HttpStatus.ACCEPTED);
+        deliver("signed", HttpStatus.ACCEPTED);
 
         assertThat(jdbc.queryForList("SELECT workspace_id FROM provider_event WHERE provider = 'figma'", Long.class))
                 .as("one event for the workspace of the team, also when the tool sends it again")
@@ -166,21 +162,21 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldRefuseADeliveryThatTheNewToolDidNotSign() throws Exception {
+    void shouldRefuseADeliveryThatTheNewToolDidNotSign() {
         connect(workspace("sixth-a"), "team-a");
 
-        deliver(post("/webhooks/figma").content("{\"team\":\"team-a\"}"), 401);
+        deliver("forged", HttpStatus.UNAUTHORIZED);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event", Long.class))
                 .isZero();
     }
 
     @Test
-    void shouldReportATokenThatTheNewToolRefusesUntilAnAdminReplacesIt() throws Exception {
+    void shouldReportATokenThatTheNewToolRefusesUntilAnAdminReplacesIt() {
         var workspace = workspace("sixth-a");
         var connected = connect(workspace, "team-a");
         received.answers().add(new Answer.TokenRefused());
-        deliver(post("/webhooks/figma").header("X-Sixth", "signed").content("{\"team\":\"team-a\"}"), 202);
+        deliver("signed", HttpStatus.ACCEPTED);
 
         assertThat(consumer.claimAndHandle()).isTrue();
 
@@ -205,11 +201,11 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldHandleAnEventOnlyAfterTheTimeThatTheNewToolNames() throws Exception {
+    void shouldHandleAnEventOnlyAfterTheTimeThatTheNewToolNames() {
         connect(workspace("sixth-a"), "team-a");
         var until = Instant.now().plus(Duration.ofMinutes(10));
         received.answers().add(new Answer.WaitUntil(until));
-        deliver(post("/webhooks/figma").header("X-Sixth", "signed").content("{\"team\":\"team-a\"}"), 202);
+        deliver("signed", HttpStatus.ACCEPTED);
 
         assertThat(consumer.claimAndHandle()).isTrue();
 
@@ -227,7 +223,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldEraseTheDataOfTheNewToolAndStoreNoFurtherEventAfterADisconnect() throws Exception {
+    void shouldEraseTheDataOfTheNewToolAndStoreNoFurtherEventAfterADisconnect() {
         var connected = connection(connect(workspace("sixth-a"), "team-a"));
 
         lifecycle.disconnect(
@@ -244,7 +240,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(received.erased())
                 .extracting(WorkspaceConnectionRef::workspaceId)
                 .containsExactly(connected.getWorkspaceId());
-        deliver(post("/webhooks/figma").header("X-Sixth", "signed").content("{\"team\":\"team-a\"}"), 202);
+        deliver("signed", HttpStatus.ACCEPTED);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event", Long.class))
                 .isZero();
     }
@@ -283,8 +279,18 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOne();
     }
 
-    private void deliver(MockHttpServletRequestBuilder delivery, int expected) throws Exception {
-        MockMvcBuilders.standaloneSetup(webhooks).build().perform(delivery).andExpect(status().is(expected));
+    /** As the tool does it: over HTTP, without a session. */
+    private void deliver(String signature, HttpStatus expected) {
+        webTestClient
+                .post()
+                .uri(ApiWebTestClient.root(context, "/webhooks/figma"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Sixth", signature)
+                .bodyValue("{\"team\":\"team-a\"}")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(expected)
+                .expectBody(Void.class);
     }
 
     private Workspace workspace(String slug) {
@@ -375,7 +381,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         @Bean
         ConnectableTool sixthTool() {
-            return new ConnectableTool(TOOL, true);
+            return new ConnectableTool(TOOL, true, Set.of("/webhooks/figma"));
         }
 
         @Bean

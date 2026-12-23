@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { glob, readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
 
 import { judge, unsettable } from "./check-configuration-reference.ts";
@@ -14,12 +16,14 @@ import {
 	REFERENCE_PAGE,
 	REFERENCE_PARTS,
 	renderReference,
+	REPO_ROOT,
 	requiredVariables,
 	slug,
 	type ChartRow,
 	type Row,
 } from "./lib/configuration-reference.ts";
 import { applicationImage } from "./lib/deploy-topology.ts";
+import { oldSettingNames } from "./lib/renamed-settings.ts";
 
 /** The page and its parts as one text, as the check reads them. */
 const reference = (...args: Parameters<typeof renderReference>) =>
@@ -361,4 +365,24 @@ void test("two groups that would write one file stop the reference", () => {
 			),
 		/both write helm-network-policy\.mdx/u,
 	);
+});
+
+// The server refuses a value under an old name, so code that still reads the old name always gets its default.
+void test("no source of the server reads a setting under its old name", async () => {
+	const names = await oldSettingNames();
+	assert.ok(names.includes("WEBHOOK_SECRET") && names.includes("hephaestus.webhook.secret"));
+	const old = new RegExp(
+		`(?<![\\w.-])(?:${names.map((name) => RegExp.escape(name)).join("|")})(?![\\w-]|\\.\\w)`,
+		"gu",
+	);
+	const sources = path.join(REPO_ROOT, "server/application/src");
+	const found: string[] = [];
+	for await (const file of glob("**/*.{java,yml,json}", { cwd: sources })) {
+		if (path.basename(file).startsWith("RenamedSettingsEnvironmentPostProcessor")) {
+			continue;
+		}
+		const text = await readFile(path.join(sources, file), "utf8");
+		found.push(...[...text.matchAll(old)].map(([name]) => `${file}: ${name}`));
+	}
+	assert.deepEqual(found, []);
 });

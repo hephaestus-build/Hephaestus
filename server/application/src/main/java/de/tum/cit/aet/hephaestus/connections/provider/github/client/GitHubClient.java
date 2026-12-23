@@ -64,7 +64,7 @@ public class GitHubClient implements GitHubCalls {
 
     @Override
     public Optional<Access> ofThisServer() {
-        String token = publicData.authToken();
+        String token = publicData.token();
         return token == null || token.isBlank() ? Optional.empty() : Optional.of(ofToken(token));
     }
 

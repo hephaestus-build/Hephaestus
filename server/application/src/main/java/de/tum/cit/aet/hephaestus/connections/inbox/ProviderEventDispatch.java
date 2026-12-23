@@ -174,7 +174,7 @@ public class ProviderEventDispatch {
                 claimed.leaseEpoch(),
                 handler.key(),
                 claimed.event(),
-                properties.poison().isLastCountedAttempt(claimed.failures()),
+                properties.retry().isLastCountedAttempt(claimed.failures()),
                 new DispatchStatus());
         Context previous = CURRENT.get();
         CURRENT.set(context);

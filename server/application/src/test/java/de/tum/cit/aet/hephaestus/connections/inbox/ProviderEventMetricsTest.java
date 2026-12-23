@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -36,9 +35,8 @@ class ProviderEventMetricsTest extends BaseUnitTest {
     void shouldRecordHowLongAFirstAttemptWaitedInTheInbox() {
         metrics.received(stored(Duration.ofMinutes(7)), 1);
 
-        var lag = registry.get(ConnectionMetricNames.INTEGRATION_EVENT_LAG)
-                .tags("kind", "github")
-                .timer();
+        var lag =
+                registry.get(InboxMetricNames.EVENT_LAG).tags("kind", "github").timer();
         assertThat(lag.count()).isEqualTo(1);
         assertThat(lag.totalTime(TimeUnit.MINUTES)).isEqualTo(7);
     }
@@ -47,8 +45,7 @@ class ProviderEventMetricsTest extends BaseUnitTest {
     void shouldLeaveARetryOutOfTheWait() {
         metrics.received(stored(Duration.ofMinutes(7)), 2);
 
-        assertThat(registry.find(ConnectionMetricNames.INTEGRATION_EVENT_LAG).timer())
-                .isNull();
+        assertThat(registry.find(InboxMetricNames.EVENT_LAG).timer()).isNull();
     }
 
     @Test
@@ -56,7 +53,7 @@ class ProviderEventMetricsTest extends BaseUnitTest {
         metrics.handled(
                 new ProviderEvent("unknown", Map.of(), new byte[0], NOW), ProviderEventMetrics.Outcome.COMPLETED, 1);
 
-        assertThat(registry.get(ConnectionMetricNames.INTEGRATION_EVENT_PROCESS_DURATION)
+        assertThat(registry.get(InboxMetricNames.EVENT_PROCESS_DURATION)
                         .tags("kind", "unknown", "outcome", "completed")
                         .timer()
                         .count())

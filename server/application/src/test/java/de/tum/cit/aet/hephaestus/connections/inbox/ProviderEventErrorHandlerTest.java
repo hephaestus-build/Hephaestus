@@ -13,7 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -187,9 +186,7 @@ class ProviderEventErrorHandlerTest extends BaseUnitTest {
 
         verify(store).dead(1L, 1, badGateway.getClass().getName(), Duration.ZERO);
         verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
-        assertThat(registry.get(ConnectionMetricNames.INTEGRATION_INBOX_DEAD_LETTERS)
-                        .counter()
-                        .count())
+        assertThat(registry.get(InboxMetricNames.DEAD_LETTERS).counter().count())
                 .isEqualTo(1);
     }
 

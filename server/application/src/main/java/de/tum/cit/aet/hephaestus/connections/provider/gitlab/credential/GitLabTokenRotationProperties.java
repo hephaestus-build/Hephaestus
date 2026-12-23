@@ -10,16 +10,16 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *     report the expiring token without rotating it.
  * @param validityDays Lifetime in days of the new token that a GitLab token rotation requests. Must be at least 1.
  */
-@ConfigurationProperties(prefix = "hephaestus.webhook.token-rotation")
+@ConfigurationProperties(prefix = "hephaestus.integration.gitlab.access-token-rotation")
 public record GitLabTokenRotationProperties(
         @DefaultValue("7") int thresholdDays,
         @DefaultValue("90") int validityDays) {
     public GitLabTokenRotationProperties {
         if (thresholdDays < 0) {
-            throw new IllegalArgumentException("tokenRotation.thresholdDays must be >= 0, got: " + thresholdDays);
+            throw new IllegalArgumentException("threshold-days must be >= 0, got: " + thresholdDays);
         }
         if (validityDays < 1) {
-            throw new IllegalArgumentException("tokenRotation.validityDays must be >= 1, got: " + validityDays);
+            throw new IllegalArgumentException("validity-days must be >= 1, got: " + validityDays);
         }
     }
 }

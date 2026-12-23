@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.platform.web.PayloadSizeFilter;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -177,7 +177,7 @@ public class WebhookPayloadSizeFilter extends PayloadSizeFilter {
         rejectionCounters
                 .computeIfAbsent(
                         provider + ":" + reason,
-                        key -> Counter.builder(ConnectionMetricNames.WEBHOOK_REJECTED)
+                        key -> Counter.builder(InboxMetricNames.WEBHOOK_REJECTED)
                                 .tag("provider", provider)
                                 .tag("reason", reason)
                                 .register(meterRegistry))

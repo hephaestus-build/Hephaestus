@@ -130,7 +130,7 @@ class WebhookIngestionCannotFailSilentlyTest extends BaseUnitTest {
     @Test
     void theReplayWindowOutlastsTheGitHubRedeliveryLookBack() {
         // A delivery stored after GitHub stopped waiting failed there; the job redelivers it within its window.
-        assertThat(binder().bind("hephaestus.integration.consumer.replay-window", Duration.class)
+        assertThat(binder().bind("hephaestus.connections.inbox.handled-retention", Duration.class)
                         .get())
                 .as("a redelivery inside the window must find its stored event, not be stored again")
                 .isGreaterThan(GitHubWebhookRedelivery.RECOVERY_WINDOW);

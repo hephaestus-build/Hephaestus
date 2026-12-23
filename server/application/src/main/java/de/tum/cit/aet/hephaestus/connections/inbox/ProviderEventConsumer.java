@@ -98,7 +98,7 @@ public class ProviderEventConsumer {
             ApplicationEventPublisher events,
             Clock clock) {
         this.store = store;
-        this.slots = new ProviderEventClaimers.Slots(properties.claimers(), resolver);
+        this.slots = new ProviderEventClaimers.Slots(properties.concurrency(), resolver);
         this.resolver = resolver;
         this.providerEventInterceptors = providerEventInterceptors;
         this.inbox = inbox;
@@ -137,7 +137,7 @@ public class ProviderEventConsumer {
     @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
     public void reap() {
-        var reaped = store.reapExpired(properties.poison().maxAttempts());
+        var reaped = store.reapExpired(properties.retry().maxAttempts());
         if (!reaped.isEmpty()) {
             log.warn("Took back expired provider event leases: count={}", reaped.size());
             notifications.queued();
@@ -145,15 +145,15 @@ public class ProviderEventConsumer {
         }
     }
 
-    /** Deletes the handled events after the replay window and the dead letters after their retention. */
+    /** Deletes the handled events and the dead letters, each after its retention. */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
     @SchedulerLock(name = "provider-event-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Retention removes the ended events of every workspace")
     public void deleteEnded() {
         Instant now = clock.instant();
         try {
-            int deleted =
-                    store.deleteEnded(now.minus(properties.replayWindow()), now.minus(properties.deadRetention()));
+            int deleted = store.deleteEnded(
+                    now.minus(properties.handledRetention()), now.minus(properties.deadLetterRetention()));
             log.debug("Deleted ended provider events: count={}", deleted);
         } catch (RuntimeException failure) {
             metrics.retentionFailed();
@@ -339,7 +339,7 @@ public class ProviderEventConsumer {
             // Contention, not a handler fault, so it spends no poison budget. A lock cycle that PostgreSQL cannot see,
             // such as one thread that waits on its own other connection, recurs on every attempt: it warns once the
             // event has been claimed as often as a failing handler may fail.
-            boolean recurring = claimed.attempt() >= properties.poison().maxAttempts();
+            boolean recurring = claimed.attempt() >= properties.retry().maxAttempts();
             (recurring ? log.atWarn() : log.atDebug())
                     .addKeyValue("event.name", "integration.event.retry")
                     .addKeyValue("reason", "lock_contention")

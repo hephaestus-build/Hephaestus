@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
@@ -31,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.webhook.WebhookMetricNames;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -241,7 +241,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
 
         private double unhandled() {
             return meters
-                    .find(ConnectionMetricNames.WEBHOOK_UNHANDLED)
+                    .find(WebhookMetricNames.UNHANDLED)
                     .tag("provider", kind.name().toLowerCase(Locale.ROOT))
                     .counters()
                     .stream()
@@ -273,7 +273,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             if (kind == IntegrationKind.GITHUB) {
                 var mac = Mac.getInstance("HmacSHA256");
                 var secret = Objects.requireNonNull(
-                        context.getBean(GitHubWebhookProperties.class).secret());
+                        context.getBean(GitHubWebhookProperties.class).webhookSecret());
                 mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
                 String signature = HexFormat.of().formatHex(mac.doFinal(valid ? body : new byte[0]));
                 signed = post.uri(ApiWebTestClient.root(context, "/webhooks/github"))

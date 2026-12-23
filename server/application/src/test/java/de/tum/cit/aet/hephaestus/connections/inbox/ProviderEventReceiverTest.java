@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
@@ -88,7 +87,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
         assertThat(arrivals()).isEmpty();
         for (String reason : List.of("no-subscription", "connection-not-active")) {
-            assertThat(meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
+            assertThat(meters.get(InboxMetricNames.WEBHOOK_REJECTED)
                             .tags("provider", "gitlab", "reason", reason)
                             .counter()
                             .count())

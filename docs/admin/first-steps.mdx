@@ -73,7 +73,7 @@ A **GitHub App** reads the repositories, receives their webhooks, and posts feed
    On one host, run `export KUBECONFIG=~/hephaestus/kubeconfig` first:
 
    ```bash
-   kubectl --namespace hephaestus get secret hephaestus-app -o jsonpath='{.data.WEBHOOK_SECRET}' | base64 -d
+   kubectl --namespace hephaestus get secret hephaestus-app -o jsonpath='{.data.GITHUB_WEBHOOK_SECRET}' | base64 -d
    ```
 
 2. Create the GitHub App, as [GitHub App mode](./github-integration#github-app-mode) describes.

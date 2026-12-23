@@ -67,7 +67,7 @@ class EvaluationClockConfigurationTest {
             strings = {
                 "hephaestus.workspace.default.token",
                 "hephaestus.integration.slack.signing-secret",
-                "hephaestus.integration.slack.previous-signing-secret"
+                "hephaestus.integration.slack.signing-secret-previous"
             })
     void shouldRefuseToStartWhenAProviderCredentialIsConfigured(String key) {
         new ApplicationContextRunner()

@@ -105,7 +105,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                         "X-GitHub-Delivery",
                         id,
                         signatureHeader(),
-                        "sha256=" + hmac(Objects.requireNonNull(webhookProperties.secret()), body)),
+                        "sha256=" + hmac(Objects.requireNonNull(webhookProperties.webhookSecret()), body)),
                 body);
     }
 

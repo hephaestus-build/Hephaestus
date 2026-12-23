@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegi
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicUsageReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
@@ -26,6 +27,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -214,22 +216,20 @@ public class SecurityConfig {
      */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 4)
-    SecurityFilterChain ingressSecurityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain ingressSecurityFilterChain(HttpSecurity http, ObjectProvider<ConnectableTool> tools)
+            throws Exception {
         // Only paths whose auth lives at the controller / handshake layer go on this chain.
         // Prometheus has its own listener-restricted chain. Other actuator endpoints
         // (metrics, loggers, heapdump, …) fall through to the OAuth2 chain.
-        http.securityMatcher(
-                        "/actuator/health",
-                        "/actuator/health/**",
-                        "/actuator/info",
-                        "/livez",
-                        "/readyz",
-                        "/webhooks/github",
-                        "/webhooks/gitlab/connections/**",
-                        "/webhooks/slack",
-                        "/webhooks/slack/interactivity",
-                        "/webhooks/outline/**",
-                        ApiPath.of("/oauth/callback/**"))
+        var paths = new ArrayList<>(List.of(
+                "/actuator/health",
+                "/actuator/health/**",
+                "/actuator/info",
+                "/livez",
+                "/readyz",
+                ApiPath.of("/oauth/callback/**")));
+        tools.orderedStream().map(ConnectableTool::webhookPaths).forEach(paths::addAll);
+        http.securityMatcher(paths.toArray(String[]::new))
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
@@ -544,10 +544,11 @@ public class SecurityConfig {
             // ORIGINAL status is preserved. The error view carries no sensitive data.
             requests.requestMatchers("/error").permitAll();
             requests.requestMatchers(EMAIL_UNSUBSCRIBE_MATCHER).permitAll();
-            // NOTE: /webhooks/**, /api/oauth/callback/** and /actuator/health|info are
-            // claimed by higher-precedence chains and NEVER reach this fallback chain:
-            //   - /webhooks/** + /api/oauth/callback/**  → ingressSecurityFilterChain (the
-            //     highest-precedence chain that matches by path)
+            // NOTE: the webhook paths that the tools declare, /api/oauth/callback/** and
+            // /actuator/health|info are claimed by higher-precedence chains and NEVER reach this fallback chain:
+            //   - the webhook paths that the tools declare + /api/oauth/callback/**
+            //     → ingressSecurityFilterChain (the highest-precedence chain that matches by path).
+            //     Any other path below /webhooks/ reaches this chain and needs a sign-in.
             //   - the OAuth sign-in endpoints (OAuthLoginPaths) + /api/auth/login|error → AuthSecurityConfig
             // Spring dispatches to the FIRST matching SecurityFilterChain only, so permitAll rules for
             // those paths here would be dead code. Their controller-layer auth (HMAC, shared token,

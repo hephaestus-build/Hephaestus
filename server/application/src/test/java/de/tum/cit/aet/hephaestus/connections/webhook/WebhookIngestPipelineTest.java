@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Unread;
@@ -102,7 +102,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
             assertThat(refused.getHeaders().getFirst("Retry-After")).isEqualTo("30");
         }
         verify(publisher, never()).receive(any(), any(), any(), any());
-        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
+        assertThat(meters.get(InboxMetricNames.WEBHOOK_REJECTED)
                         .tag("reason", "busy")
                         .counter()
                         .count())
@@ -192,7 +192,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     }
 
     private static double rejected(MeterRegistry meters, String reason) {
-        return meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
+        return meters.get(InboxMetricNames.WEBHOOK_REJECTED)
                 .tags("provider", "github", "reason", reason)
                 .counter()
                 .count();
@@ -286,12 +286,12 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(response.getBody()).isEqualTo(Map.of("status", "dropped"));
-        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_UNHANDLED)
+        assertThat(meters.get(WebhookMetricNames.UNHANDLED)
                         .tags("provider", "github", "event_type", "star")
                         .counter()
                         .count())
                 .isEqualTo(1);
-        assertThat(meters.find(ConnectionMetricNames.WEBHOOK_PUBLISH).counter()).isNull();
+        assertThat(meters.find(WebhookMetricNames.PUBLISH).counter()).isNull();
     }
 
     @Test
@@ -317,7 +317,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         var response = handle(pipeline, IntegrationKind.GITHUB, body, headers());
 
         assertProblem(response, HttpStatus.BAD_REQUEST, "invalid-json");
-        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
+        assertThat(meters.get(InboxMetricNames.WEBHOOK_REJECTED)
                         .tags("provider", "github", "reason", "invalid-json")
                         .counter()
                         .count())
@@ -403,7 +403,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                 .contains("Signature check failed for kind=SLACK: "
                         + fault.apply("").getClass().getName())
                 .doesNotContain("canary");
-        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
+        assertThat(meters.get(InboxMetricNames.WEBHOOK_REJECTED)
                         .tags("provider", "slack", "reason", "unverified")
                         .counter()
                         .count())

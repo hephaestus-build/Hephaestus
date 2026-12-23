@@ -91,10 +91,10 @@ public class ConnectionUpkeep {
 
     /**
      * Looks at a token that was refused or never looked at. Then it registers what is missing: after a failed
-     * registration, a new routing key, or a change of the monitored projects. It asks a provider only about a connection
-     * whose check is due. While no public address is stored, it asks about the webhooks of each connection, because the
-     * first webhook that a provider reports decides the address ({@link InstanceWebhooks}). The first run comes after
-     * the first wait that {@link #checkAll} can have started.
+     * registration, a new signing key, or a change of the monitored projects. It asks a provider only about a
+     * connection whose check is due. While no public address is stored, it asks about the webhooks of each connection,
+     * because the first webhook that a provider reports decides the address ({@link InstanceWebhooks}). The first run
+     * comes after the first wait that {@link #checkAll} can have started.
      */
     @Scheduled(initialDelayString = "PT6M", fixedDelayString = "PT5M")
     @SchedulerLock(name = "connection-upkeep-missing", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")

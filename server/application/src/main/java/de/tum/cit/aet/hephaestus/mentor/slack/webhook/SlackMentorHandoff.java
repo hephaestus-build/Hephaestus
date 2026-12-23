@@ -76,8 +76,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
             MentorIngress mentor,
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentGate consent,
-            @Value("${hephaestus.integration.slack.conversation-ingest.enabled:true}")
-                    boolean conversationIngestEnabled) {
+            @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
         this.slack = slack;
         this.connections = connections;
         this.identities = identities;
