@@ -29,8 +29,10 @@ import org.springframework.stereotype.Component;
  * never commit and would quietly lose the write. Re-running re-reads the row at its current version and re-applies
  * the mutation; the mutations are pure functions of already-fetched payload, so a replay costs no extra API call.
  *
- * <p>An inbox delivery retries after a second conflict so its unfinished step cannot be marked complete.
- * A sync pass logs and skips that row; the next reconcile re-diffs and converges.
+ * <p>A document that loses twice raises the conflict: the delivery of that document is then tried again, and a sync
+ * pass, also one that a delivery started, tries the collection again at its end ({@link OutlineDocumentSyncService}).
+ * A conflict on the bookkeeping of a collection reaches only a delivery. A pass goes on without it, because the next
+ * pass writes it again.
  */
 @Component
 @ConditionalOnServerRole
@@ -49,37 +51,40 @@ public class OutlineMirrorWriter {
      * Upsert one mirrored document. See {@link OutlineMirrorTransactions#upsertDocument}.
      *
      * @return the written or previously committed snapshot, or {@code null} when the grant ended, that row was
-     *         erased, its collection is not registered, or a sync pass lost the optimistic-lock race twice
+     *         erased, or its collection is not registered
+     * @throws ObjectOptimisticLockingFailureException if the write lost the race twice, or could not take the lock twice
      */
     public @Nullable OutlineDocumentSnapshot upsertDocument(
             Grant grant, String documentId, @Nullable Instant sourceUpdatedAt, Consumer<OutlineDocument> mutator) {
-        return retryOnce(
-                () -> transactions.upsertDocument(grant, documentId, sourceUpdatedAt, mutator), "document", documentId);
+        return retryOnce(() -> transactions.upsertDocument(grant, documentId, sourceUpdatedAt, mutator), documentId);
     }
 
     /**
      * Update an existing mirrored document (tombstone / archive stamp). See
      * {@link OutlineMirrorTransactions#updateDocument}.
      *
-     * @return the snapshot of the written row, or {@code null} when the grant ended, the row was already gone or
-     *         the write lost the optimistic-lock race twice during a sync pass
+     * @return the snapshot of the written row, or {@code null} when the grant ended or the row was already gone
+     * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
     public @Nullable OutlineDocumentSnapshot updateDocument(
             Grant grant, String documentId, @Nullable Instant sourceUpdatedAt, Consumer<OutlineDocument> mutator) {
-        return retryOnce(
-                () -> transactions.updateDocument(grant, documentId, sourceUpdatedAt, mutator), "document", documentId);
+        return retryOnce(() -> transactions.updateDocument(grant, documentId, sourceUpdatedAt, mutator), documentId);
     }
 
     /** Update a registered collection's bookkeeping. See {@link OutlineMirrorTransactions#updateCollection}. */
     public void updateCollection(
             Grant grant, String collectionId, String purpose, Consumer<OutlineCollection> mutator) {
-        retryOnce(
-                () -> {
-                    transactions.updateCollection(grant, collectionId, purpose, mutator);
-                    return null;
-                },
-                "collection",
-                collectionId);
+        try {
+            retryOnce(
+                    () -> {
+                        transactions.updateCollection(grant, collectionId, purpose, mutator);
+                        return null;
+                    },
+                    collectionId);
+        } catch (ObjectOptimisticLockingFailureException stillContended) {
+            if (DeliveryInbox.current().isDispatching()) throw stillContended;
+            log.warn("outline.sync: collection {} lost the optimistic-lock retry too — skipping", collectionId);
+        }
     }
 
     public boolean evictBodies(Grant grant, List<Long> ids) {
@@ -93,24 +98,14 @@ public class OutlineMirrorWriter {
 
     /**
      * Runs {@code write} — one whole {@code REQUIRES_NEW} transaction — retrying it exactly once in a new
-     * transaction when a concurrent writer won the optimistic-lock race. Inbox deliveries propagate a
-     * second conflict; sync passes skip that row and continue with their remaining rows.
+     * transaction when a concurrent writer won the optimistic-lock race.
      */
-    private <T> @Nullable T retryOnce(Supplier<T> write, String kind, String identifier) {
+    private <T> @Nullable T retryOnce(Supplier<T> write, String identifier) {
         try {
             return write.get();
         } catch (ObjectOptimisticLockingFailureException conflict) {
-            log.debug("outline.sync: concurrent update racing {} {} — retrying once", kind, identifier);
-        }
-        try {
+            log.debug("outline.sync: concurrent update racing {} — retrying once", identifier);
             return write.get();
-        } catch (ObjectOptimisticLockingFailureException stillContended) {
-            if (DeliveryInbox.current().isDispatching()) throw stillContended;
-            log.warn(
-                    "outline.sync: {} {} lost the optimistic-lock retry too — skipping, the next reconcile fixes it",
-                    kind,
-                    identifier);
-            return null;
         }
     }
 }

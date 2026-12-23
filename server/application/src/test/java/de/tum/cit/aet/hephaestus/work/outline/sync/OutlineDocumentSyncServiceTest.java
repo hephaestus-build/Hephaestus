@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -9,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -1255,11 +1255,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         moved.setOutlineUpdatedAt(T1);
         inMirror(moved);
         if (!failEarlier) {
-            // The two failed transactions do not mutate the stored row.
+            // The failed transactions do not mutate the stored row.
             when(documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(WORKSPACE, CONNECTION, "moved"))
-                    .thenReturn(Optional.of(mirrored("moved")))
-                    .thenReturn(Optional.of(mirrored("moved")))
-                    .thenReturn(Optional.of(moved));
+                    .thenAnswer(call -> Optional.of(mirrored("moved")));
         }
         when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(false);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
@@ -1271,7 +1269,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         service(10).syncWorkspace(REF);
 
-        verify(locks, times(2)).tryShare(WORKSPACE, REF.connection());
+        // Two tries at once, and two more at the end of the pass.
+        verify(locks, times(4)).tryShare(WORKSPACE, REF.connection());
         verify(documentRepository, never()).saveAndFlush(any());
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(former.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
@@ -1388,7 +1387,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
-    void refreshDocument_optimisticLockConflict_bothAttemptsFail_logsAndSkipsWithoutThrowing() {
+    void refreshDocument_optimisticLockConflict_bothAttemptsFail_reachesTheInboxWhichTriesAgain() {
         OutlineDocument row = mirrored("doc-1");
         row.setId(99L);
         inMirror(row);
@@ -1397,9 +1396,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(documentRepository.saveAndFlush(any()))
                 .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, 99L));
 
-        // The second conflict must be swallowed (logged + skipped) — never escape and abort the caller.
-        assertThatCode(() -> service(10).refreshDocument(REF, "documents.update", "doc-1"))
-                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> service(10).refreshDocument(REF, "documents.update", "doc-1"))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
         verify(documentRepository, times(2)).saveAndFlush(any());
     }
@@ -1451,12 +1449,58 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         service(10).syncWorkspace(REF);
 
-        verify(locks, times(2)).tryShare(WORKSPACE, REF.connection());
+        // Two tries at once, and two more at the end of the pass.
+        verify(locks, times(4)).tryShare(WORKSPACE, REF.connection());
         verify(collectionRepository, never()).shareForWrite(anyLong(), anyLong(), anyString());
         verify(documentRepository, never()).saveAndFlush(any());
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
         assertThat(unseen.isDeleted()).isFalse();
+    }
+
+    /** The lock of a workspace or a connection is short. Without the second try the document waits for the next pass. */
+    @Test
+    void shouldStoreADocumentInTheSamePassWhenALockSkippedItFirst() {
+        var other = registerSecondCollection();
+        SyncExecutionHandle handle = mock(SyncExecutionHandle.class);
+        when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(false, false, true);
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of(meta("doc-1", T1)));
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B))
+                .thenReturn(List.of());
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# body");
+
+        service(10).syncWorkspace(REF, handle, SyncJobType.RECONCILIATION);
+
+        ArgumentCaptor<OutlineDocument> saved = ArgumentCaptor.forClass(OutlineDocument.class);
+        verify(documentRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getBodyMarkdown()).isEqualTo("# body");
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(other.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        var order = inOrder(outlineApiClient);
+        order.verify(outlineApiClient).listDocuments(SERVER_URL, "token", COLLECTION_ID);
+        order.verify(outlineApiClient).listDocuments(SERVER_URL, "token", COLLECTION_ID_B);
+        order.verify(outlineApiClient).listDocuments(SERVER_URL, "token", COLLECTION_ID);
+        // The job counts each collection once and says nothing about the first try.
+        verify(handle).progress(eq(1), eq(2), any());
+        verify(handle).progress(eq(2), eq(2), any());
+        verify(handle, never()).reportWarnings(any());
+    }
+
+    @Test
+    void shouldRemoveAVanishedDocumentInTheSamePassWhenItLostItsWriteFirst() {
+        var vanished = mirrored("vanished");
+        inMirror(vanished);
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of());
+        when(documentRepository.saveAndFlush(any()))
+                .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, 99L))
+                .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, 99L))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        service(10).syncWorkspace(REF);
+
+        verify(documentRepository, times(3)).saveAndFlush(vanished);
+        assertThat(vanished.isDeleted()).isTrue();
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
     }
 
     @Test

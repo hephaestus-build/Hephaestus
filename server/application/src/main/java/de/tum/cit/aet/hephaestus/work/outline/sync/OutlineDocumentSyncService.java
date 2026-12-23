@@ -36,10 +36,12 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -155,13 +157,7 @@ public class OutlineDocumentSyncService {
                     collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
             SyncPass pass = new SyncPass(properties.sync().exportBudget());
             Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
-            int synced = 0;
-            int total = collections.size();
-            int done = 0;
-            for (OutlineCollection collection : collections) {
-                if (handle != null && handle.isCancellationRequested()) {
-                    break;
-                }
+            int synced = syncCollections(handle, collections, cancelled, collection -> {
                 if (!live.containsKey(collection.getCollectionId())) {
                     // Visibility loss ≠ deletion: never tombstone documents we merely cannot see.
                     recordCollectionError(ctx, collection, "Collection is no longer visible to the Outline API key");
@@ -170,22 +166,10 @@ public class OutlineDocumentSyncService {
                             SyncPhase.COLLECTIONS,
                             "Collection is no longer visible to the Outline API key.",
                             collection.getName());
-                    done++;
-                    reportCollectionDone(handle, done, total, collection.getName());
-                    continue;
+                    return CollectionOutcome.INVISIBLE;
                 }
-                if (syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled)) {
-                    synced++;
-                } else {
-                    reportWarning(
-                            handle,
-                            SyncPhase.COLLECTIONS,
-                            "Collection synchronization did not complete.",
-                            collection.getName());
-                }
-                done++;
-                reportCollectionDone(handle, done, total, collection.getName());
-            }
+                return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled);
+            });
             retention.enforceSizeCap(grant);
             long stale = mirrorWriter.dropStaleTombstones(grant, now.minus(properties.staleness()));
             log.info(
@@ -232,26 +216,15 @@ public class OutlineDocumentSyncService {
         BooleanSupplier cancelled = cancellationOf(handle);
         SyncPass pass = new SyncPass(properties.sync().exportBudget());
         Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
-        int total = pending.size();
-        int done = 0;
         try {
-            for (OutlineCollection collection : pending) {
-                if (handle != null && handle.isCancellationRequested()) {
-                    break;
-                }
-                // The catch-up tick resumes a collection left PENDING by a budget-exhausted reconcile; it is
-                // itself a RECONCILIATION job, so a clean pass here may sweep.
-                if (!syncOneCollectionRecordingError(
-                        ctx, collection, existing, pass, now, SyncJobType.RECONCILIATION, cancelled)) {
-                    reportWarning(
-                            handle,
-                            SyncPhase.COLLECTIONS,
-                            "Collection synchronization did not complete.",
-                            collection.getName());
-                }
-                done++;
-                reportCollectionDone(handle, done, total, collection.getName());
-            }
+            // The catch-up tick resumes a collection left PENDING by a budget-exhausted reconcile; it is
+            // itself a RECONCILIATION job, so a clean pass here may sweep.
+            syncCollections(
+                    handle,
+                    pending,
+                    cancelled,
+                    collection -> syncOneCollectionRecordingError(
+                            ctx, collection, existing, pass, now, SyncJobType.RECONCILIATION, cancelled));
         } catch (ThrottleException e) {
             logRateLimited(workspaceId, e);
             reportWarning(
@@ -263,6 +236,45 @@ public class OutlineDocumentSyncService {
         // The catch-up tick exports bodies too, so it must also enforce the cap — including after a
         // rate-limited abort, since bodies exported before the pause still count against it.
         retention.enforceSizeCap(grant);
+    }
+
+    /**
+     * Syncs {@code collections} one after the other. A collection that lost a document to a lock is tried again after
+     * all others: the lock of a workspace or a connection is short, and Outline is asked again only for the listings,
+     * for what was lost, and for the documents that no listing gives a time of change. A collection that loses again
+     * stays PENDING for the catch-up tick.
+     *
+     * @return how many collections were synced
+     */
+    private static int syncCollections(
+            @Nullable SyncExecutionHandle handle,
+            List<OutlineCollection> collections,
+            BooleanSupplier cancelled,
+            Function<OutlineCollection, CollectionOutcome> sync) {
+        int synced = 0;
+        int done = 0;
+        List<OutlineCollection> locked = new ArrayList<>();
+        for (int i = 0; i < collections.size() + locked.size() && !cancelled.getAsBoolean(); i++) {
+            boolean again = i >= collections.size();
+            OutlineCollection collection = again ? locked.get(i - collections.size()) : collections.get(i);
+            CollectionOutcome outcome = sync.apply(collection);
+            if (outcome == CollectionOutcome.LOCKED && !again) {
+                locked.add(collection);
+                continue;
+            }
+            if (outcome == CollectionOutcome.SYNCED) {
+                synced++;
+            } else if (outcome != CollectionOutcome.INVISIBLE) {
+                reportWarning(
+                        handle,
+                        SyncPhase.COLLECTIONS,
+                        "Collection synchronization did not complete.",
+                        collection.getName());
+            }
+            done++;
+            reportCollectionDone(handle, done, collections.size(), collection.getName());
+        }
+        return synced;
     }
 
     /**
@@ -311,19 +323,21 @@ public class OutlineDocumentSyncService {
         if (collection.isEmpty() || !collection.get().isEnabled()) {
             return;
         }
+        Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
+        SyncPass pass = new SyncPass(properties.sync().exportBudget());
+        Instant now = Instant.now();
+        // No job owns the targeted kick (fire-and-forget off the admin request thread), so there is
+        // nothing to cancel it from.
+        BooleanSupplier cancelled = cancellationOf(null);
         try {
-            syncOneCollectionRecordingError(
-                    ctx,
-                    collection.get(),
-                    loadExisting(ctx),
-                    new SyncPass(properties.sync().exportBudget()),
-                    Instant.now(),
-                    // A targeted single-collection pass is a full enumeration of that collection — reconciling
-                    // it, not populating a fresh mirror.
-                    SyncJobType.RECONCILIATION,
-                    // No job owns the targeted kick (fire-and-forget off the admin request thread), so there is
-                    // nothing to cancel it from.
-                    cancellationOf(null));
+            // A targeted single-collection pass is a full enumeration of that collection — reconciling
+            // it, not populating a fresh mirror.
+            syncCollections(
+                    null,
+                    List.of(collection.get()),
+                    cancelled,
+                    target -> syncOneCollectionRecordingError(
+                            ctx, target, existing, pass, now, SyncJobType.RECONCILIATION, cancelled));
         } catch (ThrottleException e) {
             logRateLimited(workspaceId, e);
         }
@@ -561,10 +575,8 @@ public class OutlineDocumentSyncService {
     /**
      * Syncs one collection, recording a per-collection API failure as {@code lastSyncError} so the remaining
      * collections still run. Rate limits propagate and abort the whole pass.
-     *
-     * @return whether the pass avoided API failures and lost document writes
      */
-    private boolean syncOneCollectionRecordingError(
+    private CollectionOutcome syncOneCollectionRecordingError(
             SyncContext ctx,
             OutlineCollection collection,
             Map<String, OutlineDocumentSnapshot> existing,
@@ -573,7 +585,12 @@ public class OutlineDocumentSyncService {
             SyncJobType type,
             BooleanSupplier cancelled) {
         try {
-            return syncOneCollection(ctx, collection, existing, pass, now, type, cancelled);
+            return syncOneCollection(ctx, collection, existing, pass, now, type, cancelled)
+                    ? CollectionOutcome.SYNCED
+                    : CollectionOutcome.FAILED;
+        } catch (ObjectOptimisticLockingFailureException e) {
+            abortIncomplete(ctx, collection, collection.getCollectionId());
+            return CollectionOutcome.LOCKED;
         } catch (OutlineApiException e) {
             String message = e.getMessage() == null ? "Outline API call failed" : e.getMessage();
             // A real gap in the mirror — log for ops in addition to the lastSyncError the admin surface reads.
@@ -584,7 +601,7 @@ public class OutlineDocumentSyncService {
                     collection.getCollectionId(),
                     e.getClass().getSimpleName());
             recordCollectionError(ctx, collection, message);
-            return false;
+            return CollectionOutcome.FAILED;
         }
     }
 
@@ -994,6 +1011,15 @@ public class OutlineDocumentSyncService {
         long connectionId() {
             return grant.connectionId();
         }
+    }
+
+    private enum CollectionOutcome {
+        SYNCED,
+        FAILED,
+        /** A document lost its write to a lock twice, and a later try in the same pass can store it. */
+        LOCKED,
+        /** Not readable with this key, and reported as that. */
+        INVISIBLE,
     }
 
     private enum UpsertOutcome {
