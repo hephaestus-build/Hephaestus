@@ -84,6 +84,11 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
 
     @Test
     void shouldKeepFeedbackHiddenWhileItsModeIsOffAfterTheMarkIsRemoved() {
+        // The gate asks for the mode of the practice only in a workspace that reviews under its current rollout.
+        jdbc.update(
+                "UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?",
+                workspace.getId());
+        jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = negativeResult();
         bind(parent, result);

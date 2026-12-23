@@ -110,6 +110,10 @@ public class FeedbackMarkListener {
         boolean waiting = waitingForWork(row);
         if (row.getState() == FeedbackState.REPLACED || row.getState() == FeedbackState.REJECTED) {
             if (waiting) recordWaiting(row, false);
+            // Newer feedback has the place of replaced feedback, so its copies stay unsent and only lose the mark.
+            if (row.getState() == FeedbackState.REPLACED
+                    && row.getDestination() == FeedbackDestination.ON_WORK
+                    && copies.restoreUnsent(workspaceId, id) > 0) copies.withholdPlanned(workspaceId, id, null);
             return;
         }
         if (visibility.withdrawn(workspaceId, id)) {

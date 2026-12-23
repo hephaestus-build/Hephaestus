@@ -250,11 +250,20 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 withheld.toString()));
         store.prepareAll(workspaceId, reviewId, List.of(copiesOf(base, planned)));
         // A mark on the second note's result withholds it before the first write.
-        jdbc.update(
-                "UPDATE feedback_copy SET state = 'WITHHELD', stop_reason = 'RESULT_MARKED_INCORRECT'"
-                        + " WHERE workspace_id = ? AND id = ?",
-                workspaceId,
-                withheld);
+        UUID marked = negativeResult().getId();
+        trace(
+                current(),
+                Map.of(
+                        "SUMMARY:0",
+                        supportingResult.getId(),
+                        "LINE_NOTE:1",
+                        supportingResult.getId(),
+                        "LINE_NOTE:2",
+                        marked));
+        markIncorrect(marked);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> assertThat(copies.withholdIncorrect(workspaceId, feedbackId))
+                        .isOne());
         sender.send(workspaceId, feedbackId);
         var first = children();
         assertThat(first)
@@ -266,6 +275,12 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                             workspaceId, feedbackId, first.get(1).getId(), FeedbackCopyState.RETRACTED.name()))
                     .isOne();
             // The second note's mark is removed: its copy is restored and queued at a new generation.
+            jdbc.update(
+                    "UPDATE result_mark SET removed_at = now(), removed_by_id = ?,"
+                            + " removal_reason = 'The basis is confirmed.' WHERE workspace_id = ? AND result_id = ?",
+                    developerId,
+                    workspaceId,
+                    marked);
             assertThat(copies.restoreUnsent(workspaceId, feedbackId)).isOne();
             sendQueue.queueForMarkRestoration(
                     feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow(),

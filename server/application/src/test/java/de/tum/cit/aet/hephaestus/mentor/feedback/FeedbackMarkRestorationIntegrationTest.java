@@ -439,9 +439,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     /** A mark says nothing about feedback that never was for its reader, so its removal does not show it. */
     @Test
     void shouldKeepTheReasonOfFeedbackThatWasWithheldBeforeTheMark() {
-        var row = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.WITHHELD, null);
+        var row = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         feedbackId = row.getId();
-        jdbc.update("UPDATE feedback SET stop_reason = 'VOLUME_CAPPED' WHERE id = ?", feedbackId);
+        jdbc.update("UPDATE feedback SET state = 'WITHHELD', stop_reason = 'VOLUME_CAPPED' WHERE id = ?", feedbackId);
         bind(row, supportingResult);
 
         remove(mark(supportingResult.getId()));
