@@ -73,6 +73,9 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
         context.exclude(selection.rows().stream()
                 .map(row -> Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))))
                 .toList());
+        // A check can have started since the preparation. This also locks the feedback, so none starts before the
+        // delete.
+        prepareErasure(selection, frozenScope);
         copyIds(selection).forEach((workspace, copies) -> {
             // Only the places kept here: another delete kept the place of a copy that is gone, and no one listed it.
             keptPlaces.forgetPerson(locations.keep(workspace, copies), frozenScope);
