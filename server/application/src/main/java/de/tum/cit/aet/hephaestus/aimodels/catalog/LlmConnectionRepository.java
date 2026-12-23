@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -25,6 +28,11 @@ public interface LlmConnectionRepository extends JpaRepository<LlmConnection, Lo
             + "c.baseUrl, c.authMode, c.sealedApiKey, c.apiProtocol, c.slug) "
             + "FROM LlmConnection c WHERE c.id = :id")
     Optional<SealedProbeTarget> findProbeTargetById(@Param("id") Long id);
+
+    /** Not through the entity: this is no change by an administrator, so {@code updatedAt} stays. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE LlmConnection c SET c.keyRefusedAt = :at WHERE c.id = :id")
+    void setKeyRefusedAt(@Param("id") Long id, @Param("at") @Nullable Instant at);
 
     /** Every row, locked, for the system key rotation ({@code SystemKeyRotation}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

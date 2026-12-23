@@ -101,6 +101,17 @@ The instance admin's guide, [Add and price a model](/admin/ai-providers#4-pricin
 
 To remove a provider, delete its models first, then select **Disconnect**.
 
+### If the provider refuses your API key
+
+**AI models** says at the provider when it refuses the API key, and since when.
+Its models cannot answer until you repair the key.
+
+1. In your provider account, check the key, and create a new one if it expired or was revoked.
+2. On **AI models**, select **Edit** for the provider, and enter the new **API key**.
+3. Select **Save changes**.
+
+The message goes away. If the provider refuses the new key too, the message comes back with the next call to a model.
+
 ## Set a cap on your own provider
 
 1. Under **Administration**, open **AI usage**.
