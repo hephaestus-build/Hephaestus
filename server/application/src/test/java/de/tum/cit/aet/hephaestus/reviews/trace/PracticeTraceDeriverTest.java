@@ -33,6 +33,7 @@ class PracticeTraceDeriverTest {
                 FeedbackMode.AUTOMATIC,
                 null,
                 assignment,
+                null,
                 List.of()));
         assertThat(trace.results().couldNotDetermine()).isZero();
         assertThat(trace.withheldReasons())
@@ -57,10 +58,45 @@ class PracticeTraceDeriverTest {
                 FeedbackMode.AUTOMATIC,
                 null,
                 assignment,
+                null,
                 List.of()));
         assertThat(trace.withheldReasons())
                 .singleElement()
                 .satisfies(r -> assertThat(r.reason()).isEqualTo(ReviewWithholdings.ROLE_UNAVAILABLE));
+    }
+
+    @Test
+    void shouldGiveADonePracticeTheReasonOfItsRefusedCandidateAndNoneOnceItsMembershipIsGone() {
+        var assignment = ReviewPractice.builder()
+                .workspaceId(1)
+                .reviewId(UUID.randomUUID())
+                .practiceId(1)
+                .status(ReviewPracticeStatus.DONE)
+                .build();
+        var refused = PracticeTraceDeriver.derive(new TraceInputs(
+                "practice",
+                DefinitionTestFixtures.definition().reviewOn(),
+                DefinitionTestFixtures.definition().about(),
+                true,
+                FeedbackMode.AUTOMATIC,
+                null,
+                assignment,
+                "quote_unverified",
+                List.of()));
+        assertThat(refused.withheldReasons())
+                .singleElement()
+                .satisfies(r -> assertThat(r.reason()).isEqualTo("quote_unverified"));
+        var erased = PracticeTraceDeriver.derive(new TraceInputs(
+                "practice",
+                DefinitionTestFixtures.definition().reviewOn(),
+                DefinitionTestFixtures.definition().about(),
+                true,
+                FeedbackMode.AUTOMATIC,
+                null,
+                assignment,
+                null,
+                List.of()));
+        assertThat(erased.withheldReasons()).isEmpty();
     }
 
     @Test
@@ -72,6 +108,7 @@ class PracticeTraceDeriverTest {
                 DefinitionTestFixtures.definition().about(),
                 true,
                 FeedbackMode.OFF,
+                null,
                 null,
                 null,
                 List.of(result)));
@@ -88,6 +125,7 @@ class PracticeTraceDeriverTest {
                 DefinitionTestFixtures.definition().about(),
                 true,
                 FeedbackMode.APPROVE_FIRST,
+                null,
                 null,
                 null,
                 List.of()));
