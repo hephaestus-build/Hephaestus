@@ -7,13 +7,19 @@ import org.jspecify.annotations.Nullable;
 public interface BootstrapOwnerLookup {
     IntegrationKind kind();
 
-    /** @throws RuntimeException if the provider names no such person */
-    Owner find(String token, String login);
+    /**
+     * @param serverUrl the server that confirmed the credential
+     * @param account the account that the workspace follows
+     * @throws RuntimeException if the provider names no such person, or does not answer
+     */
+    Owner find(String serverUrl, String token, String account);
 
+    /** @param bot null if the provider does not say it */
     record Owner(
             long nativeId,
             @Nullable String login,
             @Nullable String name,
             @Nullable String avatarUrl,
-            @Nullable String htmlUrl) {}
+            @Nullable String htmlUrl,
+            @Nullable Boolean bot) {}
 }

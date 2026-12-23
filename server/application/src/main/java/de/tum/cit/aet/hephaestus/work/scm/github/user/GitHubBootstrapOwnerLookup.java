@@ -20,13 +20,13 @@ class GitHubBootstrapOwnerLookup implements BootstrapOwnerLookup {
     }
 
     @Override
-    public Owner find(String token, String login) {
+    public Owner find(String serverUrl, String token, String account) {
         var user = calls.ofToken(token)
-                .read(LONGEST_READ, GitHubAuthenticatedUserDTO.class, "/users/{login}", login)
+                .read(LONGEST_READ, GitHubAuthenticatedUserDTO.class, "/users/{login}", account)
                 .getBody();
         if (user == null || user.id() == null) {
-            throw new IllegalStateException("Failed to fetch GitHub user info for login '" + login + "'");
+            throw new IllegalStateException("Failed to fetch GitHub user info for login '" + account + "'");
         }
-        return new Owner(user.id(), user.login(), user.name(), user.avatarUrl(), user.htmlUrl());
+        return new Owner(user.id(), user.login(), user.name(), user.avatarUrl(), user.htmlUrl(), null);
     }
 }

@@ -23,12 +23,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.BootstrapOwnerLookup;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
@@ -54,8 +53,6 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import mockwebserver3.MockResponse;
-import mockwebserver3.MockWebServer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -67,19 +64,19 @@ import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ResponseStatusException;
-import reactor.core.publisher.Mono;
 
 @ExtendWith(MockitoExtension.class)
 @Tag("unit")
 class WorkspaceProvisioningServiceTest {
+    private static final String GITLAB = "https://gitlab.example.com";
+
+    @Mock
+    private BootstrapOwnerLookup gitLabOwners;
 
     @Mock
     private FirstSource.Attachment connection;
@@ -152,8 +149,6 @@ class WorkspaceProvisioningServiceTest {
                 workspaceMembershipService,
                 firstSource,
                 sources,
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
                 List.of(),
                 List.of(),
                 new Transactions(),
@@ -263,8 +258,6 @@ class WorkspaceProvisioningServiceTest {
                 workspaceMembershipService,
                 firstSource,
                 sources,
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
                 List.of(),
                 List.of(),
                 new Transactions(),
@@ -411,8 +404,6 @@ class WorkspaceProvisioningServiceTest {
                 workspaceMembershipService,
                 firstSource,
                 sources,
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
                 List.of(),
                 List.of(),
                 new Transactions(),
@@ -430,109 +421,68 @@ class WorkspaceProvisioningServiceTest {
     @CsvSource(
             nullValues = "unstated",
             value = {"true, BOT", "false, USER", "unstated, unstated"})
-    void shouldRecordAGitLabTokensOwnerAsTheBotOrPersonGitLabSaysTheyAre(@Nullable Boolean bot, @Nullable String type)
-            throws Exception {
-        try (MockWebServer gitlab = new MockWebServer()) {
-            gitlab.start();
-            String origin = "http://127.0.0.1:" + gitlab.getPort();
-            MockEnvironment environment = new MockEnvironment().withProperty("hephaestus.e2e.scm-origin", origin);
-            environment.setActiveProfiles("e2e");
-            WorkspaceProvisioningService service = serviceWith(
-                    new ScmServerEndpointPolicy(environment, WebClient.builder(), new ScmEgressProperties(List.of())),
-                    origin,
-                    "course");
-            gitlab.enqueue(new MockResponse.Builder()
-                    .addHeader("Content-Type", "application/json")
-                    .body("{\"id\":90001,\"username\":\"ab12cde\",\"name\":\"Student\""
-                            + (bot == null ? "" : ",\"bot\":" + bot)
-                            + "}")
-                    .build());
-            when(identityProviders.findId(IdentityProviderType.GITLAB, origin)).thenReturn(Optional.of(5L));
-            when(userRepository.findByLoginAndProviderId("course", 5L)).thenReturn(Optional.empty());
-            User owner = new User();
-            owner.setId(7L);
-            // The owner is found by the native ID the upsert wrote, never by its login (#6185).
-            when(userRepository.findByNativeIdAndProviderId(90001L, 5L)).thenReturn(Optional.of(owner));
+    void shouldRecordAGitLabTokensOwnerAsTheBotOrPersonGitLabSaysTheyAre(@Nullable Boolean bot, @Nullable String type) {
+        gitLabNames(new BootstrapOwnerLookup.Owner(90001L, "ab12cde", "Student", null, null, bot));
+        when(identityProviders.findId(IdentityProviderType.GITLAB, GITLAB)).thenReturn(Optional.of(5L));
+        when(userRepository.findByLoginAndProviderId("course", 5L)).thenReturn(Optional.empty());
+        User owner = new User();
+        owner.setId(7L);
+        // The owner is found by the native ID the upsert wrote, never by its login (#6185).
+        when(userRepository.findByNativeIdAndProviderId(90001L, 5L)).thenReturn(Optional.of(owner));
 
-            service.bootstrapDefaultGitLabPatWorkspace();
-            verify(workspaceService)
-                    .createWorkspace(anyString(), anyString(), eq("course"), eq(AccountType.ORG), eq(7L));
+        gitLabService("course").bootstrapDefaultGitLabPatWorkspace();
 
-            verify(userRepository)
-                    .upsertUser(
-                            eq(90001L),
-                            eq(5L),
-                            eq("ab12cde"),
-                            any(),
-                            any(),
-                            any(),
-                            type == null ? isNull() : eq(type),
-                            any(),
-                            any(),
-                            any());
-        }
+        verify(workspaceService).createWorkspace(anyString(), anyString(), eq("course"), eq(AccountType.ORG), eq(7L));
+        verify(userRepository)
+                .upsertUser(
+                        eq(90001L),
+                        eq(5L),
+                        eq("ab12cde"),
+                        any(),
+                        any(),
+                        any(),
+                        type == null ? isNull() : eq(type),
+                        any(),
+                        any(),
+                        any());
     }
 
     @Test
-    void shouldRefuseAGitLabTokenWithNoUserIdentityBeforeTheMirrorWrite() {
-        String origin = "https://gitlab.example.com";
-        ScmServerEndpointPolicy endpoints = mock(ScmServerEndpointPolicy.class);
-        WebClient client = WebClient.builder()
-                .exchangeFunction(request -> {
-                    if (request.url().getPath().endsWith("/user")) {
-                        return Mono.just(
-                                ClientResponse.create(HttpStatus.UNAUTHORIZED).build());
-                    }
-                    // The group answers, but a group ID is not a person's native ID (#6185).
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header("Content-Type", "application/json")
-                            .body("{\"id\":42,\"name\":\"Test group\"}")
-                            .build());
-                })
-                .build();
-        when(endpoints.clientFor(origin)).thenReturn(client);
-        when(identityProviders.findId(IdentityProviderType.GITLAB, origin)).thenReturn(Optional.of(5L));
+    void shouldStoreNothingWhenGitLabNamesNoOwner() {
+        when(gitLabOwners.find(GITLAB, "token", "test-group")).thenThrow(new IllegalStateException("no user identity"));
+        when(identityProviders.findId(IdentityProviderType.GITLAB, GITLAB)).thenReturn(Optional.of(5L));
         when(userRepository.findByLoginAndProviderId("test-group", 5L)).thenReturn(Optional.empty());
-        WorkspaceProvisioningService service = serviceWith(endpoints, origin, "test-group");
 
-        assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
+        assertThatThrownBy(gitLabService("test-group")::bootstrapDefaultGitLabPatWorkspace)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("has no user identity");
+                .hasMessageContaining("no user identity");
 
+        assertNoOwnerWasStored();
+    }
+
+    @Test
+    void shouldRefuseABootstrapTokenOfAnErasedPersonBeforeItFreesALogin() {
+        gitLabNames(new BootstrapOwnerLookup.Owner(90001L, "ab12cde", "Student", null, null, null));
+        when(identityProviders.findId(IdentityProviderType.GITLAB, GITLAB)).thenReturn(Optional.of(5L));
+        when(userRepository.findByLoginAndProviderId("course", 5L)).thenReturn(Optional.empty());
+        when(erased.erased(5L, 90001L)).thenReturn(true);
+
+        assertThatThrownBy(gitLabService("course")::bootstrapDefaultGitLabPatWorkspace)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("whose data was erased");
+
+        assertNoOwnerWasStored();
+    }
+
+    private void assertNoOwnerWasStored() {
         verify(userRepository, never()).freeLoginConflicts(anyString(), anyLong(), anyLong());
         verify(userRepository, never())
                 .upsertUser(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(workspaceService, never()).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
     }
 
-    @Test
-    void shouldRefuseABootstrapTokenOfAnErasedPersonBeforeItFreesALogin() throws Exception {
-        try (MockWebServer gitlab = new MockWebServer()) {
-            gitlab.start();
-            String origin = "http://127.0.0.1:" + gitlab.getPort();
-            MockEnvironment environment = new MockEnvironment().withProperty("hephaestus.e2e.scm-origin", origin);
-            environment.setActiveProfiles("e2e");
-            WorkspaceProvisioningService service = serviceWith(
-                    new ScmServerEndpointPolicy(environment, WebClient.builder(), new ScmEgressProperties(List.of())),
-                    origin,
-                    "course");
-            gitlab.enqueue(new MockResponse.Builder()
-                    .addHeader("Content-Type", "application/json")
-                    .body("{\"id\":90001,\"username\":\"ab12cde\",\"name\":\"Student\"}")
-                    .build());
-            when(identityProviders.findId(IdentityProviderType.GITLAB, origin)).thenReturn(Optional.of(5L));
-            when(userRepository.findByLoginAndProviderId("course", 5L)).thenReturn(Optional.empty());
-            when(erased.erased(5L, 90001L)).thenReturn(true);
-
-            assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("whose data was erased");
-
-            verify(userRepository, never()).freeLoginConflicts(anyString(), anyLong(), anyLong());
-            verify(userRepository, never())
-                    .upsertUser(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-            verify(workspaceService, never()).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
-        }
+    private void gitLabNames(BootstrapOwnerLookup.Owner owner) {
+        when(gitLabOwners.find(GITLAB, "token", "course")).thenReturn(owner);
     }
 
     @Test
@@ -554,14 +504,15 @@ class WorkspaceProvisioningServiceTest {
         verify(workspaceService, never()).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
     }
 
-    private WorkspaceProvisioningService serviceWith(ScmServerEndpointPolicy endpoints, String origin, String group) {
+    private WorkspaceProvisioningService gitLabService(String group) {
+        when(gitLabOwners.kind()).thenReturn(IntegrationKind.GITLAB);
         var gitLab = mock(FirstSource.class);
-        when(gitLab.confirm(new FirstSource.Request(IntegrationKind.GITLAB, group, null, origin, "token", null)))
+        when(gitLab.confirm(new FirstSource.Request(IntegrationKind.GITLAB, group, null, GITLAB, "token", null)))
                 .thenAnswer(invocation -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isFalse();
                     return new FirstSource.Confirmed(
-                            origin, group, AccountType.ORG, RepositorySelection.ALL, List.of(), id -> {});
+                            GITLAB, group, AccountType.ORG, RepositorySelection.ALL, List.of(), id -> {});
                 });
         Workspace created = new Workspace();
         created.setId(91L);
@@ -581,7 +532,7 @@ class WorkspaceProvisioningServiceTest {
                 false,
                 null,
                 true,
-                new WorkspaceProperties.GitLabDefaultProperties(group, "token", origin),
+                new WorkspaceProperties.GitLabDefaultProperties(group, "token", GITLAB),
                 WorkspaceProperties.CreationPolicy.SELF_SERVICE);
         return new WorkspaceProvisioningService(
                 settings,
@@ -599,8 +550,7 @@ class WorkspaceProvisioningServiceTest {
                 workspaceMembershipService,
                 gitLab,
                 sources,
-                endpoints,
-                List.of(),
+                List.of(gitLabOwners),
                 List.of(),
                 new Transactions(),
                 List.of());

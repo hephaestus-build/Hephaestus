@@ -21,8 +21,10 @@ class ProviderCallsArchTest extends HephaestusArchitectureTest {
 
     private static final Path SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
 
-    private static final List<Path> GITLAB_CALLERS =
-            List.of(SOURCES.resolve("work/scm/gitlab"), SOURCES.resolve("delivery/scm/gitlab"));
+    private static final List<Path> GITLAB_CALLERS = List.of(
+            SOURCES.resolve("work/scm/gitlab"),
+            SOURCES.resolve("work/scm/workspace"),
+            SOURCES.resolve("delivery/scm/gitlab"));
 
     private static final Pattern OWN_CLIENT = Pattern.compile(
             "\\b(?:GitLabWebClients|WebClient|RestClient|RestTemplate|HttpClient|clientFor)\\b"
