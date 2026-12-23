@@ -170,7 +170,9 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         }
 
         // The teams are locked before their settings, as in the job that deletes them after their retention.
-        List<Team> unassignedTeams = teamRepository.findAllByIdInAndOrganizationIsNull(unassignedTeamIds);
+        List<Team> unassignedTeams = unassignedTeamIds.isEmpty()
+                ? List.of()
+                : teamRepository.findAllByIdInAndOrganizationIsNull(unassignedTeamIds);
         // The settings of the other teams go with the teams. These would keep a team that nobody syncs any more.
         teamRepository.deleteSettingsOfTeamsWithoutOrganization(workspaceId);
         int teamsErased =
@@ -178,13 +180,12 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
 
         log.info(
                 "scm.audit: mirror erase — actorAccountId={}, workspaceId={}, erasedRepositories={},"
-                        + " sharedRepositoriesSkipped={}, erasedTeams={}, teamsWithoutOrganization={}",
+                        + " sharedRepositoriesSkipped={}, erasedTeams={}",
                 SecurityUtils.getCurrentAccountId().map(id -> "account " + id).orElse("system"),
                 workspaceId,
                 erased,
                 shared,
-                teamsErased,
-                teamRepository.countByOrganizationIsNull());
+                teamsErased);
     }
 
     private int eraseOrgTierIfLastWorkspace(long workspaceId, Organization organization, List<Team> unassignedTeams) {
@@ -200,7 +201,8 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             return 0;
         }
 
-        List<Team> teams = new ArrayList<>(teamRepository.findAllByOrganizationId(organization.getId()));
+        List<Team> teams = new ArrayList<>(teamRepository.findAllByOrganizationIdAndProviderId(
+                organization.getId(), organization.getProviderId()));
         // Another workspace whose team sync can still claim the team keeps its settings for it.
         unassignedTeams.stream()
                 .filter(team -> !UnclaimedTeamRetentionJob.awaitsATeamSync(team, teamRepository, providerAccounts))

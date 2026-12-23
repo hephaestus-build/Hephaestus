@@ -190,14 +190,15 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         Team unlisted = new Team();
         unlisted.setNativeId(9L);
         unlisted.setProviderId(PROVIDER_ID);
-        when(teamRepository.findAllByOrganizationId(5L)).thenAnswer(invocation -> {
-            if (!stillThePath) {
-                // Another group got the path at this moment, so the listed teams can be its teams.
-                when(organizationLinkService.groupWriteProviderId(anyLong(), anyString()))
-                        .thenReturn(Optional.empty());
-            }
-            return List.of(team, unlisted);
-        });
+        when(teamRepository.findAllByOrganizationIdAndProviderId(5L, PROVIDER_ID))
+                .thenAnswer(invocation -> {
+                    if (!stillThePath) {
+                        // Another group got the path at this moment, so the listed teams can be its teams.
+                        when(organizationLinkService.groupWriteProviderId(anyLong(), anyString()))
+                                .thenReturn(Optional.empty());
+                    }
+                    return List.of(team, unlisted);
+                });
 
         service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
 

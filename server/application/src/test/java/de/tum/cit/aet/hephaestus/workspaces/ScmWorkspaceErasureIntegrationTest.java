@@ -491,7 +491,9 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         eraser.eraseWorkspaceScmMirror(tenantA.getId());
 
         // The team sync of the other workspace can still claim the team for which it has settings.
-        assertThat(teamRepository.findAll())
+        assertThat(teamRepository.findAllByNativeIdInAndProviderId(
+                        List.of(7201L, 7202L, 7203L, 7204L, 7205L, 7206L, 7207L),
+                        Objects.requireNonNull(gitProvider.getId())))
                 .extracting(Team::getId)
                 .containsExactlyInAnyOrder(unrelated.getId(), awaited.getId());
         // A setting of a workspace that never syncs again would keep the team and its members for good.
@@ -622,7 +624,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Team> teamsFor(Organization organization) {
-        return teamRepository.findAllByOrganizationId(organization.getId());
+        return teamRepository.findAllByOrganizationIdAndProviderId(organization.getId(), organization.getProviderId());
     }
 
     private Organization persistOrganization(long nativeId, String login) {

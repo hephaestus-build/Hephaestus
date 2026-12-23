@@ -18,8 +18,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
- * Teams are shared mirror rows with no {@code workspace_id} (ADR 0077). Every finder is keyed by an id or by
- * {@code provider_id}, or by the ID of the organization. A login is never a key: a provider can give it to another one.
+ * Teams are shared mirror rows with no {@code workspace_id} (ADR 0077). A login is never a key: a provider can give it to
+ * another organization. The tenancy check accepts a query with an id, with {@code provider_id} or with a bound
+ * workspace. The marker on the type opens no bypass, so any other query needs its own (ADR 0084).
  */
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
@@ -50,7 +51,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
      * Every team of one organization, as entities, so that a delete reaches {@code team_membership} through
      * {@code Team}'s {@code CascadeType.REMOVE}.
      */
-    List<Team> findAllByOrganizationId(long organizationId);
+    List<Team> findAllByOrganizationIdAndProviderId(long organizationId, long providerId);
 
     /** Which of these teams another organization than {@code organizationId} holds. */
     @Query("""
@@ -65,7 +66,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
 
     /** Lock only the current holder of the exact key constrained by uk_team_organization_slug. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Team> findByOrganizationIdAndSlug(long organizationId, String slug);
+    Optional<Team> findByOrganizationIdAndSlugAndProviderId(long organizationId, String slug, long providerId);
 
     /**
      * Names and slugs can be reused. Only the provider and native ID identify the row whose memberships and
@@ -83,7 +84,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         String present = slug == null ? team.getSlug() : slug;
         if (present != null && !(team.belongsTo(organizationId) && present.equals(team.getSlug()))) {
             // Release the slug before the team takes it. A unique constraint failure aborts the transaction.
-            findByOrganizationIdAndSlug(organizationId, present)
+            findByOrganizationIdAndSlugAndProviderId(organizationId, present, providerId)
                     .filter(previous -> previous.getNativeId() != nativeId)
                     .ifPresent(previous -> {
                         previous.setSlug("RENAMED_" + previous.getId());
@@ -99,6 +100,8 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
      * The teams that no ID ties to an organization yet and that hold something of this one: a permission on one of its
      * repositories, a request to review work there, or a parent among its teams.
      */
+    @WorkspaceAgnostic(
+            "The erasure of a workspace's mirror finds teams that have no organization, and so belong to no workspace")
     @Query(value = """
         WITH RECURSIVE below AS (
             SELECT t.id FROM team t WHERE t.organization_id = :organizationId
@@ -117,17 +120,21 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     List<Long> findIdsWithoutOrganizationLinkedTo(
             @Param("organizationId") long organizationId, @Param("repositoryIds") Long[] repositoryIds);
 
-    /** The lock makes a sync that claims one of these teams either finish first, and then the team is not listed, or wait. */
+    /**
+     * The IDs must not be empty: the tenancy check refuses the query without a key. The lock makes a sync that claims
+     * one of these teams either finish first, and then the team is not listed, or wait.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Team> findAllByIdInAndOrganizationIsNull(Collection<Long> ids);
 
-    long countByOrganizationIsNull();
-
     /** Locks the teams, as {@link #findAllByIdInAndOrganizationIsNull} does. */
+    @WorkspaceAgnostic("The daily deletion of teams without an organization covers the whole instance")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Team> findAllByOrganizationMissingSinceBefore(Instant before);
 
     /** The workspaces in which a person set something for the team. */
+    @WorkspaceAgnostic(
+            "The erasure and the daily deletion keep a team while any workspace that has settings for it can claim it")
     @Query(value = """
         SELECT workspace_id FROM workspace_team_settings WHERE team_id = :teamId
         UNION SELECT workspace_id FROM workspace_team_label_filter WHERE team_id = :teamId
@@ -152,15 +159,15 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
 
     /**
      * Teams with their repository permissions. A team's memberships load in a second query
-     * ({@link #findWithMembershipsByOrganizationId}) in the same transaction: one fetch of both
+     * ({@link #findWithMembershipsByOrganizationIdAndProviderId}) in the same transaction: one fetch of both
      * collections returns a row for every pair of permission and membership.
      */
     @EntityGraph(attributePaths = {"organization", "repoPermissions", "repoPermissions.repository"})
-    List<Team> findWithRepoPermissionsByOrganizationId(long organizationId);
+    List<Team> findWithRepoPermissionsByOrganizationIdAndProviderId(long organizationId, long providerId);
 
     /** Teams with their memberships, for the teams that the permission query already loaded. */
     @EntityGraph(attributePaths = {"memberships", "memberships.user"})
-    List<Team> findWithMembershipsByOrganizationId(long organizationId);
+    List<Team> findWithMembershipsByOrganizationIdAndProviderId(long organizationId, long providerId);
 
     @EntityGraph(attributePaths = {"organization", "repoPermissions", "repoPermissions.repository"})
     Optional<Team> findWithRepoPermissionsById(Long id);

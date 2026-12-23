@@ -506,7 +506,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(groupRoleOf(STUDENT)).contains(OrganizationMemberRole.MEMBER);
         assertThat(users.findByNativeIdAndProviderId(ASSISTANT, Objects.requireNonNull(gitLab.getId())))
                 .isEmpty();
-        assertThat(teams.findAllByOrganizationId(Objects.requireNonNull(course.getId())))
+        assertThat(teams.findAllByOrganizationIdAndProviderId(
+                        Objects.requireNonNull(course.getId()), course.getProviderId()))
                 .extracting(Team::getNativeId)
                 .containsExactlyInAnyOrder(COURSE_ID, TEAM_1);
         assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), tutor.getId()))

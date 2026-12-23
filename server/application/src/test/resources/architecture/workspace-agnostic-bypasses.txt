@@ -521,6 +521,9 @@ de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.update
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(java.lang.String, long, long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findReadByAll(java.util.Collection, long, java.util.Collection, java.util.Collection, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository
+de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.findAllByOrganizationMissingSinceBefore(java.time.Instant)
+de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.findIdsWithoutOrganizationLinkedTo(long, [Ljava.lang.Long;)
+de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.findWorkspaceIdsWithSettings(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findByTeam_IdAndUser_Id(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention

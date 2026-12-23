@@ -2,17 +2,19 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.team;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScope;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScopeResolver;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -24,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TeamService {
 
     private final TeamRepository teamRepository;
+    private final WorkspaceOrganizationLookup organizations;
     private final WorkspaceTeamScopeResolver workspaceTeamScopeResolver;
     private final WorkspaceTeamSettingsService workspaceTeamSettingsService;
     private final ScmMemberRepository workspaceMembershipService;
@@ -31,11 +34,13 @@ public class TeamService {
 
     public TeamService(
             TeamRepository teamRepository,
+            WorkspaceOrganizationLookup organizations,
             WorkspaceTeamScopeResolver workspaceTeamScopeResolver,
             WorkspaceTeamSettingsService workspaceTeamSettingsService,
             ScmMemberRepository workspaceMembershipService,
             RepositoryRepository repositoryRepository) {
         this.teamRepository = teamRepository;
+        this.organizations = organizations;
         this.workspaceTeamScopeResolver = workspaceTeamScopeResolver;
         this.workspaceTeamSettingsService = workspaceTeamSettingsService;
         this.workspaceMembershipService = workspaceMembershipService;
@@ -44,10 +49,12 @@ public class TeamService {
 
     @Transactional(readOnly = true)
     public List<TeamInfoDTO> getAllTeams(Workspace workspace) {
-        WorkspaceTeamScope scope = workspaceTeamScopeResolver.resolve(workspace).orElse(null);
-        if (scope == null) {
+        Organization organization = organizations.find(workspace).orElse(null);
+        if (organization == null) {
             return List.of();
         }
+        long organizationId = Objects.requireNonNull(organization.getId());
+        long providerId = organization.getProviderId();
 
         Long workspaceId = workspace.getId();
         Set<Long> hiddenTeamIds = workspaceTeamSettingsService.getHiddenTeamIds(workspaceId);
@@ -55,9 +62,10 @@ public class TeamService {
         Set<Long> hiddenMemberIds = workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId);
         Set<Long> monitoredRepoIds = repositoryRepository.findMonitoredRepositoryIds(workspaceId);
 
-        List<Team> teams = teamRepository.findWithRepoPermissionsByOrganizationId(scope.organizationId());
+        List<Team> teams =
+                teamRepository.findWithRepoPermissionsByOrganizationIdAndProviderId(organizationId, providerId);
         // Fills the memberships of the teams above in this transaction; without it each team loads them on its own.
-        teamRepository.findWithMembershipsByOrganizationId(scope.organizationId());
+        teamRepository.findWithMembershipsByOrganizationIdAndProviderId(organizationId, providerId);
 
         Set<Long> teamIds = teams.stream().map(Team::getId).collect(Collectors.toSet());
         Map<Long, Set<Label>> labelFiltersByTeam =

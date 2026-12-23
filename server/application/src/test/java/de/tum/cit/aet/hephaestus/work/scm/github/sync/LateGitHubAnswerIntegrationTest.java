@@ -336,7 +336,8 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
             assertThat(teamSync.syncTeamsForOrganization(workspaceId, login)).hasValue(1);
         }
 
-        assertThat(teams.findAllByOrganizationId(organizationId(login))).hasSize(disconnects ? 0 : 1);
+        assertThat(teams.findAllByOrganizationIdAndProviderId(organizationId(login), repository.getProviderId()))
+                .hasSize(disconnects ? 0 : 1);
     }
 
     @Test

@@ -614,8 +614,12 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         assertThat(organizationRepository.findAll())
                 .extracting(Organization::getId)
                 .containsExactly(testOrganization.getId());
-        assertThat(teamRepository.findAll()).extracting(Team::getId).containsExactly(kept.getId());
-        assertThat(teamMembershipRepository.findAll()).hasSize(1);
+        assertThat(teamRepository.findById(gone.getId())).isEmpty();
+        assertThat(teamRepository.findById(kept.getId())).isPresent();
+        assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(gone.getId(), member.getId()))
+                .isFalse();
+        assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(kept.getId(), member.getId()))
+                .isTrue();
     }
 
     private Team storeTeam(long nativeId, Organization organization) {

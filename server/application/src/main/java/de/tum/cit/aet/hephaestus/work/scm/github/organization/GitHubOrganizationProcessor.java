@@ -139,7 +139,8 @@ public class GitHubOrganizationProcessor {
         }
 
         organizationRepository.findByNativeIdAndProviderId(nativeId, providerId).ifPresent(org -> {
-            teamRepository.deleteAll(teamRepository.findAllByOrganizationId(Objects.requireNonNull(org.getId())));
+            teamRepository.deleteAll(teamRepository.findAllByOrganizationIdAndProviderId(
+                    Objects.requireNonNull(org.getId()), providerId));
             organizationRepository.delete(org);
             log.info("Deleted organization: nativeId={}", nativeId);
         });

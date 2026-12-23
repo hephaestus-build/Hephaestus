@@ -938,7 +938,8 @@ public class GitHubTeamSyncService {
      */
     private void removeDeletedTeams(Organization organization, Set<Long> syncedTeamIds, ProcessingContext context) {
         long providerId = Objects.requireNonNull(context.providerId());
-        List<Team> existingTeams = teamRepository.findAllByOrganizationId(Objects.requireNonNull(organization.getId()));
+        List<Team> existingTeams = teamRepository.findAllByOrganizationIdAndProviderId(
+                Objects.requireNonNull(organization.getId()), providerId);
         int removed = 0;
 
         for (Team team : existingTeams) {

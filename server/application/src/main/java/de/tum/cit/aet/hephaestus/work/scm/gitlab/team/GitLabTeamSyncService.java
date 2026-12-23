@@ -860,13 +860,14 @@ public class GitLabTeamSyncService {
     private void removeDeletedTeams(
             SourceGrant grant, Organization organization, String groupFullPath, Set<Long> listedNativeIds) {
         Long organizationId = Objects.requireNonNull(organization.getId());
+        Long providerId = organization.getProviderId();
         sourceWrites.write(grant, () -> {
-            List<Team> existingTeams = teamRepository.findAllByOrganizationId(organizationId);
+            List<Team> existingTeams = teamRepository.findAllByOrganizationIdAndProviderId(organizationId, providerId);
             // During a long sync the group can get another path, and another group can get this one. The check comes
             // after the read: a change between the two is seen here, and a later one cannot change what was read.
             if (organizationLinkService
                     .groupWriteProviderId(grant.workspaceId(), groupFullPath)
-                    .filter(organization.getProviderId()::equals)
+                    .filter(providerId::equals)
                     .isEmpty()) {
                 return null;
             }

@@ -56,7 +56,8 @@ class GitLabTeamProcessorTest extends BaseUnitTest {
         Team team = stored(TEAM_ID, course, "beta");
         Team other = stored(42L, course, "alpha");
         other.setId(7L);
-        when(teams.findByOrganizationIdAndSlug(1L, "alpha")).thenReturn(Optional.of(other));
+        when(teams.findByOrganizationIdAndSlugAndProviderId(1L, "alpha", PROVIDER_ID))
+                .thenReturn(Optional.of(other));
 
         processor.process(reported("course/alpha"), course, null);
 
