@@ -147,7 +147,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     private boolean holdConnection(long workspaceId, Organization organization) {
         IdentityProviderType provider =
                 IdentityProviderType.valueOf(providers.providerTypeName(organization.getProviderId()));
-        return locks.holdActive(workspaceId, Objects.requireNonNull(provider.kind()))
+        return locks.holdActive(workspaceId, Objects.requireNonNull(IntegrationKind.of(provider)))
                 .isPresent();
     }
 

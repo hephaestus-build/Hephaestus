@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -70,7 +71,7 @@ final class InstallationAccountPersonDataStore implements PersonDataContributor,
         var provider = providers.findById(account.providerId()).orElseThrow();
         return workspaces.findPersonal(account.login()).stream()
                 .flatMap(workspaceId -> sources.findAll(workspaceId).stream()
-                        .filter(connection -> connection.kind() == provider.kind()
+                        .filter(connection -> connection.kind() == IntegrationKind.of(provider.type())
                                 && connection.serverUrl().equals(provider.serverUrl()))
                         .map(connection -> new OwnConnection(
                                 Long.toString(connection.connectionId()), Long.toString(workspaceId))));

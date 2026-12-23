@@ -289,7 +289,6 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         "Application",
                         "OpenAPIConfiguration",
                         "OpenApiResponseSchemas",
-                        "ProblemSecurityResponses",
                         "SecurityConfig",
                         "WebAppConfig",
                         "WebAppConfiguration",

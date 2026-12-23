@@ -366,7 +366,7 @@ public class FeedbackCompositionService {
                         entry.sourceJobIds()))
                 .forEach(readCopies::add);
         Map<Long, ItemRefDTO> items = !earlier.isEmpty() && !retained.isEmpty()
-                ? references.items(
+                ? references.modelItems(
                         workspaceId,
                         retained.stream()
                                 .map(ResultHistoryEntry::itemId)

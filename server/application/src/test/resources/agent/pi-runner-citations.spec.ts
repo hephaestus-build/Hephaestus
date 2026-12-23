@@ -771,7 +771,7 @@ for (const reviewId of Object.keys(live.candidates)) {
 		assert.equal(ended.status, 0, ended.said);
 		assert.match(ended.said, /admission would withhold this result — `met_on_incomplete_capture`/u);
 		assert.match(ended.said, /left out HIDDEN, IMAGE, PROTOTYPE\./u);
-		assert.match(ended.said, /Either keep the MET, remove the words that speak for the whole/u);
+		assert.match(ended.said, /Either keep the outcome, remove the words that speak for the whole/u);
 		assert.match(
 			ended.said,
 			/COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review/u,

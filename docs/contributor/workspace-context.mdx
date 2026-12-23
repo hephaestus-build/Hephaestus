@@ -74,6 +74,16 @@ A person-data request keeps its account binding across workspaces.
 For another person's feedback it returns only the keys.
 When erasure deletes either the page or the copy, the foreign key deletes the command.
 
+For `feedback_copy_location`, each writer and reader crosses the workspace policy through an owner function.
+`keep_feedback_copy_locations` locks the feedback and takes the people from it, never from its caller.
+`person_feedback_copy_locations` compares the bound account and the provider identities of the request.
+The erasure deletes only rows that this function returns.
+For retention, `workspaces_with_expired_copy_locations` returns only the workspace IDs with locations past the cutoff.
+The job deletes expired locations in each workspace separately.
+
+`person_row_sweep` deletes the locations of a purged workspace.
+It also moves the locations of an unclaimed account to the account that claims it.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.
@@ -249,6 +259,20 @@ CompletableFuture.runAsync(
     executor
 );
 ```
+
+## Open streams
+
+The workspace filter checks access when a stream opens.
+A stream that stays open must check the access again before it sends each event and each heartbeat.
+When the access is gone, end the stream and do not send the event.
+When the check fails, do the same: the client opens a new stream, and the filter decides.
+
+- For an admin stream of a team workspace, use `StandingWorkspaceAccess`. It applies the rules of `WorkspaceAdmission` that the filter applies.
+  It does not apply the filter's rule that only the owner enters a personal space.
+  It reads the account, the workspace and the membership, not the session token.
+  It asks for no passkey and writes no elevation audit row.
+  In `SyncEventHub`, the streams of one account that an event or a heartbeat reaches share a check for one coalescing window. A stream that is later checks again.
+- For a stream of a person's own conversation, use the authority stamp, as `ConversationLiveHub` does.
 
 ## Global Routes
 

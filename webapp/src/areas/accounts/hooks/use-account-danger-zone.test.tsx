@@ -5,13 +5,22 @@
 import { Blob as FetchBlob } from "node:buffer";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	renderHook,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { problemType } from "@/lib/problem-detail";
 import { currentUser, exportReady } from "@/mocks/fixtures/auth";
+import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import {
 	clearAccountDeletedNotice,
@@ -39,6 +48,11 @@ function renderWithClient(node: ReactNode) {
 		</QueryClientProvider>,
 	);
 }
+
+// The hook always reads which workspaces only the reader owns.
+beforeEach(() => {
+	server.use(http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("aet")])));
+});
 
 function captureExportDownloads() {
 	const createObjectURL = vi.fn<typeof URL.createObjectURL>(() => "blob:account-export");
@@ -243,6 +257,58 @@ async function submitDeleteWithResponse(status: number, type: string) {
 
 describe("useAccountDangerZone — account deletion", () => {
 	afterEach(clearAccountDeletedNotice);
+
+	it("names the workspaces that only the reader owns, and which of them open their members", async () => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("aet", { onlyOwner: true }),
+					workspaceListItem("closed", { id: 2, onlyOwner: true, status: "SUSPENDED" }),
+					workspaceListItem("shared", { id: 3 }),
+				]),
+			),
+		);
+		const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const { result } = renderHook(() => useAccountDangerZone({ onAccountDeleted: vi.fn() }), {
+			wrapper: ({ children }) => (
+				<QueryClientProvider client={queryClient}>
+					<AuthProvider>{children}</AuthProvider>
+				</QueryClientProvider>
+			),
+		});
+
+		await waitFor(() =>
+			expect(result.current.deletion.solelyOwned).toStrictEqual({
+				status: "ready",
+				items: [
+					{ slug: "aet", name: "aet", membersOpen: true },
+					{ slug: "closed", name: "closed", membersOpen: false },
+				],
+			}),
+		);
+	});
+
+	it("says that it could not check the workspaces, and still deletes the account", async () => {
+		const deletions: string[] = [];
+		server.use(
+			http.get("*/workspaces", () => new HttpResponse(null, { status: 500 })),
+			http.delete("*/user", () => {
+				deletions.push("user");
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderWithClient(<DangerZone onAccountDeleted={vi.fn()} />);
+		openDeleteDialog();
+
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await dialog.findByText("We could not check which workspaces only you own");
+		fireEvent.change(dialog.getByLabelText("Confirmation phrase"), {
+			target: { value: "delete my account" },
+		});
+		fireEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+
+		await waitFor(() => expect(deletions).toStrictEqual(["user"]));
+	});
 
 	it("keeps deletion disabled until the exact confirmation phrase is typed", async () => {
 		renderWithClient(<DangerZone onAccountDeleted={vi.fn()} />);

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
@@ -504,7 +505,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         storeActiveUnreadableConnection();
 
         assertThat(connectionQuery.hasActiveSourceInstance(
-                        workspace.getId(), IntegrationKind.GITHUB, "https://github.com"))
+                        workspace.getId(), IdentityProviderType.GITHUB, "https://github.com"))
                 .isTrue();
     }
 

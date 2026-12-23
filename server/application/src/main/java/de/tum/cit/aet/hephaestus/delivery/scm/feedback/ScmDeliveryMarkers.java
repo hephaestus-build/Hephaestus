@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -82,7 +81,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                     .filter(source -> source.kind() == kind)
                     .orElseThrow(() -> new ReadFailure("no-binding"));
             long providerId = providers
-                    .findId(IdentityProviderType.from(kind), connection.serverUrl())
+                    .findId(kind.scmProviderType(), connection.serverUrl())
                     .orElseThrow(() -> new ReadFailure("no-binding"));
             var bindings = repositories.findMonitoredPaths(workspaceId, repositoryId, providerId);
             if (bindings.size() != 1) return new Incomplete("no-binding");

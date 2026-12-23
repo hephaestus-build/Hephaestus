@@ -104,19 +104,21 @@ class FeedbackConversationClaims implements ConversationClaims {
             throw new IllegalArgumentException("The receipt does not belong to this conversation write.");
         if (receipt.outcome() != ConversationCopyOutcome.DELIVERED && receipt.conversationEntryId() != null)
             throw new IllegalArgumentException("Only a delivered receipt names the answer that showed the copy.");
-        var existing =
-                feedback.findByIdAndWorkspaceId(fence.feedbackId(), workspaceId).orElseThrow();
+        var existing = feedback.findByIdAndWorkspaceId(fence.feedbackId(), workspaceId);
+        if (existing.isEmpty()) return;
         // Only a delivered receipt links the answer that showed the words. An unconfirmed or failed one records why and
         // nothing of the recipient, and it is what lets the recipient's own erasure resolve the copy (#5449). The hold
         // locks the recipient's identities and account before the feedback and its copies, as a delivered receipt did.
         if (receipt.outcome() == ConversationCopyOutcome.DELIVERED
-                && !privacy.holdForAccountWrite(existing.getDeveloperId()))
+                && !privacy.holdForAccountWrite(existing.get().getDeveloperId()))
             throw conflict("Recipient processing is suppressed.");
-        var row = store.lock(workspaceId, fence.feedbackId());
+        var locked = feedback.lockByIdAndWorkspaceId(fence.feedbackId(), workspaceId);
+        if (locked.isEmpty()) return;
+        var row = locked.get();
         var copy = copies.lockByFeedbackId(workspaceId, fence.feedbackId()).stream()
                 .filter(child -> child.getId().equals(fence.copyId()))
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow(() -> conflict("The feedback has no such conversation copy."));
         if (row.getDestination() != FeedbackDestination.CONVERSATION
                 || copy.getKind() != FeedbackCopyKind.CHAT_TURN
                 || !Objects.equals(copy.getConversationTurnId(), fence.conversationTurnId())

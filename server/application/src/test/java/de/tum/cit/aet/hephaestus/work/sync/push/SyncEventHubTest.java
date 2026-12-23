@@ -7,24 +7,31 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WebServerDrainProbe;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.AnnotationConfigUtils;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -34,14 +41,30 @@ class SyncEventHubTest extends BaseUnitTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final long WORKSPACE_ID = 1L;
+    private static final long ACCOUNT_ID = 7L;
+    private static final long OTHER_ACCOUNT_ID = 8L;
     private static final long CONNECTION_ID = 10L;
 
     private final List<RecordingEmitter> createdEmitters = Collections.synchronizedList(new ArrayList<>());
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final Set<Long> admitted = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger accessReads = new AtomicInteger();
+    private volatile boolean accessUnreadable;
+    private volatile Duration accessReadTime = Duration.ZERO;
     private @Nullable SyncEventHub hub;
 
     private SyncEventHub newHub(Duration coalesceWindow) {
-        return new SyncEventHub(MAPPER, meters, coalesceWindow, () -> {
+        admitted.add(ACCOUNT_ID);
+        admitted.add(OTHER_ACCOUNT_ID);
+        StandingWorkspaceAccess access = (workspaceId, accountId) -> {
+            accessReads.incrementAndGet();
+            LockSupport.parkNanos(accessReadTime.toNanos());
+            if (accessUnreadable) {
+                throw new QueryTimeoutException("simulated outage");
+            }
+            return workspaceId == WORKSPACE_ID && admitted.contains(accountId);
+        };
+        return new SyncEventHub(MAPPER, meters, access, coalesceWindow, () -> {
             RecordingEmitter emitter = new RecordingEmitter();
             createdEmitters.add(emitter);
             return emitter;
@@ -58,7 +81,7 @@ class SyncEventHubTest extends BaseUnitTest {
     @Test
     void subscribe_publish_deliversHintAsNamedSseEvent() {
         hub = newHub(Duration.ofMillis(10));
-        hub.subscribe(WORKSPACE_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
         RecordingEmitter emitter = createdEmitters.get(0);
 
         hub.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
@@ -70,9 +93,149 @@ class SyncEventHubTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldEndTheStreamWithoutTheHintAndKeepAnotherAccountsStreamWhenTheAccessIsGone() {
+        SyncEventHub live = newHub(Duration.ofMillis(10));
+        hub = live;
+        live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        live.subscribe(WORKSPACE_ID, OTHER_ACCOUNT_ID);
+        RecordingEmitter revoked = createdEmitters.get(0);
+        RecordingEmitter kept = createdEmitters.get(1);
+        admitted.remove(ACCOUNT_ID);
+
+        live.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
+
+        await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
+            assertThat(revoked.completed()).isTrue();
+            assertThat(kept.dataFrames()).hasSize(1);
+        });
+        assertThat(revoked.dataFrames()).isEmpty();
+        assertThat(kept.completed()).isFalse();
+        assertThat(live.subscriberCount(WORKSPACE_ID)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldEndAQuietStreamAtTheHeartbeatWhenTheAccessIsGone() {
+        SyncEventHub live = newHub(Duration.ofMillis(10));
+        hub = live;
+        live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        RecordingEmitter emitter = createdEmitters.get(0);
+        admitted.remove(ACCOUNT_ID);
+
+        live.sendHeartbeats();
+
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(emitter.completed()).isTrue());
+        assertThat(emitter.comments()).doesNotContain("ping");
+        assertThat(live.subscriberCount(WORKSPACE_ID)).isZero();
+    }
+
+    @Test
+    void shouldEndTheStreamWithoutTheHintWhenTheAccessCannotBeRead() {
+        SyncEventHub live = newHub(Duration.ofMillis(10));
+        hub = live;
+        live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        RecordingEmitter emitter = createdEmitters.get(0);
+        accessUnreadable = true;
+
+        live.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
+
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(emitter.completed()).isTrue());
+        assertThat(emitter.dataFrames()).isEmpty();
+        assertThat(live.subscriberCount(WORKSPACE_ID)).isZero();
+        assertThat(counter("integration.sync.sse.events", "outcome", "access_unreadable"))
+                .isEqualTo(1.0);
+        assertThat(counter("integration.sync.sse.events", "outcome", "error")).isZero();
+    }
+
+    @Test
+    void shouldReadTheAccessOncePerAccountWhenAHeartbeatReachesSeveralStreams() {
+        SyncEventHub live = newHub(Duration.ofSeconds(30));
+        hub = live;
+        for (int i = 0; i < 5; i++) {
+            live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        }
+        live.subscribe(WORKSPACE_ID, OTHER_ACCOUNT_ID);
+
+        live.sendHeartbeats();
+
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(createdEmitters)
+                        .hasSize(6)
+                        .allSatisfy(emitter -> assertThat(emitter.comments()).contains("ping")));
+        assertThat(accessReads).hasValue(2);
+    }
+
+    @Test
+    void shouldReadTheAccessOncePerAccountWhenOneHintReachesSeveralStreams() {
+        // The read serves for one window. The window is long, so that a slow runner stays inside it.
+        SyncEventHub live = newHub(Duration.ofSeconds(3));
+        hub = live;
+        for (int i = 0; i < 5; i++) {
+            live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        }
+        live.subscribe(WORKSPACE_ID, OTHER_ACCOUNT_ID);
+
+        live.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
+
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(createdEmitters)
+                        .hasSize(6)
+                        .allSatisfy(emitter -> assertThat(emitter.dataFrames()).hasSize(1)));
+        assertThat(accessReads).hasValue(2);
+    }
+
+    /** A database that answers late, or refuses late, must not get one more read for each open tab. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReadTheAccessOncePerAccountWhenTheReadTakesLongerThanTheWindow(boolean unreadable) {
+        SyncEventHub live = newHub(Duration.ofMillis(500));
+        hub = live;
+        for (int i = 0; i < 5; i++) {
+            live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        }
+        accessUnreadable = unreadable;
+        accessReadTime = Duration.ofMillis(800);
+
+        live.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
+
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(createdEmitters).hasSize(5).allSatisfy(emitter -> {
+                    assertThat(emitter.dataFrames()).hasSize(unreadable ? 0 : 1);
+                    assertThat(emitter.completed()).isEqualTo(unreadable);
+                }));
+        assertThat(accessReads).hasValue(1);
+    }
+
+    @Test
+    void shouldReadTheAccessAgainWhenAHintWaitedBehindASlowStream() throws Exception {
+        SyncEventHub live = newHub(Duration.ofMillis(10));
+        hub = live;
+        live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        RecordingEmitter slow = createdEmitters.get(0);
+        RecordingEmitter fast = createdEmitters.get(1);
+        slow.blockHeartbeat();
+        live.sendHeartbeats();
+        assertThat(slow.awaitBlockedHeartbeat()).isTrue();
+        live.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(fast.dataFrames()).hasSize(1));
+
+        admitted.remove(ACCOUNT_ID);
+        // The fast stream's read of this hint is older than one window from here on.
+        await().pollDelay(Duration.ofMillis(50)).until(() -> true);
+        slow.releaseHeartbeat();
+
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(slow.completed()).isTrue());
+        assertThat(slow.dataFrames()).isEmpty();
+    }
+
+    @Test
     void sendFailure_deregistersAndCompletesEmitter() {
         hub = newHub(Duration.ofMillis(10));
-        hub.subscribe(WORKSPACE_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
         RecordingEmitter emitter = createdEmitters.get(0);
         emitter.failOnNextSend();
 
@@ -87,7 +250,7 @@ class SyncEventHubTest extends BaseUnitTest {
     @Test
     void completion_deregistersSubscriber() {
         hub = newHub(Duration.ofMillis(10));
-        hub.subscribe(WORKSPACE_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
         RecordingEmitter emitter = createdEmitters.get(0);
         assertThat(hub.subscriberCount(WORKSPACE_ID)).isEqualTo(1);
 
@@ -99,7 +262,7 @@ class SyncEventHubTest extends BaseUnitTest {
     @Test
     void trailingEdgeCoalescer_deliversOnlyTheLastHintInTheWindow() {
         hub = newHub(Duration.ofMillis(150));
-        hub.subscribe(WORKSPACE_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
         RecordingEmitter emitter = createdEmitters.get(0);
 
         hub.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
@@ -114,7 +277,7 @@ class SyncEventHubTest extends BaseUnitTest {
     @Test
     void trailingEdgeCoalescer_differentScopesAreNotCoalescedTogether() {
         hub = newHub(Duration.ofMillis(150));
-        hub.subscribe(WORKSPACE_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
         RecordingEmitter emitter = createdEmitters.get(0);
 
         hub.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
@@ -130,8 +293,8 @@ class SyncEventHubTest extends BaseUnitTest {
     @Test
     void heartbeat_sendsPingToAllActiveSubscribers() {
         hub = newHub(Duration.ofMillis(10));
-        hub.subscribe(WORKSPACE_ID);
-        hub.subscribe(WORKSPACE_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
         RecordingEmitter first = createdEmitters.get(0);
         RecordingEmitter second = createdEmitters.get(1);
 
@@ -146,8 +309,8 @@ class SyncEventHubTest extends BaseUnitTest {
     @Test
     void shutdown_completesAndDeregistersActiveSubscribers() {
         hub = newHub(Duration.ofMillis(10));
-        hub.subscribe(WORKSPACE_ID);
-        hub.subscribe(WORKSPACE_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
 
         hub.shutdown();
 
@@ -167,8 +330,8 @@ class SyncEventHubTest extends BaseUnitTest {
                 SyncEventHub.class,
                 live,
                 () -> {
-                    live.subscribe(WORKSPACE_ID);
-                    live.subscribe(WORKSPACE_ID);
+                    live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+                    live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
                 },
                 () -> !createdEmitters.isEmpty() && createdEmitters.stream().allMatch(RecordingEmitter::completed));
 
@@ -190,7 +353,7 @@ class SyncEventHubTest extends BaseUnitTest {
 
             child.close();
 
-            assertThatCode(() -> live.subscribe(WORKSPACE_ID)).doesNotThrowAnyException();
+            assertThatCode(() -> live.subscribe(WORKSPACE_ID, ACCOUNT_ID)).doesNotThrowAnyException();
         }
     }
 
@@ -200,7 +363,7 @@ class SyncEventHubTest extends BaseUnitTest {
         hub = closed;
         closed.shutdown();
 
-        assertThatThrownBy(() -> closed.subscribe(WORKSPACE_ID))
+        assertThatThrownBy(() -> closed.subscribe(WORKSPACE_ID, ACCOUNT_ID))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
@@ -209,7 +372,7 @@ class SyncEventHubTest extends BaseUnitTest {
     @Test
     void subscribe_sendsInitialConnectedCommentImmediately() {
         hub = newHub(Duration.ofMillis(10));
-        hub.subscribe(WORKSPACE_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
         RecordingEmitter emitter = createdEmitters.get(0);
 
         assertThat(emitter.comments()).containsExactly("connected");
@@ -221,10 +384,11 @@ class SyncEventHubTest extends BaseUnitTest {
         SyncEventHub currentHub = newHub(Duration.ofMillis(10));
         hub = currentHub;
         for (int i = 0; i < 20; i++) {
-            currentHub.subscribe(WORKSPACE_ID);
+            currentHub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
         }
 
-        assertThatThrownBy(() -> currentHub.subscribe(WORKSPACE_ID)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> currentHub.subscribe(WORKSPACE_ID, ACCOUNT_ID))
+                .isInstanceOf(ResponseStatusException.class);
         assertThat(currentHub.subscriberCount(WORKSPACE_ID)).isEqualTo(20);
         assertThat(counter("integration.sync.sse.subscriptions", "outcome", "accepted"))
                 .isEqualTo(20.0);
@@ -244,7 +408,7 @@ class SyncEventHubTest extends BaseUnitTest {
             for (int i = 0; i < 100; i++) {
                 futures.add(executor.submit(() -> {
                     try {
-                        currentHub.subscribe(WORKSPACE_ID);
+                        currentHub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
                     } catch (ResponseStatusException expected) {
                         rejected.incrementAndGet();
                     }
@@ -264,7 +428,7 @@ class SyncEventHubTest extends BaseUnitTest {
     @Test
     void blockedHeartbeat_doesNotQueueAdditionalHeartbeatTasks() throws Exception {
         hub = newHub(Duration.ofMillis(10));
-        hub.subscribe(WORKSPACE_ID);
+        hub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
         RecordingEmitter emitter = createdEmitters.get(0);
         emitter.blockHeartbeat();
 

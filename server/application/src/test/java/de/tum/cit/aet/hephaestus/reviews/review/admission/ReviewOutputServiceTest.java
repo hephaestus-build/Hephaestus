@@ -70,6 +70,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
@@ -1701,6 +1702,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     @CsvSource({
         "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
         "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, true",
+        "scm.pull_request, scm.pull-request.comments, WORDS_LEFT_OUT, false",
+        "scm.pull_request, scm.pull-request.comments, WORDS_LEFT_OUT, true",
         "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, false",
         "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, true",
         "chat.thread, slack.conversation.thread, '', false",
@@ -1726,13 +1729,15 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, true",
         "scm.pull_request, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, true",
         "scm.pull_request, scm.general-review-comments, DISCUSSION_NOT_READ_WHOLE, true",
+        "scm.pull_request, scm.general-review-comments, WORDS_LEFT_OUT, true",
         "scm.pull_request, scm.pull-request.checks, CHECK_RUNS_NOT_OBSERVED, false",
         "scm.pull_request, scm.linked-work-items, LINKED_WORK_NOT_READ, false",
         "scm.pull_request_review, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, true",
         "scm.pull_request_review, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, true",
         "scm.pull_request_review, scm.general-review-comments, DISCUSSION_NOT_READ_WHOLE, true",
         "scm.issue, scm.issue.comments, COMMENT_COUNT_UNKNOWN, true",
-        "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, true"
+        "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, true",
+        "scm.issue, scm.issue.comments, WORDS_LEFT_OUT, true"
     })
     void shouldCheckOnlyTheItemsOwnUncitedSources(String item, String source, String gap, boolean withheld) {
         var kind = new ItemKind(item);
@@ -2285,6 +2290,55 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         CapturedEvidence.of(manifestOf(
                                 linked, SourceCompleteness.PARTIAL, List.of("BODY_TRUNCATED", "BODY_TRUNCATED")))))
                 .contains("scm.linked-work-items left out BODY_TRUNCATED.");
+    }
+
+    /**
+     * A Met or a Not met that speaks for the whole of a source also speaks for the words that the capture left out of
+     * it. A result about the messages it cites stays admitted, and another gap still leaves a Not met alone.
+     */
+    @Test
+    void shouldRefuseAWholeScopeResultOverLeftOutWordsButAdmitOneAboutWhatItRead() {
+        var comments = new SourceKind("scm.pull-request.comments");
+        var wordsLeftOut =
+                CapturedEvidence.of(manifestOf(comments, SourceCompleteness.PARTIAL, List.of(LeftOutWords.LIMITATION)));
+        var truncated = CapturedEvidence.of(
+                manifestOf(comments, SourceCompleteness.PARTIAL, List.of("DISCUSSION_NOT_READ_WHOLE")));
+        String gap = "scm.pull-request.comments left out " + LeftOutWords.LIMITATION + ".";
+
+        assertThat(ReviewOutputService.incompleteCapture(
+                        universalMet(comments, "Every message is resolved"), wordsLeftOut))
+                .startsWith("The Met says")
+                .contains(gap);
+        assertThat(ReviewOutputService.incompleteCapture(
+                        notMet(comments, "No reply answers the question"), wordsLeftOut))
+                .startsWith("The Not met says")
+                .contains(gap);
+        assertThat(ReviewOutputService.incompleteCapture(
+                        universalMet(comments, "The record on line 1 is done"), wordsLeftOut))
+                .as("a Met bounded to its citation")
+                .isNull();
+        assertThat(ReviewOutputService.incompleteCapture(
+                        notMet(comments, "The question on line 1 is open"), wordsLeftOut))
+                .as("a Not met bounded to its citation")
+                .isNull();
+        assertThat(ReviewOutputService.incompleteCapture(notMet(comments, "No reply answers the question"), truncated))
+                .as("a Not met over another gap")
+                .isNull();
+    }
+
+    private Candidate notMet(SourceKind source, String summary) {
+        return CandidateParser.parse(mapper.readTree("""
+            {"outcome":"NOT_MET","summary":"%s",
+             "explanation":"The record on line 1 shows it.","citations":[],
+             "problems":[{"severity":"MAJOR","summary":"The question is open",
+               "explanation":"The record on line 1 asks a question.",
+               "citations":[{"sourceKind":"%s","sourcePath":"context/record.md",
+                 "path":"record.md","startLine":1,"endLine":1,"quote":"Done"}],
+               "basis":{"type":"introduced","head":0,"explanation":"The question is in this thread."},
+               "nextStep":"Answer the question."}],
+             "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],
+               "complete":true}}
+            """.formatted(summary, source.value())));
     }
 
     @Test

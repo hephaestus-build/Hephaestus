@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettings;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
@@ -27,6 +29,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailAuthenticationException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -49,6 +53,18 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private Emails emails;
+
+    @Autowired
+    private TestEmailNotice notice;
+
+    @Autowired
+    private ActionExecutor executor;
+
     @BeforeEach
     void releaseSilentMode() {
         setSilentMode(false);
@@ -56,6 +72,7 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void clearOutbox() {
+        mailSender.failWith(null);
         mailSender.sent().clear();
     }
 
@@ -221,15 +238,94 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(response.to()).isNull();
     }
 
+    @Test
+    void shouldShowThatTheLastEmailWasNotSentWhenTheMailServerRefusesTheLogin() {
+        mailSender.failWith(new MailAuthenticationException("refused"));
+        sendTestEmail();
+        status().jsonPath("$.configured")
+                .isEqualTo(true)
+                .jsonPath("$.lastEmail.result")
+                .isEqualTo("NOT_SENT");
+
+        mailSender.failWith(null);
+        sendTestEmail();
+        status().jsonPath("$.lastEmail.result")
+                .isEqualTo("SENT")
+                .jsonPath("$.lastEmail.at")
+                .exists();
+    }
+
+    @Test
+    void shouldCountAnEmailThatWaitsForItsNextTry() {
+        mailSender.failWith(new MailAuthenticationException("refused"));
+        var event = new TestEmailNotice.TestEmail(
+                UUID.randomUUID(),
+                "ops@hephaestus.test",
+                instanceAdmin(),
+                Instant.now().plusSeconds(600));
+        var request = emails.request(notice, event, Emails.MAX_ATTEMPTS);
+        try {
+            assertThat(executor.runNow(request)).get().isInstanceOf(ActionResult.Retry.class);
+
+            status().jsonPath("$.lastEmail.result")
+                    .isEqualTo("NOT_SENT")
+                    .jsonPath("$.waitingForRetry")
+                    .value(Integer.class, waiting -> assertThat(waiting).isPositive());
+        } finally {
+            // An email that waits would reach the mailbox of a later test.
+            jdbc.update("DELETE FROM agent_action WHERE idempotency_key = ?", request.idempotencyKey());
+        }
+    }
+
+    @Test
+    void shouldKeepTheLastResultWhenSilentModeWithholdsTheNextEmail() {
+        sendTestEmail();
+        setSilentMode(true);
+        try {
+            sendTestEmail();
+            status().jsonPath("$.lastEmail.result").isEqualTo("SENT");
+        } finally {
+            setSilentMode(false);
+        }
+    }
+
+    private void sendTestEmail() {
+        webTestClient
+                .post()
+                .uri("/admin/email/test")
+                .headers(asInstanceAdmin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("to", "ops@hephaestus.test"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    private WebTestClient.BodyContentSpec status() {
+        return webTestClient
+                .get()
+                .uri("/admin/email/status")
+                .headers(asInstanceAdmin())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody();
+    }
+
     /**
      * An instance admin of this test's own. The seeded fixture admin does not outlive a workspace test that cleans the
      * shared database between this context's start and this class.
      */
     private Consumer<HttpHeaders> asInstanceAdmin() {
+        long adminId = instanceAdmin();
+        return headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId);
+    }
+
+    private long instanceAdmin() {
         Account admin = new Account("Email admin");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
-        long adminId = Objects.requireNonNull(accountRepository.save(admin).getId());
-        return headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId);
+        return Objects.requireNonNull(accountRepository.save(admin).getId());
     }
 
     private void setSilentMode(boolean engaged) {

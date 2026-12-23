@@ -200,6 +200,14 @@ If a delivery fails, read [GitHub deliveries return `401`](./troubleshooting#git
 Uninstall the App on GitHub to remove its access.
 Hephaestus then closes the workspace that uses that installation.
 A closed workspace is suspended and keeps all its data.
+
+If the instance [sends email](./set-up-email), every owner with a verified address gets an email, usually within one hour.
+The email comes again every 30 days while the workspace is closed and has no erasure date.
+
+While silent mode is on or email is not set up, Hephaestus creates no such email. It creates the email within about one hour after that ends.
+An email that was already waiting can end unsent, for example when silent mode starts. That owner gets the next one 30 days later.
+
+If no owner has a verified address, `HephaestusClosedWorkspaceOwnersUnreachable` reports it ([alert response](./production-operations-runbook#alert-response)).
 To remove the data, a workspace owner deletes the workspace, or sets it to be erased in 30 days.
 
 Each day at 04:15 server time, Hephaestus erases each closed workspace whose date has passed.

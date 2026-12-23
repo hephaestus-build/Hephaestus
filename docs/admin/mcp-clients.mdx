@@ -12,14 +12,15 @@ The client reads practice settings, review settings, the members' provider login
 With the scope to change, it also adds, changes and removes practices, sets feedback modes, chooses the repositories and people that Hephaestus reviews, and pauses feedback.
 It can also export a practice as [practice files](/user/practice-files), check a practice folder, read the practice repository with its last sync report, and sync practices from it.
 A new practice starts as a draft.
-The client can put it in use only after a trial of the current draft version returns a result.
-If you see `TRIAL_REQUIRED`, run `try_practice` on that version and wait for the result.
+Try the draft with `try_practice` before the client puts it in use.
+Without a finished trial of the current version, `put_practice_in_use` still puts it in use, and its answer has a warning.
+The web app shows the same warning before you select **Put in use**.
 For a practice in use, a change to the criteria, the name or **Why it matters** saves the whole edit as a proposal.
 The reviewer reads all three. Other guidance can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 `list_practice_proposals` lists each proposal and draft that waits for you, with your own trial of it.
-A proposal stays in the list until you make it current, until the practice's definition matches it again, or until you dismiss it. Another change to the practice keeps it.
+A proposal stays in the list until you put it in use, until the practice's definition matches it again, or until you dismiss it. Another change to the practice keeps it.
 `remove_practice_proposal` dismisses a proposal. Its version and its trials stay, and saving the same definition again brings it back.
 The client can try a draft on a pull request, merge request, issue or submitted version of a team's board.
 To find a team's board, the client lists the team projects with `list_team_projects`: each team's name, when the team last submitted, the practices that the team's review setup names, and the ids of the team's open submission items, such as boards.
@@ -153,6 +154,10 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   `COULD_NOT_DETERMINE` means that the evidence cannot answer a question that matters.
 - **Next step.** When a trial ends without an outcome, `stopReason` and `withheldReason` say why, and `nextStep` says what to do. No reason judges the work.
   `nextStepText` and `outcomeText` give the meaning of `nextStep` and `outcome` in one sentence each.
+- **Who reads the details.** Only the admin who started a trial can read it.
+  On one person's work, only that person gets the problems and cited lines, and only after they chose **Cloud**.
+  When the work involves several people, you get them only if each of these people chose **Cloud**.
+  For a team's board, you must belong to the team, and the team mentor must be on.
 - **Withheld detail.** When `detailWithheld` is true, the problems and citations stay out of the result.
   For a pull request, merge request or issue, the outcome still goes out.
   For a team's board that you may not read, the outcome stays out too.

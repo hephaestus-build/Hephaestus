@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 class FeedbackModeResolverTest extends BaseUnitTest {
     @Test
     void shouldUseTheNearestExplicitModeWhenResolved() {
-        assertThat(FeedbackModeResolver.resolve(FeedbackMode.OFF, FeedbackMode.AUTOMATIC, FeedbackMode.APPROVE_FIRST))
+        assertThat(FeedbackModeResolver.resolve(FeedbackMode.OFF, FeedbackMode.AUTOMATIC, FeedbackMode.ON_REQUEST))
                 .isEqualTo(new EffectiveFeedbackMode(FeedbackMode.OFF, FeedbackModeSource.PRACTICE));
         assertThat(FeedbackModeResolver.resolve(null, FeedbackMode.OFF, FeedbackMode.AUTOMATIC))
                 .isEqualTo(new EffectiveFeedbackMode(FeedbackMode.OFF, FeedbackModeSource.GROUP));

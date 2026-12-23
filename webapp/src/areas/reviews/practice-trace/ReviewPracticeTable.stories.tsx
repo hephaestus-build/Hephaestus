@@ -6,7 +6,13 @@ import { InlineLink } from "@/components/common/InlineLink";
 import { groups } from "@/stories/practice-profile-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
 
-import { notMetOwnResult as notMet, ownItemTrace, ownResults, reusedOwnResult } from "./fixtures";
+import {
+	metOwnResult,
+	notMetOwnResult as notMet,
+	ownItemTrace,
+	ownResults,
+	reusedOwnResult,
+} from "./fixtures";
 import { ReviewPracticeTable, ReviewPracticeTableSkeleton } from "./ReviewPracticeTable";
 
 const GROUP_OF_PRACTICE: Record<string, string> = {
@@ -183,6 +189,22 @@ export const ReusedFromAnEarlierReview = meta.story({
 	args: { results: [reusedOwnResult] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Open the earlier review" })).toBeVisible();
+	},
+});
+
+/** This review did not judge the kept observation, so its Met names the earlier review. */
+export const KeptMet = meta.story({
+	args: { results: [metOwnResult, { ...reusedOwnResult, outcome: "MET" }] },
+	play: async ({ canvas }) => {
+		const metIn = (practice: RegExp) =>
+			within(canvas.getByRole("row", { name: practice })).getByRole("button", { name: "Met" });
+		// The open tooltip puts the label before the sentence, and the pointer can rest on this badge.
+		await expect(metIn(/Descriptive pull requests/u)).toHaveAccessibleDescription(
+			/This review found no problem in what it read\.$/u,
+		);
+		await expect(metIn(/Product language/u)).toHaveAccessibleDescription(
+			/An earlier review found no problem in what it read\.$/u,
+		);
 	},
 });
 

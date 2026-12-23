@@ -56,7 +56,7 @@ class McpServerConfiguration {
             and the expectedVersionId from get_practice. If it returns a proposedVersionId, try that version. It \
             applies only when an admin approves it in Practice setup in the web app: this client cannot approve it.
             - A new practice: check_practice_files, save_practice_draft, try_practice (get_practice_trial reads a \
-            trial that still runs), then after a result use put_practice_in_use, which starts it in feedback mode Off. \
+            trial that still runs), then put_practice_in_use, which warns when no trial finished and starts it in feedback mode Off. \
             list_practice_drafts finds a draft again. list_practice_proposals lists the drafts and the saved \
             definitions that wait for an admin in Practice setup.
             - Team boards: each practice reviews one item kind, and create_practice lists each kind with its name, \

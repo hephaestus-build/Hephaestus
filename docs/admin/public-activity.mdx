@@ -67,5 +67,6 @@ A response that a browser already received stays on that screen until the page l
 - Every response carries `Cache-Control: no-store`.
 - An unknown, inactive, or unpublished page returns the same not-found answer.
 - Unless a workspace [allows search engines](/user/publish-public-activity#let-search-engines-list-the-page), the API sends `X-Robots-Tag: noindex`, and the web app sets a `noindex` robots meta tag with JavaScript.
+- Every other page of the web app sends `X-Robots-Tag: noindex`, except the start page.
 - Anonymous requests share a limit of 60 per minute for each client IP address, across all workspaces. Signed-in requests do not count. The chart has no value to change this limit.
 - The rate limiter refuses requests when its backend is unavailable.

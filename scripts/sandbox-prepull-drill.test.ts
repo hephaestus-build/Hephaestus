@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { foundPresent, imageEvents, isReady } from "./sandbox-prepull-drill.ts";
+import { foundPresent, imageEvents, notReady, waitFor } from "./sandbox-prepull-drill.ts";
 
 const event = (name: string, reason: string, message: string) => ({
 	involvedObject: { name },
@@ -41,17 +41,30 @@ await test("a sandbox counts as pre-pulled only when the kubelet found its image
 });
 
 await test("a claim that its controller has not written a status to is not ready yet", () => {
-	assert.equal(isReady(claim(), "claim"), false);
-	assert.equal(isReady(claim({}), "claim"), false);
+	assert.equal(notReady(claim(), "claim"), "the claim has no status");
+	assert.equal(notReady(claim({}), "claim"), "the claim has no Ready condition");
 	assert.equal(
-		isReady(claim({ conditions: [{ type: "Ready", status: "False" }] }), "claim"),
-		false,
+		notReady(claim({ conditions: [{ type: "Finished", status: "True" }] }), "claim"),
+		"the claim has no Ready condition",
 	);
 	assert.equal(
-		isReady(claim({ conditions: [{ type: "Finished", status: "True" }] }), "claim"),
-		false,
+		notReady(claim({ conditions: [{ type: "Ready", status: "True" }] }), "claim"),
+		undefined,
 	);
-	assert.equal(isReady(claim({ conditions: [{ type: "Ready", status: "True" }] }), "claim"), true);
 	// A status of another shape stops the drill: it can never become ready.
-	assert.throws(() => isReady(claim("Ready"), "claim"), /claim\.status must be a JSON object/u);
+	assert.throws(() => notReady(claim("Ready"), "claim"), /claim\.status must be a JSON object/u);
+});
+
+await test("a wait that runs out of time says what was still missing", async () => {
+	const refused = { type: "Ready", status: "False", reason: "TemplateNotFound" };
+	await assert.rejects(
+		waitFor("the sandbox", async () => notReady(claim({ conditions: [refused] }), "claim"), -1),
+		/the sandbox did not happen within .* s: the claim has \{.*"reason":"TemplateNotFound"\}/u,
+	);
+});
+
+await test("a wait goes on until nothing is missing", async () => {
+	const answers = ["no event names the image", undefined];
+	await waitFor("the image event", async () => answers.shift(), 5000);
+	assert.equal(answers.length, 0);
 });

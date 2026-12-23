@@ -379,13 +379,13 @@ class FeedbackSendTransactionsTest {
                 .externalRef("note-1");
         when(copies.lockByFeedbackId(1, id))
                 .thenReturn(List.of(copy.stopReason(FeedbackStopReason.NO_AI).build()));
-        transactions.ended(1, id, UUID.randomUUID(), ActionState.DONE, ActionStopReason.COMPLETED, false);
+        transactions.ended(1, id, ActionState.DONE, ActionStopReason.COMPLETED, false);
         verify(sendQueue, never()).follow(any(), any());
 
         // Without the recorded refusal, the same copy asks for its restore.
         when(copies.lockByFeedbackId(1, id))
                 .thenReturn(List.of(copy.stopReason(null).build()));
-        transactions.ended(1, id, UUID.randomUUID(), ActionState.DONE, ActionStopReason.COMPLETED, false);
+        transactions.ended(1, id, ActionState.DONE, ActionStopReason.COMPLETED, false);
         verify(sendQueue).follow(row, FeedbackSendAction.RETRACT);
     }
 
@@ -413,8 +413,10 @@ class FeedbackSendTransactionsTest {
                                 .state(FeedbackCopyState.PLANNED)
                                 .build()));
         var action = UUID.randomUUID();
+        when(actions.unresolvedWithKeyPrefix(1, FeedbackSendQueue.ownerPrefix(id)))
+                .thenReturn(Optional.of(action));
 
-        transactions.ended(1, id, action, ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, false);
+        transactions.ended(1, id, ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, false);
 
         verify(actions, times(released)).resolveUncertainty(1, action, UncertaintyResolution.FOUND);
         verify(actions, times(released)).resolveUncertainty(anyLong(), any(), any());
