@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
@@ -76,13 +75,6 @@ public class WorkspaceRepositoryMonitorService {
 
     private final WorkspaceScopeFilter workspaceScopeFilter;
 
-    /**
-     * Installation-bound operations dispatch by the workspace's bound kind. A missing
-     * impl for a given kind is treated as "this kind doesn't support installation-bound
-     * operations" (e.g. GitLab PAT) rather than an error.
-     */
-    private final Map<IntegrationKind, InstallationSuspensionTracker> suspensionTrackers;
-
     private final InstallationRepositoryListing installationRepositories;
     private final Map<IntegrationKind, WorkspaceDataSyncTrigger> dataSyncTriggers;
     private final ApplicationEventPublisher eventPublisher;
@@ -108,7 +100,6 @@ public class WorkspaceRepositoryMonitorService {
             ConnectionLocks locks,
             ActiveGitLabStops stops,
             InstallationConnections installations,
-            List<InstallationSuspensionTracker> suspensionTrackerList,
             InstallationRepositoryListing installationRepositories,
             List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
             ApplicationEventPublisher eventPublisher,
@@ -137,12 +128,6 @@ public class WorkspaceRepositoryMonitorService {
         this.readTransactionTemplate = new TransactionTemplate(
                 Objects.requireNonNull(transactionTemplate.getTransactionManager()), transactionTemplate);
         this.readTransactionTemplate.setReadOnly(true);
-
-        Map<IntegrationKind, InstallationSuspensionTracker> suspensionMap = new EnumMap<>(IntegrationKind.class);
-        for (InstallationSuspensionTracker t : suspensionTrackerList) {
-            suspensionMap.put(t.kind(), t);
-        }
-        this.suspensionTrackers = suspensionMap;
 
         Map<IntegrationKind, WorkspaceDataSyncTrigger> triggerMap = new EnumMap<>(IntegrationKind.class);
         for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
@@ -418,7 +403,7 @@ public class WorkspaceRepositoryMonitorService {
     public boolean ensureAllInstallationRepositoriesCovered(
             long installationId, @Nullable Collection<String> protectedRepositories, boolean deferSync) {
         // Suspended workspaces must not restart syncs when provider inbox replays creation events.
-        if (isInstallationSuspended(installationId)) {
+        if (installationRepositories.isSuspended(installationId)) {
             log.info("Skipped repository enumeration: reason=installationSuspended, installationId={}", installationId);
             return false;
         }
@@ -451,7 +436,7 @@ public class WorkspaceRepositoryMonitorService {
                     .flatMap(held -> sources.findActive(authority.workspaceId(), IntegrationKind.GITHUB))
                     .filter(source -> Objects.equals(source.installationId(), installationId))
                     .isPresent();
-            if (!unchanged || isInstallationSuspended(installationId)) {
+            if (!unchanged || installationRepositories.isSuspended(installationId)) {
                 discardedEnumeration(installationId, authority, "connectionChanged");
                 return false;
             }
@@ -668,15 +653,6 @@ public class WorkspaceRepositoryMonitorService {
             throw new IllegalArgumentException("Workspace context slug must not be blank.");
         }
         return slug;
-    }
-
-    private boolean isInstallationSuspended(long installationId) {
-        for (InstallationSuspensionTracker t : suspensionTrackers.values()) {
-            if (t.isInstallationMarkedSuspended(installationId)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private boolean isGitHubAppWorkspace(Workspace workspace) {

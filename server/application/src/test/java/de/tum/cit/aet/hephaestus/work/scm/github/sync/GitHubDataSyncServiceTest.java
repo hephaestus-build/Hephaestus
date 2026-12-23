@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -177,7 +177,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private SourceConnections sources;
 
     @Mock
-    private InstallationSuspensionTracker suspensions;
+    private GitHubApp app;
 
     @Mock
     private GitHubGraphQlClientProvider graphQlClientProvider;
@@ -216,7 +216,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 commitMetadataEnrichmentService,
                 exceptionClassifier,
                 sources,
-                suspensions,
+                app,
                 graphQlClientProvider,
                 activityLedgerRepair,
                 commentSyncService);

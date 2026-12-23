@@ -8,7 +8,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -38,8 +37,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  */
 @Service
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
-public class GitHubAppTokenService
-        implements CapabilityImplementation, GitHubApp, InstallationTokens, InstallationSuspensionTracker {
+public class GitHubAppTokenService implements CapabilityImplementation, GitHubApp, InstallationTokens {
 
     private static final int INSTALLATIONS_PAGE_SIZE = 100;
 
@@ -157,9 +155,6 @@ public class GitHubAppTokenService
         suspendedInstallations.remove(installationId);
     }
 
-    /**
-     * Check if an installation is marked as suspended in memory.
-     */
     @Override
     public boolean isInstallationMarkedSuspended(long installationId) {
         return suspendedInstallations.contains(installationId);
