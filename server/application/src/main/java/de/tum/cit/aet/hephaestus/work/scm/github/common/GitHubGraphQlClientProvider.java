@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
@@ -45,23 +44,20 @@ public class GitHubGraphQlClientProvider {
         return gitHub.ofWorkspace(scopeId).graphQl(LONGEST, guard);
     }
 
-    /** Reads through the connection that admitted the commit identity read. The caller decides about each limit. */
-    public HttpGraphQlClient forCredential(long scopeId, SourceAccess credential, ProviderReply.Exchange answer) {
-        var connection = credential.source().fencingToken();
+    /** As {@link #forScope(Long)}, for the connection that the caller has read already. */
+    public HttpGraphQlClient forConnection(long scopeId, ConnectionFencingToken connection) {
+        return gitHub.ofWorkspace(scopeId, connection).graphQl(LONGEST);
+    }
+
+    /** As {@link #forConnection(long, ConnectionFencingToken)}. The caller decides about each limit. */
+    public HttpGraphQlClient forConnection(
+            long scopeId, ConnectionFencingToken connection, ProviderReply.Exchange answer) {
         return gitHub.ofWorkspace(scopeId, connection).graphQl(LONGEST, answer);
     }
 
-    /** A restore read must not record a credential refusal. */
-    public HttpGraphQlClient forRestoreRead(SourceAccess credential) {
-        if (credential.source().kind() != IntegrationKind.GITHUB)
-            throw new IllegalStateException("Expected a GitHub connection");
-        Long installationId = credential.source().installationId();
-        if (installationId != null) return gitHub.ofInstallation(installationId).graphQl(LONGEST);
-        if (credential.bearer() == null || credential.bearer().token().isBlank()) {
-            throw new IllegalStateException(
-                    "Connection " + credential.source().connectionId() + " has no stored token.");
-        }
-        return withToken(credential.bearer().token());
+    /** Reads for the check after a restore, which records no refusal of the credential. */
+    public HttpGraphQlClient afterRestore(long scopeId, ConnectionFencingToken connection) {
+        return gitHub.afterRestore(scopeId, connection).graphQl(LONGEST);
     }
 
     /** For a token that is no stored credential. If GitHub refuses it, no connection hears of it. */

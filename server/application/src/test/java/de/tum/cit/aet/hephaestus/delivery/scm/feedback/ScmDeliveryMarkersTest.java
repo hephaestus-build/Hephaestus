@@ -13,8 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -41,7 +40,7 @@ class ScmDeliveryMarkersTest {
     void readsOnlyWorkItems() {
         var reader = new ScmDeliveryMarkers(
                 mock(RepositoryRepository.class),
-                mock(SourceCredentials.class),
+                mock(SourceConnections.class),
                 mock(IdentityProviderLookup.class),
                 List.of());
         assertThat(reader.reads(DeliveryMarkers.WorkItem.class)).isTrue();
@@ -107,11 +106,10 @@ class ScmDeliveryMarkersTest {
             names = {"GITHUB", "GITLAB"})
     void requiresVerifiedAuthorshipForMarkersOnTheBoundProvider(IntegrationKind kind) {
         String origin = kind == IntegrationKind.GITHUB ? "https://github.com" : "https://gitlab.example.com";
-        var credential =
-                new SourceAccess(kind == IntegrationKind.GITHUB ? gitHubApp(1L, 1L) : gitLab(1L, 41L, origin), null);
-        var connections = mock(SourceCredentials.class);
-        when(connections.withReadOnlyToken(42L)).thenReturn(Optional.of(credential));
-        when(connections.isCurrent(42L, credential.source().fencingToken())).thenReturn(true);
+        var connection = kind == IntegrationKind.GITHUB ? gitHubApp(1L, 1L) : gitLab(1L, 41L, origin);
+        var connections = mock(SourceConnections.class);
+        when(connections.findForRequests(42L)).thenReturn(Optional.of(connection));
+        when(connections.isCurrent(42L, connection.fencingToken())).thenReturn(true);
         var providers = mock(IdentityProviderLookup.class);
         when(providers.findId(IdentityProviderType.from(kind), origin)).thenReturn(Optional.of(17L));
         var repositories = mock(RepositoryRepository.class);
@@ -121,7 +119,7 @@ class ScmDeliveryMarkersTest {
         var foreignBody = new AtomicReference<>("ordinary foreign comment");
         var authorKnown = new AtomicBoolean(true);
         doAnswer(call -> {
-                    Consumer<WorkMarkerReader.NativePart> collect = call.getArgument(2);
+                    Consumer<WorkMarkerReader.NativePart> collect = call.getArgument(3);
                     String marker = DeliveryKeys.workMarker(LANE, 12, KEY, "line-1");
                     collect.accept(WorkMarkerReader.NativePart.fromProvider(
                             "comment",
@@ -134,7 +132,11 @@ class ScmDeliveryMarkersTest {
                     return null;
                 })
                 .when(adapter)
-                .read(eq(credential), eq(new WorkMarkerReader.Target("group/project", 123L, 31, false)), any());
+                .read(
+                        eq(42L),
+                        eq(connection),
+                        eq(new WorkMarkerReader.Target("group/project", 123L, 31, false)),
+                        any());
         var reader = new ScmDeliveryMarkers(repositories, connections, providers, List.of(adapter));
 
         String provider = kind == IntegrationKind.GITHUB ? "github" : "gitlab";

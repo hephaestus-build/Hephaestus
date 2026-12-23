@@ -6,7 +6,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Sou
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -32,6 +35,7 @@ class SourceConnectionReader implements SourceConnections {
 
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
+    private final WorkspaceSummaryQuery workspaces;
 
     @Override
     public Optional<SourceConnection> findActive(long workspaceId) {
@@ -39,9 +43,21 @@ class SourceConnectionReader implements SourceConnections {
                 .flatMap(SourceConnectionReader::toSource);
     }
 
+    @Override
+    public Optional<SourceConnection> findForRequests(long workspaceId) {
+        return findActive(workspaceId).filter(source -> mayAsk(workspaces, workspaceId));
+    }
+
+    /** Ask this after the read of the connection, so that a workspace that stops between the two reads is refused. */
+    static boolean mayAsk(WorkspaceSummaryQuery workspaces, long workspaceId) {
+        return workspaces.findState(workspaceId).filter(WorkspaceState::active).isPresent();
+    }
+
     /** An unreadable token leaves the caller's transaction usable, so a read of every workspace can skip this one. */
     @Override
-    @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
+    @Transactional(
+            readOnly = true,
+            noRollbackFor = {CredentialUnreadableException.class, MissingCredentialKeyException.class})
     public boolean hasToken(long workspaceId, IntegrationKind kind) {
         return connections
                 .findActive(workspaceId, kind)

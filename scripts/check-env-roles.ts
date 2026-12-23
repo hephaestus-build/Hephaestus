@@ -161,7 +161,7 @@ const REQUIRED_SETTINGS: readonly RequiredSetting[] = [
 		path: "hephaestus.integration.gitlab.enabled",
 		readBy: ["server"],
 		why:
-			"GitLabTokenService and GitLabGitCredentials exist only when it is true; the server " +
+			"GitLabClient and GitLabGitCredentials exist only when it is true; the server " +
 			"syncs GitLab and checks out merge requests through them, so a server without it cannot " +
 			"prepare a GitLab practice review",
 	},
@@ -170,8 +170,8 @@ const REQUIRED_SETTINGS: readonly RequiredSetting[] = [
 		path: "hephaestus.integration.gitlab.default-server-url",
 		readBy: ["server"],
 		why:
-			"GitLabTokenService.resolveServerUrl falls back to it for a workspace whose GitLab connection " +
-			"stores no server URL, to sync and to check out the merge request",
+			"GitLabRouteHold takes events only for a connection to this server, and GitLabProjectSyncService " +
+			"stores the projects of a sync under it",
 	},
 	{
 		variable: "HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET",

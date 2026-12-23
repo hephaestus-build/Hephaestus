@@ -8,7 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.request;
 import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.string;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
@@ -61,11 +61,11 @@ class GitHubWorkMarkerReader implements WorkMarkerReader {
     }
 
     @Override
-    public void read(SourceAccess credential, Target target, Consumer<NativePart> consume) {
+    public void read(long workspaceId, SourceConnection connection, Target target, Consumer<NativePart> consume) {
         var path = target.repositoryPath().split("/", -1);
         long repositoryId = target.repositoryId();
         if (path.length != 2) throw new ReadFailure("no-binding");
-        var client = github.forRestoreRead(credential);
+        var client = github.afterRestore(workspaceId, connection.fencingToken());
         var variables = Map.<String, @Nullable Object>of("owner", path[0], "name", path[1], "number", target.number());
         String comments = GITHUB_WORK.formatted(
                 "... on Issue {" + GITHUB_COMMENTS + "} ... on PullRequest {" + GITHUB_COMMENTS + "}");

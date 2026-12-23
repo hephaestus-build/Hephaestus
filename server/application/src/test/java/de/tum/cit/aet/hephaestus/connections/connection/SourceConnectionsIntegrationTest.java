@@ -76,13 +76,13 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var workspace = workspace("source-grant");
         var gitlab = gitLab(workspace);
         var grant = sources.findActive(workspace.getId()).orElseThrow().fencingToken();
-        assertThat(credentials.isCurrent(workspace.getId(), grant)).isTrue();
+        assertThat(sources.isCurrent(workspace.getId(), grant)).isTrue();
 
         jdbc.update(
                 "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE id = ?",
                 gitlab.getId());
 
-        assertThat(credentials.isCurrent(workspace.getId(), grant)).isFalse();
+        assertThat(sources.isCurrent(workspace.getId(), grant)).isFalse();
         assertThat(sources.findActive(workspace.getId()).orElseThrow().fencingToken())
                 .isNotEqualTo(grant);
     }
@@ -141,7 +141,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         assertThat(credentials.withToken(workspace.getId())).isEmpty();
         assertThat(credentials.withReadOnlyToken(workspace.getId())).isEmpty();
-        assertThat(credentials.isCurrent(workspace.getId(), grant)).isFalse();
+        assertThat(sources.isCurrent(workspace.getId(), grant)).isFalse();
         assertThat(sources.findActive(workspace.getId())).isPresent();
     }
 

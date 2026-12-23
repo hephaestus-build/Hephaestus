@@ -23,6 +23,19 @@ public interface SourceConnections {
     }
 
     /**
+     * The active connection if this server may ask its provider for the workspace now. Empty also when the workspace is
+     * suspended or purged. It reads no credential.
+     */
+    Optional<SourceConnection> findForRequests(long workspaceId);
+
+    /** Whether requests of the workspace still run on this connection and this credential. */
+    default boolean isCurrent(long workspaceId, ConnectionFencingToken fencingToken) {
+        return findForRequests(workspaceId)
+                .filter(source -> source.fencingToken().equals(fencingToken))
+                .isPresent();
+    }
+
+    /**
      * Whether the active connection of this kind has a stored token. The workspace itself can be suspended.
      *
      * @throws CredentialUnreadableException if the keys of this server cannot read the token

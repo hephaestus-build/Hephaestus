@@ -1,24 +1,19 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.Optional;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
 class SourceCredentialReader implements SourceCredentials {
-    private final ConnectionService connections;
     private final ConnectionRepository repository;
     private final CredentialReader credentials;
     private final WorkspaceSummaryQuery workspaces;
@@ -37,14 +32,6 @@ class SourceCredentialReader implements SourceCredentials {
         return access(workspaceId, credentials::readWithoutRecording);
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public boolean isCurrent(long workspaceId, ConnectionFencingToken fencingToken) {
-        return activeForRequests(workspaceId)
-                .filter(connection -> connection.fencingToken().equals(fencingToken))
-                .isPresent();
-    }
-
     private Optional<SourceAccess> access(
             long workspaceId, Function<Connection, Optional<CredentialBundle>> readCredential) {
         return activeForRequests(workspaceId)
@@ -61,42 +48,9 @@ class SourceCredentialReader implements SourceCredentials {
                                         : null)));
     }
 
-    /** Reads the connection, then the workspace, so a workspace that stops between the two reads is refused. */
     private Optional<Connection> activeForRequests(long workspaceId) {
         return SourceConnectionReader.onlyActive(repository.findByWorkspaceIdAndStateAndKindIn(
                         workspaceId, ConnectionState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
-                .filter(connection -> workspaces
-                        .findState(workspaceId)
-                        .filter(WorkspaceState::active)
-                        .isPresent());
-    }
-
-    @Override
-    public Optional<BearerToken> findActiveBearerToken(long workspaceId, IntegrationKind kind) {
-        return connections.findActiveBearerToken(workspaceId, kind);
-    }
-
-    @Override
-    @Transactional(
-            readOnly = true,
-            noRollbackFor = {CredentialUnreadableException.class, MissingCredentialKeyException.class})
-    public Optional<BearerConnection> findActiveBearerConnection(
-            long workspaceId, IntegrationKind kind, Function<String, @Nullable String> destination) {
-        return connections.findActive(workspaceId, kind).flatMap(connection -> {
-            String server = connection
-                    .getConfig()
-                    .sourceAccess()
-                    .filter(access -> access.mode() == AuthMode.ACCESS_TOKEN)
-                    .map(ConnectionConfig.SourceAccess::serverUrl)
-                    .orElse(null);
-            if (server == null) return Optional.empty();
-            String serverUrl = destination.apply(server);
-            if (serverUrl == null) return Optional.empty();
-            return credentials
-                    .credentialsOf(connection)
-                    .filter(BearerToken.class::isInstance)
-                    .map(BearerToken.class::cast)
-                    .map(bearer -> new BearerConnection(serverUrl, bearer));
-        });
+                .filter(connection -> SourceConnectionReader.mayAsk(workspaces, workspaceId));
     }
 }

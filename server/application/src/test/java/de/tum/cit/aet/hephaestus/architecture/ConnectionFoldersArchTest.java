@@ -17,8 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
@@ -59,9 +57,6 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             "cleanup",
             "provider.calls",
             "webhook");
-
-    /** The published types outside {@code provider} that carry a credential. */
-    private static final Set<Class<?>> WITH_CREDENTIALS = Set.of(SourceAccess.class, SourceCredentials.class);
 
     private static final Pattern PROVIDER_NAME = Pattern.compile(
             Arrays.stream(IntegrationKind.values()).map(Enum::name).collect(Collectors.joining("|")),
@@ -131,8 +126,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 boolean lower =
                         folder(used).equals(folder(type)) || folder(used).equals("provider");
                 boolean credential = outermost(used).isEquivalentTo(CredentialBundle.class)
-                        && !folder(type).equals("provider")
-                        && WITH_CREDENTIALS.stream().noneMatch(outermost(type)::isEquivalentTo);
+                        && !folder(type).equals("provider");
                 boolean hidden = !isPublished(used) && !outermost(used).equals(outermost(type));
                 if (!lower || credential || hidden) {
                     found.add(LegacyBoundaryBaseline.counted(type, used));
@@ -143,7 +137,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 "connection-published-uses",
                 found,
                 "A published type of Connections uses published types of its own folder and of connections.provider."
-                        + " It shows no credential, except where the test names it");
+                        + " Outside connections.provider it shows no credential");
     }
 
     @Test

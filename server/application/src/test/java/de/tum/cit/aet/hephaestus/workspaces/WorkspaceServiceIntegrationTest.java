@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
@@ -40,9 +39,6 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SourceConnections sources;
-
-    @Autowired
-    private SourceCredentials credentials;
 
     @Autowired
     private OrganizationService organizationService;
@@ -216,9 +212,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(promoted.getId()).isEqualTo(workspace.getId());
         assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB).map(SourceConnection::installationId))
                 .contains(95711017L);
-        assertThat(credentials.findActiveBearerToken(promoted.getId(), IntegrationKind.GITHUB))
+        assertThat(sources.hasToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
-                .isEmpty();
+                .isFalse();
         assertThat(promoted.getPracticeCatalogInstalledAt())
                 .as("a workspace that exists already keeps the practices it has")
                 .isNull();

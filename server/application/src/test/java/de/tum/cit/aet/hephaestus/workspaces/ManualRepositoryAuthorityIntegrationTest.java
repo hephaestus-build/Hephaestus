@@ -4,6 +4,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -194,7 +196,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 new RepositoryMonitoringChangedEvent(authorized.getId(), List.of(shared.getId()))));
         assertThat(directoryText(authorized)).contains(ISSUE_TITLE, PULL_TITLE);
         // B's own token: GitHub resolves no such repository for it, whatever it is asked about this path.
-        when(gitHubClients.withToken(tokenOf(refused))).thenReturn(answering("""
+        when(gitHubClients.forConnection(refused.getId(), stored(refused))).thenReturn(answering("""
                 {"data":null,"errors":[{"type":"NOT_FOUND","path":["repository"],
                   "message":"Could not resolve to a Repository with the name '%s'."}]}
                 """.formatted(path)));
@@ -220,7 +222,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
         // GitHub names the repository, at the mirror's id, to this workspace's own token.
-        when(gitHubClients.withToken(tokenOf(confirmed))).thenReturn(answering(gitHubRepository(9201L, path)));
+        when(gitHubClients.forConnection(confirmed.getId(), stored(confirmed)))
+                .thenReturn(answering(gitHubRepository(9201L, path)));
 
         monitorService.addRepositoryToMonitor(confirmed.getWorkspaceSlug(), path);
 
@@ -252,6 +255,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         // Nothing reached GitHub's client: neither the scoped client nor one built from the stored token.
         verify(gitHubClients, never()).forScope(anyLong());
         verify(gitHubClients, never()).withToken(anyString());
+        verify(gitHubClients, never()).forConnection(anyLong(), any());
         assertThat(monitors.findByWorkspaceIdAndNameWithOwner(onServer.getId(), path))
                 .isEmpty();
         assertThat(items.findSource(onServer.getId(), "scm.repository", mirrored.getId()))
@@ -305,7 +309,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         };
         // Only a request with this connection's stored token, to its stored server, is answered.
         if (gitLab) answerGitLab(own, source.getServerUrl(), held);
-        else when(gitHubClients.withToken(tokenOf(own))).thenReturn(gitHubClient(held));
+        else when(gitHubClients.forConnection(own.getId(), stored(own))).thenReturn(gitHubClient(held));
 
         try (var threads = Executors.newSingleThreadExecutor()) {
             Future<?> add = threads.submit(() -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), path));
@@ -347,7 +351,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                     // The provider was asked once, for the connection as it was before the change.
                     assertThat(requests).hasValue(1);
                     if (!gitLab) {
-                        verify(gitHubClients, times(1)).withToken(anyString());
+                        verify(gitHubClients, times(1)).forConnection(anyLong(), any());
+                        verify(gitHubClients, never()).withToken(anyString());
                         verify(gitHubClients, never()).forScope(anyLong());
                     }
                 } else {
@@ -372,6 +377,14 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     /** The synthetic token stored with the workspace's connection; no real credential is read anywhere here. */
     private static String tokenOf(Workspace workspace) {
         return "synthetic-token-" + workspace.getWorkspaceSlug();
+    }
+
+    /** The connection as it is now, which a later change of it no longer matches. */
+    private ConnectionFencingToken stored(Workspace workspace) {
+        return connections
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow()
+                .fencingToken();
     }
 
     /** Disconnects the connection and connects it again on its own row, with the same token. */

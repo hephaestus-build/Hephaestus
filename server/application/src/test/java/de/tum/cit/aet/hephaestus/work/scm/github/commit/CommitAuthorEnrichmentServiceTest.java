@@ -14,7 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -105,7 +105,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
     @Nested
     class CommitActors {
 
-        private final SourceAccess credential = new SourceAccess(gitHubApp(1L, 1L), null);
+        private final ConnectionFencingToken connection = gitHubApp(1L, 1L).fencingToken();
 
         private static final String SHA = "a".repeat(40);
 
@@ -130,7 +130,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             var request = mock(GraphQlClient.RequestSpec.class);
             var response = mock(ClientGraphQlResponse.class);
             var field = mock(ClientResponseField.class);
-            when(graphQlClientProvider.forCredential(eq(1L), eq(credential), any()))
+            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any()))
                     .thenReturn(client);
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.just(response));
@@ -138,7 +138,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(response.getErrors()).thenReturn(errors);
             lenient().when(response.field("repository.commit0")).thenReturn(field);
             lenient().doReturn(commit).when(field).getValue();
-            return service.fetchCommitActors("owner/repo", 1L, credential, List.of(SHA))
+            return service.fetchCommitActors("owner/repo", 1L, connection, List.of(SHA))
                     .bySha();
         }
 
@@ -198,11 +198,11 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         private CommitAuthorEnrichmentService.CommitActors readBody(String body, List<String> shas) {
             var client = mock(HttpGraphQlClient.class);
             var request = mock(GraphQlClient.RequestSpec.class);
-            when(graphQlClientProvider.forCredential(eq(1L), eq(credential), any()))
+            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any()))
                     .thenReturn(client);
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.just(GitHubGraphQlTestResponses.decode(body)));
-            return service.fetchCommitActors("owner/repo", 1L, credential, shas);
+            return service.fetchCommitActors("owner/repo", 1L, connection, shas);
         }
 
         @Test
@@ -330,11 +330,11 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         private CommitAuthorEnrichmentService.CommitActors refuse(RuntimeException refusal) {
             var client = mock(HttpGraphQlClient.class);
             var request = mock(GraphQlClient.RequestSpec.class);
-            when(graphQlClientProvider.forCredential(eq(1L), eq(credential), any()))
+            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any()))
                     .thenReturn(client);
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.error(refusal));
-            return service.fetchCommitActors("owner/repo", 1L, credential, List.of(SHA, "b".repeat(40)));
+            return service.fetchCommitActors("owner/repo", 1L, connection, List.of(SHA, "b".repeat(40)));
         }
 
         @Test

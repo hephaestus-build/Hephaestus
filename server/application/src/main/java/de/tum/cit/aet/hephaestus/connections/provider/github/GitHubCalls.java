@@ -36,6 +36,12 @@ public interface GitHubCalls {
      */
     Access ofWorkspace(long workspaceId, ConnectionFencingToken connection);
 
+    /**
+     * As {@link #ofWorkspace(long, ConnectionFencingToken)}, for the check after a restore. What GitHub says about the
+     * credential is not recorded on the connection.
+     */
+    Access afterRestore(long workspaceId, ConnectionFencingToken connection);
+
     /** The access of an installation of this server's App, whether or not a workspace is connected to it. */
     Access ofInstallation(long installationId);
 

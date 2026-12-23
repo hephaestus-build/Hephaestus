@@ -40,6 +40,11 @@ class GitHubClient implements GitHubCalls {
     }
 
     @Override
+    public Access afterRestore(long workspaceId, ConnectionFencingToken connection) {
+        return access(credentials.afterRestore(workspaceId, connection));
+    }
+
+    @Override
     public Optional<RateLimitSnapshot> limitOf(long workspaceId) {
         return credentials.limitOf(workspaceId).flatMap(limit -> limits.latest(limit, Count.GRAPHQL));
     }

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -26,7 +26,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class ScmDeliveryMarkers implements DeliveryMarkers {
     private static final Pattern TARGET = Pattern.compile("(github|gitlab):([1-9][0-9]*)([#!])([1-9][0-9]*)");
     private final RepositoryRepository repositories;
-    private final SourceCredentials connections;
+    private final SourceConnections connections;
     private final IdentityProviderLookup providers;
     private final List<WorkMarkerReader> readers;
 
@@ -77,12 +77,12 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
             if (kind == IntegrationKind.GITHUB && mergeRequest) return new Incomplete("no-binding");
             long repositoryId = Long.parseLong(address.group(2));
             int number = Integer.parseInt(address.group(4));
-            var credential = connections
-                    .withReadOnlyToken(workspaceId)
-                    .filter(read -> read.source().kind() == kind)
+            var connection = connections
+                    .findForRequests(workspaceId)
+                    .filter(source -> source.kind() == kind)
                     .orElseThrow(() -> new ReadFailure("no-binding"));
             long providerId = providers
-                    .findId(IdentityProviderType.from(kind), credential.source().serverUrl())
+                    .findId(IdentityProviderType.from(kind), connection.serverUrl())
                     .orElseThrow(() -> new ReadFailure("no-binding"));
             var bindings = repositories.findMonitoredPaths(workspaceId, repositoryId, providerId);
             if (bindings.size() != 1) return new Incomplete("no-binding");
@@ -92,9 +92,8 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                     .orElseThrow(() -> new ReadFailure("no-binding"));
             var targetBinding = new WorkMarkerReader.Target(bindings.getFirst(), repositoryId, number, mergeRequest);
             var markers = new ArrayList<Marker>();
-            reader.read(credential, targetBinding, part -> add(part, markers));
-            if (!connections.isCurrent(workspaceId, credential.source().fencingToken()))
-                return new Incomplete("no-binding");
+            reader.read(workspaceId, connection, targetBinding, part -> add(part, markers));
+            if (!connections.isCurrent(workspaceId, connection.fencingToken())) return new Incomplete("no-binding");
             return new Complete(List.copyOf(markers));
         } catch (ReadFailure failure) {
             return new Incomplete(failure.reason());

@@ -2,8 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -15,6 +18,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -74,6 +78,30 @@ class GitHubClientTest extends AbstractGitHubCallsTest {
 
         assertThat(asked).containsExactly("stored");
         verify(problems).observeCredential(IntegrationKind.GITHUB, 1L, "stored", true);
+    }
+
+    @Test
+    void shouldRecordNothingAboutTheStoredTokenAfterARestore() {
+        var stored = token(10L, 0L, "restored");
+        when(connections.withReadOnlyToken(1L)).thenReturn(Optional.of(stored));
+        answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
+
+        assertThatThrownBy(() -> read(calls.afterRestore(1L, stored.source().fencingToken())))
+                .isInstanceOf(WebClientResponseException.Unauthorized.class);
+
+        assertThat(asked).containsExactly("restored");
+        verify(connections, never()).withToken(anyLong());
+        verifyNoInteractions(problems);
+    }
+
+    @Test
+    void shouldSendNothingAfterARestoreWhenTheConnectionThatWasReadHasEnded() {
+        when(connections.withReadOnlyToken(1L)).thenReturn(Optional.of(token(10L, 1L, "reconnected")));
+        var read = token(10L, 0L, "restored").source().fencingToken();
+
+        assertThatThrownBy(() -> read(calls.afterRestore(1L, read))).isInstanceOf(ConnectionEndedException.class);
+
+        assertThat(asked).isEmpty();
     }
 
     @Test
