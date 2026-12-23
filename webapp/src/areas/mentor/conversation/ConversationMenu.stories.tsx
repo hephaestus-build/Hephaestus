@@ -10,7 +10,7 @@ const meta = preview.meta({
 	args: { status: "idle", onDelete: fn() },
 });
 
-/** Delete asks first, and says what goes: the messages, the answers that used them, and that Slack keeps its own. */
+/** Delete asks first, and says what goes: the messages, the answers that used them, and what stays in Slack. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Conversation options" }));
@@ -19,7 +19,7 @@ export const Default = meta.story({
 		);
 		const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
 		await expect(dialog).toHaveTextContent(
-			"Messages in Slack stay in Slack. You cannot undo this.",
+			"Your messages stay in Slack. Hephaestus’s answers leave Slack if they are less than 24 hours old. You cannot undo this.",
 		);
 		await expect(args.onDelete).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole("button", { name: "Delete conversation" }));

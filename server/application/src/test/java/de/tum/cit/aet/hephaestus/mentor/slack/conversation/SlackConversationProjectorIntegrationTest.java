@@ -19,7 +19,9 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -34,11 +36,13 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.delivery.adapter.SlackReplyDeleteAdapter;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
@@ -75,6 +79,7 @@ import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -285,8 +290,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void posts() {
+        posts("200.1");
+    }
+
+    private void posts(String ts) {
         when(slack.postAdmitted(anyLong(), any(), any()))
-                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted("D9", "200.1")));
+                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted("D9", ts)));
     }
 
     /**
@@ -1368,6 +1377,175 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, id))
                 .isZero();
         verifyNoInteractions(slack);
+    }
+
+    /**
+     * #5244: three answers posted in one second, one of them in the thread under the deleted question. The later answers
+     * read the deleted question, so the app erases them too, but their own questions stay and so do they in Slack.
+     */
+    @Test
+    void shouldDeleteOnlyTheAnswerOfTheDeletedQuestionFromSlack() {
+        var deleted = ask(main, ConversationTurn.Surface.SLACK);
+        String first = answered(deleted, slackTime(Duration.ofMinutes(1), 1));
+        var other = ask(main, ConversationTurn.Surface.SLACK);
+        String second = answered(other, slackTime(Duration.ofMinutes(1), 2));
+        var thread =
+                conversations.openThread(workspace.getId(), deleted.question().getId());
+        String third = answered(ask(thread, ConversationTurn.Surface.SLACK), slackTime(Duration.ofMinutes(1), 3));
+        var inSlack = new ArrayList<>(List.of(first, second, third));
+
+        entries.deleteMessage(workspace.getId(), deleted.question().getId());
+        deleteFromSlack(inSlack);
+        assertThat(inSlack).containsExactly(second, third);
+
+        entries.deleteMessage(workspace.getId(), other.question().getId());
+        deleteFromSlack(inSlack);
+        assertThat(inSlack).containsExactly(third);
+    }
+
+    @ParameterizedTest(name = "posted {0} minutes ago")
+    @CsvSource({"1430, true", "1450, false"})
+    void shouldDeleteTheAnswerFromSlackOnlyWithinADayOfItsPost(int minutes, boolean deletes) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        String ts = answered(asked, slackTime(Duration.ofMinutes(minutes), 1));
+
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
+
+        assertThat(deletions(asked)).isEqualTo(deletes ? List.of(locator(asked, ts)) : List.of());
+    }
+
+    @Test
+    void shouldDeleteEveryRecentAnswerFromSlackWhenTheWholeConversationIsDeleted() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        String ts = answered(asked, slackTime(Duration.ofMinutes(1), 1));
+        var other = ask(main, ConversationTurn.Surface.SLACK);
+        String otherTs = answered(other, slackTime(Duration.ofMinutes(1), 2));
+
+        context.getBean(ConversationDeletions.class).delete(workspace.getId(), account);
+
+        assertThat(deletions(asked)).containsExactly(locator(asked, ts));
+        assertThat(deletions(other)).containsExactly(locator(other, otherTs));
+    }
+
+    /** The delete commits after Slack got the post: its receipt, or the read after a lost response, names the reply. */
+    @ParameterizedTest(name = "lost response: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldDeleteTheAnswerFromSlackWhenItsQuestionIsDeletedDuringThePost(boolean lost) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "Complete");
+        String ts = slackTime(Duration.ZERO, 1);
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
+            entries.deleteMessage(workspace.getId(), asked.question().getId());
+            if (lost) throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
+            return new SlackMessageService.Posted("D9", ts);
+        }));
+        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                .thenReturn(new SlackMessageService.Matches(List.of(ts), false));
+
+        attempt(asked);
+        if (lost) {
+            assertThat(deletions(asked)).isEmpty();
+            attempt(asked);
+        }
+
+        assertThat(deletions(asked)).containsExactly(locator(asked, ts));
+    }
+
+    @Test
+    void shouldDeleteTheNoteOfAFailedAnswerFromSlackWithItsQuestion() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.FAILED, List.of(), "unavailable", null, null, null));
+        String ts = slackTime(Duration.ofMinutes(1), 1);
+        posts(ts);
+        attempt(asked);
+
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
+
+        assertThat(deletions(asked)).containsExactly(locator(asked, ts));
+    }
+
+    /** Nobody deleted the question: retention keeps the answer in the app, and a disconnect leaves nobody to delete it. */
+    @ParameterizedTest(name = "disconnect: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldLeaveTheAnswerInSlackWhenItsQuestionIsErasedWithoutADelete(boolean disconnect) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        answered(asked, slackTime(Duration.ofMinutes(1), 1));
+
+        if (disconnect) context.getBean(SlackDataEraser.class).eraseWorkspace(workspace.getId());
+        else
+            redaction.removeHistory(
+                    workspace.getId(), account, List.of(asked.question().getId()));
+
+        assertThat(replies.forQuestion(workspace.getId(), asked.question().getId()))
+                .as("the reply is forgotten")
+                .isEmpty();
+        assertThat(deletions(asked)).isEmpty();
+    }
+
+    private static String slackTime(Duration ago, int micros) {
+        return Instant.now().minus(ago).getEpochSecond() + ".%06d".formatted(micros);
+    }
+
+    /** Posts the answer to the question in Slack at {@code ts}. */
+    private String answered(ConversationTurnService.Submission asked, String ts) {
+        end(claims.claim(asked.turn()), "An answer");
+        posts(ts);
+        attempt(asked);
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        return ts;
+    }
+
+    private String locator(ConversationTurnService.Submission asked, String ts) {
+        return "slack:T1/D9/" + ts + "?question=" + asked.question().getId();
+    }
+
+    /** The deletes that the outbox holds for the reply to this question. */
+    private List<String> deletions(ConversationTurnService.Submission asked) {
+        return jdbc
+                .queryForList(
+                        "SELECT payload->>'locator' FROM agent_action"
+                                + " WHERE workspace_id=? AND kind='SLACK_REPLY_DELETE' AND idempotency_key=?",
+                        String.class,
+                        workspace.getId(),
+                        "slack_reply_delete:" + asked.question().getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
+    /** Runs the waiting deletes against a DM that holds these messages. */
+    private void deleteFromSlack(List<String> inSlack) {
+        SlackReplyDeletion dm = (workspaceId, locator, admitAtSend) -> {
+            assertThat(workspaceId).isEqualTo(workspace.getId());
+            assertThat(admitAtSend.getAsBoolean()).isTrue();
+            var named = SlackReplyDeletion.MESSAGE.matcher(locator);
+            assertThat(named.matches()).isTrue();
+            assertThat(named.group("team") + "/" + named.group("channel")).isEqualTo("T1/D9");
+            return inSlack.remove(named.group("ts"))
+                    ? new SlackReplyDeletion.Outcome.Deleted()
+                    : new SlackReplyDeletion.Outcome.AlreadyGone();
+        };
+        var deletes = new SlackReplyDeleteAdapter(
+                new StaticListableBeanFactory(Map.of("deletion", dm)).getBeanProvider(SlackReplyDeletion.class),
+                context.getBean(ErasureReplyRecord.class),
+                mapper,
+                new SimpleMeterRegistry());
+        var outbox = ActionTestSupport.withAdapter(context, deletes);
+        var lanes = jdbc.queryForList(
+                "SELECT lane_key FROM agent_action WHERE workspace_id=? AND kind='SLACK_REPLY_DELETE' AND ended_at IS NULL",
+                String.class,
+                workspace.getId());
+        assertThat(lanes).hasSize(1);
+        lanes.forEach(lane -> assertThat(ActionTestSupport.runLane(outbox, jdbc, Objects.requireNonNull(lane)))
+                .contains(new ActionResult.Done(null)));
     }
 
     @Test

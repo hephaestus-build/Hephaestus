@@ -1227,6 +1227,32 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<UUID> findQuestionsWithEveryAnswerRedacted(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
+    interface DeletedQuestion {
+        UUID getId();
+
+        long getAccountId();
+
+        String getTeamId();
+    }
+
+    /**
+     * The erased questions among these whose Slack reply goes too: no answer of the turn is left, and the conversation
+     * still knows its Slack DM, which a disconnect clears. The team is the one that the send of the reply recorded.
+     */
+    @Query(value = """
+            SELECT q.id AS "id", c.account_id AS "accountId", q.slack_post_team_id AS "teamId"
+            FROM conversation_entry q
+            JOIN conversation c ON c.id = q.conversation_id AND c.workspace_id = q.workspace_id
+            JOIN conversation m ON m.id = COALESCE(c.parent_conversation_id, c.id) AND m.workspace_id = c.workspace_id
+            WHERE q.workspace_id = :workspaceId AND q.id IN (:ids) AND q.kind = 'USER' AND q.redacted_at IS NOT NULL
+              AND q.slack_post_team_id IS NOT NULL AND m.slack_channel_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM conversation_entry a
+                  WHERE a.workspace_id = q.workspace_id AND a.turn_id = q.turn_id AND a.kind = 'ANSWER'
+                    AND a.redacted_at IS NULL)
+            """, nativeQuery = true)
+    List<DeletedQuestion> findDeletedSlackQuestions(
+            @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
     /** Whether a confirmed Slack answer preceded this question in the conversation. */
     @Query("""
         SELECT COUNT(e) > 0 FROM ConversationEntry e

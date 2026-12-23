@@ -41,6 +41,8 @@ Refusal and account-link notices use `SLACK_NOTICE`.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
 A person's erasure deletes Hephaestus's own Slack replies with `SLACK_REPLY_DELETE`.
 Its payload names only the reply record that the erasure request owns, and the adapter writes each outcome there.
+The same kind deletes the reply to a question that a person deleted, if Slack posted the reply less than 24 hours before.
+Then the payload holds the locator of the reply, and only the action records the outcome.
 
 One executor carries out the actions on every server replica.
 [ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md) records why there is one outbox.

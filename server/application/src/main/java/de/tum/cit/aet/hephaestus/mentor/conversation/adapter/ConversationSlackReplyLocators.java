@@ -128,7 +128,8 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
                 row.path("workspaceId").asLong(),
                 channel.isString()
                         ? posted(
-                                dm(row.path("team").asString(), channel.asString()),
+                                row.path("team").asString(),
+                                channel.asString(),
                                 row.path("ts").asString(),
                                 row.path("question").asString(),
                                 row.path("recorded").asBoolean())
@@ -139,8 +140,9 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
         return "slack:" + team + "/" + channel;
     }
 
-    private static String posted(String dm, String ts, String question, boolean recorded) {
-        return dm + "/" + ts + "?question=" + question + (recorded ? "" : SlackReplyDeletion.DM_UNRECORDED);
+    private static String posted(String team, String channel, String ts, String question, boolean recorded) {
+        return SlackReplyDeletion.locator(team, channel, ts, question)
+                + (recorded ? "" : SlackReplyDeletion.DM_UNRECORDED);
     }
 
     /** A disconnect cleared the DM of a reply that was sent before its DM was recorded. */
@@ -190,7 +192,8 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
                 .filter(Objects::nonNull)
                 .findFirst();
         if (reply.isPresent())
-            return Optional.of(posted(dm, reply.get(), question.getId().toString(), recorded));
+            return Optional.of(
+                    posted(team, channel, reply.get(), question.getId().toString(), recorded));
         // No reply timestamp was saved: Slack did not confirm the post, or an erasure redacted the answer first. If
         // Slack has the reply, it follows the question, in the question's thread or at the DM's top level.
         UUID parent = conversation.getParentEntryId();

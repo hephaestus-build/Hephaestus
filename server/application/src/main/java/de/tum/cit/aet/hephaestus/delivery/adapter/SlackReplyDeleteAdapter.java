@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +34,8 @@ import tools.jackson.databind.ObjectMapper;
  * cap: 24 hours from the first attempt. After that the reply is listed for the administrator, never counted as gone.
  * The delete is idempotent, so an attempt never reads back first: Slack answers {@code message_not_found} for a reply that
  * an earlier attempt deleted.
+ *
+ * <p>The reply to a deleted question has no such record: its action holds the locator, and the outbox counts how it ends.
  */
 @Component
 @ConditionalOnServerRole
@@ -61,7 +65,7 @@ public class SlackReplyDeleteAdapter implements ActionAdapter {
 
     @Override
     public ActionVariants variants() {
-        return ActionVariants.one(SlackReplyDeleteQueue.Payload.class);
+        return ActionVariants.one(SlackReplyDeletion.Payload.class);
     }
 
     /** A delete removes Hephaestus's own reply for a person's erasure, which nothing takes back. */
@@ -78,8 +82,10 @@ public class SlackReplyDeleteAdapter implements ActionAdapter {
 
     @Override
     public ActionResult execute(ActionAttempt attempt) {
-        UUID reply = mapper.treeToValue(attempt.payload(), SlackReplyDeleteQueue.Payload.class)
-                .reply();
+        var payload = mapper.treeToValue(attempt.payload(), SlackReplyDeletion.Payload.class);
+        String answer = payload.locator();
+        if (answer != null) return deleteAnswer(attempt, answer);
+        UUID reply = Objects.requireNonNull(payload.reply());
         var started = replies.begin(reply);
         // The request completed, or an earlier attempt recorded the outcome.
         if (started.isEmpty()) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
@@ -104,6 +110,37 @@ public class SlackReplyDeleteAdapter implements ActionAdapter {
             case SlackReplyDeletion.Outcome.Transient refused ->
                 later(reply, attempt, reached, refused.code(), refused.retryAfter());
         };
+    }
+
+    /** Deletes the reply to a deleted question. Without a connection for its team, nothing can delete it. */
+    private ActionResult deleteAnswer(ActionAttempt attempt, String locator) {
+        SlackReplyDeletion port = deletion.getIfAvailable();
+        if (port == null) return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
+        var outcome = port.delete(
+                Objects.requireNonNull(attempt.workspaceId()),
+                locator,
+                () -> attempt.fence().beginWrite());
+        return switch (outcome) {
+            case SlackReplyDeletion.Outcome.Deleted _, SlackReplyDeletion.Outcome.AlreadyGone _ ->
+                new ActionResult.Done(null);
+            case SlackReplyDeletion.Outcome.NotDeletable refused ->
+                switch (refused.code()) {
+                    case "no_active_slack_connection" ->
+                        new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE);
+                    case "credential_unreadable" -> notNow(attempt, null);
+                    default -> new ActionResult.Failed(ActionStopReason.REJECTED);
+                };
+            case SlackReplyDeletion.Outcome.Transient refused
+            when "not_admitted".equals(refused.code()) -> new ActionResult.Abandoned();
+            case SlackReplyDeletion.Outcome.Transient refused -> notNow(attempt, refused.retryAfter());
+        };
+    }
+
+    /** A pace that Slack asks for never spends an attempt. */
+    private static ActionResult notNow(ActionAttempt attempt, @Nullable Duration retryAfter) {
+        return retryAfter != null
+                ? new ActionResult.Defer(retryAfter)
+                : new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
     }
 
     private ActionResult done(UUID reply, Outcome outcome) {

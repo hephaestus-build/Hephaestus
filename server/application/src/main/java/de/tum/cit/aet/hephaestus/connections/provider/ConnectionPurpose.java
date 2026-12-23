@@ -11,7 +11,7 @@ import org.springframework.modulith.NamedInterface;
 public enum ConnectionPurpose {
     /** Everything else. It ends with the activity of the workspace. */
     WORK,
-    /** Deletes the messages of the app that hold data of an erased person. */
+    /** Deletes the messages of the app that hold data of an erased person or answer a question that its author deleted. */
     PERSON_ERASURE,
     /** Tells a person that their withdrawal of consent is stored. */
     CONSENT_WITHDRAWAL,

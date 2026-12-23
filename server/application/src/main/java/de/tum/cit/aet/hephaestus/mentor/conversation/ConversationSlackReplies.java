@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.LaneAction;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -40,7 +42,14 @@ public class ConversationSlackReplies {
     /** Covers sends and the history reads that resolve unknown outcomes. */
     static final int MAX_ATTEMPTS = 3;
 
+    /** A deleted question takes its reply out of Slack when Slack posted the reply less than this long ago. */
+    static final Duration DELETED_WITH_QUESTION = Duration.ofHours(24);
+
+    /** About a day of attempts under the outbox's backoff. */
+    private static final int MAX_DELETE_ATTEMPTS = 30;
+
     private static final String REPLY = "slack_reply:";
+    private static final String REPLY_DELETE = "slack_reply_delete:";
     private static final String DIGEST = "slack_digest:";
 
     /**
@@ -60,6 +69,7 @@ public class ConversationSlackReplies {
     private final AgentActions actions;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
+    private final Clock clock;
 
     public static String replyKey(UUID questionId) {
         return REPLY + questionId;
@@ -154,7 +164,9 @@ public class ConversationSlackReplies {
 
     /**
      * A reply is keyed by its question, so a redacted answer forgets the reply of its question once no answer of the
-     * turn is left. An older redacted answer beside a live one keeps the reply.
+     * turn is left. An older redacted answer beside a live one keeps the reply. An erased question also takes the reply
+     * out of Slack: {@link AgentActions#forgetEnded} waits for a send that is ending, so either this finds its receipt,
+     * or the send ends later and finds the question erased.
      */
     private void forget(long workspaceId, Collection<UUID> ids) {
         if (ids.isEmpty()) return;
@@ -167,7 +179,33 @@ public class ConversationSlackReplies {
                         takenBack.stream().map(ConversationSlackReplies::replyKey))
                 .distinct()
                 .toList();
-        actions.forgetEnded(workspaceId, keys);
+        var receipts = actions.forgetEnded(workspaceId, keys);
+        if (receipts.isEmpty()) return;
+        for (var question : entries.findDeletedSlackQuestions(workspaceId, ids)) {
+            String receipt = receipts.get(replyKey(question.getId()));
+            if (receipt != null) deleteFromSlack(workspaceId, question, mapper.readTree(receipt));
+        }
+    }
+
+    private void deleteFromSlack(
+            long workspaceId, ConversationEntryRepository.DeletedQuestion question, JsonNode receipt) {
+        String ts = receipt.path("ts").asString("");
+        Instant posted = SlackMessageTime.toInstant(ts);
+        if (posted == null || posted.plus(DELETED_WITH_QUESTION).isBefore(clock.instant())) return;
+        String key = REPLY_DELETE + question.getId();
+        String locator = SlackReplyDeletion.locator(
+                question.getTeamId(),
+                receipt.path("channelId").asString(""),
+                ts,
+                question.getId().toString());
+        actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.SLACK_REPLY_DELETE,
+                workspaceId,
+                key,
+                key,
+                mapper.valueToTree(new SlackReplyDeletion.Payload(null, locator)),
+                new ActionRequest.Options(
+                        question.getAccountId(), MAX_DELETE_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }
 
     private ActionRequest request(

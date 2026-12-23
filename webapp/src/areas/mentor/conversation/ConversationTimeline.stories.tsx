@@ -1429,7 +1429,7 @@ export const DeleteMessage = meta.story({
 		const dialog = await screen.findByRole("alertdialog", { name: "Delete this message?" });
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveAccessibleDescription(
-			"Hephaestus forgets it and erases its own later answers that used it. If it has not answered yet, it does not answer. Your replies in its thread stay. It and Hephaestus's answer stay in Slack. You cannot undo this.",
+			"Hephaestus forgets it and erases its own later answers that used it. If it has not answered yet, it does not answer. Your replies in its thread stay. It stays in Slack. Hephaestus's answer leaves Slack if it is less than 24 hours old. You cannot undo this.",
 		);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Delete message" }));
 		await expect(args.actions.onDelete).toHaveBeenCalledWith(SLACK_QUESTION);
