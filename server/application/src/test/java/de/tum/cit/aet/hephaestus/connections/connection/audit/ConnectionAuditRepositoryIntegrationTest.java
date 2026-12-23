@@ -17,6 +17,7 @@ import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -105,6 +106,23 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
                 .containsEntry("actor_kind", "ADMIN")
                 .containsEntry("actor_account_id", accountId(owner))
                 .containsEntry("detail", "Why");
+    }
+
+    /** A stored row keeps the name of a state that no connection has now, so a check without that name stops an upgrade. */
+    @ParameterizedTest
+    @ValueSource(strings = {"PENDING", "SUSPENDED"})
+    void shouldStillAcceptTheEarlierStatesOfAConnection(String state) {
+        var owner = persistUser("earlier-owner");
+        Workspace workspace = createWorkspace("earlier", "Earlier", "earlier", AccountType.ORG, owner);
+        Connection connection = connection(workspace, "TEARLIER");
+
+        audits.save(new ConnectionAudit(
+                connection.getWorkspaceId(), connection.getId(), "CHANGED", state, state, "SYSTEM", null, "c-1", null));
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT from_state, to_state FROM connection_audit WHERE workspace_id = ?", workspace.getId()))
+                .containsEntry("from_state", state)
+                .containsEntry("to_state", state);
     }
 
     private ConnectionAudit event(Connection connection, String type, String correlationId, String detail) {
