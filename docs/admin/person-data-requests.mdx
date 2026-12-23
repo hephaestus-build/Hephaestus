@@ -269,7 +269,8 @@ These limits apply:
 - A write that started just before the erasure can store a link to the person after it.
   An earlier release can also have stored such a link.
   The sweep does not repair commits.
-  If the commit itself names the person as author or committer, the next write of its message, author or committer removes their part.
+  The commit itself can name the person as author or committer.
+  The next sync, push or capture of that commit then removes their part.
   If the provider's answer about the email clears that link first, the rest stays.
   A link that only the record of a contributor holds stays, for example the link of a co-author.
 - The record of a contributor can name the person while the commit names another person in the same role.
