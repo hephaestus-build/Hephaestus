@@ -78,7 +78,7 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "MigrationLock.held",
                     "OidcDiscovery.results",
                     "PersonDataErasureWaitMetrics.samples",
-                    "ProviderEventErrorHandler.failedEventCounters",
+                    "ProviderEventErrorHandler.poisonCounters",
                     "ProviderEventErrorHandler.retryCounters",
                     "ProviderLimits.observed",
                     "ProviderLimits.unnamed",
