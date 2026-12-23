@@ -62,7 +62,7 @@ de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderClientRegistration
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java FIGMA x1 | A reader cannot assign default scopes before it can register the provider.
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java GITHUB x2
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java GITLAB x4
-de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java OUTLINE x4
+de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java OUTLINE x3
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java SLACK x2
 de/tum/cit/aet/hephaestus/core/database/CommitContributorAuthorRelinkChange.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/database/CommitIdentityResolutionSeedChange.java GITHUB x1

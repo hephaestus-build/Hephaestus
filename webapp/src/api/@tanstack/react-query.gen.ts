@@ -95,6 +95,10 @@ export {
 	adminCountConfigAuditEventsOptions,
 	adminCountConfigAuditEventsQueryKey,
 } from "./react-query/adminCountConfigAuditEvents.gen.js";
+export {
+	adminCountLoginProviderDependentAccountsOptions,
+	adminCountLoginProviderDependentAccountsQueryKey,
+} from "./react-query/adminCountLoginProviderDependentAccounts.gen.js";
 export { adminCreateLlmCallPoolMutation } from "./react-query/adminCreateLlmCallPool.gen.js";
 export { adminCreateLlmConnectionMutation } from "./react-query/adminCreateLlmConnection.gen.js";
 export { adminCreateLlmModelMutation } from "./react-query/adminCreateLlmModel.gen.js";

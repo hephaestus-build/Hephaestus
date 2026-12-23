@@ -272,6 +272,9 @@ export const instanceHandlers = [
 		HttpResponse.json({ items: [], cleanups: [] }),
 	),
 	http.get("*/admin/github-installations", () => HttpResponse.json([installation])),
+	http.get("*/admin/login-providers/:registrationId/dependent-accounts", () =>
+		HttpResponse.json({ count: 12 }),
+	),
 	http.get("*/admin/login-providers", () =>
 		HttpResponse.json([
 			loginProvider("github", "GitHub", true),
