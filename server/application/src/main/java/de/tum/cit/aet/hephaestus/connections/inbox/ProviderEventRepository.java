@@ -210,12 +210,14 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             Instant afterTime,
             long afterId) {}
 
+    /**
+     * The claim only filters by the state of the workspace, which it reads from the view of Workspaces without a lock.
+     * What protects is the named step of the handler that holds the workspace ({@link ProviderEventStore#claimStep}).
+     */
     @WorkspaceAgnostic(
             "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. Only supported routes or rows without a key qualify. The reservation checks only whether another provider is connected.")
     @Query(value = """
-            WITH workspace_status AS NOT MATERIALIZED (
-              SELECT id, status FROM workspace
-            ), picked AS (
+            WITH picked AS (
               SELECT e.id FROM provider_event e
               WHERE e.state = 'QUEUED' AND e.available_at <= (SELECT clock_timestamp())
                 AND (:#{#search.relax()} OR ((e.provider || ':' || COALESCE(e.workspace_id, 0)) NOT IN (
@@ -228,14 +230,14 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                 AND e.id <> ALL(CAST(:#{#search.skipped()} AS bigint[]))
                 AND (:#{#search.afterId()} = 0 OR (e.available_at, e.id) > (:#{#search.afterTime()}, :#{#search.afterId()}))
                 AND (e.provider <> :#{#search.fullProvider()} OR NOT EXISTS (
-                     SELECT 1 FROM connection c JOIN workspace_status w ON w.id = c.workspace_id
-                     WHERE c.state = 'ACTIVE' AND w.status = 'ACTIVE'
+                     SELECT 1 FROM connection c JOIN workspace_standing w ON w.workspace_id = c.workspace_id
+                     WHERE c.state = 'ACTIVE' AND NOT w.paused
                        AND lower(c.kind) IN (:#{#search.providers()}) AND lower(c.kind) <> :#{#search.fullProvider()}))
                 AND\s""" + MaintenanceBarrier.LIFTED + """
-                AND (e.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspace_status w
-                                                       WHERE w.id = e.workspace_id AND (w.status = 'ACTIVE'
-                                                         OR (w.status = 'SUSPENDED' AND\s""" + ENDS_ACCESS + """
-                ))))
+                AND (e.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspace_standing w
+                                                       WHERE w.workspace_id = e.workspace_id
+                                                         AND (NOT w.paused OR\s""" + ENDS_ACCESS + """
+                )))
                 AND NOT EXISTS (SELECT 1 FROM provider_event o
                                 WHERE o.scope_key = e.scope_key AND o.state IN ('QUEUED', 'LEASED')
                                   AND (o.state = 'LEASED' OR o.id < e.id))

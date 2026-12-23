@@ -1014,7 +1014,8 @@ for ((taskName, command) in
                 // tests insert the duplicate that each one refuses.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
-                "--exclude-objects=view:workspace_source_provider,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                // workspace_standing is the view that Workspaces offers to the SQL of other modules.
+                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }

@@ -56,7 +56,6 @@ core de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange reads wor
 core de.tum.cit.aet.hephaestus.core.privacy.ScmConnectionServerUrlBackfillChange reads connection of connections x1
 core de.tum.cit.aet.hephaestus.core.privacy.ScmConnectionServerUrlBackfillChange reads identity_provider of accounts x2
 connections de.tum.cit.aet.hephaestus.connections.connection.ConnectionPurgeContributor reads workspace of workspaces x1
-connections de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository reads workspace of workspaces x1
 work de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository reads review of reviews x1
 work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads account of accounts x3
 work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads identity of accounts x3

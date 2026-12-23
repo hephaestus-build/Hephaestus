@@ -82,6 +82,10 @@ Within that order, `ProviderEventRepository.claim` leases the oldest due QUEUED 
 - whose scope has no LEASED row;
 - whose scope has no older QUEUED row.
 
+The claim reads the state of the workspace from `workspace_standing`, a view that Workspaces owns.
+It takes no lock on the workspace, so it can lease an event of a workspace that is suspended at the same time.
+[The named step of the handler](#the-database-inbox) holds the workspace and checks it again.
+
 For a row without a key, the claim transaction runs the same parser as the receiver.
 It stores the key under the lease epoch. If the server lacks the handler, the transaction returns the row to the queue with its original due time, attempt count and retry window.
 An older row without a key becomes a dead letter if its subject cannot be parsed.

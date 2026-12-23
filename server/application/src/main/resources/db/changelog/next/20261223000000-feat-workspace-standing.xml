@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797984000000-1" author="hephaestus">
+        <comment>Workspaces promises other modules one answer for a statement that chooses among the rows of all workspaces: is this workspace paused now. A removed workspace has no row. Other modules read this view and never the table workspace. It holds no data and no lock, so an answer can be old as soon as another transaction commits. A write must hold the workspace instead. It runs with the rights of the reader, so the row level security of the table applies.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE VIEW public.workspace_standing WITH (security_invoker = true) AS
+    SELECT id AS workspace_id, status = 'SUSPENDED' AS paused
+    FROM public.workspace
+    WHERE status IN ('ACTIVE', 'SUSPENDED');
+COMMENT ON VIEW public.workspace_standing IS 'Whether a workspace is paused now. A removed workspace has no row. Workspaces owns it. A statement of another module that chooses among all workspaces reads it instead of the table workspace.';
+        ]]></sql>
+        <rollback><sql>DROP VIEW public.workspace_standing</sql></rollback>
+    </changeSet>
+</databaseChangeLog>
