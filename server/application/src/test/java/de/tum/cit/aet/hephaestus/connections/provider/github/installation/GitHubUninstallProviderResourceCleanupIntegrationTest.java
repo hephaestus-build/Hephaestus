@@ -30,9 +30,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -556,7 +556,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     }
 
     private GitHubClosedWorkspaceErasure erasure() {
-        var asked = new GitHubAppInstallations(appTokens, WebClient.builder(), GitHubRestApi.BASE_URL);
+        var asked = new GitHubAppInstallations(appTokens, GitHubAppCallsFixture.over(WebClient.builder()));
         return new GitHubClosedWorkspaceErasure(
                 closedWorkspaces, connectionQueries, appTokens, asked, organizationService);
     }

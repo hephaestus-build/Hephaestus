@@ -15,11 +15,14 @@ import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.net.URI;
 import java.time.Clock;
 import java.util.Optional;
 import org.springframework.graphql.support.DocumentSource;
+import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
@@ -40,6 +43,14 @@ public final class GitHubCallsFixture {
     };
 
     private GitHubCallsFixture() {}
+
+    /** The client knows only GitHub's own address, so this sends its requests to the server at {@code standIn}. */
+    public static WebClient.Builder answeredBy(String standIn) {
+        return WebClient.builder()
+                .filter((request, next) -> next.exchange(ClientRequest.from(request)
+                        .url(URI.create(request.url().toString().replace(GitHubRestApi.BASE_URL + "/", standIn)))
+                        .build()));
+    }
 
     /** Each workspace has a connection with {@code token}, and so has each installation. */
     public static GitHubCalls over(WebClient.Builder github, String token) {
@@ -83,10 +94,10 @@ public final class GitHubCallsFixture {
         var reads = ProviderReadsFixture.withoutWaits();
         var graphQl =
                 new GitHubGraphQlClients(credentials, limits, reads, new GraphQlMutations(), model, github.clone());
-        return new GitHubClient(credentials, limits, reads, graphQl, github.clone());
+        return new GitHubClient(credentials, limits, new GitHubRest(limits, reads, github.clone()), graphQl);
     }
 
-    public static GitHubLimits limits(Clock clock) {
+    static GitHubLimits limits(Clock clock) {
         return new GitHubLimits(new ProviderLimits(clock), new SimpleMeterRegistry(), clock);
     }
 }

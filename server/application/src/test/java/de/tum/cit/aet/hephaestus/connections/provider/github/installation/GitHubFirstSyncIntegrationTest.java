@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
@@ -253,7 +254,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSyncOnceWhenTheServerStartFindsANewInstallation() throws Exception {
         doReturn(true).when(appTokens).isAppConfigured();
-        doReturn("app-jwt").when(appTokens).generateAppJWT();
         doReturn(false).when(appTokens).isInstallationSuspended(installationId);
 
         startServer(mock(WorkspaceProvisioning.class), reconciler());
@@ -278,7 +278,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL);
         event("suspend", true);
         doReturn(true).when(appTokens).isAppConfigured();
-        doReturn("app-jwt").when(appTokens).generateAppJWT();
 
         startServer(mock(WorkspaceProvisioning.class), reconciler());
 
@@ -440,7 +439,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                         ? installation
                                         : "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                         .build()));
-        return new GitHubInstallationReconciler(appTokens, binding, workspaceService, github);
+        return new GitHubInstallationReconciler(
+                appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github));
     }
 
     /** Waits until the requested syncs ran, and then reads the workspace's jobs from the oldest. */

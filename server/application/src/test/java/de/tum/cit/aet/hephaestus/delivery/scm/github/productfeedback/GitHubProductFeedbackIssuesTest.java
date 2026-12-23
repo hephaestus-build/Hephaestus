@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -46,8 +46,6 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.reactive.function.client.ClientRequest;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -75,20 +73,9 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     void setUp() throws IOException {
         github = new MockWebServer();
         github.start();
-        installations = new GitHubAppInstallations(
-                app, WebClient.builder(), github.url("/").toString());
-        // The client knows only GitHub's own address, so the test sends its requests to the stand-in.
-        calls = GitHubCallsFixture.over(
-                WebClient.builder()
-                        .filter((request, next) -> next.exchange(ClientRequest.from(request)
-                                .url(URI.create(request.url()
-                                        .toString()
-                                        .replace(
-                                                GitHubRestApi.BASE_URL + "/",
-                                                github.url("/").toString())))
-                                .build())),
-                "no workspace asks here",
-                app);
+        var standIn = GitHubCallsFixture.answeredBy(github.url("/").toString());
+        installations = new GitHubAppInstallations(app, GitHubAppCallsFixture.over(standIn));
+        calls = GitHubCallsFixture.over(standIn, "no workspace asks here", app);
         adapter = new GitHubProductFeedbackIssues(calls, suspensions, installations, EgressGuards.open());
     }
 
@@ -192,7 +179,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     @Test
     void shouldFindMarkerOnLaterPageAndCacheAppSlug() throws Exception {
-        appJwt();
         installationToken();
         respond(200, "{\"slug\":\"hephaestus\"}");
         page("[]", "/repos/renamed/current/issues?page=2");
@@ -213,7 +199,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     @Test
     void shouldReturnUnknownWhenSecondMarkerPageFailsEvenAfterMatch() {
-        appJwt();
         installationToken();
         respond(200, "{\"slug\":\"hephaestus\"}");
         page("[" + ISSUE + "]", "/repositories/42/issues?page=2");
@@ -224,7 +209,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     @Test
     void shouldReturnUnknownWhenSecondMarkerPageIsNotFound() {
-        appJwt();
         installationToken();
         respond(200, "{\"slug\":\"hephaestus\"}");
         page("[]", "/repositories/42/issues?page=2");
@@ -235,7 +219,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     @Test
     void shouldReturnUnknownWhenMarkerPageIsMalformed() {
-        appJwt();
         installationToken();
         respond(200, "{\"slug\":\"hephaestus\"}");
         respond(200, "{\"message\":\"not a page\"}");
@@ -280,7 +263,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     @Test
     void shouldResolveRepositoryWithAppJwtAndInstallationToken() throws Exception {
-        appJwt();
         installationToken();
         respond(200, "{\"id\":7}");
         respond(200, "{\"id\":42,\"node_id\":\"R_repo\",\"full_name\":\"owner/repo\",\"private\":true}");
@@ -438,7 +420,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     @Test
     void shouldRejectForeignPaginationWithoutSendingToken() {
-        appJwt();
         installationToken();
         respond(200, "{\"slug\":\"hephaestus\"}");
         github.enqueue(new MockResponse.Builder()
@@ -497,7 +478,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     @Test
     void shouldReadStatesAcrossInstallationsAndEveryCommentPage() throws Exception {
-        appJwt();
         installationToken();
         when(app.installationToken(8)).thenReturn("other-installation");
         respond(200, "{\"slug\":\"hephaestus\"}");
@@ -539,7 +519,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     @Test
     void shouldBatchAtMostOneHundredStateNodeIdsAndOmitMissingIssues() throws Exception {
-        appJwt();
         installationToken();
         respond(200, "{\"slug\":\"hephaestus\"}");
         respond(200, "[{\"id\":7}]");
@@ -726,10 +705,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     private void installationToken() {
         when(app.installationToken(7)).thenReturn("installation-token");
-    }
-
-    private void appJwt() {
-        when(app.generateAppJWT()).thenReturn("app-jwt");
     }
 
     private void respond(int status, String body) {

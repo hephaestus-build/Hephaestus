@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding.Reported;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -23,7 +24,6 @@ import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -49,12 +49,6 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Mock
     private WorkspaceService workspaceService;
-
-    @BeforeEach
-    void setUp() {
-        when(appTokens.isAppConfigured()).thenReturn(true);
-        when(appTokens.generateAppJWT()).thenReturn("app-jwt");
-    }
 
     @Test
     void shouldReleaseThePauseAndRequestNoSyncWhenTheInstallationIsActive() {
@@ -164,7 +158,8 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     }
 
     private void start(WebClient.Builder github) {
-        new GitHubInstallationReconciler(appTokens, binding, workspaceService, github).reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
+                .reconcile();
     }
 
     private static List<String> installations(int count) {

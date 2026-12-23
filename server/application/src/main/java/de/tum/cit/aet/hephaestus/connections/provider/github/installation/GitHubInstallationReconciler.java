@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -19,9 +19,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 
 /**
  * Reconciles GitHub App installations against the workspace registry.
@@ -58,22 +56,17 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
     private final GitHubAppTokenService gitHubAppTokenService;
     private final GitHubInstallationBinding binding;
     private final WorkspaceService workspaceService;
-    private final WebClient webClient;
+    private final GitHubAppCalls app;
 
     public GitHubInstallationReconciler(
             GitHubAppTokenService gitHubAppTokenService,
             GitHubInstallationBinding binding,
             WorkspaceService workspaceService,
-            WebClient.Builder webClients) {
+            GitHubAppCalls app) {
         this.gitHubAppTokenService = gitHubAppTokenService;
         this.binding = binding;
         this.workspaceService = workspaceService;
-        this.webClient = webClients
-                .clientConnector(WebClientConnectors.systemDns())
-                .baseUrl(GitHubRestApi.BASE_URL)
-                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(GitHubRestApi::setVersion)
-                .build();
+        this.app = app;
     }
 
     /**
@@ -83,23 +76,16 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
      * abort the loop.
      */
     public void ensureGitHubAppInstallations() {
-        if (!gitHubAppTokenService.isAppConfigured()) {
+        if (!app.isConfigured()) {
             log.info(
                     "Skipped GitHub App installation processing: reason=credentialsNotConfigured, appId={}",
-                    gitHubAppTokenService.appId());
+                    app.appId());
             return;
         }
 
         try {
-            String appJwt = gitHubAppTokenService.generateAppJWT();
-
-            AppInfoResponse appInfo = webClient
-                    .get()
-                    .uri("/app")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + appJwt)
-                    .retrieve()
-                    .bodyToMono(AppInfoResponse.class)
-                    .block(WebClientConnectors.READ_TIMEOUT);
+            AppInfoResponse appInfo = app.read(WebClientConnectors.READ_TIMEOUT, AppInfoResponse.class, "/app")
+                    .getBody();
 
             if (appInfo == null) {
                 log.warn("Skipped GitHub App processing: reason=nullAppInfoResponse");
@@ -112,7 +98,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
                     appInfo.slug(),
                     appInfo.id());
 
-            List<InstallationDto> installations = listInstallations(appJwt);
+            List<InstallationDto> installations = listInstallations();
 
             if (installations.isEmpty()) {
                 log.warn(
@@ -144,19 +130,18 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
     }
 
     /** Reads every page before the caller changes a workspace, so a page that fails changes nothing. */
-    private List<InstallationDto> listInstallations(String appJwt) {
+    private List<InstallationDto> listInstallations() {
         var installations = new ArrayList<InstallationDto>();
         for (int page = 1; ; page++) {
-            List<InstallationDto> found = Objects.requireNonNull(webClient
-                    .get()
-                    .uri("/app/installations?per_page={size}&page={page}", INSTALLATIONS_PAGE_SIZE, page)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + appJwt)
-                    .retrieve()
-                    .bodyToFlux(InstallationDto.class)
-                    .collectList()
-                    .block(WebClientConnectors.READ_TIMEOUT));
-            installations.addAll(found);
-            if (found.size() < INSTALLATIONS_PAGE_SIZE) return installations;
+            InstallationDto[] found = Objects.requireNonNull(app.read(
+                            WebClientConnectors.READ_TIMEOUT,
+                            InstallationDto[].class,
+                            "/app/installations?per_page={size}&page={page}",
+                            INSTALLATIONS_PAGE_SIZE,
+                            page)
+                    .getBody());
+            installations.addAll(List.of(found));
+            if (found.length < INSTALLATIONS_PAGE_SIZE) return installations;
         }
     }
 

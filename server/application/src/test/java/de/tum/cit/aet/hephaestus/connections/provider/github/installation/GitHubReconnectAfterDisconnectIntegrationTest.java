@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
@@ -609,7 +610,6 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 .collect(Collectors.joining(",", "[", "]"));
         var appTokens = mock(GitHubAppTokenService.class);
         when(appTokens.isAppConfigured()).thenReturn(true);
-        when(appTokens.generateAppJWT()).thenReturn("app-jwt");
         var github = WebClient.builder()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
@@ -618,7 +618,8 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                                         ? listed
                                         : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                         .build()));
-        new GitHubInstallationReconciler(appTokens, binding, workspaceService, github).reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
+                .reconcile();
     }
 
     private void forgetHistory(Workspace workspace) {

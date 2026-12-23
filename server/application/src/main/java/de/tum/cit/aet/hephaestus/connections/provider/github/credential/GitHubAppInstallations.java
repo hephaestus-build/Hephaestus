@@ -1,22 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
 
-import static de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi.BASE_URL;
-
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** Asks GitHub about the App with the App's own JWT, which no other module gets. */
@@ -26,20 +20,12 @@ public class GitHubAppInstallations implements AppInstallations {
 
     private static final int PAGE_SIZE = 100;
 
-    private final GitHubAppTokenService app;
-    private final WebClient api;
+    private final GitHubAppTokenService installations;
+    private final GitHubAppCalls app;
 
-    public GitHubAppInstallations(
-            GitHubAppTokenService app,
-            WebClient.Builder webClients,
-            @Value("${hephaestus.integration.github.app.api-base-url:" + BASE_URL + "}") String apiBaseUrl) {
+    public GitHubAppInstallations(GitHubAppTokenService installations, GitHubAppCalls app) {
+        this.installations = installations;
         this.app = app;
-        this.api = webClients
-                .clientConnector(WebClientConnectors.systemDns())
-                .baseUrl(StringUtils.trimTrailingCharacter(apiBaseUrl, '/'))
-                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(GitHubRestApi::setVersion)
-                .build();
     }
 
     @Override
@@ -75,7 +61,7 @@ public class GitHubAppInstallations implements AppInstallations {
     @Override
     public boolean exists(long installationId) {
         try {
-            app.installation(installationId);
+            installations.installation(installationId);
             return true;
         } catch (InstallationNotFoundException e) {
             return false;
@@ -84,16 +70,12 @@ public class GitHubAppInstallations implements AppInstallations {
 
     @Override
     public boolean existsOnAccount(long accountId) {
-        return app.installedOnAccount(accountId);
+        return installations.installedOnAccount(accountId);
     }
 
     private <T> T get(Class<T> type, String uri, Object... variables) {
-        T answer = api.get()
-                .uri(uri, variables)
-                .headers(headers -> headers.setBearerAuth(app.generateAppJWT()))
-                .retrieve()
-                .bodyToMono(type)
-                .block(WebClientConnectors.READ_TIMEOUT);
+        T answer =
+                app.read(WebClientConnectors.READ_TIMEOUT, type, uri, variables).getBody();
         if (answer == null) throw incomplete();
         return answer;
     }

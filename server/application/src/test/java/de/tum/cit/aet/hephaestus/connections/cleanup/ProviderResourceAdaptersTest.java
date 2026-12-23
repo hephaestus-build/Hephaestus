@@ -645,14 +645,31 @@ class ProviderResourceAdaptersTest {
         when(app.isAppConfigured()).thenReturn(true);
         var adapter = new GitHubResourceAdapter(app);
         var cannotSign = wrapped(new IllegalStateException("Failed to sign"));
-        doThrow(wrapped(unanswered())).doThrow(cannotSign).when(app).deleteInstallation(42L);
+        var late = new IllegalStateException("Timeout on blocking read", new TimeoutException());
+        doThrow(wrapped(unanswered()), wrapped(late), cannotSign).when(app).deleteInstallation(42L);
 
-        assertThat(adapter.remove(INSTALLATION, List.of(), () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
+        for (int failure = 0; failure < 2; failure++) {
+            assertThat(adapter.remove(INSTALLATION, List.of(), () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
+        }
         assertThatThrownBy(() -> adapter.remove(INSTALLATION, List.of(), () -> true))
                 .isSameAs(cannotSign);
         when(app.installation(42L)).thenThrow(cannotSign);
         assertThatThrownBy(() -> adapter.remove(INSTALLATION, List.of(), () -> fail("sent")))
                 .isSameAs(cannotSign);
+    }
+
+    @Test
+    void githubSaysThatALimitStoppedTheRemoval() {
+        GitHubAppTokenService app = mock(GitHubAppTokenService.class);
+        when(app.appId()).thenReturn(77L);
+        when(app.isAppConfigured()).thenReturn(true);
+        var adapter = new GitHubResourceAdapter(app);
+        var limited = wrapped(new ThrottleException(Instant.now()));
+        doThrow(limited).when(app).deleteInstallation(42L);
+
+        assertThat(adapter.remove(INSTALLATION, List.of(), () -> true)).isEqualTo(Removal.LIMITED);
+        when(app.installation(42L)).thenThrow(limited);
+        assertThat(adapter.remove(INSTALLATION, List.of(), () -> fail("sent"))).isEqualTo(Removal.LIMITED);
     }
 
     /** A fault of Hephaestus must reach the dispatcher, which counts it. An adapter must not call it the provider's. */

@@ -1,13 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
-import static de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi.BASE_URL;
-
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
@@ -37,17 +35,11 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.HttpMethod;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * Asks GitHub to send again the App's webhook deliveries that the receiver did not accept. GitHub never retries a
@@ -153,14 +145,12 @@ public class GitHubWebhookRedelivery {
 
     static final int PROBES = 3;
 
-    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
-    static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
+    /** For one page with its repeats, or one redelivery: a slow GitHub must not hold the scheduler thread. */
+    static final Duration LONGEST_CALL = Duration.ofSeconds(10);
 
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
-    private static final ParameterizedTypeReference<List<Delivery>> DELIVERIES = new ParameterizedTypeReference<>() {};
 
-    private final GitHubAppTokenService tokens;
-    private final RestClient api;
+    private final GitHubAppCalls app;
     private final Clock clock;
     private final Counter requested;
     private final Counter refused;
@@ -183,48 +173,26 @@ public class GitHubWebhookRedelivery {
 
     @Autowired
     public GitHubWebhookRedelivery(
-            GitHubAppTokenService tokens,
+            GitHubAppCalls app,
             Clock clock,
             MeterRegistry meterRegistry,
-            RestClient.Builder restClients,
-            @Value("${hephaestus.integration.github.app.api-base-url:" + BASE_URL + "}") String apiBaseUrl,
             GitHubWebhookRedeliveryPositionRepository positions,
             ProviderChangesQuery providerChanges) {
-        this(
-                tokens,
-                clock,
-                meterRegistry,
-                restClients,
-                apiBaseUrl,
-                positions,
-                providerChanges,
-                duration -> Thread.sleep(duration));
+        this(app, clock, meterRegistry, positions, providerChanges, duration -> Thread.sleep(duration));
     }
 
     GitHubWebhookRedelivery(
-            GitHubAppTokenService tokens,
+            GitHubAppCalls app,
             Clock clock,
             MeterRegistry meterRegistry,
-            RestClient.Builder restClients,
-            String apiBaseUrl,
             GitHubWebhookRedeliveryPositionRepository positions,
             ProviderChangesQuery providerChanges,
             Sleeper sleeper) {
         this.positions = positions;
         this.providerChanges = providerChanges;
-        this.tokens = tokens;
+        this.app = app;
         this.clock = clock;
         this.sleeper = sleeper;
-        // Its own timeouts: a slow GitHub must not hold the scheduler thread.
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(CONNECT_TIMEOUT);
-        factory.setReadTimeout(READ_TIMEOUT);
-        this.api = restClients
-                .requestFactory(factory)
-                .baseUrl(apiBaseUrl)
-                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(GitHubRestApi::setVersion)
-                .build();
         this.requested = outcome(meterRegistry, "requested");
         this.refused = outcome(meterRegistry, "refused");
         this.unavailable = outcome(meterRegistry, "unavailable");
@@ -264,14 +232,15 @@ public class GitHubWebhookRedelivery {
     @Scheduled(fixedDelayString = INTERVAL_ISO, initialDelayString = "PT2M")
     @SchedulerLock(name = "github-webhook-redelivery", lockAtMostFor = LOCK_AT_MOST, lockAtLeastFor = "PT1M")
     public void redeliverFailed() {
-        if (!tokens.isAppConfigured()) {
+        if (!app.isConfigured()) {
             return;
         }
         Instant start = clock.instant();
+        Instant since = since(start);
         Map<String, List<Delivery>> recent;
         try {
-            recent = recentByGuid(since(start), start.plus(READ_BUDGET));
-        } catch (RestClientException e) {
+            recent = recentByGuid(since, start.plus(READ_BUDGET));
+        } catch (RuntimeException e) {
             unavailable.increment();
             log.warn(
                     "Could not read the GitHub App's webhook deliveries: {}",
@@ -398,27 +367,19 @@ public class GitHubWebhookRedelivery {
      */
     private Map<String, List<Delivery>> recentByGuid(Instant since, Instant deadline) {
         Map<String, List<Delivery>> byGuid = new LinkedHashMap<>();
-        String cursor = null;
+        String next = "/app/hook/deliveries?per_page=" + PAGE_SIZE;
         int page = 0;
         for (; page < MAX_PAGES && clock.instant().isBefore(deadline); page++) {
-            String from = cursor;
-            ResponseEntity<List<Delivery>> response = api.get()
-                    .uri(builder -> {
-                        builder.path("/app/hook/deliveries").queryParam("per_page", PAGE_SIZE);
-                        return (from == null ? builder : builder.queryParam("cursor", from)).build();
-                    })
-                    .header(HttpHeaders.AUTHORIZATION, bearer())
-                    .retrieve()
-                    .toEntity(DELIVERIES);
-            List<Delivery> deliveries = response.getBody() == null ? List.of() : response.getBody();
+            var response = app.read(LONGEST_CALL, Delivery[].class, next);
+            Delivery[] deliveries = response.getBody() == null ? new Delivery[0] : response.getBody();
             for (Delivery delivery : deliveries) {
                 if (delivery.deliveredAt().isBefore(since)) return byGuid;
                 if (!delivery.handled()) continue;
                 byGuid.computeIfAbsent(delivery.guid(), guid -> new ArrayList<>())
                         .add(delivery);
             }
-            cursor = nextCursor(response.getHeaders().getFirst(HttpHeaders.LINK));
-            if (cursor == null) return byGuid;
+            next = nextPage(response.getHeaders().getFirst(HttpHeaders.LINK));
+            if (next == null) return byGuid;
         }
         truncated.increment();
         log.warn(
@@ -462,27 +423,25 @@ public class GitHubWebhookRedelivery {
 
     private Sent redeliver(Delivery delivery) {
         try {
-            api.post()
-                    .uri("/app/hook/deliveries/{id}/attempts", delivery.id())
-                    .header(HttpHeaders.AUTHORIZATION, bearer())
-                    .retrieve()
-                    .toBodilessEntity();
+            // The run has asked already whether this server may change what a provider sends.
+            app.send(LONGEST_CALL, HttpMethod.POST, Void.class, "/app/hook/deliveries/{id}/attempts", delivery.id());
             requested.increment();
             return Sent.REQUESTED;
-        } catch (HttpClientErrorException e) {
+        } catch (ProviderReply.ThrottleException | WebClientResponseException.Forbidden e) {
             refused.increment();
-            int status = e.getStatusCode().value();
-            if (status == 403 || status == 429) {
-                log.warn("GitHub limited the rate of redelivery requests ({}); the rest wait for the next run", status);
-                return Sent.RATE_LIMITED;
-            }
+            log.warn(
+                    "GitHub limited the rate of redelivery requests ({}); the rest wait for the next run",
+                    e.getClass().getSimpleName());
+            return Sent.RATE_LIMITED;
+        } catch (WebClientResponseException e) {
+            refused.increment();
             log.warn(
                     "GitHub refused to redeliver webhook delivery {} ({}): {}",
                     delivery.id(),
                     delivery.event(),
-                    status);
+                    e.getStatusCode().value());
             return Sent.REFUSED;
-        } catch (RestClientException e) {
+        } catch (RuntimeException e) {
             refused.increment();
             log.warn(
                     "GitHub refused to redeliver webhook delivery {} ({}): {}",
@@ -493,19 +452,10 @@ public class GitHubWebhookRedelivery {
         }
     }
 
-    /** A JWT for each request: one lives 9 minutes, and a run can be longer. */
-    private String bearer() {
-        return "Bearer " + tokens.generateAppJWT();
-    }
-
-    private static @Nullable String nextCursor(@Nullable String link) {
+    private static @Nullable String nextPage(@Nullable String link) {
         if (link == null) return null;
         Matcher next = NEXT_LINK.matcher(link);
-        if (!next.find()) return null;
-        return UriComponentsBuilder.fromUriString(next.group(1))
-                .build()
-                .getQueryParams()
-                .getFirst("cursor");
+        return next.find() ? next.group(1) : null;
     }
 
     /** One delivery attempt as GitHub lists it. */

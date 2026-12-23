@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -467,7 +468,6 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                         """.formatted(installation.id(), installation.accountId(), installation.login()))
                 .collect(Collectors.joining(",", "[", "]"));
         when(appTokens.isAppConfigured()).thenReturn(true);
-        when(appTokens.generateAppJWT()).thenReturn("app-jwt");
         var github = WebClient.builder()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
@@ -476,7 +476,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                                         ? installations
                                         : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                         .build()));
-        new GitHubInstallationReconciler(appTokens, binding, workspaceService, github).reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
+                .reconcile();
     }
 
     private Connection connectedByAPerson(Installation installation) {

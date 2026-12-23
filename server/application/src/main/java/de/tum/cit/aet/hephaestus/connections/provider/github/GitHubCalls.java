@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import java.time.Duration;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
@@ -48,7 +49,7 @@ public interface GitHubCalls {
      */
     Optional<RateLimitSnapshot> limitOf(long workspaceId);
 
-    interface Access {
+    interface Access extends Rest {
         /**
          * A GraphQL client that only reads: it refuses a mutation.
          *
@@ -74,7 +75,10 @@ public interface GitHubCalls {
          * @param guard asked with {@code scm.graphql.<operation>} as the last step before a mutation leaves
          */
         HttpGraphQlClient graphQl(Duration longest, ProviderWriteGuard guard);
+    }
 
+    /** The REST half. */
+    interface Rest {
         /**
          * @param longest for all attempts together
          * @param uri a path below GitHub's API, or a whole link of the same API as GitHub gave it for the next page
@@ -92,6 +96,7 @@ public interface GitHubCalls {
          * right.
          *
          * @param longest for the answer, once the request leaves
+         * @param payload null for a request without a body
          * @param guard asked with {@code operation} as the last step before the request leaves. What it throws comes
          *     out as it is
          */
@@ -100,7 +105,7 @@ public interface GitHubCalls {
                 ProviderWriteGuard guard,
                 String operation,
                 HttpMethod method,
-                Object payload,
+                @Nullable Object payload,
                 Class<T> body,
                 String uri,
                 Object... variables);

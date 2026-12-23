@@ -1,14 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
-import static de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi.BASE_URL;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Gauge;
@@ -23,19 +19,13 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
 
 /** Compares the instance App's event subscriptions with the registration manifest. */
 @Component
 @ConditionalOnServerRole
-@EgressExempt(EgressExemption.OPERATOR_ALERT)
 class GitHubAppSubscriptionMonitor {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubAppSubscriptionMonitor.class);
@@ -50,24 +40,13 @@ class GitHubAppSubscriptionMonitor {
             .filter(event -> !IMPLICIT_EVENTS.contains(event))
             .collect(Collectors.toUnmodifiableSet());
 
-    private final GitHubAppTokenService tokens;
-    private final RestClient api;
+    private static final Duration LONGEST = Duration.ofSeconds(10);
+
+    private final GitHubAppCalls app;
     private final AtomicReference<@Nullable Drift> latest = new AtomicReference<>();
 
-    GitHubAppSubscriptionMonitor(
-            GitHubAppTokenService tokens,
-            MeterRegistry meters,
-            RestClient.Builder builder,
-            @Value("${hephaestus.integration.github.app.api-base-url:" + BASE_URL + "}") String apiBaseUrl) {
-        this.tokens = tokens;
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(5));
-        factory.setReadTimeout(Duration.ofSeconds(10));
-        this.api = builder.requestFactory(factory)
-                .baseUrl(apiBaseUrl)
-                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(GitHubRestApi::setVersion)
-                .build();
+    GitHubAppSubscriptionMonitor(GitHubAppCalls app, MeterRegistry meters) {
+        this.app = app;
         Gauge.builder(GitHubConnectionMetricNames.APP_SUBSCRIPTION_DRIFT, latest, GitHubAppSubscriptionMonitor::extra)
                 .description("Number of GitHub App webhook subscriptions that differ from the manifest")
                 .tag("change", "extra")
@@ -82,7 +61,7 @@ class GitHubAppSubscriptionMonitor {
     @Scheduled(fixedDelayString = "P1D")
     @WorkspaceAgnostic("Subscription settings belong to the instance GitHub App")
     public void check() {
-        if (!tokens.isAppConfigured()) return;
+        if (!app.isConfigured()) return;
         try {
             Drift drift = compare(readSubscriptions());
             latest.set(drift);
@@ -92,7 +71,7 @@ class GitHubAppSubscriptionMonitor {
                         sanitizeForLog(new TreeSet<>(drift.extra()).toString()),
                         new TreeSet<>(drift.missing()));
             }
-        } catch (RestClientException | IllegalStateException e) {
+        } catch (RuntimeException e) {
             log.warn(
                     "Could not check the GitHub App's webhook subscriptions: {}",
                     e.getClass().getSimpleName());
@@ -100,11 +79,7 @@ class GitHubAppSubscriptionMonitor {
     }
 
     private Set<String> readSubscriptions() {
-        JsonNode response = api.get()
-                .uri("/app")
-                .headers(headers -> headers.setBearerAuth(tokens.generateAppJWT()))
-                .retrieve()
-                .body(JsonNode.class);
+        JsonNode response = app.read(LONGEST, JsonNode.class, "/app").getBody();
         if (response == null || !response.path("events").isArray()) {
             throw new IllegalStateException("The GitHub App response must contain an events array");
         }
