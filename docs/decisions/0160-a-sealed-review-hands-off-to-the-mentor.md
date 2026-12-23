@@ -486,7 +486,7 @@ It named no law and no consent that a person had refused.
    - The request for the work holds the work and its public history only.
    - The request for the practice page holds the person's results in this review, their results on the same practices from other work, and their earlier feedback on the practice page. `REVIEW_COMPOSE` reads the same three from the same source, and more.
    - It holds no conversation with Hephaestus, no note for a conversation, no advice, no goal and nothing else that the mentor remembers about the person.
-   - One case is new. If a review also has a result about another person, `REVIEW_COMPOSE` writes nothing private. The mentor writes for the author, so it sends the author's three kinds of text for that review too.
+   - `REVIEW_COMPOSE` writes nothing private when a review also has a result about another person, or about nobody. The mentor writes for the author there too, but only on a model within the author's choice. Without a choice, or with a model outside it, the request for the practice page is not built, and no private text goes to a model.
    A later kind of personal text in this request needs its own decision about the person's choice.
 5. **Where a choice is still necessary.** A review in a personal workspace and every conversation with Hephaestus stay within the person's choice. Without a choice, no model serves them.
 
@@ -501,4 +501,5 @@ This amendment replaces the update "the AI choice must be explicit" and the cond
 - `MentorReviewIntakeIntegrationTest`: such an author gets a review request. An author who chose No AI gets none.
 - `MentorReviewRoutesTest` and `ProxyRequestPolicyTest`: the mentor's work for a person takes the route and the call check of a review job.
 - `ReviewToDeliveryContractIntegrationTest`: marked text in the goal, the advice, the memory and the conversation of an author without a choice is not in the request for their practice page. `FeedbackCompositionSupportTest`: this request reads no note for a conversation.
+- `PracticePageCompositionsAdapterTest`: a review that is also about somebody else reads nothing private when its model is not within the person's choice.
 - `MemberAiRoutingAdapterTest`: that route is the workspace's model whatever the person chose, and none for No AI.

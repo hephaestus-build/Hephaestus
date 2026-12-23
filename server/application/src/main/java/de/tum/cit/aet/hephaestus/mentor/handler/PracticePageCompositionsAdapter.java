@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
@@ -94,6 +96,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
 
     private final SealedAdmissions admissions;
     private final SealedReviewReads sealed;
+    private final RunModelRoutes routes;
     private final AttemptCopyReceipts receipts;
     private final FeedbackCompositionService composition;
     private final AdmittedResultProjectionService projection;
@@ -105,6 +108,8 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         var job = job(review);
         var identity = job == null ? null : identity(job);
         if (job == null || identity == null) return Optional.empty();
+        if (!sealed.onlyAbout(review.workspaceId(), review.reviewId(), accountId)
+                && !withinChoice(review.workspaceId(), accountId)) return Optional.empty();
         Opened opened;
         try {
             opened = receipts.indexLateRead(
@@ -155,6 +160,13 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 DESCRIPTION,
                 parameters(own.practices().keySet()),
                 opened.cutoff())));
+    }
+
+    /** Whether the person's own choice allows the model that a review of their work runs on now. */
+    private boolean withinChoice(long workspaceId, long accountId) {
+        return routes.routeForPeople(workspaceId, RunModelUse.PRACTICE_REVIEW, List.of(accountId))
+                .filter(route -> routes.allows(workspaceId, accountId, route.target()))
+                .isPresent();
     }
 
     @Override

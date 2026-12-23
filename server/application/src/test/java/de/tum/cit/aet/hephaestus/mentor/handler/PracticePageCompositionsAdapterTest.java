@@ -9,8 +9,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -39,6 +45,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.List;
@@ -70,6 +77,7 @@ class PracticePageCompositionsAdapterTest {
     private final JsonMapper mapper = new JsonMapper();
     private final SealedAdmissions admissions = mock(SealedAdmissions.class);
     private final SealedReviewReads sealed = mock(SealedReviewReads.class);
+    private final RunModelRoutes routes = mock(RunModelRoutes.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
     private final FeedbackCompositionService composition = mock(FeedbackCompositionService.class);
     private final AdmittedResultProjectionService projection = mock(AdmittedResultProjectionService.class);
@@ -80,7 +88,7 @@ class PracticePageCompositionsAdapterTest {
         }
     };
     private final PracticePageCompositionsAdapter adapter = new PracticePageCompositionsAdapter(
-            admissions, sealed, receipts, composition, projection, transactions, mapper);
+            admissions, sealed, routes, receipts, composition, projection, transactions, mapper);
     private final SealedReviewRef review = review();
 
     @BeforeEach
@@ -89,6 +97,7 @@ class PracticePageCompositionsAdapterTest {
                 .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
         when(receipts.captureAttempt(any(), anyLong(), anyInt())).thenReturn(Optional.of(0));
         when(admissions.databaseClock()).thenReturn(AT);
+        when(sealed.onlyAbout(review.workspaceId(), review.reviewId(), ACCOUNT)).thenReturn(true);
         when(projection.answeredProblems(anyLong(), any(), any(), any())).thenReturn(Set.of());
     }
 
@@ -197,6 +206,29 @@ class PracticePageCompositionsAdapterTest {
                                         FeedbackStopReason.COMPOSER_WITHHELD,
                                         FeedbackStopReason.NOTHING_NEW,
                                         FeedbackStopReason.NOTHING_NEW));
+    }
+
+    /**
+     * A review with a result about somebody else gave its author no private feedback before the mentor wrote it. So the
+     * person's earlier results and feedback go to its model only when the person chose that kind of model.
+     */
+    @Test
+    void shouldReadNothingOfThePersonWhenAReviewOfSeveralPeopleRunsOutsideTheirChoice() {
+        results(1);
+        support(List.of());
+        when(sealed.onlyAbout(review.workspaceId(), review.reviewId(), ACCOUNT)).thenReturn(false);
+        var model = new ModelTarget(UsageFundingSource.WORKSPACE, 11L, 12L, review.workspaceId());
+        var route =
+                new ModelRoute(review.workspaceId(), 13L, UsageFundingSource.WORKSPACE, DataHandlingTier.CLOUD, model);
+        when(routes.routeForPeople(review.workspaceId(), RunModelUse.PRACTICE_REVIEW, List.of(ACCOUNT)))
+                .thenReturn(Optional.of(route));
+
+        assertThat(adapter.prompt(review, ACCOUNT)).isEmpty();
+        verifyNoInteractions(composition);
+
+        when(routes.allows(review.workspaceId(), ACCOUNT, model)).thenReturn(true);
+
+        assertThat(adapter.prompt(review, ACCOUNT)).get().isInstanceOf(PracticePageCompositions.Session.Open.class);
     }
 
     /** When no unmet practice has anything new to say, there is no prompt, and the withheld drafts record why. */

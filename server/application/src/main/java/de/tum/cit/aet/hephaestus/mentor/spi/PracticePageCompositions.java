@@ -16,6 +16,10 @@ public interface PracticePageCompositions {
      * carry: no admitted result of theirs that did not meet its practice, or a sealed job that no longer holds the
      * admission that the review names. The points that the person answered before the session's cutoff are left out, as
      * the work place's session leaves them out.
+     *
+     * <p>It is also empty when the review has a result about somebody else and its model is not within the person's AI
+     * choice. The person's earlier results and feedback then go to no model that they did not choose (ADR 0160, amendment
+     * of 2026-12-23).
      */
     Optional<Session> prompt(SealedReviewRef review, long accountId);
 
