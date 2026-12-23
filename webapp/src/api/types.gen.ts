@@ -8731,38 +8731,6 @@ export type RunningRelease = {
  */
 export type RuntimeRole = string;
 
-/**
- * Create or change a pool of provider capacity
- */
-export type SaveLlmCallPoolRequest = {
-	/**
-	 * Human-readable name
-	 */
-	displayName: string;
-	/**
-	 * A bucket of input tokens alone, for a provider that has one
-	 */
-	inputTokensPerMinute?: number;
-	/**
-	 * Ceiling on the limit the pool learns; null leaves it uncapped
-	 */
-	maxConcurrentCalls?: number;
-	/**
-	 * A bucket of output tokens alone, for a provider that has one
-	 */
-	outputTokensPerMinute?: number;
-	requestsPerMinute?: number;
-	/**
-	 * Unique slug, lowercase words joined by hyphens; set at creation only
-	 */
-	slug: string;
-	tokensPerCall?: number;
-	/**
-	 * A bucket of input and output tokens together
-	 */
-	tokensPerMinute?: number;
-};
-
 export type SavePersonalGoal = {
 	revision: number;
 	words: string;
@@ -10426,20 +10394,6 @@ export type UpdateLlmBudgetRequest = {
 	 * Cap in USD; 0 pauses the affected work immediately, null removes the cap. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget caps spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget caps the workspace's spend on its own connected provider. The two are never added together.
 	 */
 	monthlyBudgetUsd?: number;
-};
-
-/**
- * The models whose calls share a pool
- */
-export type UpdateLlmCallPoolModelsRequest = {
-	/**
-	 * Ids of instance models
-	 */
-	instanceModelIds: Array<number>;
-	/**
-	 * Ids of models on workspaces' own connections
-	 */
-	workspaceModelIds: Array<number>;
 };
 
 /**
@@ -12689,41 +12643,6 @@ export type AdminListLlmCallPoolsResponses = {
 export type AdminListLlmCallPoolsResponse =
 	AdminListLlmCallPoolsResponses[keyof AdminListLlmCallPoolsResponses];
 
-export type AdminCreateLlmCallPoolData = {
-	body: SaveLlmCallPoolRequest;
-	path?: never;
-	query?: never;
-	url: "/admin/llm/call-pools";
-};
-
-export type AdminCreateLlmCallPoolErrors = {
-	/**
-	 * A pool with this slug already exists
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminCreateLlmCallPoolError =
-	AdminCreateLlmCallPoolErrors[keyof AdminCreateLlmCallPoolErrors];
-
-export type AdminCreateLlmCallPoolResponses = {
-	/**
-	 * Pool created; URL in the Location header
-	 */
-	201: LlmCallPool;
-};
-
-export type AdminCreateLlmCallPoolResponse =
-	AdminCreateLlmCallPoolResponses[keyof AdminCreateLlmCallPoolResponses];
-
 export type AdminListLlmCallPoolModelsData = {
 	body?: never;
 	path?: never;
@@ -12754,137 +12673,6 @@ export type AdminListLlmCallPoolModelsResponses = {
 
 export type AdminListLlmCallPoolModelsResponse =
 	AdminListLlmCallPoolModelsResponses[keyof AdminListLlmCallPoolModelsResponses];
-
-export type AdminDeleteLlmCallPoolData = {
-	body?: never;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/llm/call-pools/{id}";
-};
-
-export type AdminDeleteLlmCallPoolErrors = {
-	/**
-	 * The pool is a model's own
-	 */
-	400: ProblemDetail;
-	/**
-	 * Pool not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * The pool still has calls, rate history, or a cooldown
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminDeleteLlmCallPoolError =
-	AdminDeleteLlmCallPoolErrors[keyof AdminDeleteLlmCallPoolErrors];
-
-export type AdminDeleteLlmCallPoolResponses = {
-	/**
-	 * Pool deleted
-	 */
-	204: void;
-};
-
-export type AdminDeleteLlmCallPoolResponse =
-	AdminDeleteLlmCallPoolResponses[keyof AdminDeleteLlmCallPoolResponses];
-
-export type AdminUpdateLlmCallPoolData = {
-	body: SaveLlmCallPoolRequest;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/llm/call-pools/{id}";
-};
-
-export type AdminUpdateLlmCallPoolErrors = {
-	/**
-	 * The pool slug cannot change or the limits are invalid
-	 */
-	400: ProblemDetail;
-	/**
-	 * Pool not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * The pool still has calls, rate history, or a cooldown
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminUpdateLlmCallPoolError =
-	AdminUpdateLlmCallPoolErrors[keyof AdminUpdateLlmCallPoolErrors];
-
-export type AdminUpdateLlmCallPoolResponses = {
-	/**
-	 * OK
-	 */
-	200: LlmCallPool;
-};
-
-export type AdminUpdateLlmCallPoolResponse =
-	AdminUpdateLlmCallPoolResponses[keyof AdminUpdateLlmCallPoolResponses];
-
-export type AdminUpdateLlmCallPoolModelsData = {
-	body: UpdateLlmCallPoolModelsRequest;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/llm/call-pools/{id}/models";
-};
-
-export type AdminUpdateLlmCallPoolModelsErrors = {
-	/**
-	 * Pool or model not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * The pool still has calls, rate history, or a cooldown
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminUpdateLlmCallPoolModelsError =
-	AdminUpdateLlmCallPoolModelsErrors[keyof AdminUpdateLlmCallPoolModelsErrors];
-
-export type AdminUpdateLlmCallPoolModelsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<LlmCallPoolModel>;
-};
-
-export type AdminUpdateLlmCallPoolModelsResponse =
-	AdminUpdateLlmCallPoolModelsResponses[keyof AdminUpdateLlmCallPoolModelsResponses];
 
 export type AdminListLlmConnectionsData = {
 	body?: never;
