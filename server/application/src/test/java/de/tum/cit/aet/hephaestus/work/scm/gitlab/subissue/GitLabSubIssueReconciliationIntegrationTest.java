@@ -484,7 +484,8 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveStoredParentAndCompleteWhenProductionGraphQlCodecsReadExplicitlyAbsentParents() {
-        when(clients.forScope(eq(scopeId), any())).thenReturn(productionCodecClient());
+        var client = productionCodecClient();
+        when(clients.forScope(eq(scopeId), any())).thenReturn(client);
         answers.add(page(3, false, null, node(1, null, true), node(2, null), node(3, null)));
 
         var result = sync();
@@ -513,7 +514,8 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                         + "\"hasChildren\":false}"
             })
     void shouldPreserveStoredParentAndAbortWhenProductionGraphQlCodecsReadAnUnconfirmedAbsence(String hierarchy) {
-        when(clients.forScope(eq(scopeId), any())).thenReturn(productionCodecClient());
+        var client = productionCodecClient();
+        when(clients.forScope(eq(scopeId), any())).thenReturn(client);
         answers.add(page(3, false, null, node(1, null, true), """
                 {"iid":"2","widgets":[%s]}
                 """.formatted(hierarchy), node(3, null)));
