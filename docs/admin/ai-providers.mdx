@@ -289,18 +289,12 @@ Each model has a call pool that learns how many calls in flight the provider ser
 When the provider refuses calls or slows down, every caller of that model waits.
 [Call pools](./runtime-roles.mdx#call-pools) explains how the limit changes.
 
-An instance admin reads and changes the pools with the instance admin API. The web app has no page for this.
+The instance admin API reads the pools:
 
 - `GET /api/admin/llm/call-pools` lists the pools with their IDs.
 - `GET /api/admin/llm/call-pools/models` lists the models with their pools.
-- `POST /api/admin/llm/call-pools` creates a pool that models can share. It takes a `slug`, a `displayName` and optional limits. `maxConcurrentCalls` is the ceiling.
-- `PUT /api/admin/llm/call-pools/{id}` changes the name and the limits. Send the current `slug` and each limit that you want to keep: a limit that you leave out is removed.
-- `PUT /api/admin/llm/call-pools/{id}/models` sets the models of a shared pool, as `instanceModelIds` and `workspaceModelIds`. A model that you leave out gets a pool of its own again.
-- `DELETE /api/admin/llm/call-pools/{id}` deletes a shared pool.
 
-The server refuses a change with `409` while a pool that it touches is busy.
-A pool is busy with an open call, a call that ended in the last minute or a cooldown.
-Try again later.
+No supported interface changes a pool or puts models into one pool.
 
 ### Test model tool choice
 
