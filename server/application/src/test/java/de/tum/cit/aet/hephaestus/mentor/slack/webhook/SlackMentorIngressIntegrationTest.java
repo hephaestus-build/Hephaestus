@@ -34,7 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Recepti
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackPersonInDelivery;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -687,12 +687,10 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         accept(delivery("EvHeaderLinked", message(linked)));
         accept(delivery("EvHeaderUnlinked", message(unlinked).put("user", "UUNLINKED")));
 
-        assertThat(header("EvHeaderLinked", SlackPersonInDelivery.SOURCE)).isEqualTo(CHANNEL + "/" + linked);
-        assertThat(header("EvHeaderLinked", SlackPersonInDelivery.SOURCE_AUTHOR))
-                .isEqualTo(ACTOR);
-        assertThat(header("EvHeaderUnlinked", SlackPersonInDelivery.SOURCE)).isNull();
-        assertThat(header("EvHeaderUnlinked", SlackPersonInDelivery.SOURCE_AUTHOR))
-                .isNull();
+        assertThat(header("EvHeaderLinked", SlackEventHeaders.SOURCE)).isEqualTo(CHANNEL + "/" + linked);
+        assertThat(header("EvHeaderLinked", SlackEventHeaders.SOURCE_AUTHOR)).isEqualTo(ACTOR);
+        assertThat(header("EvHeaderUnlinked", SlackEventHeaders.SOURCE)).isNull();
+        assertThat(header("EvHeaderUnlinked", SlackEventHeaders.SOURCE_AUTHOR)).isNull();
     }
 
     private ObjectNode message(String ts) {
@@ -781,8 +779,8 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private Map<String, String> receiptHeaders(String source, boolean producer) {
         var headers = new LinkedHashMap<String, String>();
         if (producer) headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
-        headers.put(SlackPersonInDelivery.SOURCE, CHANNEL + "/" + source);
-        headers.put(SlackPersonInDelivery.SOURCE_AUTHOR, ACTOR);
+        headers.put(SlackEventHeaders.SOURCE, CHANNEL + "/" + source);
+        headers.put(SlackEventHeaders.SOURCE_AUTHOR, ACTOR);
         return headers;
     }
 

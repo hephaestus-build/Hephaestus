@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackPersonInDelivery;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -181,8 +181,8 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
         var headers = new LinkedHashMap<String, String>();
         headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
         if (actor.isEmpty()) return new Answer.Handled(headers, false);
-        headers.put(SlackPersonInDelivery.SOURCE, source(event));
-        headers.put(SlackPersonInDelivery.SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
+        headers.put(SlackEventHeaders.SOURCE, source(event));
+        headers.put(SlackEventHeaders.SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
         boolean captured = admit(binding, audience, event, actor.get(), arrival) instanceof Admission.Admitted admitted
                 && admitted.request() != null;
         return new Answer.Handled(headers, captured);
@@ -212,12 +212,8 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     private static @Nullable String author(SlackMentorEvent event, EventArrival arrival) {
         if (event.author() != null) return event.author();
         return arrival.earlierHeader(
-                        Map.of(
-                                ProviderEvent.PRODUCER,
-                                Producer.MENTOR.name(),
-                                SlackPersonInDelivery.SOURCE,
-                                source(event)),
-                        SlackPersonInDelivery.SOURCE_AUTHOR)
+                        Map.of(ProviderEvent.PRODUCER, Producer.MENTOR.name(), SlackEventHeaders.SOURCE, source(event)),
+                        SlackEventHeaders.SOURCE_AUTHOR)
                 .orElse(null);
     }
 
