@@ -112,7 +112,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Clean install                                                 | `vp install --frozen-lockfile` on a runner with Node and the launcher and nothing else, then `gate:toolchain` and the hooks path                                                                          | `vp install`                                                             |
 | Build → Server package                                             | `./gradlew :application:bootJar :application:testClasses`. Uploads the classes and JARs once                                                                                                              | —                                                                        |
 | Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
-| Build → Database migrations                                            | Gradle `databaseTest` task against PostgreSQL                                                                                                                                                             | —                                                                        |
+| Build → Database migrations                                            | Gradle `databaseTest` task in four JVMs in CI, each with its own PostgreSQL container                                                                                                                                            | —                                                                        |
 | Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
 | Browser tests → Extension                                                  | Playwright with the extension's `e2e` build — not the production zip — against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                        | `vp run test:extension:e2e`                                              |
@@ -1371,7 +1371,7 @@ That report would replace the verdict of the run that it cancelled.
 Locally, these commands run the queue tier's suites:
 
 - `vp run test:server:integration` for the integration shards.
-- The database contract tests: from `server/`, `./gradlew :application:databaseTest` with the `SPRING_DATASOURCE_*` settings of a running PostgreSQL (`server/AGENTS.md` § Test tiers).
+- The database contract tests: from `server/`, `./gradlew :application:databaseTest` (`server/AGENTS.md` § Test tiers).
 - `vp run test:postgres-restore`, `vp run test:postgres-pitr` and `vp run test:postgres-init` for the drills.
 - `vp run --filter webapp test:e2e` and `vp run test:extension:e2e` for the browser suites.
 
@@ -1657,7 +1657,7 @@ CI then reads Docker Hub images in these ways:
 | The PostgreSQL image's base | The database jobs, when no published image fits | Mirror, then Docker Hub |
 | Any other Docker Hub image that dockerd pulls | Every job after `setup-toolchain` | Docker Hub |
 
-The integration jobs set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers starts no Ryuk and pulls no `testcontainers/ryuk` image.
+The integration jobs and Database migrations set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers starts no Ryuk and pulls no `testcontainers/ryuk` image.
 Ryuk removes a JVM's containers after the JVM exits. The hosted runner is discarded after the job, so CI does not need it.
 Local runs keep Ryuk.
 
@@ -2024,7 +2024,7 @@ The number of shards and the default seconds live in `server/application/integra
 The file also records the context of each class and the mean seconds of one boot of each context.
 The seconds of a class with a context do not include its boot.
 
-`TestContextKeyReporter` writes the context of each class into its JUnit report.
+In the integration tier, `TestContextKeyReporter` writes the context of each class into its JUnit report.
 The context key is the smallest name of the test classes whose merged configurations Spring's context cache finds equal.
 Thus, the key is the same in each JVM of one commit.
 

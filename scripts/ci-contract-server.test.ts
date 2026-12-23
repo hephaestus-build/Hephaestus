@@ -94,6 +94,24 @@ void describe("ci-contract: server", () => {
 		);
 	});
 
+	// Without the names, the shards would keep the committed contexts and no job would fail.
+	void test("the integration tier, and no other, names its test contexts for the shards", async () => {
+		const reporter = await readFile(
+			"server/application/src/test/java/de/tum/cit/aet/hephaestus/testconfig/TestContextKeyReporter.java",
+			"utf8",
+		);
+		const property = /String ENABLED = "(?<name>[^"]+)";/u.exec(reporter)?.groups?.name;
+		assert.ok(property !== undefined);
+		const build = await readFile("server/application/build.gradle.kts", "utf8");
+		const setting = `systemProperty("${property}", "true")`;
+		assert.equal(build.split(setting).length, 2, `one task sets ${property}`);
+		const before = build.slice(0, build.indexOf(setting));
+		assert.equal(
+			before.slice(before.lastIndexOf("if (tag == ")).split("\n")[0],
+			'if (tag == "integration") {',
+		);
+	});
+
 	void test("a ready pull request runs its affected integration classes, and the database tests for a changed repository", async () => {
 		const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
@@ -913,7 +931,26 @@ void describe("ci-contract: server", () => {
 				/gradlew[^\n]* :(?:application|generated-clients):(?:compileJava|compileTestJava|bootJar|classes|testClasses)(?:\s|$)/u,
 			);
 		}
-		assert.match(job(build, "server-database"), /:application:databaseTest -PpackagedServer=true/u);
+		assert.match(
+			job(build, "server-database"),
+			/:application:databaseTest -PpackagedServer=true --max-workers=4$/mu,
+		);
+		// Without the hand-off, each of the four JVMs would build the Dockerfile and the job would still pass.
+		const database = parseDocument(build);
+		const databaseSteps = database.getIn(["jobs", "server-database", "steps"]);
+		assert.ok(isSeq(databaseSteps));
+		const resolved = databaseSteps.items.find(
+			(candidate) =>
+				isMap(candidate) && candidate.get("uses") === "./.github/actions/postgres-image",
+		);
+		assert.ok(isMap(resolved));
+		assert.equal(
+			namedStep(database, ["jobs", "server-database"], "Run database contract tests").getIn([
+				"env",
+				"HEPHAESTUS_TEST_POSTGRES_IMAGE",
+			]),
+			resolved.getIn(["with", "tag"]),
+		);
 		assert.match(job(build, "server-api"), /HEPHAESTUS_APPLICATION_JAR/u);
 		// The drills migrate from the JAR this job restored, never from the checkout's resources.
 		const drill = parseDocument(build);

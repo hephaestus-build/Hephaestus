@@ -954,10 +954,14 @@ await test("The warm job writes every image list that a job reads from the cache
 	assert.deepEqual(unread, [], `${warmer} writes an entry that no job reads`);
 });
 
-// Ryuk is a Docker Hub image that each integration JVM would pull, and a discarded runner needs no reaper.
-await test("The integration jobs start no Ryuk", async () => {
+// Ryuk is a Docker Hub image that each test JVM would pull, and a discarded runner needs no reaper.
+await test("The integration and database jobs start no Ryuk", async () => {
 	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
 	const run = namedStep(tests, ["jobs", "server-integration"], "Run integration tests");
 	assert.equal(run.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
 	assert.equal(tests.getIn(["jobs", "server-integration", "runs-on"]), "ubuntu-latest");
+	const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
+	const database = namedStep(build, ["jobs", "server-database"], "Run database contract tests");
+	assert.equal(database.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
+	assert.equal(build.getIn(["jobs", "server-database", "runs-on"]), "ubuntu-latest");
 });
