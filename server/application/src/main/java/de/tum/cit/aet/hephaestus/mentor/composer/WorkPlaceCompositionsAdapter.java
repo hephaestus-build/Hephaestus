@@ -297,7 +297,8 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                             requireVouched(job, kept);
                             var rows = rows(job);
                             var anchors = projection.anchors(rows, change);
-                            return workDrafts.build(job, request, rows, anchors, historyPeople);
+                            return workDrafts.build(
+                                    job, request, rows, WorkPlaceScope.resultIds(scope), anchors, historyPeople);
                         })),
                         built -> new AttemptCopyReceipts.LateCopies(built.copies()))
                 .drafts();

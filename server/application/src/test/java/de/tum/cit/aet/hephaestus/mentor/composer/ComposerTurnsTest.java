@@ -293,7 +293,7 @@ class ComposerTurnsTest {
         JsonNode folderIndex = files.json(SandboxLayout.MANIFEST_PATH, MAPPER).orElseThrow();
         JsonNode practiceIndex =
                 files.json(ComposerFiles.PRACTICE_INDEX, MAPPER).orElseThrow();
-        var notReached = ComposerTurns.notReached(practiceIndex, state);
+        var notReached = ComposerTurns.notReached(practiceIndex, state.admittedPractices());
         var captured = new CapturedWork(files, MAPPER);
 
         String reviewTurn = null;
@@ -308,7 +308,6 @@ class ComposerTurnsTest {
                     state,
                     request,
                     json(scenario.resolve("public-history.json")),
-                    notReached,
                     reader(json(scenario.resolve("reader.json"))));
             reviewTurn = turn.text();
             reviewTool = turn.toolParameters();
