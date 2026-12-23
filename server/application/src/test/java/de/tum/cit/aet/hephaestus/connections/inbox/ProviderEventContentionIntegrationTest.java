@@ -266,6 +266,10 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         });
         // The claim does not wait for the pause and does not see it.
         var claimed = claimedFirst(target, subject);
+        // An earlier attempt met a locked row.
+        jdbc.update(
+                "UPDATE provider_event SET lock_wait_started_at=now() - interval '16 minutes' WHERE id=?",
+                claimed.id());
         pause.commitAfter(CompletableFuture.completedFuture(null));
         var registry = new SimpleMeterRegistry();
         var consumer = consumer(copyingHandler(target, unique), subject, registry);

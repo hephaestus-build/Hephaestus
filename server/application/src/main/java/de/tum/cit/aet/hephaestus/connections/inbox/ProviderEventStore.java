@@ -306,7 +306,10 @@ public class ProviderEventStore implements StoredEvents {
         return events.renew(id, leaseEpoch, lease.toSeconds()) == 1;
     }
 
-    /** Gives back a lease that a stopping server could not finish; the attempt does not count. */
+    /**
+     * Gives back a lease without an outcome; the attempt does not count. An event of a paused workspace waits for the
+     * resume from now on and for no lock, so its lock wait ends.
+     */
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     public boolean release(long id, int leaseEpoch) {

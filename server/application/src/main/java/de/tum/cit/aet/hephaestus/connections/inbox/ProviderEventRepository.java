@@ -321,7 +321,10 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
-            UPDATE provider_event SET state = 'QUEUED', leased_until = NULL, attempt = attempt - 1
+            UPDATE provider_event e SET state = 'QUEUED', leased_until = NULL, attempt = attempt - 1,
+                   lock_wait_started_at = CASE WHEN NOT EXISTS (SELECT 1 FROM workspace_standing w
+                                                                WHERE w.workspace_id = e.workspace_id AND w.paused)
+                       THEN lock_wait_started_at END
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)
     int release(@Param("id") long id, @Param("epoch") int epoch);
