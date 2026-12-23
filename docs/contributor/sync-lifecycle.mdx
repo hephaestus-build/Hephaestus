@@ -277,7 +277,7 @@ The server does not start if a tool that it can connect has no owner for its der
 For all four integration kinds, a disconnect keeps `sync_job`, `connection_activity` and `connection_audit`.
 A workspace purge deletes these rows (ADR 0094, rule 12).
 The sync-job pruner keeps the newest runs of each connection.
-The replay guard reads the audit rows. After 365 days, the audit loses the actor and detail of each row.
+After 365 days, the audit loses the actor and detail of each row.
 Both operations keep the global identity rows (`user`, `organization`, `identity_provider`) that workspaces share.
 
 ### A disconnected GitHub installation waits for a person

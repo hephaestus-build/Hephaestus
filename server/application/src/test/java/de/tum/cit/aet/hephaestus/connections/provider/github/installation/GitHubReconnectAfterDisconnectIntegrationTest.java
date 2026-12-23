@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -63,7 +64,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -264,19 +265,25 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     /** The history goes before each report, so a decision that needs it fails here. */
     @ParameterizedTest
-    @EnumSource(FirstReport.class)
-    void shouldEndTheSameWithoutTheHistoryWhicheverReportArrivesFirst(FirstReport first) {
+    @CsvSource({"WEBHOOK, Organization", "WEBHOOK, User", "CALLBACK, Organization", "CALLBACK, User"})
+    void shouldEndTheSameWithoutTheHistoryWhicheverReportArrivesFirst(FirstReport first, String accountType) {
         var admin = admin();
-        var account = account("Organization", admin);
+        var account = account(accountType, admin);
         var workspace = disconnectedWorkspace(admin, account);
         long earlier = Long.parseLong(Objects.requireNonNull(
                 connections.findByWorkspaceId(workspace.getId()).getFirst().getProviderAccountId()));
         long installation = newId();
-        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
-                .value();
 
         forgetHistory(workspace);
-        if (first == FirstReport.WEBHOOK) deliver(created(installation, account));
+        if (first == FirstReport.WEBHOOK) {
+            deliver(created(installation, account));
+            assertThat(status(installation))
+                    .as("nobody is connecting yet, so it waits only because an admin disconnected the earlier one")
+                    .contains(GitHubInstallationStatus.PENDING);
+            assertThat(installationConnections.findWorkspaceId(installation)).isEmpty();
+        }
+        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
+                .value();
         forgetHistory(workspace);
         URI landing = callback(state, installation, account);
         forgetHistory(workspace);
@@ -285,7 +292,9 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
         forgetHistory(workspace);
         binding.end(earlier);
+        forgetHistory(workspace);
         deliver(created(installation, account));
+        forgetHistory(workspace);
         restart(account, installation);
 
         assertConnected(workspace, installation, account, landing);
@@ -615,6 +624,8 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 .build());
         new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
                 .reconcile();
+        // The start only logs a failure. It asks this after it reported the installation.
+        for (long installation : installations) verify(appTokens).isInstallationMarkedSuspended(installation);
     }
 
     private void forgetHistory(Workspace workspace) {
