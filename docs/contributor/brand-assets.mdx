@@ -40,6 +40,7 @@ For the README images, the docs home images and the share cards, the exporter bu
 Chromium reads the preview from the staging directory.
 
 Images with text include lockups, social cards, and README captures.
+The exporter sets the pinned Inter font in the captured stories too.
 These images rasterize slightly differently on macOS and CI's Linux runners.
 The committed files come from the `webapp-stories` job in `.github/workflows/ci-quality-gates.yml`.
 That job pins the operating-system version because browser rasterization also differs between Linux versions.

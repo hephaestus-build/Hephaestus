@@ -278,6 +278,9 @@ async function captureStory(
 	// returns.
 	const surface = page.locator(capture.selector);
 	await surface.waitFor({ state: "visible" });
+	// The app uses the fonts of the system, so without this the pictures depend on the machine.
+	await page.addStyleTag({ content: `${FONT_FACE}body{font-family:Inter,sans-serif!important}` });
+	await page.evaluate(async () => document.fonts.load("1em Inter"));
 	await page.waitForFunction(
 		() =>
 			document.fonts.status === "loaded" &&

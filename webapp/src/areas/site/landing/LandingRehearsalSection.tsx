@@ -24,7 +24,7 @@ const TALK: Try = {
 		"I’d pause right there. Give them a moment to pick a side. Then show them the two windows.",
 };
 
-/** Each answer rests on work or documents that Hephaestus can read in the app. */
+/** Each answer rests on what the person says, or on work and documents that Hephaestus can read in the app. */
 const TRIES: readonly Try[] = [
 	TALK,
 	{
