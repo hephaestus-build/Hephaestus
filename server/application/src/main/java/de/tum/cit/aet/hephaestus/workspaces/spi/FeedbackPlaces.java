@@ -41,7 +41,7 @@ public record FeedbackPlaces(FeedbackMode mode, Set<FeedbackDestination> destina
             case ON_REQUEST ->
                 new FeedbackPlaces(
                         mode, EnumSet.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION), true);
-            case APPROVE_FIRST, AUTOMATIC -> new FeedbackPlaces(mode, EnumSet.allOf(FeedbackDestination.class), false);
+            case AUTOMATIC -> new FeedbackPlaces(mode, EnumSet.allOf(FeedbackDestination.class), false);
         };
     }
 

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeReviewVolumeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -327,16 +326,6 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
         assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isEqualTo("AUTOMATIC");
         assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isFalse();
         assertThat(view.workCopyEnabled()).isFalse();
-    }
-
-    @Test
-    void refusesApproveFirstAsTheDefaultMode() {
-        assertThatThrownBy(() -> service.updatePracticeReview(
-                        context,
-                        new UpdatePracticeReviewSettingsRequestDTO(
-                                null, null, null, null, FeedbackMode.APPROVE_FIRST, null, null, null),
-                        tag(0)))
-                .isInstanceOf(InvalidInputException.class);
     }
 
     private static WorkspaceReviewScopeDTO wire(WorkspaceReviewScope scope) {

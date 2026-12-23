@@ -294,22 +294,18 @@ class FilingService {
                 Objects.requireNonNull(report.getCreatedAt()));
     }
 
-    /** Whether the report still waits for this generation of its {@code file_issue} action. */
-    boolean current(UUID feedbackId, int generation) {
-        return filings.findById(feedbackId)
-                .filter(row -> row.getState() == FilingState.FILING && row.getAttempt() == generation)
-                .isPresent();
-    }
-
     /**
-     * Whether a public write handed over for this report no longer matches the reporter's choice: they kept the report
-     * private, or turned off the mention that it would carry.
+     * Whether this generation of the report's {@code file_issue} action may create its issue now. An erasure, a purge or
+     * a newer hand-over can have taken the report since the hand-over. The reporter can have kept it private, or turned
+     * off the mention that the issue would carry. The report stays locked until the caller's transaction commits, and
+     * a change of the choice takes the same lock.
      */
-    boolean publicChoiceWithdrawn(UUID feedbackId) {
-        return filings.findById(feedbackId)
-                .filter(row -> row.publicRoute()
-                        && (!row.isAllowPublic()
-                                || mentionWithdrawn(
+    boolean mayFile(UUID feedbackId, int generation) {
+        return filings.lock(feedbackId)
+                .filter(row -> row.getState() == FilingState.FILING && row.getAttempt() == generation)
+                .filter(row -> !row.publicRoute()
+                        || (row.isAllowPublic()
+                                && !mentionWithdrawn(
                                         row, feedback.findById(feedbackId).orElseThrow())))
                 .isPresent();
     }
@@ -346,8 +342,9 @@ class FilingService {
                 filing.setInstallationId(moved.installationId());
             }
             filed(filing, report, issue, now);
-        } else if (ended.reason() == ActionStopReason.ABSENT) {
-            // No earlier generation reached GitHub: the report takes the ordinary path again, from routing.
+        } else if (ended.reason() == ActionStopReason.ABSENT || ended.reason() == ActionStopReason.WITHDRAWN) {
+            // Nothing is on GitHub: no earlier generation reached it, or the reporter's choice changed before the
+            // create. The report takes the ordinary path again, from routing.
             filing.apply(FilingLifecycle.Event.FILING_REQUEUED);
             filing.setNextAttemptAt(now);
             filing.setUpdatedAt(now);
@@ -510,6 +507,7 @@ class FilingService {
                     ProductFeedbackIssues.Repository frozen = filing.recipient();
                     if (filing.getFirstAttemptAt() != null && frozen != null) {
                         if (present != null && present.id() == frozen.id()) {
+                            filing.setRepositoryNodeId(present.nodeId());
                             filing.setRepository(present.fullName());
                             filing.setInstallationId(present.installationId());
                             frozen = present;
@@ -535,9 +533,10 @@ class FilingService {
     }
 
     /**
-     * The repository that a tried private report went to, as GitHub reports it now. After a move to another owner it
-     * has another installation, and the old one can no longer find the issue. Empty when GitHub does not answer: the
-     * search then goes on with what is stored.
+     * The saved private repository, as GitHub reports it now, for the retry of a tried private report. If the report went
+     * to it before it moved to another owner, it now has another installation, and the old one can no longer find the
+     * issue. The caller compares the IDs. Empty when GitHub does not answer: the search then goes on with what is
+     * stored.
      */
     private Optional<ProductFeedbackIssues.Repository> presentRecipient(UUID feedbackId) {
         boolean tried = filings.findById(feedbackId)

@@ -4,7 +4,6 @@ import {
 	BrainCircuit,
 	CircleDollarSign,
 	ClipboardCheck,
-	FileSearch,
 	Handshake,
 	LayoutGridIcon,
 	ListChecks,
@@ -60,11 +59,8 @@ export function NavAdmin({
 	const onReviews = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/practices/reviews", fuzzy: true }),
 	);
-	const onScans = Boolean(
-		matchRoute({ to: "/w/$workspaceSlug/admin/practices/scans", fuzzy: true }),
-	);
 	const onSection = Boolean(matchRoute({ to: "/w/$workspaceSlug/admin/practices", fuzzy: true }));
-	const onCatalog = onSection && !onReview && !onReviews && !onScans;
+	const onCatalog = onSection && !onReview && !onReviews;
 
 	const onIntegrationsScm = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/integrations/scm", fuzzy: true }),
@@ -149,17 +145,6 @@ export function NavAdmin({
 						>
 							<ScanEye />
 							<span>Review settings</span>
-						</SidebarMenuSubButton>
-					</SidebarMenuSubItem>
-					<SidebarMenuSubItem>
-						<SidebarMenuSubButton
-							isActive={onScans}
-							render={
-								<Link to="/w/$workspaceSlug/admin/practices/scans" params={{ workspaceSlug }} />
-							}
-						>
-							<FileSearch />
-							<span>Scans</span>
 						</SidebarMenuSubButton>
 					</SidebarMenuSubItem>
 				</NavSection>

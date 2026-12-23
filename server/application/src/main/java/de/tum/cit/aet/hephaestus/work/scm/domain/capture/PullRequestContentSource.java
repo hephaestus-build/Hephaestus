@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -182,6 +182,9 @@ public class PullRequestContentSource {
                 if (metadata.base() != null && metadata.head() != null)
                     identities.put(CORE, metadata.base() + ":" + metadata.head());
                 ObjectNode staged = PullRequestChecksRecord.core(observed);
+                boolean wordsLeftOut =
+                        capture.leftOut(pullRequest.getAuthor()) || (occasion != null && occasion.authorLeftOut());
+                if (wordsLeftOut) leaveOutAuthorWords(staged);
                 storeMetadata(files, staged);
                 // The words of the verified pinned version, read at capture. A body known to be absent
                 // stages an empty description; a body the record does not carry as text stays unknown,
@@ -194,6 +197,7 @@ public class PullRequestContentSource {
                 List<String> unknown = new ArrayList<>();
                 if (!staged.has("title")) unknown.add("RETAINED_TITLE_UNKNOWN");
                 if (body == null) unknown.add("RETAINED_BODY_UNKNOWN");
+                if (wordsLeftOut) unknown.add(LeftOutWords.LIMITATION);
                 completeness.put(CORE, unknown.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
                 if (!unknown.isEmpty()) limitations.put(CORE, unknown);
                 // No observedAt: the record mixes words read at capture with status as last synced,
@@ -203,13 +207,14 @@ public class PullRequestContentSource {
         }
         if (selectedKinds.contains(COMMENTS)) {
             CommentCapture comments = loadComments(capture.workspaceId(), pullRequestId);
-            storeComments(
-                    files,
-                    comments,
-                    Objects.requireNonNull(capture.pinned().integration()).kind());
+            storeComments(files, comments, capture);
             var limitation = capture.discussionLimitation(pullRequest);
-            completeness.put(COMMENTS, limitation == null ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
-            if (limitation != null) limitations.put(COMMENTS, List.of(limitation));
+            List<String> missing = new ArrayList<>();
+            if (limitation != null) missing.add(limitation);
+            if (comments.comments().stream().anyMatch(comment -> capture.leftOut(comment.getAuthor())))
+                missing.add(LeftOutWords.LIMITATION);
+            completeness.put(COMMENTS, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
+            if (!missing.isEmpty()) limitations.put(COMMENTS, missing);
             contentStates.put(
                     COMMENTS, comments.comments().isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
         }
@@ -357,8 +362,15 @@ public class PullRequestContentSource {
         return record;
     }
 
-    private void storeComments(Map<String, byte[]> files, CommentCapture comments, IntegrationKind kind) {
-        JsonNode serialized = buildReviewComments(comments.comments(), comments.delivered(), kind);
+    /** The title and body of an author who refuses and is no subject of this review, and their name. */
+    private static void leaveOutAuthorWords(ObjectNode record) {
+        record.remove(List.of("author", "author_id", "author_bot"));
+        if (record.has("title")) record.put("title", LeftOutWords.MARKER);
+        if (record.hasNonNull("body")) record.put("body", LeftOutWords.MARKER);
+    }
+
+    private void storeComments(Map<String, byte[]> files, CommentCapture comments, ScmCaptureContext capture) {
+        JsonNode serialized = buildReviewComments(comments.comments(), comments.delivered(), capture);
         try {
             files.put(
                     OUTPUT_PREFIX + "comments.json",
@@ -469,10 +481,16 @@ public class PullRequestContentSource {
     }
 
     private JsonNode buildReviewComments(
-            List<PullRequestReviewComment> comments, Set<Long> delivered, IntegrationKind kind) {
+            List<PullRequestReviewComment> comments, Set<Long> delivered, ScmCaptureContext capture) {
+        var kind = Objects.requireNonNull(capture.pinned().integration()).kind();
         var commentsArray = objectMapper.createArrayNode();
         for (var comment : comments) {
             var commentNode = objectMapper.createObjectNode();
+            if (capture.leftOut(comment.getAuthor())) {
+                // The marker keeps its place in the order, with nothing that leads to its author.
+                commentsArray.add(commentNode.put("body", LeftOutWords.MARKER));
+                continue;
+            }
             // Thread and parent-comment IDs link these entries to review_threads.json and
             // comments.json.
             if (comment.getId() != null) {
@@ -484,7 +502,9 @@ public class PullRequestContentSource {
             PullRequestReviewComment parent = comment.getInReplyTo();
             if (parent != null && parent.getId() != null) {
                 commentNode.put("in_reply_to", parent.getId());
-                String omitted = omittedParentReason(parent, delivered);
+                String omitted = capture.leftOut(parent.getAuthor())
+                        ? LeftOutWords.LIMITATION
+                        : omittedParentReason(parent, delivered);
                 if (omitted != null) commentNode.put("in_reply_to_omitted_reason", omitted);
             }
             commentNode.put("path", comment.getPath());
@@ -507,8 +527,8 @@ public class PullRequestContentSource {
             if (reviewedRevision != null) {
                 commentNode.put("commit_id", reviewedRevision);
             }
-            commentNode.put("body", comment.getBody());
             String body = comment.getBody();
+            commentNode.put("body", body);
             if (body != null && body.contains(WorkspaceScmProjection.HEPHAESTUS_MARKER))
                 commentNode.put("quotesHephaestusMarker", true);
             if (comment.getCreatedAt() != null) {

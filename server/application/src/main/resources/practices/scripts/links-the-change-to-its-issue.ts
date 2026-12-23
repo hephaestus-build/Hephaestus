@@ -10,6 +10,8 @@ export const LABELS = {
 		"An issue number that the title or the body names together with the path of its repository.",
 	"linked-issue":
 		"An issue target in the captured linked work items, with its own URL and contents.",
+	"linked-issue-left-out":
+		"An issue in the captured linked work items that Hephaestus may not read, so its address and contents are unknown.",
 };
 type ReferenceKind = keyof typeof LABELS;
 
@@ -56,15 +58,17 @@ export default definePracticeScript({
 				}
 			}
 		};
+		const leftOut = (linked ?? []).filter((item) => item.leftOut === true).length;
 		for (const item of linked ?? []) {
+			const mentioned = item.leftOut === true ? "linked-issue-left-out" : "linked-issue";
 			row(
 				"linked_work_items.json",
-				item.how === "closesOnMerge" ? "closing-reference" : "linked-issue",
+				item.how === "closesOnMerge" ? "closing-reference" : mentioned,
 				{
 					number: item.number,
 					target: item.url ?? "unknown",
 					where: `linked_work_items.json (how: ${item.how ?? "not recorded"})`,
-					title: item.title,
+					...(item.leftOut === true ? { textLeftOut: true } : { title: item.title }),
 					state: item.state ?? "",
 					inLinkedItems: true,
 				},
@@ -98,6 +102,11 @@ export default definePracticeScript({
 				? "linked_work_items.json was not captured. Report a collection gap if the criterion needs a target."
 				: `${String(linked.length)} linked issue(s) captured. This partial capture cannot prove that an unresolved issue does not exist or that the repository tracks no issues.`,
 			"Authored references and captured targets are separate leads. A matching number alone never identifies the same issue across repositories or providers. Use the captured target URL and contents.",
+			...(leftOut > 0
+				? [
+						`${String(leftOut)} linked issue(s) may not be read: their title, text and address were left out of the capture. The link itself is recorded. Do not say that such an issue has no title, no text or no address.`,
+					]
+				: []),
 		];
 		return ctx.review({
 			leads: rows.slice(0, 20),

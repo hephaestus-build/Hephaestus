@@ -16,7 +16,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -221,8 +220,42 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     int clearExpiredTrialReports(long workspaceId, Instant cutoff);
 
+    interface TriedVersionRow {
+        long getVersionId();
+
+        @Nullable
+        UUID getRequesterTrialId();
+    }
+
+    @Query(value = """
+        SELECT p.practice_version_id AS "versionId",
+            (array_agg(r.id ORDER BY r.completed_at DESC, r.id DESC)
+              FILTER (WHERE r.requested_by_id = :requesterId))[1] AS "requesterTrialId"
+        FROM review r JOIN review_practice p ON p.workspace_id = r.workspace_id AND p.review_id = r.id
+        WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND r.status = 'COMPLETE' AND p.status = 'DONE'
+          AND p.practice_version_id IN (:versionIds)
+        GROUP BY p.practice_version_id
+        """, nativeQuery = true)
+    List<TriedVersionRow> versionsWithFinishedTrial(long workspaceId, Collection<Long> versionIds, long requesterId);
+
+    @Query(value = """
+        SELECT EXISTS (SELECT 1 FROM review r
+            JOIN review_practice p ON p.workspace_id = r.workspace_id AND p.review_id = r.id
+            WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND p.status = 'DONE'
+              AND p.practice_version_id IN (:versionIds))
+        """, nativeQuery = true)
+    boolean existsTrialRunToTheEnd(long workspaceId, Collection<Long> versionIds);
+
+    @Modifying
+    @Query(value = """
+        DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (
+            SELECT review_id FROM review_practice WHERE workspace_id = :workspaceId AND practice_id = :practiceId)
+        """, nativeQuery = true)
+    void deleteTrialsOf(long workspaceId, long practiceId);
+
     // A call counts its measured cost, or its upper bound while it has no price (agentruns.usage
     // LlmUsageEventRepository.SPEND); a review with a call of neither has no known cost.
+    // A trial runs one practice, so its cost would pull the mean of a complete review down.
     @Query(value = """
         WITH costs AS (SELECT q.id,
             sum(CASE WHEN u.cost_bound_usd IS NOT NULL AND (u.call_state='OPEN' OR u.pricing_state='UNPRICED')
@@ -230,14 +263,16 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             bool_or(u.pricing_state='UNPRICED' AND u.cost_bound_usd IS NULL) AS unpriced
           FROM review q JOIN item i ON i.id=q.item_id AND i.workspace_id=q.workspace_id
           JOIN llm_usage_event u ON u.review_id=q.id AND u.workspace_id=q.workspace_id
-          WHERE q.workspace_id=:workspaceId AND i.kind=:itemKind AND q.status IN ('COMPLETE','PARTIAL')
+          WHERE q.workspace_id=:workspaceId AND i.kind=:itemKind AND q.origin<>'TRIAL'
+            AND q.status IN ('COMPLETE','PARTIAL')
             AND q.completed_at>=:since GROUP BY q.id)
         SELECT CASE WHEN bool_or(unpriced) THEN NULL ELSE avg(cost) END FROM costs
         """, nativeQuery = true)
     @Nullable
     BigDecimal meanCostPerReviewUsd(long workspaceId, String itemKind, Instant since);
 
-    long countByWorkspaceIdAndCreatedAtGreaterThanEqual(long workspaceId, Instant since);
+    long countByWorkspaceIdAndOriginNotAndCreatedAtGreaterThanEqual(
+            long workspaceId, ReviewOrigin origin, Instant since);
 
     long countByWorkspaceIdAndRequestedByIdAndOriginAndCreatedAtGreaterThanEqual(
             long workspaceId, long accountId, ReviewOrigin origin, Instant since);
@@ -364,24 +399,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /**
-     * Filters on the stored status of a scan, as its row shows it. Newest first by {@link TeamAudience#REVIEW_LISTED_AT}
-     * for a reader of {@code readableTeams}, then by id, which is random: a team scan that the reader may not read
-     * sorts by its UTC day.
-     */
-    @Query(
-            value = "SELECT q.* FROM review q WHERE " + SCANS_WHERE + " ORDER BY " + TeamAudience.REVIEW_LISTED_AT
-                    + " DESC,q.id DESC",
-            countQuery = "SELECT count(*) FROM review q WHERE " + SCANS_WHERE,
-            nativeQuery = true)
-    Page<Review> findScans(
-            @Param("kind") String kind,
-            @Param("workspaceId") long workspaceId,
-            @Param("repositoryItemId") @Nullable Long repositoryItemId,
-            @Param("status") @Nullable String status,
-            @Param("readableTeams") String readableTeams,
-            Pageable pageable);
-
     /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */
     @Query(
             value =
@@ -398,10 +415,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,
             @Param("reader") long reader);
-
-    String SCANS_WHERE = "q.workspace_id=:workspaceId AND q.kind=:kind"
-            + " AND (CAST(:repositoryItemId AS bigint) IS NULL OR q.item_id=:repositoryItemId)"
-            + " AND (CAST(:status AS varchar) IS NULL OR q.status=:status)";
 
     Optional<Review> findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(
             long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);

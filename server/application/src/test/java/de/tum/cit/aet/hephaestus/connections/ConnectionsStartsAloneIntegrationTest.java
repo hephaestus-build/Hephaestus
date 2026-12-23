@@ -91,9 +91,10 @@ import tools.jackson.databind.json.JsonMapper;
  * Connections starts with the modules that it declares, connects a tool and ends that connection, while no module above
  * it exists.
  *
- * <p>Each stand-in is a question that a module above answers in the server. The start fails when a question has no
- * stand-in, and also when a module below begins to answer one itself. {@code ModulithVerificationTest} verifies the
- * declarations. The test profile turns background work off, so what only a background job asks is not here.
+ * <p>Each stand-in is a question that a module above answers in the server. The start fails when a bean needs exactly
+ * one answer and there is none, and also when a module below begins to answer it itself. A bean that takes a list or an
+ * optional answer starts without one, so this test does not show that question. {@code ModulithVerificationTest}
+ * verifies the declarations. The test profile turns background work off, so what only a background job asks is not here.
  *
  * <p>A {@code StackOverflowError} at the start means that a bean here takes one from a module that leads back to
  * Connections: Spring Modulith follows that circle without an end.
@@ -189,8 +190,8 @@ class ConnectionsStartsAloneIntegrationTest {
     }
 
     /**
-     * Spring Modulith starts what the code of a module uses, declared or not. So an undeclared use of a module above
-     * would start that module here, and the start alone would not show it.
+     * Spring Modulith starts each module that a bean here takes a bean from, declared or not. So the start alone would
+     * not show an undeclared one.
      */
     @Test
     void shouldStartExactlyTheModulesThatConnectionsDeclares() {

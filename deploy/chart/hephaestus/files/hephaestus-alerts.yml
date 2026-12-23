@@ -165,17 +165,37 @@ groups:
         annotations:
           summary: A closed workspace has waited more than two days past its erasure date
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An hour leaves time to reopen a workspace after a short uninstall.
+      - alert: HephaestusClosedWorkspaceOwnersUnreachable
+        expr: max(workspace_closed_owners_unreachable{job="hephaestus"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: A closed workspace has no owner that Hephaestus can email
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An instance admin appoints an owner by hand, and an hour covers a handover that is under way. A new process has no
+      # number until its first pass, so the rule keeps the last number of all servers for ten minutes, and waits for the hour
+      # and those ten. A zero is a number, so it ends the wait at once.
+      - alert: HephaestusWorkspaceWithoutOwner
+        expr: last_over_time((max(workspace_ownerless{job="hephaestus"}) >= 0)[10m:1m]) > 0
+        for: 70m
+        labels:
+          severity: warning
+        annotations:
+          summary: For an hour, one workspace or more had no owner with an active account
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
-      # range covers a new process, whose gauge has no value until its first read. The 6 hours keep a dead letter from just before
+      # range covers a new process, whose gauge has no value until its first read. The 6 hours keep a failed event from just before
       # an outage visible after it.
-      - alert: HephaestusInboxDeadLetter
+      - alert: HephaestusInboxFailedEvent
         expr: >-
-          (max by (provider) (max_over_time(integration_inbox_newest_dead_timestamp_seconds{job="hephaestus"}[5m])) > 0)
+          (max by (provider) (max_over_time(integration_inbox_newest_failed_timestamp_seconds{job="hephaestus"}[5m])) > 0)
           > time() - 21600
         labels:
           severity: warning
         annotations:
-          summary: An integration event became a dead letter for administrator replay
+          summary: An integration event became a failed event for administrator replay
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A handler that outlived the handler timeout gave its event back to the inbox; it retries like a failure.
       - alert: HephaestusInboxHandlerTimedOut
@@ -1004,6 +1024,22 @@ groups:
           severity: warning
         annotations:
           summary: An outbox action ended uncertain, so its write may have reached the provider and nothing confirms it
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An email that keeps failing tries about once an hour, so three hours hold two of its attempts. The day covers an
+      # instance that sends little: a refused email ends at once, and the next one can be hours away. One refused email
+      # stays silent. The seventh attempt comes about 32 minutes after the first, so 45 minutes keep an outage silent that
+      # is over by then. A longer outage can fire, and the alert ends once an email leaves.
+      - alert: HephaestusEmailNotSent
+        expr: >-
+          (sum(increase(notification_email_delivery_total{job="hephaestus",outcome=~"unavailable|rejected"}[3h])) >= 2
+          unless sum(increase(notification_email_delivery_total{job="hephaestus",outcome="sent"}[3h])) > 0)
+          or (sum(increase(notification_email_delivery_total{job="hephaestus",outcome=~"unavailable|rejected"}[1d])) >= 2
+          unless sum(increase(notification_email_delivery_total{job="hephaestus",outcome="sent"}[1d])) > 0)
+        for: 45m
+        labels:
+          severity: warning
+        annotations:
+          summary: Attempts to send email fail, and none succeeds
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The barrier is up while a migration's session holds its lock. A session that outlived its migration stops all
       # new work, and only the alerts on waiting work show it indirectly.

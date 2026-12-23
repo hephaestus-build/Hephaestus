@@ -7,7 +7,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AppointOwnerRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
+import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +35,15 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private WorkspaceQueryService workspaceQueryService;
+
+    @Autowired
+    private OwnerlessWorkspaceMeter meter;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
+
     private Workspace workspace;
     private long ownerId;
     private long memberId;
@@ -43,6 +55,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User owner = persistUser("erased-owner-" + suffix);
         workspace = createWorkspace("ownerless-" + suffix, "Ownerless", "ownerless", AccountType.ORG, owner);
         ownerId = accountId(owner);
+        jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", ownerId);
         memberId = join(
                 Objects.requireNonNull(persistAccount("Successor " + suffix).getId()), WorkspaceRole.MEMBER);
         instanceAdminId = Objects.requireNonNull(
@@ -216,6 +229,108 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldAppointAnOwnerBesideOneWhoseAccountIsBlocked() {
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", ownerId);
+        assertThat(hasOwner()).isFalse();
+
+        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        assertThat(role(memberId)).isEqualTo("OWNER");
+        assertThat(role(ownerId)).isEqualTo("OWNER");
+        assertThat(hasOwner()).isTrue();
+    }
+
+    @Test
+    void shouldAppointAnOwnerOfAClosedWorkspaceFromItsMembers() {
+        eraseOwnerMembership();
+        closeWorkspace();
+
+        assertThat(adminView().closingAt()).isNotNull();
+        assertThat(memberListStatus("mock-jwt-admin-" + instanceAdminId)).isEqualTo(200);
+        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        assertThat(role(memberId)).isEqualTo("OWNER");
+        assertThat(jdbc.queryForMap("SELECT status, closing_at FROM workspace WHERE id = ?", workspace.getId()))
+                .containsEntry("status", "SUSPENDED")
+                .extractingByKey("closing_at")
+                .isNotNull();
+        // With an owner, the closed workspace hides its members from an instance admin again.
+        assertThat(memberListStatus("mock-jwt-admin-" + instanceAdminId)).isEqualTo(404);
+    }
+
+    @Test
+    void shouldRefuseTheAppointmentInAClosedWorkspaceThatHasAnOwner() {
+        closeWorkspace();
+
+        assertThat(memberListStatus("mock-jwt-admin-" + instanceAdminId)).isEqualTo(404);
+        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+
+        assertThat(role(memberId)).isEqualTo("MEMBER");
+    }
+
+    @Test
+    void shouldKeepAClosedWorkspaceWithoutAnOwnerHiddenFromItsAdmins() {
+        eraseOwnerMembership();
+        closeWorkspace();
+        jdbc.update(
+                "UPDATE membership SET role = 'ADMIN' WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                memberId);
+
+        assertThat(memberListStatus("mock-jwt-member-" + memberId)).isEqualTo(404);
+        appoint("mock-jwt-member-" + memberId, memberId)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+
+        assertThat(role(memberId)).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void shouldTellAnOwnerWhetherNobodyElseWhoCanActOwnsTheWorkspace() {
+        assertThat(onlyOwner(ownerId)).isTrue();
+        assertThat(onlyOwner(memberId)).isFalse();
+
+        jdbc.update(
+                "UPDATE membership SET role = 'OWNER', role_source = 'PERSON' WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                memberId);
+        assertThat(onlyOwner(ownerId)).isFalse();
+
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", memberId);
+        assertThat(onlyOwner(ownerId)).isTrue();
+    }
+
+    @Test
+    void shouldCountTheWorkspaceUntilAnActiveAccountOwnsIt() {
+        long before = workspaceQueryService.countWithoutActiveOwner();
+
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", ownerId);
+        assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before + 1);
+        eraseOwnerMembership();
+        assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before + 1);
+
+        meter.measure();
+        assertThat(meterRegistry
+                        .get(WorkspaceMetrics.WORKSPACE_OWNERLESS)
+                        .gauge()
+                        .value())
+                .isEqualTo(before + 1.0);
+
+        closeWorkspace();
+        assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before);
+    }
+
+    @Test
     void shouldAnswerAsUnknownWhenTheWorkspaceIsSuspended() {
         eraseOwnerMembership();
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace.getId());
@@ -225,6 +340,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isNotFound()
                 .expectBody(Void.class);
 
+        assertThat(memberListStatus("mock-jwt-admin-" + instanceAdminId)).isEqualTo(404);
         assertThat(role(memberId)).isEqualTo("MEMBER");
     }
 
@@ -256,6 +372,41 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update("DELETE FROM membership WHERE workspace_id = ? AND account_id = ?", workspace.getId(), ownerId);
     }
 
+    private boolean onlyOwner(long accountId) {
+        return Objects.requireNonNull(webTestClient
+                        .get()
+                        .uri("/workspaces")
+                        .headers(h -> h.setBearerAuth("mock-jwt-member-" + accountId))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBodyList(WorkspaceListItemDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .stream()
+                .filter(item -> item.id().equals(workspace.getId()))
+                .findFirst()
+                .orElseThrow()
+                .onlyOwner();
+    }
+
+    /** What the uninstall of the GitHub App does to the workspace. */
+    private void closeWorkspace() {
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED', closing_at = now() WHERE id = ?", workspace.getId());
+    }
+
+    private int memberListStatus(String token) {
+        return webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members?active=true", workspace.getWorkspaceSlug())
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectBody(Void.class)
+                .returnResult()
+                .getStatus()
+                .value();
+    }
+
     private WebTestClient.ResponseSpec appoint(String token, long accountId) {
         return webTestClient
                 .post()
@@ -275,6 +426,10 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private boolean hasOwner() {
+        return adminView().hasOwner();
+    }
+
+    private AdminWorkspaceViewDTO adminView() {
         return Objects.requireNonNull(webTestClient
                         .get()
                         .uri("/admin/workspaces")
@@ -288,7 +443,6 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .stream()
                 .filter(view -> view.workspaceSlug().equals(workspace.getWorkspaceSlug()))
                 .findFirst()
-                .orElseThrow()
-                .hasOwner();
+                .orElseThrow();
     }
 }

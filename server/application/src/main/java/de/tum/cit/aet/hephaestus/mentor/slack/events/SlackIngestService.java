@@ -382,4 +382,10 @@ public class SlackIngestService {
         if (!attempt.claim("slack.channel.erase")) return;
         channelErasure.erase(workspaceId, channelId, erasedAt);
     }
+
+    /** Slack deleted a channel that Hephaestus does not list or already erased: only its stored events can be left. */
+    @Transactional
+    public void deleteChannelEvents(long workspaceId, String channelId) {
+        channelErasure.deleteEvents(workspaceId, channelId);
+    }
 }

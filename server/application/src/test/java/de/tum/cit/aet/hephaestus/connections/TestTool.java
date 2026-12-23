@@ -44,7 +44,7 @@ public final class TestTool {
             return CredentialUse.PASTED;
         }
 
-        /** No connection becomes active without one, and a namespace admits only the tools that it names. */
+        /** No connection becomes active without one, and no namespace admits the value that this tool borrows. */
         @Override
         public Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
             return Optional.of(new PersonSourceNamespace("OUTLINE", SERVER));

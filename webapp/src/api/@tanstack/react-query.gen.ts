@@ -328,9 +328,9 @@ export { editMyProductFeedbackDraftMutation } from "./react-query/editMyProductF
 export { exchangeClientSignInMutation } from "./react-query/exchangeClientSignIn.gen.js";
 export { exchangeMcpTokenMutation } from "./react-query/exchangeMcpToken.gen.js";
 export {
-	exportScanSarifOptions,
-	exportScanSarifQueryKey,
-} from "./react-query/exportScanSarif.gen.js";
+	exportReviewSarifOptions,
+	exportReviewSarifQueryKey,
+} from "./react-query/exportReviewSarif.gen.js";
 export { fileAllSavedProductFeedbackMutation } from "./react-query/fileAllSavedProductFeedback.gen.js";
 export { fileSavedProductFeedbackMutation } from "./react-query/fileSavedProductFeedback.gen.js";
 export { followProviderRoleMutation } from "./react-query/followProviderRole.gen.js";
@@ -659,6 +659,10 @@ export {
 } from "./react-query/getReviewProblem.gen.js";
 export { getReviewQueueOptions, getReviewQueueQueryKey } from "./react-query/getReviewQueue.gen.js";
 export {
+	getReviewReportOptions,
+	getReviewReportQueryKey,
+} from "./react-query/getReviewReport.gen.js";
+export {
 	getReviewResultOptions,
 	getReviewResultQueryKey,
 } from "./react-query/getReviewResult.gen.js";
@@ -670,8 +674,6 @@ export {
 	getReviewTimingOptions,
 	getReviewTimingQueryKey,
 } from "./react-query/getReviewTiming.gen.js";
-export { getScanOptions, getScanQueryKey } from "./react-query/getScan.gen.js";
-export { getScanReportOptions, getScanReportQueryKey } from "./react-query/getScanReport.gen.js";
 export { getSlackScopesOptions, getSlackScopesQueryKey } from "./react-query/getSlackScopes.gen.js";
 export {
 	getSlackUserPreferencesOptions,
@@ -769,11 +771,11 @@ export {
 	listConversationEntriesQueryKey,
 } from "./react-query/listConversationEntries.gen.js";
 export {
-	listDeadLettersInfiniteOptions,
-	listDeadLettersInfiniteQueryKey,
-	listDeadLettersOptions,
-	listDeadLettersQueryKey,
-} from "./react-query/listDeadLetters.gen.js";
+	listFailedEventsInfiniteOptions,
+	listFailedEventsInfiniteQueryKey,
+	listFailedEventsOptions,
+	listFailedEventsQueryKey,
+} from "./react-query/listFailedEvents.gen.js";
 export {
 	listFeedbackDecisionsOptions,
 	listFeedbackDecisionsQueryKey,
@@ -798,11 +800,11 @@ export {
 	listIdentityProvidersQueryKey,
 } from "./react-query/listIdentityProviders.gen.js";
 export {
-	listInstanceDeadLettersInfiniteOptions,
-	listInstanceDeadLettersInfiniteQueryKey,
-	listInstanceDeadLettersOptions,
-	listInstanceDeadLettersQueryKey,
-} from "./react-query/listInstanceDeadLetters.gen.js";
+	listInstanceFailedEventsInfiniteOptions,
+	listInstanceFailedEventsInfiniteQueryKey,
+	listInstanceFailedEventsOptions,
+	listInstanceFailedEventsQueryKey,
+} from "./react-query/listInstanceFailedEvents.gen.js";
 export {
 	listInstanceProviderResourceCleanupsInfiniteOptions,
 	listInstanceProviderResourceCleanupsInfiniteQueryKey,
@@ -941,6 +943,18 @@ export {
 	listReviewProblemsQueryKey,
 } from "./react-query/listReviewProblems.gen.js";
 export {
+	listReviewReportItemsInfiniteOptions,
+	listReviewReportItemsInfiniteQueryKey,
+	listReviewReportItemsOptions,
+	listReviewReportItemsQueryKey,
+} from "./react-query/listReviewReportItems.gen.js";
+export {
+	listReviewReportProblemsInfiniteOptions,
+	listReviewReportProblemsInfiniteQueryKey,
+	listReviewReportProblemsOptions,
+	listReviewReportProblemsQueryKey,
+} from "./react-query/listReviewReportProblems.gen.js";
+export {
 	listReviewResultsInfiniteOptions,
 	listReviewResultsInfiniteQueryKey,
 	listReviewResultsOptions,
@@ -956,24 +970,6 @@ export {
 	listReviewSchedulesOptions,
 	listReviewSchedulesQueryKey,
 } from "./react-query/listReviewSchedules.gen.js";
-export {
-	listScanReportItemsInfiniteOptions,
-	listScanReportItemsInfiniteQueryKey,
-	listScanReportItemsOptions,
-	listScanReportItemsQueryKey,
-} from "./react-query/listScanReportItems.gen.js";
-export {
-	listScanReportProblemsInfiniteOptions,
-	listScanReportProblemsInfiniteQueryKey,
-	listScanReportProblemsOptions,
-	listScanReportProblemsQueryKey,
-} from "./react-query/listScanReportProblems.gen.js";
-export {
-	listScansInfiniteOptions,
-	listScansInfiniteQueryKey,
-	listScansOptions,
-	listScansQueryKey,
-} from "./react-query/listScans.gen.js";
 export { listSessionsOptions, listSessionsQueryKey } from "./react-query/listSessions.gen.js";
 export {
 	listSlackChannelCandidatesOptions,
@@ -1077,8 +1073,8 @@ export { reorderCatalogGroupsMutation } from "./react-query/reorderCatalogGroups
 export { reorderPracticeGroupsMutation } from "./react-query/reorderPracticeGroups.gen.js";
 export { replaceConnectionTokenMutation } from "./react-query/replaceConnectionToken.gen.js";
 export { replaceOwnFeedbackResponseMutation } from "./react-query/replaceOwnFeedbackResponse.gen.js";
-export { replayDeadLetterMutation } from "./react-query/replayDeadLetter.gen.js";
-export { replayInstanceDeadLetterMutation } from "./react-query/replayInstanceDeadLetter.gen.js";
+export { replayFailedEventMutation } from "./react-query/replayFailedEvent.gen.js";
+export { replayInstanceFailedEventMutation } from "./react-query/replayInstanceFailedEvent.gen.js";
 export { reportBrowserFaultsMutation } from "./react-query/reportBrowserFaults.gen.js";
 export { reportWebVitalsMutation } from "./react-query/reportWebVitals.gen.js";
 export { requestDataExportMutation } from "./react-query/requestDataExport.gen.js";
@@ -1100,6 +1096,7 @@ export {
 } from "./react-query/resolveWorkAcrossWorkspaces.gen.js";
 export { retryFeedbackMutation } from "./react-query/retryFeedback.gen.js";
 export { retryProductFeedbackFilingMutation } from "./react-query/retryProductFeedbackFiling.gen.js";
+export { reviewRepositoryMutation } from "./react-query/reviewRepository.gen.js";
 export { revokeMcpClientGrantMutation } from "./react-query/revokeMcpClientGrant.gen.js";
 export { revokeOtherSessionsMutation } from "./react-query/revokeOtherSessions.gen.js";
 export { revokeSessionMutation } from "./react-query/revokeSession.gen.js";
@@ -1121,7 +1118,6 @@ export { setReviewScheduleEnabledMutation } from "./react-query/setReviewSchedul
 export { setTeamProjectWorkEndMutation } from "./react-query/setTeamProjectWorkEnd.gen.js";
 export { setTeamWorkRetentionMutation } from "./react-query/setTeamWorkRetention.gen.js";
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen.js";
-export { startScanMutation } from "./react-query/startScan.gen.js";
 export { submitConversationTurnMutation } from "./react-query/submitConversationTurn.gen.js";
 export { submitHostVersionMutation } from "./react-query/submitHostVersion.gen.js";
 export { submitInstanceProductFeedbackMutation } from "./react-query/submitInstanceProductFeedback.gen.js";
@@ -1159,7 +1155,6 @@ export { updateRepositoryVisibilityMutation } from "./react-query/updateReposito
 export { updateResearchConsentMutation } from "./react-query/updateResearchConsent.gen.js";
 export { updateReviewBatchStatusMutation } from "./react-query/updateReviewBatchStatus.gen.js";
 export { updateReviewScheduleMutation } from "./react-query/updateReviewSchedule.gen.js";
-export { updateScanStatusMutation } from "./react-query/updateScanStatus.gen.js";
 export { updateSlackChannelConsentMutation } from "./react-query/updateSlackChannelConsent.gen.js";
 export { updateSlackUserPreferencesMutation } from "./react-query/updateSlackUserPreferences.gen.js";
 export { updateStatusMutation } from "./react-query/updateStatus.gen.js";

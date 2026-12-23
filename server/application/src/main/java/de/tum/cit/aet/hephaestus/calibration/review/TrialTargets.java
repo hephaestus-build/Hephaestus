@@ -4,14 +4,14 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads.Trial;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.Trial;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
@@ -25,8 +25,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
- * What a trial may read (ADR 0118 decision 8 and its amendment of 2026-12-09): GitHub and GitLab work with roles, or a
- * team's submitted work of a reviewable kind. A trial of a team's work reads what a team review reads.
+ * What a trial may read (ADR 0118 decision 8 and its amendment of 2026-12-09): work of a kind that Work declares
+ * {@link ReviewCapabilities#triable}. A trial of a team's work reads what a team review reads.
  */
 @Service
 @ConditionalOnServerRole
@@ -52,16 +52,13 @@ class TrialTargets {
             ItemRef item,
             @Nullable UUID versionId,
             ReviewRequest.ReviewRequestBuilder trial) {
-        var descriptor = descriptors.descriptorFor(item.kind());
-        boolean teamWork = item.kind().isTeamWork()
-                && descriptor.map(ItemDescriptor::reviewable).orElse(false);
-        // A kind without roles, such as a repository, has nobody to review.
-        if (!teamWork
-                && (!item.kind().value().startsWith("scm.")
-                        || descriptor.map(d -> d.roles().isEmpty()).orElse(true)))
+        if (!descriptors
+                .descriptorFor(item.kind())
+                .map(descriptor -> descriptor.reviewCapabilities().triable())
+                .orElse(false))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
-        if (!teamWork) {
+        if (!item.kind().isTeamWork()) {
             if (versionId != null)
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.VERSION_NOT_NAMEABLE);

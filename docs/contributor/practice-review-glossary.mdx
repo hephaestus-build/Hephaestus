@@ -56,7 +56,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Version**             | One fixed state of an item. Its domain defines what identifies that state.                                                                                    | item_version                                        |
 | **Event**               | A recorded change to an item, such as a pull request merged. A planned [inbox event](#mentoring-terms-planned) is a different term.                           | item_event                                          |
 | **Review**              | One operation that checks practices against an item at a version and can record observations.                                                                 | review                                              |
-| **Scan**                | A review of the items held by another item at a version. The holder is a repository on its monitored default branch.                                          | review.kind = SCAN                                  |
+| **Scan**                | A review of the items held by another item at a version. The holder is a repository on its monitored default branch. The product calls it a repository review.                                          | review.kind = SCAN                                  |
 | **Scan exclusion**      | A listed file that cannot supply scan text. It stays in the inventory and has no eligible practice/file pairs.                                                | inventory_receipt.exclusions                        |
 | **Own source**          | A source of the item itself, such as its record or a file submitted with it. A duty Not met always speaks for the record. It also speaks for each other own source that its practice reads. Other sources are context. | ItemEvidence.itemSources() |
 | **Origin**              | How a review started: an event, a request, a schedule, a backfill or a trial.                                                                                 | review.origin                                       |
@@ -93,6 +93,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Admission**           | The server checks that decide whether a candidate can become an observation.                                                                                  | result admission                                    |
 | **Feedback mode**       | How the workspace permits feedback: Off, On request or Automatic. Approve first ended at the cutover (C8).                                                                              | feedback_mode                                       |
 | **Publication context** | What other reviews communicated on the same work to the same person, as one history read issued it.    A public piece keeps the context it was composed from. | publicationContext                                  |
+| **Left-out words**      | Words that a capture leaves out because their author refuses AI processing. The source is partial with `WORDS_LEFT_OUT`.                                      | `LeftOutWords`                                      |
 | **Evidence**            | The material that a review captured and read.                                                                                                                 | result.evidence                                     |
 | **Citation**            | A pointer into captured source text at an item version, with its quote and available coordinates.                                                             | citation                                            |
 | **Coverage**            | What an observation read and what it did not read.                                                                                                            | result.coverage                                     |
@@ -231,8 +232,9 @@ A universal (every, each, all, only) and an absence (no, none, lacks) speak for 
 
 The refusal names the marker word and quotes its segment.
 It names the limitation codes, with no count, or says that the capture is partial or of unknown completeness.
+The code also marks a Not met that speaks for the whole of a source with left-out words.
 The capture limitation makes no claim about the work.
-A correction can submit the result again as a Met about only the cited elements, or as Could not determine.
+A correction can submit the result again about only the cited elements, or as Could not determine.
 
 `PROBLEM_UNCONFIRMED` (`problem_unconfirmed`) marks a withheld candidate with a problem that states a part of the work that the review did not read.
 The summary states the part, and the explanation says that the review did not read it.

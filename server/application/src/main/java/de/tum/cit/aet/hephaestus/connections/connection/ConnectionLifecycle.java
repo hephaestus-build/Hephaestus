@@ -440,11 +440,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      */
     public void requireNothingToErase(long workspaceId, IntegrationKind kind, @Nullable String providerAccountId) {
         Instant now = clock.instant();
-        for (Connection ended : connectionRepository.findByWorkspaceId(workspaceId)) {
-            Instant eraseAfter = ended.getEraseAfter();
-            if (eraseAfter == null || ended.getKind().family() != kind.family()) continue;
-            if (!eraseAfter.isAfter(now)) throw ConnectionDataKeptException.erasing();
-            if (ended.getKind() != kind || !Objects.equals(ended.getProviderAccountId(), providerAccountId))
+        for (var kept : connectionRepository.findKeptData(workspaceId)) {
+            if (kept.kind().family() != kind.family()) continue;
+            if (!kept.eraseAfter().isAfter(now)) throw ConnectionDataKeptException.erasing();
+            if (kept.kind() != kind || !Objects.equals(kept.providerAccountId(), providerAccountId))
                 throw ConnectionDataKeptException.otherInstance();
         }
     }

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -25,12 +26,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -159,6 +162,29 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
                 .containsEntry(GeneralReviewCommentContentSource.KIND, SourceCompleteness.COMPLETE);
         assertThat(capture.contentStates())
                 .containsEntry(GeneralReviewCommentContentSource.KIND, SourceContentState.EMPTY);
+    }
+
+    @Test
+    void shouldLeaveOutARefusingCommentersWordsAndNameAndKeepTheOtherComment() throws Exception {
+        IssueComment refused = comment("refusing", "The timer is wrong.", Instant.parse("2025-06-01T09:00:00Z"));
+        Objects.requireNonNull(refused.getAuthor()).setId(22L);
+        IssueComment kept = comment("reviewer", "Explain the timer.", Instant.parse("2025-06-01T10:00:00Z"));
+        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any())).thenReturn(List.of(refused, kept));
+
+        var capture =
+                provider.capture(ScmCaptureFixtures.leavingOut(request(metadataWithPr()), 22L), provider.sourceKinds());
+
+        JsonNode comments = objectMapper.readTree(capture.files().get(FILE_KEY)).path("comments");
+        assertThat(comments.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(comments.get(0).propertyNames()).containsExactly("body");
+        assertThat(comments.get(1).path("author").asString()).isEqualTo("reviewer");
+        assertThat(capture.files().values())
+                .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))
+                        .doesNotContain("refusing", "The timer is wrong."));
+        assertThat(capture.completeness())
+                .containsEntry(GeneralReviewCommentContentSource.KIND, SourceCompleteness.PARTIAL);
+        assertThat(capture.captureLimitations())
+                .containsEntry(GeneralReviewCommentContentSource.KIND, List.of(LeftOutWords.LIMITATION));
     }
 
     @Test

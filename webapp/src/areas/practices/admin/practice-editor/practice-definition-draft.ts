@@ -161,7 +161,7 @@ export function keptUnused(draft: PracticeDefinitionDraft): string[] {
 	return [
 		draft.settings.reads.length > 0 && "the read sources",
 		hasText(draft.script.trim()) && "the practice script",
-		draft.scan !== null && "the scan settings",
+		draft.scan !== null && "the repository review settings",
 		draft.questions !== null && "the questions",
 		draft.reviewedBy.limits.length > 0 && "the review limits",
 	].filter((phrase): phrase is string => phrase !== false);
@@ -301,7 +301,7 @@ export function draftErrors(
 			? "Describe what the visual shows."
 			: undefined;
 	const entries: (FormError | false | undefined)[] = [
-		(name.length < 3 || draft.name.length > 128) && {
+		(name.length < 3 || name.length > 128) && {
 			fieldId: FIELD_IDS.name,
 			message: "Enter a name of 3 to 128 characters.",
 		},

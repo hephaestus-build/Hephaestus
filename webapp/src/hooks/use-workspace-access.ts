@@ -6,7 +6,7 @@ import { failedReadInFlight } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { accountName, workspaceIdentity } from "@/areas/accounts/admin/users/account-labels";
+import { accountName, workspaceIdentity } from "@/lib/account-name";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";

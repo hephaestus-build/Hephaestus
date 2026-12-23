@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.mentor.composer.Js.listOf;
 import static de.tum.cit.aet.hephaestus.mentor.composer.Js.string;
 import static de.tum.cit.aet.hephaestus.mentor.composer.Js.textOf;
 
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -402,6 +403,8 @@ final class CapturedWork {
     /** A null or empty description is one the record states is absent; anything else that is not text is unknown. */
     private static String descriptionOf(JsonNode body) {
         if (body.isNull() || (body.isString() && body.asString().isEmpty())) return "The record states no description.";
+        if (LeftOutWords.MARKER.equals(string(body)))
+            return "Hephaestus may not read its title and description: what they say is unknown, not empty.";
         return isString(body)
                 ? "Its description, as written:\n" + fenced(body.asString(), "markdown")
                 : "The capture does not state the description: it is unknown, not empty.";
@@ -488,7 +491,11 @@ final class CapturedWork {
         return new Shown(String.join(
                 "\n",
                 "#### `" + label + "` (" + LINKED_SOURCE + ")",
-                "Work items of the same repository that this work links. `how: closesOnMerge` means the provider records a closing candidate, which may close on an eligible merge; only its `state` and `closedAt` say whether it closed. `how: mentions` means only that the work names it. An unresolved reference names nothing this repository stores.",
+                "Work items of the same repository that this work links. `how: closesOnMerge` means the provider records a closing candidate, which may close on an eligible merge; only its `state` and `closedAt` say whether it closed. `how: mentions` means only that the work names it. An unresolved reference names nothing this repository stores."
+                        + (LeftOutWords.in(items, "body")
+                                ? " An item whose title and body are `" + LeftOutWords.MARKER
+                                        + "` may not be read: what it says is unknown, so never say that it states nothing."
+                                : ""),
                 fenced(JsonText.stringify(shown, 1), "json")));
     }
 
@@ -598,6 +605,7 @@ final class CapturedWork {
         int unworded = 0;
         int later = 0;
         int undated = 0;
+        int leftOut = 0;
         for (int ordinal = 0; ordinal < entries.size(); ordinal++) {
             JsonNode entry = entries.get(ordinal);
             if (!isRecord(entry) || textOf(entry.path("body")) == null) {
@@ -614,6 +622,9 @@ final class CapturedWork {
             if (statedAt == null && updatedAt == null) undated++;
             String nativeId = idOf(entry.path(file.nativeId()));
             String authorId = idOf(entry.path(file.authorId()));
+            // A person who writes the same sentence has an author.
+            if (LeftOutWords.MARKER.equals(string(entry.path("body"))) && textOf(entry.path(file.author())) == null)
+                leftOut++;
             String byNativeId = "comment:" + sourcePath + ":" + (nativeId == null ? "unknown" : nativeId);
             String witnessId = nativeId != null && !witnesses.contains(byNativeId)
                     ? byNativeId
@@ -666,6 +677,10 @@ final class CapturedWork {
                     later
                             + " written or edited after the capture time, left out: their words as they stood then are not captured");
         if (unworded > 0) qualifications.add(unworded + " with no readable words, left out");
+        if (leftOut > 0)
+            qualifications.add(
+                    leftOut
+                            + " that Hephaestus may not read, shown by a marker: what they say and who wrote them is unknown, so never quote or describe them, and never say that nobody answered");
         if (undated > 0)
             qualifications.add(undated + " stating no readable time: whether they precede the capture is unknown");
         if (parsed.isObject()

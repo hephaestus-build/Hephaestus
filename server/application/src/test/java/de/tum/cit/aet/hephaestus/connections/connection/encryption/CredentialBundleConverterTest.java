@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.connection.encryption;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -27,9 +26,9 @@ class CredentialBundleConverterTest extends BaseUnitTest {
     private static final String OTHER_KEY = "ABCDEFabcdef0123ABCDEFabcdef0123";
 
     private static final EncryptionContext CTX_A =
-            new EncryptionContext(42L, IntegrationKind.GITHUB, "installation-100", "connection.credentials_encrypted");
+            new EncryptionContext(42L, "GITHUB", "installation-100", "connection.credentials_encrypted");
     private static final EncryptionContext CTX_B =
-            new EncryptionContext(42L, IntegrationKind.GITHUB, "installation-999", "connection.credentials_encrypted");
+            new EncryptionContext(42L, "GITHUB", "installation-999", "connection.credentials_encrypted");
 
     private static CredentialBundleConverter enabled() {
         return new CredentialBundleConverter(KEY);
@@ -100,8 +99,7 @@ class CredentialBundleConverterTest extends BaseUnitTest {
         @Test
         void emptyAssociatedData_roundTrips() {
             CredentialBundleConverter c = enabled();
-            EncryptionContext pending =
-                    new EncryptionContext(42L, IntegrationKind.GITHUB, "", "connection.credentials_encrypted");
+            EncryptionContext pending = new EncryptionContext(42L, "GITHUB", "", "connection.credentials_encrypted");
             BearerToken bundle = new BearerToken("pending-token", null);
 
             byte[] blob = c.encrypt(bundle, pending);
@@ -195,10 +193,7 @@ class CredentialBundleConverterTest extends BaseUnitTest {
             assertThatThrownBy(() -> c.decrypt(
                             blobForA,
                             new EncryptionContext(
-                                    CTX_A.workspaceId(),
-                                    IntegrationKind.GITLAB,
-                                    CTX_A.associatedData(),
-                                    CTX_A.columnFqn())))
+                                    CTX_A.workspaceId(), "GITLAB", CTX_A.associatedData(), CTX_A.columnFqn())))
                     .isInstanceOf(EncryptionException.class);
             // wrong columnFqn
             assertThatThrownBy(() -> c.decrypt(

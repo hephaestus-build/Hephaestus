@@ -14,6 +14,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.graphql.support.DocumentSource;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
  * <p>GitLab counts the calls of a token, and a self-managed GitLab can report no count. A job then assumes
  * {@link GitLabSyncConstants#DEFAULT_RATE_LIMIT}. That number is ours, so no page shows it.
  */
+@NamedInterface(name = "gitlab-common", propagate = false)
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabGraphQlClientProvider {

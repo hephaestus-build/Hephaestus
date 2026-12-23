@@ -12,12 +12,27 @@ import tools.jackson.databind.node.ObjectNode;
  *     null for a pull request occasion
  * @param pairAttested whether the occasion is about the change between its diff base and head; a review submitted on
  *     an older commit is not, so no diff or commit of that pair is staged with its words
+ * @param authorLeftOut whether the author whom {@code record} retained refuses, so that the capture leaves out the
+ *     retained title, description and name, whoever the stored work names now
  */
 public record ScmCapturedOccasion(
         ObjectNode record,
         @Nullable ObjectNode decision,
         @Nullable String linkedContextVersion,
-        boolean pairAttested) {
+        boolean pairAttested,
+        boolean authorLeftOut) {
+    public ScmCapturedOccasion(
+            ObjectNode record,
+            @Nullable ObjectNode decision,
+            @Nullable String linkedContextVersion,
+            boolean pairAttested) {
+        this(record, decision, linkedContextVersion, pairAttested, false);
+    }
+
+    public ScmCapturedOccasion withAuthorLeftOut() {
+        return new ScmCapturedOccasion(record, decision, linkedContextVersion, pairAttested, true);
+    }
+
     public ScmCapturedOccasion {
         record = record.deepCopy();
         decision = decision == null ? null : decision.deepCopy();

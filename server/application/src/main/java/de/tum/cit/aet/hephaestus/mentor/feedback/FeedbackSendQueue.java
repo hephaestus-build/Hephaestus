@@ -287,7 +287,8 @@ public class FeedbackSendQueue {
         return "work-target:" + workspaceId + ":" + providerTarget;
     }
 
-    static String ownerPrefix(UUID feedbackId) {
+    /** The start of the idempotency key of every send of one feedback. */
+    public static String ownerPrefix(UUID feedbackId) {
         return lane(feedbackId) + ":";
     }
 

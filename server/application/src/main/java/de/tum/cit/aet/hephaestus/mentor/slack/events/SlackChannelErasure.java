@@ -137,6 +137,11 @@ public class SlackChannelErasure {
                 collected != null ? collected : collected(workspaceId, channelId, erasedAt));
     }
 
+    /** Deletes the stored events of the channel, also those that a server handles now. */
+    void deleteEvents(long workspaceId, String channelId) {
+        providerEvents.deleteResource(workspaceId, IntegrationKind.SLACK, channelId);
+    }
+
     /** Ends the stored events of one deleted message that no server handled yet, so none of them stores it later. */
     void endWaiting(long workspaceId, String channelId, String ts) {
         providerEvents.endByHeader(
@@ -168,7 +173,7 @@ public class SlackChannelErasure {
     }
 
     private void eraseChannelRows(long workspaceId, String channelId) {
-        providerEvents.deleteResource(workspaceId, IntegrationKind.SLACK, channelId);
+        deleteEvents(workspaceId, channelId);
         List<Long> threadIds = threads.findIdsByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
         channels.revokeConsent(workspaceId, channelId);
         conversationFeedback.eraseForThreads(workspaceId, threadIds);

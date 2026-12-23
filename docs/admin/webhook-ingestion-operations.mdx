@@ -28,7 +28,7 @@ A workspace handles the events of one resource, such as a repository or a Slack 
 `server.inboxClaimers` sets how many events one server handles at once. The default is 8.
 With more than one active provider, the server keeps one slot for a different provider.
 With one slot, the server takes turns across providers and workspaces. With zero slots, it claims no events.
-[Replay a failed webhook event](./webhook-replay.mdx) gives the retries, the dead letters and their replay.
+[Replay a failed webhook event](./webhook-replay.mdx) gives the retries, the failed events and their replay.
 
 ## Receiver answers
 
@@ -90,7 +90,7 @@ How far a run reads back:
 - A run reads the newest deliveries first, at most 30,000.
   It starts no page of the list after 5 minutes.
   If older ones remain unread at one of these limits, the run counts `outcome=truncated`.
-  Their failed events can then stay without a redelivery.
+  The failed ones can then stay without a redelivery.
 
 How a run redelivers:
 
@@ -110,7 +110,7 @@ After three days, only the reconciliation sync recovers its effect.
 
 ## Which providers deliver again
 
-| Provider | Delivers a failed event again | What else recovers it |
+| Provider | Repeats a failed delivery | What else recovers it |
 | --- | --- | --- |
 | GitHub | Hephaestus asks GitHub to redeliver, on the schedule above. | Manual redelivery for three days, then reconciliation. |
 | GitLab | No. GitLab does not retry a failed webhook. It disables a webhook after 4 failures in a row, for 1 minute up to 24 hours, and permanently after 40. See [GitLab webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/). | Reconciliation over `config.sync.timeframeDays` days. |
@@ -132,11 +132,11 @@ The server exports these meters on its private management listener.
 | `integration.inbox.oldest.due.seconds` | gauge (s) | Age since receipt of the oldest due event that waits for no lock, by `provider`. An event that waits for the resume of its workspace counts. An event that waits for a new credential does not. 0 if no such event exists. | `HephaestusProviderEventsWaiting` |
 | `integration.event.lag` | timer | How long an event waited in the inbox before its first handling, by `kind`. An event that failed and then waited for a credential counts again when it is handled after the wait. | `HephaestusEventsDelayed` |
 | `integration.event.process.duration` | timer | How long the handling of one event took, by `kind` and `outcome`: `completed`, `skipped` (the connection refused admission), `failed`, `retried`, `dropped` or `timed_out`. | `HephaestusInboxHandlerTimedOut` (`outcome=timed_out`) |
-| `integration.inbox.backlog` | gauge | Events in the inbox, by `provider` and `state`: `QUEUED`, `LEASED` or `DEAD`. | None |
+| `integration.inbox.backlog` | gauge | Events in the inbox, by `provider` and [`state`](#states-of-an-event), except `DONE`. | None |
 | `integration.gauge.read.timestamp` | gauge (s) | Unix time when this server last read the backlog, with `gauge="integration_inbox_backlog"`. After a failed read, the gauges keep their last values. | `HephaestusConnectionGaugesUnsampled` |
 | `integration.inbox.retry` | counter | Attempts that failed and wait for a retry, by `kind`. An event that waits for the end of a GitHub or GitLab rate limit counts once, not every few minutes. | `HephaestusInboxRetryStalled` |
-| `integration.inbox.dead.letters` | counter | Events that became dead letters, by `kind`. | None |
-| `integration.inbox.newest_dead.timestamp_seconds` | gauge (s) | Unix time when the newest dead letter in the inbox ended, by `provider`. 0 when there is none. | `HephaestusInboxDeadLetter` |
+| `integration.inbox.failed.events` | counter | Events that became failed events, by `kind`. | None |
+| `integration.inbox.newest_failed.timestamp_seconds` | gauge (s) | Unix time when the newest failed event in the inbox ended, by `provider`. 0 when there is none. | `HephaestusInboxFailedEvent` |
 | `integration.event.dropped` | counter | Attempts that the write fence stopped, by `kind` and `reason`: `erased-during-processing` or `lease-lost`. | None |
 | `integration.inbox.claim.failures` | counter | Claims that failed before handling, including a database timeout. An empty queue does not count. | `HephaestusProviderEventsWaiting` alerts on the resulting delay. |
 | `integration.inbox.retention.failures` | counter | Retention passes that failed. | `HephaestusInboxRetentionFailing` |
@@ -149,7 +149,7 @@ The server exports these meters on its private management listener.
 
 The events of a suspended workspace are not claimed, but they count in `integration.inbox.oldest.due.seconds`, also after a lock wait.
 If an admin suspends the workspace while a handler runs, the event returns to the queue and waits for the resume.
-A notice that the Slack app was removed is the exception. Hephaestus handles it also while the workspace is suspended, so its lock wait counts as usual.
+The exceptions are a notice that the Slack app was removed, and the deletion of a Slack message or channel. Hephaestus handles them also while the workspace is suspended, so their lock waits count as usual.
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
 
 ## When an event waits for a new credential
@@ -175,8 +175,20 @@ Hephaestus also reviews a Slack thread as it is stored, also when its messages c
 
 An event that still waits 30 days after its arrival is deleted. The log record `provider_event.wait_expired` gives the count.
 After such a wait, the sync brings the current work.
+The same limit applies to an event that waits for the resume of its workspace. The `reason` of the record names the wait.
 
-A GitHub `403` refuses one request, not the token. Such an event does not wait: it is retried and can become a dead letter.
+A GitHub `403` refuses one request, not the token. Such an event does not wait: it is retried and can become a failed event.
+
+## States of an event
+
+The column `state` of `provider_event` and the label `state` of `integration_inbox_backlog` have these values:
+
+| State | Meaning |
+| --- | --- |
+| `QUEUED` | The event waits for its first attempt, a retry, a replay or a new credential. |
+| `LEASED` | One server handles the event and holds its lease. |
+| `DONE` | The handling ended or the message of the event was deleted, and no server handles the event again. |
+| `DEAD` | The event is a failed event: Hephaestus stopped trying to handle it, and an admin can [replay it](./webhook-replay.mdx). |
 
 ## When an event waits for a handler
 
@@ -197,7 +209,7 @@ The event also holds later events for the same resource in the queue.
    ```
 
 3. Run a server that supports the event type. A null key means that the server must first read the route from the subject.
-   If a server cannot parse an older subject, it keeps the event as a dead letter. Fix the parser before you [replay the event](./webhook-replay.mdx).
+   If a server cannot parse an older subject, the event becomes a failed event. Fix the parser before you [replay the event](./webhook-replay.mdx).
 4. If no supported release has the handler, keep the event queued.
    Give the maintainer the provider, handler key and server versions.
    Restore the handler or migrate the event with a release that supports it.
@@ -208,16 +220,16 @@ The event also holds later events for the same resource in the queue.
 | Event | Kept for |
 | --- | --- |
 | Handled | 3 days after its handling |
-| Dead letter | 30 days after its failure |
-| Waiting for a new credential | At most 30 days after its arrival or its last replay |
-| Otherwise queued or leased | Until it is handled or becomes a dead letter. An erasure of the workspace's Slack data also deletes the queued Slack events. |
+| Failed event | 30 days after its failure |
+| Waiting for a new credential, or for the resume of its workspace | At most 30 days after its arrival or its last replay |
+| Otherwise queued or leased | Until it is handled or becomes a failed event. An erasure of the workspace's Slack data also deletes the queued Slack events. |
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.
-Plan PostgreSQL space for 3 days of webhook traffic, plus the dead letters of 30 days.
+Plan PostgreSQL space for 3 days of webhook traffic, plus the failed events of 30 days.
 
 One server deletes the ended events and the events that waited too long every hour.
-If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. In a suspended workspace, the deletion waits for the resume.
+If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. This is also true in a suspended workspace.
 Deleting a workspace deletes its events.
 See the [personal-data map](./dsms/personal-data-map.mdx) for how person erasure applies to leased events.
 

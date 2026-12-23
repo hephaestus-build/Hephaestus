@@ -189,6 +189,7 @@ de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.findStale(java.u
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.holds(java.util.UUID, long)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.insertAdmitted(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.insertExecuting(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String)
+de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.lastAttempt(java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.maintenanceBarrierLifted()
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.maxLiveAttempts(java.util.Collection)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.oldestPendingCheckSeconds()
@@ -308,11 +309,11 @@ de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRetentionJ
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookRepository.findHolders(java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveRows()
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveRows(java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndProviderAccountIdAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderResourceCleanupRequestedAtBeforeOrderByProviderResourceCleanupRequestedAtAsc(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState, java.time.Instant)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderResourceCleanupRequestedAtNotNull(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByKindAndStateAndProviderResourceCleanupRequestedAtNotNull(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findCleanupsRequestedBefore(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState, java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.lockCredentialRotationBatch(int, int)
 de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJob.rotateBatch()
 de.tum.cit.aet.hephaestus.connections.connection.InstallationConnectionRepository.findActiveInstallationSnapshot(long)
@@ -325,8 +326,8 @@ de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepo
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.readOwners(java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository
-de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterReplayService.replayInstallation(java.lang.Long, java.lang.Long)
-de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterService.listInstallation(java.lang.String, int)
+de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService.replayInstallation(java.lang.Long, java.lang.Long)
+de.tum.cit.aet.hephaestus.connections.inbox.FailedEventService.listInstallation(java.lang.String, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ModuleStoredEvents.followsOpenEvent(java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ModuleStoredEvents.laterOpenPayloads(java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer.deleteEnded()
@@ -339,9 +340,10 @@ de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.claim(de.tum
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.claimStep(long, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.complete(long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.dead(long, int, java.lang.String, double)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deadLetters(java.lang.Long, long, int)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.failedEvents(java.lang.Long, long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deleteEnded(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deleteWaitingForCredential(java.time.Instant)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deleteWaitingForResume(java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.hasEarlierOpen(long, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.hasStep(long, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.isOlderThan(long, long)
@@ -363,9 +365,9 @@ de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.claim(java.time.D
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.claimStep(long, int, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.complete(long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.dead(long, int, java.lang.String, java.time.Duration)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.deadLetters(java.lang.Long, long, int)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.failedEvents(java.lang.Long, long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.deleteEnded(java.time.Instant, java.time.Instant)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.deleteWaitingForCredential(java.time.Instant)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.deleteWaiting(java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.fenceStep(long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.hasStep(long, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.isOlderThan(long, java.time.Duration)
@@ -581,6 +583,7 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamQuestionRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceRepository
+de.tum.cit.aet.hephaestus.delivery.notification.ClosedWorkspaceEmails
 de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob
 de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeter
 de.tum.cit.aet.hephaestus.delivery.notification.email.EmailUnsubscribeController
@@ -603,6 +606,7 @@ de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryRepository
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository.absorbDeveloper(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository.deferDeveloperConstraints()
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository.validateDeveloperConstraints()
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocationRepository.workspacesWithExpired(java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository.findPostedPieces(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository.findReceived(long, java.util.Collection)
@@ -671,10 +675,12 @@ de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository.absorbA
 de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository.findStandingTeamsOfAccount(long)
 de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository.findStandingWorkspaceOf(long, java.util.UUID)
 de.tum.cit.aet.hephaestus.workspaces.project.TeamJoinBlockRepository.absorbAccount(long, long)
+de.tum.cit.aet.hephaestus.workspaces.ClosedWorkspaceOwnersMeter
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.deleteByAccountId(long)
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.findById_AccountId(java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.lockByAccountIds(java.util.Collection)
+de.tum.cit.aet.hephaestus.workspaces.OwnerlessWorkspaceMeter
 de.tum.cit.aet.hephaestus.workspaces.RepositoryReadersMeter
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.countByReadersProof()
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.countForRepository(java.lang.Long)

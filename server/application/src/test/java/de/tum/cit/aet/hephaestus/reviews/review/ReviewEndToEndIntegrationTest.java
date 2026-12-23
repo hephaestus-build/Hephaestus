@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.TeamObservationReads;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.TeamReviewRequestedDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
@@ -532,7 +532,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(TeamReviewRequestedDTO.class)
+                .expectBody(ReviewRequestedDTO.class)
                 .returnResult()
                 .getResponseBody();
         return Objects.requireNonNull(requested).reviewId();

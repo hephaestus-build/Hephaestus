@@ -21,7 +21,11 @@ import {
 	UNASSIGNED_GROUP_VISUAL,
 } from "@/components/practice-vocabulary/group-visuals";
 import { GroupName } from "@/components/practice-vocabulary/GroupName";
-import { type Outcome, OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import {
+	KEPT_MET_DEF,
+	type Outcome,
+	OUTCOME_DEFS,
+} from "@/components/practice-vocabulary/outcome-defs";
 import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
 import { StatusLabel, StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
 import { Input } from "@/components/ui/input";
@@ -345,7 +349,11 @@ function ResultRow({
 			<TableCell className="align-middle whitespace-normal">
 				{/* An admin's mark belongs with the outcome it qualifies. */}
 				<span className="flex flex-col items-start gap-1">
-					<ResultOutcome outcome={result.outcome} plain={plainState} />
+					<ResultOutcome
+						outcome={result.outcome}
+						kept={earlierReview !== undefined}
+						plain={plainState}
+					/>
 					{result.markedIncorrectAt !== undefined && (
 						<StatusBadge def={RESULT_MARK_DEFS.INCORRECT} />
 					)}
@@ -376,8 +384,16 @@ function ResultRow({
 	);
 }
 
-function ResultOutcome({ outcome, plain }: { outcome: Outcome; plain: boolean }) {
-	const def = definitionFor(OUTCOME_DEFS, outcome);
+function ResultOutcome({
+	outcome,
+	kept,
+	plain,
+}: {
+	outcome: Outcome;
+	kept: boolean;
+	plain: boolean;
+}) {
+	const def = kept && outcome === "MET" ? KEPT_MET_DEF : definitionFor(OUTCOME_DEFS, outcome);
 	if (plain) {
 		return def.badgeVariant === "destructive" || def.badgeVariant === "warning" ? (
 			<StatusBadge def={def} />

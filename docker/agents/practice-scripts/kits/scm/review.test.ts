@@ -46,6 +46,7 @@ const readers = [
 			[null],
 			[{ path: "src/a.ts" }],
 			[{ path: "src/a.ts", body: 1 }],
+			[{ body: "A comment with no path" }],
 		],
 	},
 	{
@@ -172,6 +173,50 @@ void test("comment projection preserves captured body lines and omitted provider
 			createdAt: undefined,
 		},
 	]);
+});
+
+void test("a left-out comment is read as one, with its line and without an author", async () => {
+	const body = "A message that Hephaestus may not read.";
+	const inline = await readReviewComments(
+		evidence([{ body }, { path: "src/a.ts", body, author: "reviewer" }], "comments.json"),
+	);
+	assert.deepEqual(
+		inline?.map(({ leftOut, author, path }) => ({ leftOut, author, path })),
+		[
+			{ leftOut: true, author: undefined, path: "" },
+			{ leftOut: undefined, author: "reviewer", path: "src/a.ts" },
+		],
+	);
+	const general = await readGeneralComments({
+		record: async () => ({
+			status: "FOUND",
+			text: `{\n  "comments" : [ {\n    "body" : "${body}"\n  } ],\n  "truncated" : false\n}`,
+		}),
+	});
+	assert.equal(general?.[0]?.leftOut, true);
+	assert.equal(general[0].recordLine, 3);
+});
+
+void test("a linked issue is left out only when nothing of it but the marker is captured", async () => {
+	const marker = "A message that Hephaestus may not read.";
+	const capture = await readLinkedWorkItemCapture(
+		evidence(
+			{
+				workItems: [
+					{ number: 12, how: "closesOnMerge", title: marker, state: "OPEN", body: marker },
+					{ number: 13, how: "mentions", title: marker, state: "OPEN", body: marker, url: null },
+				],
+			},
+			"linked_work_items.json",
+		),
+	);
+	assert.deepEqual(
+		capture?.items.map(({ number, leftOut }) => ({ number, leftOut })),
+		[
+			{ number: 12, leftOut: true },
+			{ number: 13, leftOut: undefined },
+		],
+	);
 });
 
 void test("the checks reader preserves unknown runs and does not turn an absent capture into an empty result", async () => {

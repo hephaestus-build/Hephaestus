@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class PersonSourceNamespaceTest extends BaseUnitTest {
@@ -30,17 +31,13 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameNoInstanceForASourceThatStoresNoUrlAndPreserveExplicitSourceSpelling() {
-        assertThat(PersonSourceNamespace.from("GITHUB", null)).isEmpty();
-        assertThat(PersonSourceNamespace.from("GITLAB", null)).isEmpty();
-        assertThat(PersonSourceNamespace.from("SLACK", null).orElseThrow().serverUrl())
-                .isEqualTo("https://slack.com");
-        assertThat(PersonSourceNamespace.from("OUTLINE", null)).isEmpty();
-        assertThat(PersonSourceNamespace.from("OUTLINE", "HTTPS://DOCS.EXAMPLE:443/")
-                        .orElseThrow()
-                        .serverUrl())
-                .isEqualTo("HTTPS://DOCS.EXAMPLE:443/");
-        assertThatThrownBy(() -> PersonSourceNamespace.from("OUTLINE", "not-a-provider-instance"))
+    void shouldAdmitNoSourceForAProviderThatConnectsNoWorkspace() {
+        for (String provider : List.of("OIDC", "FIGMA", "UNKNOWN")) {
+            assertThatThrownBy(() -> new PersonSourceNamespace(provider, "https://provider.example"))
+                    .as(provider)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> new PersonSourceNamespace("OUTLINE", "not-a-provider-instance"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

@@ -1,15 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabManualRepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -34,8 +29,6 @@ public class ManualRepositoryMonitorService {
     private final ManualMonitorGrants grants;
     private final GitLabManualRepositoryMonitor gitLab;
     private final WorkspaceRepositoryMonitors monitors;
-    private final RepositoryRepository repositoryRepository;
-    private final IdentityProviderLookup identityProviders;
     private final SourceConnections sources;
     private final TransactionTemplate transactionTemplate;
     private final WorkspaceScopeFilter scopeFilter;
@@ -81,18 +74,12 @@ public class ManualRepositoryMonitorService {
             if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner);
             }
-            Long providerId = identityProviders
-                    .findId(IdentityProviderType.GITHUB, currentSource.serverUrl())
-                    .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
-            // The mirror at this path is another repository unless GitHub named this one to the token.
-            Repository repository = repositoryRepository
-                    .findByNameWithOwnerAndProviderId(nameWithOwner, providerId)
-                    .filter(mirrored -> Objects.equals(mirrored.getNativeId(), reported.nativeId()))
-                    .orElseThrow(() -> new EntityNotFoundException("Repository", nameWithOwner));
-            if (monitors.monitorOf(workspaceId, repository.getNativeId()).isPresent()) {
+            if (monitors.monitorOf(workspaceId, reported.nativeId()).isPresent()) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner);
             }
-            return grants.grant(workspaceId, nameWithOwner, repository.getNativeId());
+            // The ID that GitHub named, because the mirror at this path can be missing or be another repository. The
+            // sync that follows creates the mirror.
+            return grants.grant(workspaceId, nameWithOwner, reported.nativeId());
         });
         return Objects.requireNonNull(monitor);
     }

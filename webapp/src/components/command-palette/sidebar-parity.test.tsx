@@ -25,6 +25,7 @@ const workspace = {
 	providerType: "GITHUB",
 	status: "ACTIVE",
 	publishesPublicActivity: false,
+	onlyOwner: false,
 	linkHosts: [] as string[],
 } as const;
 
