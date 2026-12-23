@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -71,7 +72,18 @@ public class ProviderResourceCleanupDispatcher {
         dispatch(requested.operationId());
     }
 
-    public void dispatch(UUID operationId) {
+    /**
+     * Sends the removals of a connection at a provider now, one after another, until {@code deadline}. A removal that
+     * the deadline or the provider stops stays recorded with its outcome.
+     */
+    public void removeNow(long workspaceId, long connectionId, Instant deadline) {
+        for (UUID operationId : coordination.idsOf(workspaceId, connectionId)) {
+            if (!clock.instant().isBefore(deadline)) return;
+            dispatch(operationId);
+        }
+    }
+
+    void dispatch(UUID operationId) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),
                 "Provider calls require no active transaction");
@@ -143,12 +155,12 @@ public class ProviderResourceCleanupDispatcher {
             if (operation == null) return;
             // After the dispatch permit the request can have reached the provider. The outcome of a registration is
             // open since its creation, whatever fails here.
-            boolean unknownOutcome = operation.getState() == ProviderResourceOperation.State.DISPATCHING
+            boolean unknownOutcome = operation.getState() == ProviderResourceOperationState.DISPATCHING
                     || attempt.resource().type() == ResourceType.REGISTRATION;
             operation.transition(
                     unknownOutcome
-                            ? ProviderResourceOperation.State.AWAITING_CONFIRMATION
-                            : ProviderResourceOperation.State.PENDING,
+                            ? ProviderResourceOperationState.AWAITING_CONFIRMATION
+                            : ProviderResourceOperationState.PENDING,
                     clock.instant());
         });
     }
@@ -167,12 +179,12 @@ public class ProviderResourceCleanupDispatcher {
         operation = operations.findById(id).orElse(null);
         if (operation == null
                 || operation.getNextAttemptAt().isAfter(clock.instant())
-                || operation.getState() == ProviderResourceOperation.State.CONFIRMATION_REQUIRED) return null;
+                || operation.getState() == ProviderResourceOperationState.CONFIRMATION_REQUIRED) return null;
         IntegrationKind kind = operation.getKind();
         var owners = references.findByOperation_Id(id).stream()
                 .map(owner -> new WorkspaceConnectionRef(kind, owner.getWorkspaceId(), null, owner.getConnectionId()))
                 .toList();
-        operation.transition(ProviderResourceOperation.State.CHECKING, clock.instant());
+        operation.transition(ProviderResourceOperationState.CHECKING, clock.instant());
         return new Attempt(operation.resource(), owners, operation.getAttemptEpoch());
     }
 
@@ -181,13 +193,13 @@ public class ProviderResourceCleanupDispatcher {
         ProviderResourceOperation operation = operations.findById(id).orElse(null);
         if (operation == null
                 || operation.getAttemptEpoch() != attempt.epoch()
-                || operation.getState() != ProviderResourceOperation.State.CHECKING) return false;
+                || operation.getState() != ProviderResourceOperationState.CHECKING) return false;
         // The last look, after the wait for the identity lock: a hold that commits after the claim stops the request.
         if (!providerChanges.providerChangesAllowed()) {
             operation.withdrawClaim(clock.instant());
             return false;
         }
-        operation.transition(ProviderResourceOperation.State.DISPATCHING, clock.instant());
+        operation.transition(ProviderResourceOperationState.DISPATCHING, clock.instant());
         return true;
     }
 
@@ -197,13 +209,13 @@ public class ProviderResourceCleanupDispatcher {
         ProviderResourceOperation operation = operations.findById(id).orElse(null);
         if (operation == null
                 || operation.getAttemptEpoch() != attempt.epoch()
-                || (operation.getState() != ProviderResourceOperation.State.CHECKING
-                        && operation.getState() != ProviderResourceOperation.State.DISPATCHING)) return null;
+                || (operation.getState() != ProviderResourceOperationState.CHECKING
+                        && operation.getState() != ProviderResourceOperationState.DISPATCHING)) return null;
         return operation;
     }
 
     private void finish(Attempt attempt, UUID id, Removal outcome) {
-        Resource resource = attempt.resource();
+        ProviderResource resource = attempt.resource();
         ProviderResourceOperation operation = attempted(attempt, id);
         if (operation == null) return;
         boolean verified = outcome == Removal.VERIFIED_ABSENT || outcome == Removal.DIFFERENT_OWNER;
@@ -214,11 +226,11 @@ public class ProviderResourceCleanupDispatcher {
             operations.delete(operation);
             return;
         }
-        ProviderResourceOperation.State next = (verified || terminal || outcome == Removal.ADMIN_CONFIRMATION)
-                ? ProviderResourceOperation.State.CONFIRMATION_REQUIRED
+        ProviderResourceOperationState next = (verified || terminal || outcome == Removal.ADMIN_CONFIRMATION)
+                ? ProviderResourceOperationState.CONFIRMATION_REQUIRED
                 : (outcome == Removal.NEEDS_AUTHORIZATION
-                        ? ProviderResourceOperation.State.NEEDS_AUTHORIZATION
-                        : ProviderResourceOperation.State.AWAITING_CONFIRMATION);
+                        ? ProviderResourceOperationState.NEEDS_AUTHORIZATION
+                        : ProviderResourceOperationState.AWAITING_CONFIRMATION);
         if (outcome == Removal.LIMITED) operation.limited(clock.instant());
         else operation.transition(next, clock.instant());
         log.info(
@@ -233,12 +245,12 @@ public class ProviderResourceCleanupDispatcher {
     public void reconcile() {
         for (ProviderResourceOperation operation :
                 operations.findFirst100ByStateNotAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(
-                        ProviderResourceOperation.State.CONFIRMATION_REQUIRED, clock.instant())) {
+                        ProviderResourceOperationState.CONFIRMATION_REQUIRED, clock.instant())) {
             dispatch(operation.getId());
         }
     }
 
-    private record Attempt(Resource resource, List<WorkspaceConnectionRef> owners, long epoch) {
+    private record Attempt(ProviderResource resource, List<WorkspaceConnectionRef> owners, long epoch) {
         @Override
         public String toString() {
             return "Attempt[kind=" + resource.kind() + "]";

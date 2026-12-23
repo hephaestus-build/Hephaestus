@@ -78,13 +78,13 @@ class GitHubPrNodeIdResolver {
             long scopeId, String owner, String name, int number, String documentName, String idField, String kind) {
         String ref = owner + "/" + name + "#" + number;
         ClientGraphQlResponse response = gitHubProvider
-                .forScope(scopeId)
+                .forScope(scopeId, GRAPHQL_TIMEOUT)
                 .documentName(documentName)
                 .variable("owner", owner)
                 .variable("name", name)
                 .variable("number", number)
                 .execute()
-                .block(GRAPHQL_TIMEOUT);
+                .block();
 
         if (response == null) {
             throw new FeedbackDeliveryException("The lookup of the " + kind + " node ID returned no response: " + ref);

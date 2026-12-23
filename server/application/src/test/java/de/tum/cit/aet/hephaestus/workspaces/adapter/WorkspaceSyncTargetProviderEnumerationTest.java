@@ -20,9 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
@@ -67,16 +65,13 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     private SourceConnections sources;
 
     @Mock
-    private SourceCredentials credentials;
-
-    @Mock
     private WorkspaceSourceConnection sourceConnection;
 
     private RepositorySyncTargets provider;
 
     @BeforeEach
     void setUp() {
-        provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources, credentials);
+        provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources);
         lenient()
                 .when(workspaceScopeFilter.mayMonitor(any(Workspace.class), any(), any(RepositoryToMonitor.class)))
                 .thenReturn(true);
@@ -133,12 +128,9 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(anyLong())).thenReturn(Optional.of(IntegrationKind.GITLAB));
         when(sources.findActive(anyLong())).thenReturn(Optional.of(GITLAB));
-        when(credentials.findActiveBearerToken(5, IntegrationKind.GITLAB))
-                .thenThrow(unreadable(IntegrationKind.GITLAB));
-        when(credentials.findActiveBearerToken(9, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(new BearerToken("glpat-nine", null)));
-        when(credentials.findActiveBearerToken(12, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(new BearerToken("glpat-twelve", null)));
+        when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        when(sources.hasToken(9, IntegrationKind.GITLAB)).thenReturn(true);
+        when(sources.hasToken(12, IntegrationKind.GITLAB)).thenReturn(true);
 
         List<SyncSession> sessions = provider.getSyncSessions(IntegrationKind.GITLAB);
 
@@ -146,10 +138,8 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 .extracting(SyncSession::scopeId, SyncSession::serverUrl)
                 .containsExactly(tuple(9L, "https://gitlab.example.com"), tuple(12L, "https://gitlab.example.com"));
         assertThat(sessions.stream().flatMap(session -> session.syncTargets().stream()))
-                .extracting(SyncTarget::id, SyncTarget::scopeId, SyncTarget::accessToken, SyncTarget::authMode)
-                .containsExactly(
-                        tuple(90L, 9L, "glpat-nine", AuthMode.ACCESS_TOKEN),
-                        tuple(120L, 12L, "glpat-twelve", AuthMode.ACCESS_TOKEN));
+                .extracting(SyncTarget::id, SyncTarget::scopeId, SyncTarget::authMode)
+                .containsExactly(tuple(90L, 9L, AuthMode.ACCESS_TOKEN), tuple(120L, 12L, AuthMode.ACCESS_TOKEN));
     }
 
     @Test
@@ -159,10 +149,8 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(anyLong())).thenReturn(Optional.of(IntegrationKind.GITHUB));
         when(sources.findActive(anyLong())).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
-        when(credentials.findActiveBearerToken(5, IntegrationKind.GITHUB))
-                .thenThrow(unreadable(IntegrationKind.GITHUB));
-        when(credentials.findActiveBearerToken(9, IntegrationKind.GITHUB))
-                .thenReturn(Optional.of(new BearerToken("ghp-nine", null)));
+        when(sources.hasToken(5, IntegrationKind.GITHUB)).thenThrow(unreadable(IntegrationKind.GITHUB));
+        when(sources.hasToken(9, IntegrationKind.GITHUB)).thenReturn(true);
         // A GitHub App workspace mints installation tokens and has no stored token to read.
         when(sources.findActive(12)).thenReturn(Optional.of(gitHubApp(2L, 4242L)));
 
@@ -172,15 +160,10 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 .extracting(SyncSession::scopeId, SyncSession::installationId)
                 .containsExactly(tuple(9L, null), tuple(12L, 4242L));
         assertThat(sessions.stream().flatMap(session -> session.syncTargets().stream()))
-                .extracting(
-                        SyncTarget::id,
-                        SyncTarget::scopeId,
-                        SyncTarget::accessToken,
-                        SyncTarget::authMode,
-                        SyncTarget::installationId)
+                .extracting(SyncTarget::id, SyncTarget::scopeId, SyncTarget::authMode, SyncTarget::installationId)
                 .containsExactly(
-                        tuple(90L, 9L, "ghp-nine", AuthMode.ACCESS_TOKEN, null),
-                        tuple(120L, 12L, null, AuthMode.INSTALLATION_APP, 4242L));
+                        tuple(90L, 9L, AuthMode.ACCESS_TOKEN, null),
+                        tuple(120L, 12L, AuthMode.INSTALLATION_APP, 4242L));
     }
 
     @Test
@@ -190,8 +173,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(anyLong())).thenReturn(Optional.of(IntegrationKind.GITHUB));
         when(sources.findActive(anyLong())).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
-        when(credentials.findActiveBearerToken(9, IntegrationKind.GITHUB))
-                .thenReturn(Optional.of(new BearerToken("ghp-nine", null)));
+        when(sources.hasToken(9, IntegrationKind.GITHUB)).thenReturn(true);
         when(sourceConnection.credentialRefused(5L)).thenReturn(true);
 
         assertThat(provider.getSyncSessions(IntegrationKind.GITHUB))
@@ -216,7 +198,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     @Test
     void shouldKeepTheProjectsOfAnAllowedNestedGitLabGroup() {
         var filter = new WorkspaceScopeFilter(syncOnly(Set.of("acme/platform")), List.of());
-        provider = new RepositorySyncTargets(scope(filter), sources, credentials);
+        provider = new RepositorySyncTargets(scope(filter), sources);
         Workspace nested = workspace(9);
         nested.setAccountLogin("acme/platform");
         RepositoryToMonitor monitor =
@@ -226,8 +208,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(repositoryToMonitorRepository.findByWorkspaceId(9L)).thenReturn(List.of(monitor));
         when(sourceConnection.activeKind(9)).thenReturn(Optional.of(IntegrationKind.GITLAB));
         when(sources.findActive(9)).thenReturn(Optional.of(GITLAB));
-        when(credentials.findActiveBearerToken(9, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(new BearerToken("glpat-nine", null)));
+        when(sources.hasToken(9, IntegrationKind.GITLAB)).thenReturn(true);
 
         assertThat(provider.getSyncTargetsForScope(9L))
                 .extracting(SyncTarget::repositoryNameWithOwner)
@@ -259,11 +240,8 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(9)).thenReturn(Optional.of(IntegrationKind.GITLAB));
         when(sources.findActive(9)).thenReturn(Optional.of(GITLAB));
-        when(credentials.findActiveBearerToken(9, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(new BearerToken("glpat-nine", null)));
-        lenient()
-                .when(credentials.findActiveBearerToken(5, IntegrationKind.GITLAB))
-                .thenThrow(unreadable(IntegrationKind.GITLAB));
+        when(sources.hasToken(9, IntegrationKind.GITLAB)).thenReturn(true);
+        lenient().when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
 
         Optional<SyncSession> session = provider.getSyncSession(9L, IntegrationKind.GITLAB);
 
@@ -272,10 +250,10 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 .extracting(SyncSession::scopeId, SyncSession::serverUrl)
                 .containsExactly(9L, "https://gitlab.example.com");
         assertThat(session.orElseThrow().syncTargets())
-                .extracting(SyncTarget::id, SyncTarget::accessToken, SyncTarget::authMode)
-                .containsExactly(tuple(90L, "glpat-nine", AuthMode.ACCESS_TOKEN));
+                .extracting(SyncTarget::id, SyncTarget::authMode)
+                .containsExactly(tuple(90L, AuthMode.ACCESS_TOKEN));
         verify(workspaceRepository, never()).findAll();
-        verify(credentials, never()).findActiveBearerToken(5, IntegrationKind.GITLAB);
+        verify(sources, never()).hasToken(5, IntegrationKind.GITLAB);
     }
 
     @Test
@@ -284,8 +262,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(5)).thenReturn(Optional.of(IntegrationKind.GITLAB));
         when(sources.findActive(5)).thenReturn(Optional.of(GITLAB));
-        when(credentials.findActiveBearerToken(5, IntegrationKind.GITLAB))
-                .thenThrow(unreadable(IntegrationKind.GITLAB));
+        when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
 
         assertThatThrownBy(() -> provider.getSyncSession(5L, IntegrationKind.GITLAB))
                 .isInstanceOf(CredentialUnreadableException.class);
@@ -308,7 +285,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         assertThat(provider.getSyncSession(2L, IntegrationKind.GITLAB)).isEmpty();
         assertThat(provider.getSyncSession(3L, IntegrationKind.GITLAB)).isEmpty();
         assertThat(provider.getSyncSession(4L, IntegrationKind.GITLAB)).isEmpty();
-        verify(credentials, never()).findActiveBearerToken(anyLong(), any());
+        verify(sources, never()).hasToken(anyLong(), any());
     }
 
     @Test
@@ -319,8 +296,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 .thenReturn(List.copyOf(workspace.getRepositoriesToMonitor()));
         when(sourceConnection.activeKind(5)).thenReturn(Optional.of(IntegrationKind.GITLAB));
         when(sources.findActive(5)).thenReturn(Optional.of(GITLAB));
-        when(credentials.findActiveBearerToken(5, IntegrationKind.GITLAB))
-                .thenThrow(unreadable(IntegrationKind.GITLAB));
+        when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
 
         assertThatThrownBy(() -> provider.getSyncTargetsForScope(5L)).isInstanceOf(CredentialUnreadableException.class);
     }

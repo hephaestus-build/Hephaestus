@@ -7,14 +7,12 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import java.sql.Timestamp;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -126,34 +124,6 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
     UUID postedOnAnotherReview() {
         var onWork = onAnotherReview(FeedbackState.DELIVERED, FeedbackCopyState.POSTED);
         return page(onWork.getReviewId());
-    }
-
-    /** The on-work feedback of another review of the same work and person, with a summary copy. */
-    Feedback onAnotherReview(FeedbackState state, FeedbackCopyState copyState) {
-        UUID review = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
-                review,
-                workspace.getId(),
-                itemId,
-                Timestamp.from(AT),
-                Timestamp.from(AT));
-        var onWork = feedback.saveAndFlush(Feedback.builder()
-                .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
-                .workspaceId(workspace.getId())
-                .reviewId(review)
-                .itemId(itemId)
-                .developerId(developerId)
-                .destination(FeedbackDestination.ON_WORK)
-                .state(state)
-                .body("Name the failure case.")
-                .createdAt(AT)
-                .deliveredAt(state == FeedbackState.DELIVERED ? AT : null)
-                .build());
-        summary(onWork, copyState);
-        return onWork;
     }
 
     JsonNode card(UUID page) {

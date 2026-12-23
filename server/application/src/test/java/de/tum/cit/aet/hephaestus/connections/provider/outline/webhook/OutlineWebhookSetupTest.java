@@ -20,8 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrarFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
@@ -157,7 +156,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
                 .hasValueSatisfying(derived ->
                         assertThat(new String(derived, StandardCharsets.UTF_8)).isEqualTo(signingSecret.getValue()));
         assertThat(stored.nativeId()).isEqualTo("sub-99");
-        assertThat(stored.ownershipHash()).isEqualTo(ProviderResourceAdapter.fingerprint(url.getValue()));
+        assertThat(stored.ownershipHash()).isEqualTo(ProviderResource.fingerprint(url.getValue()));
         assertThat(connection.held.route()).isEqualTo(route);
         assertThat(connection.isDue(setup)).isFalse();
     }
@@ -207,7 +206,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
 
         assertThat(storedId()).isEqualTo("sub-2");
         // Connection removes the earlier one later, with proof that it is its own.
-        assertThat(connection.released).extracting(Resource::resourceId).containsExactly("sub-1");
+        assertThat(connection.released).extracting(ProviderResource::resourceId).containsExactly("sub-1");
         verify(outline, never()).deleteWebhookSubscription(any(), any(), any());
     }
 

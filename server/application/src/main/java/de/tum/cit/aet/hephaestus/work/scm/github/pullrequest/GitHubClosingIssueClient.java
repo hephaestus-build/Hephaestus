@@ -48,13 +48,12 @@ public class GitHubClosingIssueClient {
         Set<String> cursors = new HashSet<>();
         cursors.add(cursor);
         var result = pagination.paginate(PaginationRequest.<GHIssueConnection>builder()
-                .client(clients.forScope(scopeId))
+                .client(clients.forScope(scopeId, properties.extendedGraphqlTimeout()))
                 .scopeId(scopeId)
                 .documentName("GetPullRequestClosingIssues")
                 .variables(Map.of("id", pullRequest.getId()))
                 .initialCursor(cursor)
                 .maxPages(MAX_PAGINATION_PAGES - 1)
-                .timeout(properties.extendedGraphqlTimeout())
                 .connectionFieldPath("node.closingIssuesReferences")
                 .connectionType(GHIssueConnection.class)
                 .pageInfoExtractor(GHIssueConnection::getPageInfo)

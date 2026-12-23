@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
@@ -196,7 +197,8 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
                             document.getDocumentId(),
                             Instant.now(),
                             null,
-                            null);
+                            null,
+                            EventAttempt.none());
                     return built;
                 })
                 .when(contexts)
@@ -231,7 +233,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         retention.tombstone(
-                outlineAccess.require(workspace.getId()), document.getDocumentId(), Instant.now(), null, null);
+                outlineAccess.require(workspace.getId()),
+                document.getDocumentId(),
+                Instant.now(),
+                null,
+                null,
+                EventAttempt.none());
 
         assertThat(sandboxState(reader)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
@@ -254,7 +261,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
 
         for (OutlineDocument document : removed)
             retention.tombstone(
-                    outlineAccess.require(workspace.getId()), document.getDocumentId(), Instant.now(), null, null);
+                    outlineAccess.require(workspace.getId()),
+                    document.getDocumentId(),
+                    Instant.now(),
+                    null,
+                    null,
+                    EventAttempt.none());
 
         assertThat(sandboxState(reader)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
@@ -307,7 +319,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         retention.tombstone(
-                outlineAccess.require(workspace.getId()), document.getDocumentId(), Instant.now(), null, null);
+                outlineAccess.require(workspace.getId()),
+                document.getDocumentId(),
+                Instant.now(),
+                null,
+                null,
+                EventAttempt.none());
 
         assertThat(sandboxState(later)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");

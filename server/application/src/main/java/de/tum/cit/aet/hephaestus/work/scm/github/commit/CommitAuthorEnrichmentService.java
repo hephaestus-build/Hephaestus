@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -444,9 +444,9 @@ public class CommitAuthorEnrichmentService {
         int retryAttempt = 0;
         while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
             try {
-                var client = graphQlClientProvider.forScope(scopeId);
+                var client = graphQlClientProvider.forScope(scopeId, GRAPHQL_TIMEOUT);
                 ClientGraphQlResponse response =
-                        client.document(queryString).execute().block(GRAPHQL_TIMEOUT);
+                        client.document(queryString).execute().block();
 
                 // Classify GraphQL errors
                 if (response == null || !response.isValid()) {
@@ -508,7 +508,7 @@ public class CommitAuthorEnrichmentService {
      *     gave no answer for that commit
      */
     public CommitActors fetchCommitActors(
-            String nameWithOwner, long scopeId, SourceAccess credential, List<String> shas) {
+            String nameWithOwner, long scopeId, ConnectionFencingToken connection, List<String> shas) {
         Map<String, List<CommitActor>> actors = new HashMap<>();
         String[] parts = nameWithOwner.split("/", 2);
         if (parts.length != 2) {
@@ -523,7 +523,7 @@ public class CommitAuthorEnrichmentService {
                 reply = readActors(
                         buildBatchQuery(parts[0], parts[1], batch, ALL_AUTHORS_FIELD),
                         scopeId,
-                        credential,
+                        connection,
                         batch,
                         actors);
             } catch (RuntimeException failure) {
@@ -553,12 +553,12 @@ public class CommitAuthorEnrichmentService {
     private ProviderReply readActors(
             String queryString,
             long scopeId,
-            SourceAccess credential,
+            ConnectionFencingToken connection,
             List<String> batch,
             Map<String, List<CommitActor>> actors) {
         var exchange = new ProviderReply.Exchange();
-        var client = graphQlClientProvider.forCredential(scopeId, credential, exchange);
-        var response = client.document(queryString).execute().block(GRAPHQL_TIMEOUT);
+        var client = graphQlClientProvider.forConnection(scopeId, connection, GRAPHQL_TIMEOUT, exchange);
+        var response = client.document(queryString).execute().block();
         if (response == null) {
             return new ProviderReply.Failed("no response");
         }

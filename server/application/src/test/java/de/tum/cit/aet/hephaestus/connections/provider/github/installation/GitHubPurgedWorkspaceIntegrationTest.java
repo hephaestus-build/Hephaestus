@@ -9,8 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -34,9 +33,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -58,16 +56,10 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallationTargetEventHandler targets;
 
     @Autowired
-    private InstallationListener installationListener;
+    private WorkspaceSetup workspaceSetup;
 
     @Autowired
     private GitHubInstallationBinding binding;
-
-    @Autowired
-    private EventPayloadDeserializer deserializer;
-
-    @Autowired
-    private TransactionTemplate transactionTemplate;
 
     @Autowired
     private IdentityProviderRepository identityProviders;
@@ -98,8 +90,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()) {
             identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
-        installations = new GitHubInstallationEventHandler(
-                binding, installationListener, appTokens, deserializer, transactionTemplate);
+        installations = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
     }
 
     @Test
@@ -107,7 +98,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = installationEvent("installation.created");
         var purged = purgedWorkspace(installationId(event));
 
-        installations.handleEvent(event);
+        handle(installations, event);
 
         assertUnchanged(purged);
     }
@@ -118,7 +109,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var purged = purgedWorkspace(installationId(event));
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 
-        installations.handleEvent(event);
+        handle(installations, event);
 
         assertUnchanged(purged);
     }
@@ -129,7 +120,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var purged = purgedWorkspace(installationId(event));
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(true);
 
-        installations.handleEvent(event);
+        handle(installations, event);
 
         assertUnchanged(purged);
     }
@@ -139,7 +130,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = installationEvent("installation.deleted");
         var purged = purgedWorkspace(installationId(event));
 
-        installations.handleEvent(event);
+        handle(installations, event);
 
         assertUnchanged(purged);
     }
@@ -149,7 +140,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = resource("installation_repositories.added");
         var purged = purgedWorkspace(installationOf(event));
 
-        repositories.onMessage(ProviderEvents.event("github.?.?.installation_repositories", event));
+        handle(repositories, ProviderEvents.event("github.?.?.installation_repositories", event));
 
         assertUnchanged(purged);
     }
@@ -159,7 +150,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = resource("installation_repositories.removed");
         var purged = purgedWorkspace(installationOf(event));
 
-        repositories.onMessage(ProviderEvents.event("github.?.?.installation_repositories", event));
+        handle(repositories, ProviderEvents.event("github.?.?.installation_repositories", event));
 
         assertUnchanged(purged);
     }
@@ -169,7 +160,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = resource("installation_target");
         var purged = purgedWorkspace(installationOf(event));
 
-        targets.onMessage(ProviderEvents.event("github.?.?.installation_target", event));
+        handle(targets, ProviderEvents.event("github.?.?.installation_target", event));
 
         assertUnchanged(purged);
     }
@@ -179,7 +170,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = installationEvent("installation.created");
         long installationId = installationId(event);
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
-        installations.handleEvent(event);
+        handle(installations, event);
         var workspace = installationConnections
                 .findWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
@@ -197,7 +188,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         assertThat(both.getSuspendedByAdminAt()).isNotNull();
 
         reconciler(installationId, false).ensureGitHubAppInstallations();
-        installations.handleEvent(event);
+        handle(installations, event);
 
         var paused = installationConnections
                 .findWorkspaceId(installationId)
@@ -234,7 +225,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
      */
     private Purged purgedWorkspace(long installationId) throws Exception {
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
-        installations.handleEvent(withInstallation("installation.created", installationId));
+        handle(installations, withInstallation("installation.created", installationId));
         var created = installationConnections
                 .findWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
@@ -268,11 +259,10 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 [{"id": %d, "repository_selection": "all", "suspended_at": %s,
                   "account": {"id": 215361191, "login": "HephaestusTest", "type": "Organization",
                               "avatar_url": "https://avatars.githubusercontent.com/u/215361191?v=4"}}]""".formatted(installationId, suspended ? "\"2026-11-01T00:00:00Z\"" : "null");
-        var github = WebClient.builder()
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body(request.url().getPath().endsWith("/installations") ? installation : app)
-                        .build()));
+        ExchangeFilterFunction github = (request, _) -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body(request.url().getPath().endsWith("/installations") ? installation : app)
+                .build());
         return new GitHubInstallationReconciler(tokens, binding, workspaceService, GitHubAppCallsFixture.over(github));
     }
 

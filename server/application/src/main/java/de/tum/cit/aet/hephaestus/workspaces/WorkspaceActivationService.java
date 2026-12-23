@@ -63,9 +63,10 @@ public class WorkspaceActivationService {
         this.monitoringExecutor = monitoringExecutor;
     }
 
-    /** The team workspaces that have an active source connection now. */
+    /** The active team workspaces that have an active source connection now. */
     Set<Long> connectedWorkspaces() {
         return workspaceRepository.findAllByKind(WorkspaceKind.TEAM).stream()
+                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
                 .map(Workspace::getId)
                 .filter(id -> sourceConnection.activeKind(id).isPresent())
                 .collect(Collectors.toSet());

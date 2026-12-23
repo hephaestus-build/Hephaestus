@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -40,6 +41,9 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionQueries queries;
+
+    @Autowired
+    private StoredConnectionQuery stored;
 
     @Autowired
     private SyncConnections syncConnections;
@@ -175,6 +179,36 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         connections.deleteById(old.getId());
         connections.flush();
         assertThat(queries.findReferenced(held)).isEmpty();
+    }
+
+    /** An ended connection stays as history, so an older version can have written its settings. */
+    @Test
+    void shouldFindTheActiveConnectionWhenAnEndedOneHasUnreadableSettings() {
+        String suffix = UUID.randomUUID().toString();
+        long workspaceId = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("unreadable-" + suffix))
+                .getId();
+        Connection ended = slackConnection(workspaceId, "T-OLD-" + suffix);
+        ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(ended);
+        Connection active = slackConnection(workspaceId, "T-NEW-" + suffix);
+        var manager = Objects.requireNonNull(entityManager);
+        manager.createNativeQuery(
+                        "UPDATE connection SET config = config || '{\"retentionDays\": \"many\"}' WHERE id = :id"
+                                + " AND workspace_id = :workspaceId")
+                .setParameter("id", ended.getId())
+                .setParameter("workspaceId", workspaceId)
+                .executeUpdate();
+        manager.clear();
+
+        assertThat(stored.findActive(workspaceId, IntegrationKind.SLACK)
+                        .map(StoredConnectionQuery.StoredConnection::id))
+                .contains(active.getId());
+        assertThat(stored.findActive(active.toRef()).map(StoredConnectionQuery.StoredConnection::id))
+                .contains(active.getId());
+        assertThatThrownBy(() -> stored.findAll(workspaceId, IntegrationKind.SLACK))
+                .as("the ended row is unreadable")
+                .isInstanceOf(RuntimeException.class);
     }
 
     private Connection slackConnection(long workspaceId, String team) {

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
@@ -32,9 +34,9 @@ import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.RefSpec;
 import org.eclipse.jgit.transport.TagOpt;
-import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.eclipse.jgit.util.FileUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -131,10 +133,10 @@ public class GitRepositoryManager {
      * and the call throws {@link RepositoryFetchException}: the capture records the repository as unavailable, and the
      * next capture of this repository fetches again.
      */
-    public void ensureRepository(RepositoryKey repository, String cloneUrl, @Nullable String token) {
+    public void ensureRepository(RepositoryKey repository, String cloneUrl, @Nullable GitCredential credential) {
         long deadline = System.nanoTime() + captureMirrorWait.toNanos();
         try {
-            ensure(repository, cloneUrl, token, () -> System.nanoTime() - deadline > 0, transportTimeoutSeconds);
+            ensure(repository, cloneUrl, credential, () -> System.nanoTime() - deadline > 0, transportTimeoutSeconds);
         } catch (CancellationException busy) {
             stopped(mirrorBusy, repository, "mirror_busy");
             throw new RepositoryFetchException("The mirror stayed busy with another fetch", busy);
@@ -156,27 +158,68 @@ public class GitRepositoryManager {
     public static final Duration CAPTURE_MIRROR_WAIT = Duration.ofMinutes(5);
 
     /**
-     * As {@link #ensureRepository(RepositoryKey, String, String)}, for a reader that may stop waiting: when
+     * As {@link #ensureRepository(RepositoryKey, String, GitCredential)}, for a reader that may stop waiting: when
      * {@code abandoned} holds once the mirror's lock is taken, nothing is fetched and the call throws
      * {@link CancellationException}. Its fetch fails when the provider is silent for
      * {@link #TRANSPORT_TIMEOUT_SECONDS}, so it releases the mirror's lock.
      */
     public void ensureRepository(
-            RepositoryKey repository, String cloneUrl, @Nullable String token, BooleanSupplier abandoned) {
-        ensure(repository, cloneUrl, token, abandoned, transportTimeoutSeconds);
+            RepositoryKey repository, String cloneUrl, @Nullable GitCredential credential, BooleanSupplier abandoned) {
+        ensure(repository, cloneUrl, credential, abandoned, transportTimeoutSeconds);
     }
 
     /** @param timeoutSeconds JGit's transport timeout: how long one read or write may wait for the provider */
     private void ensure(
             RepositoryKey repository,
             String cloneUrl,
-            @Nullable String token,
+            @Nullable GitCredential credential,
             BooleanSupplier abandoned,
             int timeoutSeconds) {
         requireEnabled();
+        fetch(repository, credential, false, current -> {
+            fetchMirror(repository, cloneUrl, current, abandoned, timeoutSeconds);
+            return true;
+        });
+    }
+
+    /**
+     * Asks after a refusal why the server refused, and fetches once more when the connection has another token now. The
+     * question goes to the provider, so it comes after {@code attempt} released the mirror's lock.
+     */
+    private <T> T fetch(
+            RepositoryKey repository,
+            @Nullable GitCredential credential,
+            boolean renewed,
+            Function<@Nullable GitCredential, T> attempt) {
+        try {
+            return attempt.apply(credential);
+        } catch (RepositoryFetchException failure) {
+            if (credential == null || failure.refusal() == null) throw failure;
+            var refusal = credential.afterRefusal();
+            if (refusal instanceof GitRefusal.Renewed(var current) && !renewed) {
+                return fetch(repository, current, true, attempt);
+            }
+            var reason = refusal instanceof GitRefusal.Reason known ? known : GitRefusal.Reason.UNKNOWN;
+            log.atWarn()
+                    .addKeyValue("event.name", "scm.mirror.fetch.refused")
+                    .addKeyValue("git.fetch.refusal", reason)
+                    .addKeyValue("workspace.id", repository.workspaceId())
+                    .addKeyValue("repository.id", repository.repositoryId())
+                    .log("The Git server refused a mirror fetch");
+            throw new RepositoryFetchException(failure, reason);
+        }
+    }
+
+    private void fetchMirror(
+            RepositoryKey repository,
+            String cloneUrl,
+            @Nullable GitCredential credential,
+            BooleanSupplier abandoned,
+            int timeoutSeconds) {
         locks.withWriteLock(repository, abandoned, () -> {
             if (abandoned.getAsBoolean()) throw new CancellationException("The reader stopped waiting for the mirror");
             Path mirror = mirror(repository);
+            var fetch = transports.callback(cloneUrl);
             try {
                 if (!isRepositoryCloned(repository) || !hasOrigin(mirror, cloneUrl)) {
                     // A mirror is a cache keyed by ids a restore can reuse for another
@@ -205,8 +248,8 @@ public class GitRepositoryManager {
                             .setRefSpecs(MIRROR_REFSPECS)
                             .setTagOpt(TagOpt.NO_TAGS)
                             .setRemoveDeletedRefs(true)
-                            .setCredentialsProvider(credentials(token))
-                            .setTransportConfigCallback(transports.callback(cloneUrl))
+                            .setCredentialsProvider(signIn(credential))
+                            .setTransportConfigCallback(fetch)
                             .setTimeout(timeoutSeconds)
                             .call();
                 }
@@ -215,7 +258,7 @@ public class GitRepositoryManager {
                 return null;
             } catch (InvalidRemoteException | TransportException e) {
                 if (silent(e)) stopped(transportSilent, repository, "transport_silent");
-                throw new RepositoryFetchException(e);
+                throw new RepositoryFetchException(e, fetch.refused());
             } catch (GitAPIException | JGitInternalException | IOException e) {
                 throw new GitOperationException("Cannot fetch repository " + repository.repositoryId(), e);
             }
@@ -244,29 +287,47 @@ public class GitRepositoryManager {
      * when the provider is silent for {@link #TRANSPORT_TIMEOUT_SECONDS}, so it releases the mirror's lock.
      */
     public boolean fetchRemoteCommit(
-            RepositoryKey repository, String cloneUrl, String remoteRef, String expectedSha, @Nullable String token) {
-        int timeoutSeconds = transportTimeoutSeconds;
+            RepositoryKey repository,
+            String cloneUrl,
+            String remoteRef,
+            String expectedSha,
+            @Nullable GitCredential credential) {
         requireEnabled();
         if (!Repository.isValidRefName(remoteRef) || !ObjectId.isId(expectedSha)) {
             throw new IllegalArgumentException("Invalid remote review ref or expected commit SHA");
         }
+        return fetch(
+                repository,
+                credential,
+                false,
+                current -> fetchReviewRef(repository, cloneUrl, remoteRef, expectedSha, current));
+    }
+
+    private boolean fetchReviewRef(
+            RepositoryKey repository,
+            String cloneUrl,
+            String remoteRef,
+            String expectedSha,
+            @Nullable GitCredential credential) {
+        int timeoutSeconds = transportTimeoutSeconds;
         return locks.withWriteLock(repository, () -> {
             String localRef = REVIEW_REFS + expectedSha.toLowerCase(Locale.ROOT);
+            var fetch = transports.callback(cloneUrl);
             try (Git git = Git.open(mirror(repository).toFile())) {
                 if (!hasOrigin(mirror(repository), cloneUrl)) throw new IOException("Mirror origin differs");
                 git.fetch()
                         .setRemote("origin")
                         .setRefSpecs(new RefSpec("+" + remoteRef + ":" + localRef))
                         .setTagOpt(TagOpt.NO_TAGS)
-                        .setCredentialsProvider(credentials(token))
-                        .setTransportConfigCallback(transports.callback(cloneUrl))
+                        .setCredentialsProvider(signIn(credential))
+                        .setTransportConfigCallback(fetch)
                         .setTimeout(timeoutSeconds)
                         .call();
                 ObjectId resolved = git.getRepository().resolve(localRef);
                 return resolved != null && resolved.getName().equals(expectedSha.toLowerCase(Locale.ROOT));
             } catch (InvalidRemoteException | TransportException e) {
                 if (silent(e)) stopped(transportSilent, repository, "transport_silent");
-                throw new RepositoryFetchException(e);
+                throw new RepositoryFetchException(e, fetch.refused());
             } catch (GitAPIException | IOException e) {
                 throw new GitOperationException("Cannot fetch review commit " + expectedSha, e);
             }
@@ -419,26 +480,12 @@ public class GitRepositoryManager {
         }
     }
 
-    private static @Nullable UsernamePasswordCredentialsProvider credentials(@Nullable String token) {
-        return token == null || token.isBlank() ? null : new UsernamePasswordCredentialsProvider("oauth2", token);
+    private static @Nullable CredentialsProvider signIn(@Nullable GitCredential credential) {
+        return credential == null ? null : credential.signIn();
     }
 
     void requireEnabled() {
         if (!isEnabled()) throw new IllegalStateException("Git repository preparation is disabled");
-    }
-
-    /** The authorized upstream could not supply Git objects. Local storage failures stay distinct. */
-    public static final class RepositoryFetchException extends GitOperationException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        public RepositoryFetchException(GitAPIException cause) {
-            super("Repository Git transport is unavailable", cause);
-        }
-
-        RepositoryFetchException(String message, Throwable cause) {
-            super(message, cause);
-        }
     }
 
     /** A built checkout whose commit has another tree than the capture recorded. */

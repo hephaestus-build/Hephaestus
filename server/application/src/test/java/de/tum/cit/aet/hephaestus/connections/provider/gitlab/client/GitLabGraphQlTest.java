@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -65,7 +64,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
 
     private final Queue<ClientResponse> answers = new ArrayDeque<>();
 
-    private final GitLabCalls calls = GitLabCallsFixture.calls(
+    private final GitLabClient calls = GitLabCallsFixture.calls(
             connections,
             problems,
             clock,
@@ -201,6 +200,39 @@ class GitLabGraphQlTest extends BaseUnitTest {
         clock.advance(ProviderReply.UNNAMED_WAIT);
         answers.add(answer(HttpStatus.OK, limit.formatted("null")).build());
         assertEnds(client, NOTE, ProviderReply.ThrottleException.class);
+    }
+
+    /** The write may have happened, so its writer must read GitLab before it writes again. */
+    @Test
+    void shouldGiveTheWriterAnErrorThatNamesNoLimitAlsoWhenItSpentTheLastCall() {
+        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS, operation -> {});
+        answers.add(answer(HttpStatus.OK, """
+                        {"data":{"createNote":null},"errors":[{"message":"Internal server error"}]}
+                        """)
+                .header("RateLimit-Limit", "2000")
+                .header("RateLimit-Remaining", "0")
+                .build());
+
+        assertThat(Objects.requireNonNull(read(client, NOTE)).getErrors()).hasSize(1);
+
+        assertEnds(client, NOTE, ProviderReply.ThrottleException.class);
+        assertThat(asked).as("the next call waits").hasSize(1);
+    }
+
+    /** An answer of this type reaches the client as an answer of GraphQL, although its status is a refusal. */
+    @ParameterizedTest
+    @CsvSource({"429, 5", "403, 0"})
+    void shouldEndAWriteThatAStatusRefusedForALimit(int status, String remaining) {
+        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS, operation -> {});
+        answers.add(ClientResponse.create(HttpStatus.valueOf(status))
+                .header(HttpHeaders.CONTENT_TYPE, "application/graphql-response+json")
+                .header("RateLimit-Remaining", remaining)
+                .body("{\"errors\":[{\"message\":\"Retry later\"}]}")
+                .build());
+
+        assertEnds(client, NOTE, ProviderReply.ThrottleException.class);
+        assertEnds(client, NOTE, ProviderReply.ThrottleException.class);
+        assertThat(asked).hasSize(1);
     }
 
     /** GitLab also gives UNAUTHORIZED to a good token that may not see one thing. */

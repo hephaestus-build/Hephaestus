@@ -12,7 +12,6 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -82,16 +81,14 @@ class GitLabLimits {
      * As {@link #limited}, for a GraphQL answer. GitLab names the limit of one operation only in the errors, and the
      * headers beside them can show that the general limit has calls left.
      */
-    ProviderReply.@Nullable ThrottleException limitedInBody(
-            Names names, Instant askedAt, ClientGraphQlResponse answer, ProviderReply.Exchange exchange) {
+    ProviderReply.@Nullable ThrottleException limitedInBody(Names names, Instant askedAt, ProviderReply.Signal answer) {
         var headers = new HttpHeaders();
-        exchange.headers().forEach(headers::set);
-        if (!(ProviderReply.classify(ProviderReply.graphQlSignal(answer, exchange, error -> false), now())
-                instanceof ProviderReply.Throttled throttled)) {
+        answer.headers().forEach(headers::set);
+        if (!(ProviderReply.classify(answer, now()) instanceof ProviderReply.Throttled throttled)) {
             answered(names, askedAt, headers);
             return null;
         }
-        boolean headersNameIt = exchange.status() == 429 || "0".equals(headers.getFirst(REMAINING));
+        boolean headersNameIt = answer.status() == 429 || "0".equals(headers.getFirst(REMAINING));
         return refused(names, askedAt, headers, throttled.until(), headersNameIt);
     }
 

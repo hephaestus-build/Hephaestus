@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
@@ -31,11 +32,10 @@ public interface GitLabCalls {
     Access ofWorkspace(long workspaceId);
 
     /**
-     * A token that the caller holds, also one that GitLab has not seen yet. If GitLab refuses it, no connection hears of it.
-     *
-     * @throws IllegalArgumentException if the server may not be asked
+     * As {@link #ofWorkspace(long)}, for the check after a restore, on the connection that the caller has read already.
+     * What GitLab says about the credential is not recorded on the connection.
      */
-    Access ofToken(String serverUrl, String token);
+    Access afterRestore(long workspaceId, SourceConnection connection);
 
     /** What the server at {@code serverUrl} shows to everyone. */
     Access withoutToken(String serverUrl);

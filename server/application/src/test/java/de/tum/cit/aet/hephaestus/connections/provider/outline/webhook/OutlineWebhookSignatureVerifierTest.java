@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mockStatic;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Subscription;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
@@ -72,7 +73,7 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
                     assertThat(event.subject()).isEqualTo("outline.sub-1.documents~update");
                     assertThat(event.sender()).isEqualTo(new Subscription("sub-1", ROUTE.route()));
                     assertThat(verified.deliveryKey().get()).isEqualTo("outline-delivery-1");
-                    assertThat(event.headers()).isEqualTo(Map.of(OutlineWebhookSigningSecret.ROUTE, ROUTE.route()));
+                    assertThat(event.headers()).isEqualTo(Map.of(ProviderEvent.ROUTE, ROUTE.route()));
                 });
     }
 

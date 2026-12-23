@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupServices;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -118,7 +118,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     void shouldRegisterAWebhookOnlyAfterTheAddressIsConfirmed() {
         Connection owner = outline(WebhookSet.NONE);
-        Resource registration = registration();
+        ProviderResource registration = registration();
 
         assertThatThrownBy(() -> beginRegistration(owner, registration))
                 .isInstanceOf(PublicAddressNotConfirmedException.class);
@@ -230,7 +230,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(row(id)).isEqualTo(before);
     }
 
-    private UUID beginRegistration(Connection owner, Resource registration) {
+    private UUID beginRegistration(Connection owner, ProviderResource registration) {
         return registrations.beginRegistration(
                 owner.getWorkspaceId(),
                 owner.getId(),
@@ -338,8 +338,8 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .getResponseBody());
     }
 
-    private static Resource registration() {
-        return new Resource(
+    private static ProviderResource registration() {
+        return new ProviderResource(
                 IntegrationKind.OUTLINE,
                 OUTLINE,
                 ResourceType.REGISTRATION,
@@ -348,8 +348,8 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
                 null);
     }
 
-    private static Resource subscription(String id) {
-        return new Resource(IntegrationKind.OUTLINE, OUTLINE, ResourceType.SUBSCRIPTION, "", id, "ownership");
+    private static ProviderResource subscription(String id) {
+        return new ProviderResource(IntegrationKind.OUTLINE, OUTLINE, ResourceType.SUBSCRIPTION, "", id, "ownership");
     }
 
     private record Row(String state, long epoch, long attempts, String nextAttemptAt) {}
@@ -357,7 +357,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     private static final class FakeProvider implements ProviderResourceAdapter {
         final List<String> removals = new ArrayList<>();
         int asked;
-        List<Resource> found = List.of();
+        List<ProviderResource> found = List.of();
 
         Runnable beforeRequest = () -> {};
 
@@ -367,12 +367,13 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         }
 
         @Override
-        public Discovery discoverRegistration(Resource registration, List<WorkspaceConnectionRef> owners) {
+        public Discovery discoverRegistration(ProviderResource registration, List<WorkspaceConnectionRef> owners) {
             return new Discovery.Found(found);
         }
 
         @Override
-        public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
+        public Removal remove(
+                ProviderResource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
             asked++;
             Runnable step = beforeRequest;
             beforeRequest = () -> {};

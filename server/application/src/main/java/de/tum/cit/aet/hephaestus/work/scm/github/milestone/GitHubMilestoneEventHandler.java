@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.milestone;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
@@ -16,36 +17,41 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub milestone webhook events.
  */
 @Component
-public class GitHubMilestoneEventHandler extends AbstractProviderEventHandler<GitHubMilestoneEventDTO> {
+public class GitHubMilestoneEventHandler implements ProviderEventHandler<GitHubMilestoneEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.MILESTONE.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubMilestoneEventHandler.class);
 
     private final ProcessingContextFactory contextFactory;
     private final GitHubMilestoneProcessor milestoneProcessor;
 
-    GitHubMilestoneEventHandler(
-            ProcessingContextFactory contextFactory,
-            GitHubMilestoneProcessor milestoneProcessor,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.MILESTONE.getValue(),
-                GitHubMilestoneEventDTO.class,
-                deserializer,
-                transactionTemplate);
+    GitHubMilestoneEventHandler(ProcessingContextFactory contextFactory, GitHubMilestoneProcessor milestoneProcessor) {
         this.contextFactory = contextFactory;
         this.milestoneProcessor = milestoneProcessor;
     }
 
     @Override
-    protected void handleEvent(GitHubMilestoneEventDTO event) {
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubMilestoneEventDTO> payloadType() {
+        return GitHubMilestoneEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubMilestoneEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event));
+    }
+
+    private void handleEvent(GitHubMilestoneEventDTO event) {
         @Nullable GitHubMilestoneDTO milestoneDto = event.milestone();
 
         if (milestoneDto == null) {

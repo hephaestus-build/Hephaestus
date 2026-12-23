@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Held;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Limited;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Refused;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Unknown;
+import java.net.URI;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,8 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
 @OutboundEgressGateway
 final class GitHubProductFeedbackApi {
 
-    private static final Pattern ISSUE = Pattern.compile(
-            Pattern.quote(GitHubRestApi.BASE_URL) + "/(repositories/[0-9]+|repos/[\\w.-]+/[\\w.-]+)/issues/[0-9]+");
+    private static final Pattern ISSUE =
+            Pattern.compile("https://[^/]+/(repositories/[0-9]+|repos/[\\w.-]+/[\\w.-]+)/issues/[0-9]+");
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
     private static final JsonMapper JSON = JsonMapper.shared();
@@ -51,17 +51,14 @@ final class GitHubProductFeedbackApi {
             "GitHub request outcome is unknown after a transport or response error.";
 
     private final GitHubCalls calls;
-    private final InstallationSuspensionTracker suspensions;
+    private final GitHubApp app;
     private final AppInstallations installations;
     private final OutboundEgressGuard egress;
 
     GitHubProductFeedbackApi(
-            GitHubCalls calls,
-            InstallationSuspensionTracker suspensions,
-            AppInstallations installations,
-            OutboundEgressGuard egress) {
+            GitHubCalls calls, GitHubApp app, AppInstallations installations, OutboundEgressGuard egress) {
         this.calls = calls;
-        this.suspensions = suspensions;
+        this.app = app;
         this.installations = installations;
         this.egress = egress;
     }
@@ -105,7 +102,7 @@ final class GitHubProductFeedbackApi {
 
     /** Empty when the App cannot reach the installation, and when the installation has no such resource. */
     Optional<JsonNode> getIfReachable(long installationId, String uri, Object... variables) {
-        if (suspensions.isInstallationMarkedSuspended(installationId)) return Optional.empty();
+        if (app.isInstallationMarkedSuspended(installationId)) return Optional.empty();
         Optional<ResponseEntity<JsonNode>> response;
         try {
             response = find(calls.ofInstallation(installationId), uri, variables);
@@ -134,7 +131,7 @@ final class GitHubProductFeedbackApi {
 
     /**
      * Changes an issue where it is now. GitHub answers 301 for an issue that somebody transferred, and the old place
-     * changes nothing. It goes on once, and only to an issue of GitHub's API, so the token reaches no other server.
+     * changes nothing. It goes on once, and only to an issue. {@link GitHubCalls} sends nothing to another server.
      */
     void patchIssue(long installationId, String operation, String uri, Map<String, Object> payload) {
         allowWrite(operation);
@@ -149,6 +146,8 @@ final class GitHubProductFeedbackApi {
             }
             try {
                 return write(github, operation, HttpMethod.PATCH, place, payload);
+            } catch (IllegalArgumentException anotherServer) {
+                throw unreachable(anotherServer);
             } catch (WebClientResponseException answer) {
                 if (moved(answer)) throw unreachable(answer);
                 throw answer;
@@ -160,9 +159,9 @@ final class GitHubProductFeedbackApi {
         return answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY);
     }
 
-    private static Refused unreachable(WebClientResponseException redirect) {
+    private static Refused unreachable(RuntimeException cause) {
         var refused = new Refused("GitHub moved the issue to a place that Hephaestus does not follow.");
-        refused.initCause(redirect);
+        refused.initCause(cause);
         return refused;
     }
 
@@ -180,7 +179,7 @@ final class GitHubProductFeedbackApi {
     }
 
     private <T> T in(long installationId, Function<GitHubCalls.Access, T> call) {
-        if (suspensions.isInstallationMarkedSuspended(installationId)) throw unavailable();
+        if (app.isInstallationMarkedSuspended(installationId)) throw unavailable();
         try {
             return call.apply(calls.ofInstallation(installationId));
         } catch (InstallationNotFoundException failure) {
@@ -269,19 +268,22 @@ final class GitHubProductFeedbackApi {
 
     /**
      * GitHub's link for the next page, but below {@code path}: its own path names the repository that has the name now.
+     * {@link GitHubCalls} follows no link to another server.
      */
     static @Nullable String nextPage(HttpHeaders headers, String path) {
-        for (String link : headers.getOrEmpty(HttpHeaders.LINK)) {
-            var matcher = NEXT_LINK.matcher(link);
+        for (String value : headers.getOrEmpty(HttpHeaders.LINK)) {
+            var matcher = NEXT_LINK.matcher(value);
             if (matcher.find()) {
-                if (!matcher.group(1).startsWith(GitHubRestApi.BASE_URL + "/")) {
-                    throw new Unknown("GitHub returned a pagination link outside its API.", null);
+                URI link;
+                try {
+                    link = URI.create(matcher.group(1));
+                } catch (IllegalArgumentException unreadable) {
+                    throw incomplete(unreadable);
                 }
-                int query = matcher.group(1).indexOf('?');
-                if (query < 0) throw incomplete();
-                return GitHubRestApi.BASE_URL + path + matcher.group(1).substring(query);
+                if (link.getRawQuery() == null) throw incomplete();
+                return link.resolve(path + "?" + link.getRawQuery()).toString();
             }
-            if (link.contains("rel=\"next\"")) throw incomplete();
+            if (value.contains("rel=\"next\"")) throw incomplete();
         }
         return null;
     }
@@ -342,6 +344,10 @@ final class GitHubProductFeedbackApi {
     }
 
     static Unknown incomplete() {
-        return new Unknown("GitHub returned an incomplete response.", null);
+        return incomplete(null);
+    }
+
+    private static Unknown incomplete(@Nullable Throwable cause) {
+        return new Unknown("GitHub returned an incomplete response.", cause);
     }
 }

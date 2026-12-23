@@ -182,7 +182,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
     }
 
     private void verifyNothingRemoved() {
-        verify(ingest, never()).tombstoneMessage(any(), any(), any());
+        verify(ingest, never()).tombstoneMessage(any(), any(), any(), any());
     }
 
     private void verifyOlderReads(int count) {
@@ -209,7 +209,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                     return null;
                 })
                 .when(ingest)
-                .tombstoneMessage(eq(TEAM), eq(CHANNEL), anyString());
+                .tombstoneMessage(eq(TEAM), eq(CHANNEL), anyString(), any());
         storedInWindow(row(AFTER_WATERMARK), row(AFTER_WATERMARK_2));
         Message kept = inSlack(AFTER_WATERMARK);
         when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
@@ -237,8 +237,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, AFTER_WATERMARK_2);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, AFTER_WATERMARK);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(AFTER_WATERMARK_2), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(AFTER_WATERMARK), any());
     }
 
     @Test
@@ -261,10 +261,10 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_TWO);
-        verify(ingest, never()).ingestChannelMessage(any(), any(), any(), any(), any(), any());
-        verify(ingest, never()).editMessage(any(), any(), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
+        verify(ingest, never()).ingestChannelMessage(any(), any(), any(), any());
+        verify(ingest, never()).editMessage(any(), any(), any(), any());
         verify(channels).completeHistoryCheck(WS, CHANNEL, NOW);
     }
 
@@ -311,7 +311,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         verify(channels).recordHistoryCheckCursor(WS, CHANNEL, DAY_TWO_START);
         verify(channels, never()).completeHistoryCheck(anyLong(), anyString(), any());
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_TWO);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
         verifyOlderReads(0);
         assertThat(summary.budgetExhausted())
                 .as("a pass that covers part of the history each night is planned, not a warning")
@@ -326,8 +326,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_TWO);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
         verify(channels).recordHistoryCheckCursor(WS, CHANNEL, DAY_ONE_START);
         verify(channels).completeHistoryCheck(WS, CHANNEL, NOW);
     }
@@ -341,7 +341,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
         verify(channels, never()).recordHistoryCheckCursor(WS, CHANNEL, DAY_ONE_START);
     }
 
@@ -384,11 +384,11 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         var summary = service.syncWorkspace(WS);
 
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_TWO);
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
         verifyOlderReads(0);
         verify(channels).recordHistorySyncError(WS, CHANNEL, "Deletion check failed (not_in_channel)");
-        verify(ingest).tombstoneMessage(TEAM, OTHER_CHANNEL, DAY_ONE);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(OTHER_CHANNEL), eq(DAY_ONE), any());
         assertThat(summary.failed()).isEqualTo(1);
     }
 
@@ -404,8 +404,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, OTHER_CHANNEL, DAY_ONE);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(OTHER_CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
     }
 
     @Test
@@ -429,8 +429,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_ONE_LATER);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATER), any());
         verify(slack, never()).fetchRepliesPage(any(), any(), any(), any(), any(), anyInt());
     }
 
@@ -449,8 +449,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE_LATEST);
-        verify(ingest, times(1)).tombstoneMessage(any(), any(), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATEST), any());
+        verify(ingest, times(1)).tombstoneMessage(any(), any(), any(), any());
     }
 
     @Test
@@ -464,7 +464,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         verify(channels).recordHistoryCheckCursor(WS, CHANNEL, DAY_TWO_START);
         verify(channels, never()).recordHistoryCheckCursor(WS, CHANNEL, DAY_ONE_START);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_ONE_LATER);
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATER), any());
     }
 
     @Test
@@ -475,8 +475,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE_LATER);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATER), any());
     }
 
     @Test
@@ -493,8 +493,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        verify(ingest).refreshEdit(WS, CHANNEL, DAY_ONE, "edited", DAY_TWO);
-        verify(ingest, never()).refreshEdit(WS, CHANNEL, DAY_TWO, "text", DAY_TWO);
+        verify(ingest).refreshEdit(eq(WS), eq(CHANNEL), eq(DAY_ONE), eq("edited"), eq(DAY_TWO), any());
+        verify(ingest, never()).refreshEdit(eq(WS), eq(CHANNEL), eq(DAY_TWO), eq("text"), eq(DAY_TWO), any());
     }
 
     @Test

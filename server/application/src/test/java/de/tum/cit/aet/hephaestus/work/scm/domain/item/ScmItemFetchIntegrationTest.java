@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -61,10 +62,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -79,7 +82,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabP
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -237,7 +239,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
-    private final ScmTokenSource tokens = mock(ScmTokenSource.class);
+    private final GitCredentials credentials = mock(GitCredentials.class);
     private final ScmDiffVersionSource diffVersions = mock(ScmDiffVersionSource.class);
     private final ScmGitTree tree = mock(ScmGitTree.class);
 
@@ -250,12 +252,11 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         when(git.isEnabled()).thenReturn(true);
-        when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(tokens.serverUrl(anyLong())).thenReturn(Optional.of(URL));
-        when(tokens.accessToken(anyLong(), startsWith(URL + "/"))).thenAnswer(call -> {
-            transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
-            return Optional.of("token");
-        });
+        when(credentials.find(anyLong(), eq(IntegrationKind.GITLAB), startsWith(URL + "/")))
+                .thenAnswer(call -> {
+                    transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
+                    return Optional.of(signIn("token"));
+                });
         doAnswer(call -> {
                     transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
                     return null;
@@ -274,10 +275,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     /** The item source and its fingerprint reader on {@code git}, with this test's provider double. */
     private Pipeline pipeline(GitRepositoryManager git) {
-        var access =
-                new ScmRepositoryAccess(sourceConnections, items, repositories, List.of(tokens), git, providerLookup);
-        var preparer = new ReviewRepositoryPreparer(
-                git, pulls, sourceConnections, List.of(tokens), repositories, providerLookup);
+        var access = new ScmRepositoryAccess(sourceConnections, items, repositories, credentials, git, providerLookup);
+        var preparer =
+                new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
         var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent);
         var discussions = new GitLabDiscussionSyncService(
@@ -853,7 +853,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldFetchTheReviewedRepositoryWithNoTransactionWhenAPullRequestCaptureReadsTheClone() {
         doAnswer(call -> {
                     transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
-                    throw new GitRepositoryManager.RepositoryFetchException(new InvalidRemoteException("unreachable"));
+                    throw new RepositoryFetchException(new InvalidRemoteException("unreachable"), false);
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any());
@@ -921,7 +921,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreNoLinkedWorkFingerprintWhenTheCaptureFetchFailsSoAFullReadCannotFindAChange() {
         doAnswer(call -> {
-                    throw new GitRepositoryManager.RepositoryFetchException(new InvalidRemoteException("unreachable"));
+                    throw new RepositoryFetchException(new InvalidRemoteException("unreachable"), false);
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any());

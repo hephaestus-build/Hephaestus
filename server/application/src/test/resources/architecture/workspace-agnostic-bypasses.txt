@@ -319,8 +319,8 @@ de.tum.cit.aet.hephaestus.connections.connection.InstallationConnectionRepositor
 de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup
 de.tum.cit.aet.hephaestus.connections.connection.StoredInstallationConnections.findActiveInstallationSnapshot(long)
-de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupList.ofInstance(int, int)
-de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService.releaseOrphan(java.util.UUID, de.tum.cit.aet.hephaestus.connections.cleanup.ReleaseProviderResourceCleanupRequestDTO)
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService.ofInstance(int, int)
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService.releaseOrphan(java.util.UUID, boolean, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.findByOperation_Id(java.util.UUID)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.readOwners(java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher
@@ -541,8 +541,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepositor
 de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository.absorbParticipantAccount(long, long)
 de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository.containsAccount(long)
 de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository.findPersonSourceIds(long, java.lang.String, java.lang.String)
-de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackRequestClaimRepository
-de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackRequestReplayGuard.deleteExpiredClaims()
 de.tum.cit.aet.hephaestus.mentor.slack.item.SlackThreadEventScheduler.sweep()
 de.tum.cit.aet.hephaestus.mentor.slack.item.SlackThreadEventScheduler.sweepNow()
 de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService

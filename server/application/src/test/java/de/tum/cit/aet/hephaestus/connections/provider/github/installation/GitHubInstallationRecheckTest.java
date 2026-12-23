@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -11,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
@@ -28,7 +28,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class GitHubInstallationRecheckTest extends BaseUnitTest {
 
@@ -47,9 +46,6 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     @Mock
     private GitHubInstallationBinding binding;
 
-    @Mock
-    private TransactionTemplate transactions;
-
     private GitHubInstallationRecheck recheck;
 
     @BeforeEach
@@ -58,24 +54,24 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
         lenient().when(appTokens.appId()).thenReturn(APP_ID);
         var connector = new InstallationConnector(
                 mock(ConnectionProvisioning.class), connections, mock(ConnectionSettings.class));
-        recheck = new GitHubInstallationRecheck(appTokens, connector, binding, transactions);
+        recheck = new GitHubInstallationRecheck(appTokens, connector, binding);
     }
 
-    /** The registry delivers the event again only if the listener fails. */
+    /** Connection asks again only if the check fails. */
     @Test
     void shouldFailWhenGitHubDoesNotAnswer() {
         activeIs(CONNECTION, APP);
         when(appTokens.isInstallationSuspended(INSTALLATION))
                 .thenThrow(new UncheckedIOException(new IOException("GitHub is down")));
 
-        assertThatThrownBy(this::activated).isInstanceOf(UncheckedIOException.class);
+        assertThatThrownBy(this::check).isInstanceOf(UncheckedIOException.class);
 
-        verifyNoInteractions(binding, transactions);
+        verifyNoInteractions(binding);
     }
 
     @Test
     void shouldReadNothingWhenTheConnectionEndedMeanwhile() {
-        activated();
+        check();
 
         verify(appTokens, never()).isInstallationSuspended(anyLong());
     }
@@ -84,7 +80,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     void shouldReadNothingWhenAnotherConnectionReplacedItMeanwhile() {
         activeIs(CONNECTION + 1, APP);
 
-        activated();
+        check();
 
         verify(appTokens, never()).isInstallationSuspended(anyLong());
     }
@@ -93,7 +89,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     void shouldReadNothingWhenTheConnectionUsesAToken() {
         activeIs(CONNECTION, new GitHubPatConfig(null));
 
-        activated();
+        check();
 
         verify(appTokens, never()).isInstallationSuspended(anyLong());
     }
@@ -107,7 +103,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
                 .when(appTokens.isInstallationSuspended(INSTALLATION))
                 .thenThrow(new InstallationNotFoundException(INSTALLATION));
 
-        activated();
+        check();
 
         verifyNoInteractions(binding);
     }
@@ -118,18 +114,48 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
         when(appTokens.isInstallationSuspended(INSTALLATION))
                 .thenThrow(new InstallationNotFoundException(INSTALLATION));
 
-        activated();
+        check();
 
         verify(binding).end(INSTALLATION);
+    }
+
+    @Test
+    void shouldReportTheSuspensionThatBeganBeforeTheConnection() {
+        activeIs(CONNECTION, APP);
+        when(appTokens.isInstallationSuspended(INSTALLATION)).thenReturn(true);
+
+        check();
+
+        verify(binding).reportSuspension(INSTALLATION, true);
+        verify(binding, never()).reportSuspension(INSTALLATION, false);
+    }
+
+    /** The event that ended the suspension can run between the read and the report. */
+    @Test
+    void shouldReportTheEndOfTheSuspensionWhenItEndedMeanwhile() {
+        activeIs(CONNECTION, APP);
+        when(appTokens.isInstallationSuspended(INSTALLATION)).thenReturn(true, false);
+
+        check();
+
+        var order = inOrder(appTokens, binding);
+        order.verify(binding).reportSuspension(INSTALLATION, true);
+        order.verify(appTokens).markInstallationActive(INSTALLATION);
+        order.verify(binding).reportSuspension(INSTALLATION, false);
     }
 
     private void activeIs(long id, ConnectionConfig config) {
         when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB))
                 .thenReturn(Optional.of(new StoredConnection(
-                        WORKSPACE, new ConnectionFencingToken(id, IntegrationKind.GITHUB, 1, 1), config, true, null)));
+                        WORKSPACE,
+                        new ConnectionFencingToken(id, IntegrationKind.GITHUB, 1, 1),
+                        true,
+                        config,
+                        true,
+                        null)));
     }
 
-    private void activated() {
-        recheck.onActivated(new ConnectionLifecycleEvent.Activated(CONNECTION, WORKSPACE, IntegrationKind.GITHUB));
+    private void check() {
+        recheck.check(WORKSPACE, CONNECTION);
     }
 }

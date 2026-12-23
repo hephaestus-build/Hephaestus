@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDecisionOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -75,6 +76,7 @@ import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -319,6 +321,34 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         return accountId;
     }
 
+    /** The on-work feedback of another review of the same work and person, with a summary copy. */
+    protected Feedback onAnotherReview(FeedbackState state, FeedbackCopyState copyState) {
+        UUID review = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                review,
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT),
+                Timestamp.from(AT));
+        var onWork = feedback.saveAndFlush(Feedback.builder()
+                .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
+                .workspaceId(workspace.getId())
+                .reviewId(review)
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(state)
+                .body("Name the failure case.")
+                .createdAt(AT)
+                .deliveredAt(state == FeedbackState.DELIVERED ? AT : null)
+                .build());
+        summary(onWork, copyState);
+        return onWork;
+    }
+
     protected Feedback current() {
         return feedback.findById(feedbackId).orElseThrow();
     }
@@ -333,6 +363,14 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 feedbackId,
                 developerId,
                 new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+    }
+
+    protected FeedbackDecisionOutcome endWithdrawal() {
+        return store.decide(
+                workspace.getId(),
+                feedbackId,
+                developerId,
+                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore this guidance."));
     }
 
     protected void due() {
@@ -467,6 +505,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     protected enum Failure {
         NONE,
         NOT_SENT,
+        LIMITED,
         BEFORE_CREATE,
         AFTER_CREATE
     }
@@ -548,6 +587,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         public CopyUpdateReceipt updateSummary(FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
             during();
             updates++;
+            if (updateFailure == Failure.LIMITED) return CopyUpdateReceipt.limited(content.copyId());
             corrected.add(content.copyId());
             if (updateFailure == Failure.BEFORE_CREATE)
                 throw new IllegalStateException("The quiet edit response was lost.");

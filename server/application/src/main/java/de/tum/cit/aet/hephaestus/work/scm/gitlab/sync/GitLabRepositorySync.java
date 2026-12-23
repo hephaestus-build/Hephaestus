@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotF
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchError;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitSyncService;
@@ -621,6 +623,20 @@ public class GitLabRepositorySync {
                         GitLabSyncReports.warn(
                                 handle, r.status(), SyncPhase.REPOSITORIES, "Commit backfill", repo.getNameWithOwner());
                     }
+                } catch (RepositoryFetchException e) {
+                    if (!admission.current(read)) continue;
+                    // First, because no later sync gets past a missing access.
+                    if (error == null || GitFetchError.needsAttention(e)) {
+                        error = GitFetchError.text(
+                                e, "GitLab", "the scope \"read_repository\" and the role of the token in the project");
+                    }
+                    log.warn("Failed commit fetch: scopeId={}, repo={}", session.scopeId(), repo.getNameWithOwner(), e);
+                    GitLabSyncReports.warn(
+                            handle,
+                            SyncResult.Status.ABORTED_ERROR,
+                            SyncPhase.REPOSITORIES,
+                            "Commit backfill",
+                            repo.getNameWithOwner());
                 } catch (Exception e) {
                     if (!admission.current(read)) continue;
                     if (error == null) {

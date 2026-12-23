@@ -132,7 +132,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.added");
         setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         // Then - handler processes without error
         assertThat(event.action()).isEqualTo("added");
@@ -144,7 +144,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         Workspace workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
         monitorRemovedRepositories(workspace, event);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(monitorRepository.findByWorkspaceId(workspace.getId())).isEmpty();
     }
@@ -160,7 +160,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         connectionRepository.save(ended);
         List<Long> monitored = monitorRemovedRepositories(workspace, event);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(monitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNativeId)
@@ -185,8 +185,8 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         try (var executor = Executors.newSingleThreadExecutor()) {
             var removal = HeldTransaction.holdIn(
                     transactions, jdbc, () -> unusedRepositories.lockForRemoval(List.of(removedId)));
-            var delivery = CompletableFuture.runAsync(
-                    () -> handler.dispatchEvent(event, observations.databaseTime()), executor);
+            var delivery =
+                    CompletableFuture.runAsync(() -> handle(handler, event, observations.databaseTime()), executor);
             removal.commitAfter(delivery, () -> {
                 assertThat(delivery).isNotDone();
                 assertThat(jdbc.queryForObject(
@@ -209,7 +209,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
                 new GitHubInstallationRepositoriesEventDTO("added", null, null, null, null);
 
         // When - should not throw
-        handler.handleEvent(event);
+        handle(handler, event);
         // Then - handler logs warning but doesn't crash
     }
 
@@ -226,7 +226,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         setupTestWorkspace(required(baseEvent.installation()).id(), "HephaestusTest");
 
         // When - should not throw
-        handler.handleEvent(event);
+        handle(handler, event);
         // Then - handler handles null lists gracefully
     }
 

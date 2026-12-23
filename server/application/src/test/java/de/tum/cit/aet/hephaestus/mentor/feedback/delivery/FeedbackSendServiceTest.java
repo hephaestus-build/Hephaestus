@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -142,14 +143,22 @@ class FeedbackSendServiceTest {
                         feedback, FeedbackSendAction.POST, List.of(copy(state)), 1));
     }
 
-    @Test
-    void shouldKeepTheAttemptOfAnEditThatWaitsForTheProvider() {
+    /** The send of an edit, whose editor finds {@code limit}. */
+    private ActionResult edited(ActionAttempt attempt, ProviderReply.ThrottleException limit, boolean writes) {
         var editor = mock(FeedbackOwnCopyEditor.class);
-        when(editor.edit(any(), eq(target), eq(owner), any())).thenReturn(true);
-        when(transactions.claim(eq(1L), eq(id), eq(owner)))
+        when(editor.edit(any(), eq(target), eq(attempt), any())).thenAnswer(call -> {
+            if (writes)
+                assertThat(call.<FirstWrite>getArgument(3).begin(() -> true)).isTrue();
+            return limit;
+        });
+        when(transactions.claim(eq(1L), eq(id), eq(attempt)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
                         feedback, FeedbackSendAction.EDIT, List.of(copy(FeedbackCopyState.PLANNED)), 1));
-        var sender = new FeedbackSendService(
+        return editing(editor).send(attempt);
+    }
+
+    private FeedbackSendService editing(FeedbackOwnCopyEditor editor) {
+        return new FeedbackSendService(
                 transactions,
                 targets,
                 List.of(),
@@ -160,11 +169,77 @@ class FeedbackSendServiceTest {
                 gate,
                 mock(SilentModeQuery.class),
                 Clock.systemUTC());
+    }
 
-        assertThat(sender.send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.LIMITED));
+    private ActionAttempt started() {
+        return new ActionAttempt(
+                owner.id(),
+                1L,
+                ActionKind.EDIT_FEEDBACK,
+                "feedback:" + id + ":1:EDIT",
+                "v0:key",
+                payload,
+                2,
+                2,
+                true,
+                null,
+                proof -> proof.getAsBoolean(),
+                null);
+    }
+
+    @Test
+    void shouldKeepTheAttemptOfAnEditThatWaitsForTheProvider() {
+        var limit = new ProviderReply.ThrottleException(Instant.now().plusSeconds(600));
+
+        assertThat(edited(owner, limit, false)).isEqualTo(new ActionResult.Defer(FeedbackSendService.LIMITED));
 
         verify(transactions, never()).finish(anyLong(), any(), any());
         verify(transactions, never()).error(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldNotUseUpTheAttemptsOfAStartedEditWhenTheLimitNamesNoEnd() {
+        var limit = new ProviderReply.ThrottleException(Instant.now());
+
+        assertThat(edited(owner, limit, true)).isEqualTo(new ActionResult.Reread(FeedbackSendService.LIMITED));
+    }
+
+    /** The finish would fail the copies that wait, and a shorter wait would use up the attempts during the limit. */
+    @Test
+    void shouldContinueAStartedEditWhenTheLimitEnds() {
+        var limit = new ProviderReply.ThrottleException(Instant.now().plusSeconds(600));
+
+        for (var result : List.of(edited(owner, limit, true), edited(started(), limit, false)))
+            assertThat(result)
+                    .isInstanceOfSatisfying(
+                            ActionResult.Reread.class,
+                            reread -> assertThat(reread.after())
+                                    .isBetween(Duration.ofMinutes(9), Duration.ofMinutes(11)));
+
+        verify(transactions, never()).finish(anyLong(), any(), any());
+        verify(transactions, never()).error(anyLong(), any(), any());
+    }
+
+    /**
+     * Withheld copies would leave the feedback delivered, with the old words on the work. The action of an admin's retry
+     * has started no write itself.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldFailTheRestOfAnEditWhenTheConnectionEndsWhileItWaits(boolean writtenByThisAction) {
+        var gone = mock(FeedbackTargetResolver.TargetUnavailable.class);
+        when(gone.reason()).thenReturn(FeedbackStopReason.ITEM_NOT_VISIBLE);
+        var attempt = writtenByThisAction ? started() : owner;
+        when(transactions.claim(eq(1L), eq(id), eq(attempt)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.EDIT, List.of(copy(FeedbackCopyState.POSTED)), 2));
+        when(targets.resolveExisting(feedback)).thenThrow(gone);
+
+        editing(mock(FeedbackOwnCopyEditor.class)).send(attempt);
+
+        verify(transactions).error(1L, id, attempt);
+        verify(transactions, never()).refuseTarget(anyLong(), any(), any(), any());
+        verify(transactions).finish(1L, id, attempt);
     }
 
     @Test

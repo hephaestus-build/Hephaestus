@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -54,7 +54,7 @@ class SlackConversationWrites {
     boolean predatesConnection(long workspaceId, String ts) {
         return connections
                 .activeSince(workspaceId, IntegrationKind.SLACK)
-                .filter(activated -> !SlackTs.isAfter(ts, activated))
+                .filter(activated -> EarlierConnection.owns(ts, activated))
                 .isPresent();
     }
 

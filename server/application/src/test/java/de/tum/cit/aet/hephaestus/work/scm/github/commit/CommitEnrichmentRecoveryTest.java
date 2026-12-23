@@ -91,7 +91,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
         requestSpec = mock(GraphQlClient.RequestSpec.class);
         lenient().when(client.document(anyString())).thenReturn(requestSpec);
         provider = spy(new GitHubGraphQlClientProvider(mock(GitHubCalls.class)));
-        lenient().doReturn(client).when(provider).forScope(SCOPE_ID);
+        lenient().doReturn(client).when(provider).forScope(eq(SCOPE_ID), any());
     }
 
     @Test

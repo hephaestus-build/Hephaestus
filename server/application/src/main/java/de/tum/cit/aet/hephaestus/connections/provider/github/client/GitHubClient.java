@@ -15,18 +15,26 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
+/** Only the GitHub adapter holds a token, so only this class takes one. Every other module names whose access it uses. */
 @Component
-class GitHubClient implements GitHubCalls {
+public class GitHubClient implements GitHubCalls {
     private final GitHubCredentials credentials;
     private final GitHubLimits limits;
     private final GitHubRest rest;
     private final GitHubGraphQlClients graphQl;
+    private final PublicDataProperties publicData;
 
-    GitHubClient(GitHubCredentials credentials, GitHubLimits limits, GitHubRest rest, GitHubGraphQlClients graphQl) {
+    GitHubClient(
+            GitHubCredentials credentials,
+            GitHubLimits limits,
+            GitHubRest rest,
+            GitHubGraphQlClients graphQl,
+            PublicDataProperties publicData) {
         this.credentials = credentials;
         this.limits = limits;
         this.rest = rest;
         this.graphQl = graphQl;
+        this.publicData = publicData;
     }
 
     @Override
@@ -40,6 +48,11 @@ class GitHubClient implements GitHubCalls {
     }
 
     @Override
+    public Access afterRestore(long workspaceId, ConnectionFencingToken connection) {
+        return access(credentials.afterRestore(workspaceId, connection));
+    }
+
+    @Override
     public Optional<RateLimitSnapshot> limitOf(long workspaceId) {
         return credentials.limitOf(workspaceId).flatMap(limit -> limits.latest(limit, Count.GRAPHQL));
     }
@@ -50,6 +63,12 @@ class GitHubClient implements GitHubCalls {
     }
 
     @Override
+    public Optional<Access> ofThisServer() {
+        String token = publicData.authToken();
+        return token == null || token.isBlank() ? Optional.empty() : Optional.of(ofToken(token));
+    }
+
+    /** A token that is no stored credential of a connection. If GitHub refuses it, no connection hears of it. */
     public Access ofToken(String token) {
         return access(credentials.ofToken(token));
     }

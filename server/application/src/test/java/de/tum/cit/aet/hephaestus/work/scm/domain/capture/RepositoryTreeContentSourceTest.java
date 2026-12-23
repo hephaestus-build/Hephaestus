@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpoolFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -252,8 +253,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
         var request = job(17L, "a".repeat(40));
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
         when(preparer.prepare(request))
-                .thenThrow(
-                        new GitRepositoryManager.RepositoryFetchException(new TransportException("private upstream")));
+                .thenThrow(new RepositoryFetchException(new TransportException("private upstream"), false));
 
         var captured = source.capture(request, Set.of(RepositoryTreeContentSource.KIND));
 

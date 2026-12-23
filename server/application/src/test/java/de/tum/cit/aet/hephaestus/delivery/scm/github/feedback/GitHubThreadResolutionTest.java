@@ -41,7 +41,6 @@ import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /** The GitHub side of the thread resolution contract: read the thread, change it only when needed, confirm it. */
@@ -67,8 +66,8 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     void setUp() {
         writer = new GitHubThreadResolutionWriter(provider, guard, ScmFeedbackFixtures.resolver());
         var client = mock(HttpGraphQlClient.class);
-        lenient().when(provider.forScope(1L)).thenReturn(client);
-        lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
+        lenient().when(provider.forScope(eq(1L), any())).thenReturn(client);
+        lenient().when(provider.forWrites(eq(1L), any(), any())).thenReturn(client);
         lenient().when(client.document(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
             var request = mock(GraphQlClient.RequestSpec.class);
@@ -159,14 +158,14 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         var silentNow = EgressGuards.of(answers::next, () -> false);
         var sent = new AtomicInteger();
         var gitHub = GitHubCallsFixture.over(
-                        WebClient.builder().exchangeFunction(request -> {
+                        (request, _) -> {
                             sent.incrementAndGet();
                             return Mono.error(new AssertionError("The write must stay here"));
-                        }),
+                        },
                         "token")
                 .ofWorkspace(1L);
-        when(provider.forWrites(eq(1L), any()))
-                .thenAnswer(call -> gitHub.graphQl(Duration.ofSeconds(5), call.<ProviderWriteGuard>getArgument(1)));
+        when(provider.forWrites(eq(1L), any(), any()))
+                .thenAnswer(call -> gitHub.graphQl(Duration.ofSeconds(5), call.<ProviderWriteGuard>getArgument(2)));
 
         var change = new GitHubThreadResolutionWriter(provider, silentNow, ScmFeedbackFixtures.resolver())
                 .resolveThread(TARGET, copy(), true, BOT);

@@ -76,7 +76,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
                                     "platform.errors.InvalidInputException",
                                     "work.spi.ItemCaptureException",
-                                    "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
+                                    "work.scm.domain.workdir.RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),
                             "#5196: kept on purpose. The listener settles the item's absence, an unavailable version,"
                                     + " missing occasion evidence, a record that Hephaestus cannot read"
@@ -94,9 +94,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
             Map.entry(
                     "reviews.review.ItemEventReviewListener.on(work.api.ItemSourceObserved)",
                     new Escape(
-                            Set.of(
-                                    "work.spi.ItemCaptureException",
-                                    "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException"),
+                            Set.of("work.spi.ItemCaptureException", "work.scm.domain.workdir.RepositoryFetchException"),
                             "#5196: kept on purpose. The freshness read already turns a capture failure into an"
                                     + " unverifiable source, but the walk sees only catches in this class. A Git fetch"
                                     + " failure is an outage or a busy mirror that the next attempt survives, and no"
@@ -118,7 +116,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "connections.provider.github.InstallationNotFoundException",
                                     "connections.provider.github.InstallationSuspendedException",
                                     "delivery.egress.OutboundEgressSuppressedException",
-                                    "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
+                                    "work.scm.domain.workdir.RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),
                             "#5196: the reply or the requested review cannot proceed")),
             Map.entry(

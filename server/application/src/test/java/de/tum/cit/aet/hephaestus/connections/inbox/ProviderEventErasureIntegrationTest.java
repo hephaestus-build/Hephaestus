@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,8 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
-import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelDeletedEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -92,9 +87,6 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private ProviderEventConsumerProperties properties;
 
     @Autowired
-    private EventPayloadDeserializer deserializer;
-
-    @Autowired
     private Clock clock;
 
     @ParameterizedTest
@@ -143,19 +135,14 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var preparationStarted = new CountDownLatch(1);
         var finishPreparation = new CountDownLatch(1);
         String derivedCopy = "private/" + unique;
-        var handler = mock(ProviderEventHandler.class);
-        when(handler.key()).thenReturn(new EventTypeKey(kind, "message"));
-        doAnswer(invocation -> {
-                    preparationStarted.countDown();
-                    await(finishPreparation);
-                    transactions.executeWithoutResult(status -> {
-                        if (namedStep && !DeliveryInbox.current().claim("persist")) return;
-                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, derivedCopy, 42));
-                    });
-                    return null;
-                })
-                .when(handler)
-                .onMessage(held.event());
+        var handler = StoredEventHandling.handler(new EventTypeKey(kind, "message"), attempt -> {
+            preparationStarted.countDown();
+            await(finishPreparation);
+            transactions.executeWithoutResult(status -> {
+                if (namedStep && !attempt.claim("persist")) return;
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, derivedCopy, 42));
+            });
+        });
         var registry = new SimpleMeterRegistry();
         try (var workers = Executors.newSingleThreadExecutor()) {
             var consumer = consumer(handler, subject, registry, mock(ConnectionActivityRecorder.class));
@@ -223,12 +210,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("epoch-" + UUID.randomUUID()));
         var event = leased(workspace, "github.acme.epoch.issues", Map.of(), "{}");
         jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
-        assertThatThrownBy(() -> inbox.dispatch(
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(
+                        inbox,
                         event.id(),
                         1,
                         Instant.now(),
-                        () -> transactions.executeWithoutResult(status -> {
-                            DeliveryInbox.current().claim("persist");
+                        attempt -> transactions.executeWithoutResult(status -> {
+                            attempt.claim("persist");
                             monitors.saveAndFlush(
                                     WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42));
                         })))
@@ -247,12 +235,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var event = leased(workspace, "github.acme.nested.issues", Map.of(), "{}");
         var requiresNew = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        inbox.dispatch(
+        StoredEventHandling.dispatch(
+                inbox,
                 event.id(),
                 1,
                 Instant.now(),
-                () -> transactions.executeWithoutResult(status -> {
-                    assertThat(DeliveryInbox.current().claim("outer")).isTrue();
+                attempt -> transactions.executeWithoutResult(status -> {
+                    assertThat(attempt.claim("outer")).isTrue();
                     requiresNew.executeWithoutResult(inner -> monitors.saveAndFlush(
                             WorkspaceTestFixtures.repositoryMonitor(workspace, "survives/nested", 42)));
                 }));
@@ -272,12 +261,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var event = leased(workspace, "github.acme.busy.issues", Map.of(), "{}");
         try (var erasure = copyFence.erase();
                 var workers = Executors.newSingleThreadExecutor()) {
-            var writing = workers.submit(() -> assertThatThrownBy(() -> inbox.dispatch(
+            var writing = workers.submit(() -> assertThatThrownBy(() -> StoredEventHandling.dispatch(
+                            inbox,
                             event.id(),
                             1,
                             Instant.now(),
-                            () -> transactions.executeWithoutResult(status -> {
-                                if (namedStep) DeliveryInbox.current().claim("persist");
+                            attempt -> transactions.executeWithoutResult(status -> {
+                                if (namedStep) attempt.claim("persist");
                                 monitors.saveAndFlush(
                                         WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42));
                             })))
@@ -365,7 +355,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("swallowed-" + UUID.randomUUID()));
         var event = leased(workspace, "github.acme.swallowed.issues", Map.of(), "{}");
         jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
-        assertThatThrownBy(() -> inbox.dispatch(event.id(), 1, Instant.now(), () -> {
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, event.id(), 1, Instant.now(), attempt -> {
                     try {
                         transactions.executeWithoutResult(status -> monitors.saveAndFlush(
                                 WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42)));
@@ -386,12 +376,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRecognizeOnlyCommittedSelfErasureAsSuccessfulHandling() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("self-" + UUID.randomUUID()));
         var event = leased(workspace, "slack.T1.C1.channel_deleted", Map.of(), "{}");
-        boolean erased = inbox.dispatch(
+        boolean erased = StoredEventHandling.dispatch(
+                inbox,
                 event.id(),
                 1,
                 Instant.now(),
-                () -> transactions.executeWithoutResult(status -> {
-                    assertThat(DeliveryInbox.current().claim("erase-channel")).isTrue();
+                attempt -> transactions.executeWithoutResult(status -> {
+                    assertThat(attempt.claim("erase-channel")).isTrue();
                     assertThat(store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1"))
                             .isEqualTo(1);
                 }));
@@ -407,17 +398,12 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var event = leased(workspace, subject, Map.of(), """
                 {"team_id":"T1","event":{"type":"channel_deleted","channel":"C1","event_ts":"1700000000.123456"}}
                 """);
-        var lifecycle = mock(SlackChannelLifecycleService.class);
-        doAnswer(call -> {
-                    transactions.executeWithoutResult(status -> {
-                        if (DeliveryInbox.current().claim("slack.channel.erase"))
-                            store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
-                    });
-                    return null;
-                })
-                .when(lifecycle)
-                .onDeleted(eq("T1"), any(), eq(Instant.ofEpochSecond(1_700_000_000L, 123_456_000L)));
-        var handler = new SlackChannelDeletedEventHandler(lifecycle, deserializer);
+        var handler = StoredEventHandling.handler(
+                new EventTypeKey(IntegrationKind.SLACK, "channel_deleted"),
+                attempt -> transactions.executeWithoutResult(status -> {
+                    if (attempt.claim("slack.channel.erase"))
+                        store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
+                }));
         var registry = new SimpleMeterRegistry();
         var activity = mock(ConnectionActivityRecorder.class);
         var consumer = consumer(handler, subject, registry, activity);
@@ -445,19 +431,21 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheEventWhenSelfErasureRollsBack() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("rollback-" + UUID.randomUUID()));
         var event = leased(workspace, "slack.T1.C1.channel_deleted", Map.of(), "{}");
-        assertThatThrownBy(() -> inbox.dispatch(
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(
+                        inbox,
                         event.id(),
                         1,
                         Instant.now(),
-                        () -> transactions.executeWithoutResult(status -> {
-                            DeliveryInbox.current().claim("slack.channel.erase");
+                        attempt -> transactions.executeWithoutResult(status -> {
+                            attempt.claim("slack.channel.erase");
                             store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
                             throw new IllegalStateException("Rollback erasure");
                         })))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(exists(event.id())).isTrue();
         assertThat(store.hasStep(event.id(), "slack.channel.erase")).isFalse();
-        assertThat(inbox.dispatch(event.id(), 1, Instant.now(), () -> {})).isFalse();
+        assertThat(StoredEventHandling.dispatch(inbox, event.id(), 1, Instant.now(), attempt -> {}))
+                .isFalse();
     }
 
     @Test
@@ -468,20 +456,16 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var writing = new CountDownLatch(1);
         var finish = new CountDownLatch(1);
         try (var workers = Executors.newSingleThreadExecutor()) {
-            var handler = workers.submit(() -> inbox.dispatch(
+            var handler = workers.submit(() -> StoredEventHandling.dispatch(
+                    inbox,
                     event.id(),
                     1,
                     Instant.now(),
-                    () -> transactions.executeWithoutResult(status -> {
-                        DeliveryInbox.current().claim("persist");
+                    attempt -> transactions.executeWithoutResult(status -> {
+                        attempt.claim("persist");
                         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42));
                         writing.countDown();
-                        try {
-                            await(finish);
-                        } catch (InterruptedException interrupted) {
-                            Thread.currentThread().interrupt();
-                            throw new IllegalStateException(interrupted);
-                        }
+                        await(finish);
                     })));
             try {
                 assertThat(writing.await(10, TimeUnit.SECONDS)).isTrue();
@@ -508,11 +492,12 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace =
                 workspaces.save(WorkspaceTestFixtures.activeWorkspace("natural-erase-" + UUID.randomUUID()));
         var event = leased(workspace, "slack.T1.C1.channel_deleted", Map.of(), "{}");
-        assertThat(inbox.dispatch(
+        assertThat(StoredEventHandling.dispatch(
+                        inbox,
                         event.id(),
                         1,
                         Instant.now(),
-                        () -> transactions.executeWithoutResult(
+                        attempt -> transactions.executeWithoutResult(
                                 status -> store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1"))))
                 .isTrue();
         assertThat(exists(event.id())).isFalse();
@@ -544,7 +529,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProviderEventConsumer consumer(
-            ProviderEventHandler handler,
+            ProviderEventHandler<?> handler,
             String subject,
             SimpleMeterRegistry registry,
             ConnectionActivityRecorder activity) {
@@ -592,7 +577,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM provider_event WHERE id=?)", Boolean.class, id));
     }
 
-    private static void await(CountDownLatch latch) throws InterruptedException {
-        if (!latch.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Handler preparation did not finish");
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS))
+                throw new IllegalStateException("Handler preparation did not finish");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
     }
 }

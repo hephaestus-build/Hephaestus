@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -31,8 +29,7 @@ import org.springframework.stereotype.Component;
 public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
-    private final ConnectionRepository connections;
-    private final ConnectionWebhooks webhooks;
+    private final StoredConnectionQuery connections;
     private final CredentialReader credentials;
     private final OutlineOriginPolicy originPolicy;
     private final WorkspaceSummaryQuery workspaceStates;
@@ -40,35 +37,33 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
 
     @Override
     public Optional<Grant> findActive(long workspaceId) {
-        return active(workspaceId).map(row -> grantOf(workspaceId, row));
+        return active(workspaceId).map(OutlineConnectionResolver::grantOf);
     }
 
     @Override
     public Optional<Grant> find(WorkspaceConnectionRef ref) {
         if (ref.kind() != IntegrationKind.OUTLINE) return Optional.empty();
         return active(ref.workspaceId())
-                .filter(row -> row.getId() == ref.connectionId())
-                .filter(row -> ref.providerAccountId() == null
-                        || ref.providerAccountId().equals(row.getProviderAccountId()))
-                .map(row -> grantOf(ref.workspaceId(), row));
+                .filter(connection -> connection.id() == ref.connectionId())
+                .map(OutlineConnectionResolver::grantOf)
+                .filter(grant -> ref.providerAccountId() == null
+                        || ref.providerAccountId().equals(grant.teamId()));
     }
 
-    private static Grant grantOf(long workspaceId, Connection row) {
-        var config = (OutlineConfig) row.getConfig();
+    private static Grant grantOf(StoredConnection connection) {
+        var config = (OutlineConfig) connection.config();
         return new Grant(
-                workspaceId,
-                Objects.requireNonNull(row.getProviderAccountId()),
+                connection.workspaceId(),
+                Objects.requireNonNull(config.teamId()),
                 Objects.requireNonNull(config.serverUrl()),
-                row.fencingToken());
+                connection.fencingToken());
     }
 
     @Override
     public Optional<BearerToken> keyOf(Grant grant) {
         return active(grant.workspaceId())
-                .filter(row -> grant.equals(grantOf(grant.workspaceId(), row)))
-                .flatMap(credentials::credentialsOf)
-                .filter(BearerToken.class::isInstance)
-                .map(BearerToken.class::cast);
+                .filter(connection -> grant.equals(grantOf(connection)))
+                .flatMap(credentials::findBearerToken);
     }
 
     @Override
@@ -101,46 +96,33 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     @Override
     public Optional<Grant> forDelivery(String subscriptionId, @Nullable String route) {
         if (subscriptionId.isBlank() || route == null) return Optional.empty();
-        // Each subscription has its own random route, so at most one connection has it.
-        var usable = webhooks.holders(WebhookSet.Target.SUBSCRIPTION, subscriptionId).stream()
-                .filter(holder -> route.equals(holder.route()))
-                .flatMap(holder -> find(new WorkspaceConnectionRef(
-                                IntegrationKind.OUTLINE, holder.workspaceId(), null, holder.connectionId()))
-                        .filter(grant -> originPolicy.allows(grant.serverUrl()))
-                        .stream())
-                .findFirst();
-        if (usable.isEmpty()) {
+        var grant = connections
+                .findActive(IntegrationKind.OUTLINE, WebhookSet.Target.SUBSCRIPTION, subscriptionId, route)
+                .filter(this::admits)
+                .map(OutlineConnectionResolver::grantOf)
+                .filter(found -> originPolicy.allows(found.serverUrl()));
+        if (grant.isEmpty()) {
             log.debug(
                     "outline.consumer: no usable connection has the subscription and the route of a delivery, dropping");
-            return Optional.empty();
         }
-        var grant = usable.get();
-        // A reconnect, also at another address, forgets the subscription as it changes the grant. So the
-        // subscription is read after the grant: the new server must not receive work of the old one.
-        WebhookSet stored = webhooks.find(grant.workspaceId(), grant.connectionId());
-        boolean current = stored.single()
-                .filter(subscription -> subscription.nativeId().equals(subscriptionId))
-                .isPresent();
-        if (!current || !route.equals(stored.route())) {
-            log.warn("outline.consumer: delivery route does not match its subscription, dropping");
-            return Optional.empty();
-        }
-        return Optional.of(grant);
+        return grant;
     }
 
-    private Optional<Connection> active(long workspaceId) {
-        // A unique index lets a workspace hold one Outline connection that is not disconnected.
-        return connections.findConnected(workspaceId, IntegrationKind.OUTLINE).stream()
-                .findFirst()
-                .filter(row -> row.getState() == ConnectionState.ACTIVE
-                        && row.getProviderAccountId() != null
-                        && !row.getProviderAccountId().isBlank()
-                        && row.getConfig() instanceof OutlineConfig config
-                        && config.serverUrl() != null
-                        && !config.serverUrl().isBlank()
-                        && workspaceStates
-                                .findState(workspaceId)
-                                .filter(WorkspaceState::active)
-                                .isPresent());
+    private Optional<StoredConnection> active(long workspaceId) {
+        return connections.findActive(workspaceId, IntegrationKind.OUTLINE).filter(this::admits);
+    }
+
+    private boolean admits(StoredConnection connection) {
+        return connection.config() instanceof OutlineConfig config
+                && isNamed(config.teamId())
+                && isNamed(config.serverUrl())
+                && workspaceStates
+                        .findState(connection.workspaceId())
+                        .filter(WorkspaceState::active)
+                        .isPresent();
+    }
+
+    private static boolean isNamed(@Nullable String value) {
+        return value != null && !value.isBlank();
     }
 }

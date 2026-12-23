@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issuedependency;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -451,19 +454,20 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
                 return chain.next(request);
             }
         };
-        var client = ScriptedGitHub.answering(gitHub.ofToken("test").graphQl(Duration.ofSeconds(30)), request -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                            .isFalse();
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                            .body(response.get())
-                            .build());
-                })
+        var client = ScriptedGitHub.answering(
+                        GitHubCallsFixture.ofToken(gitHub, "test").graphQl(Duration.ofSeconds(30)), request -> {
+                            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                                    .isFalse();
+                            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                                    .body(response.get())
+                                    .build());
+                        })
                 .mutate()
                 .interceptor(route)
                 .build();
         var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(workspace.getId())).thenReturn(client);
+        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client);
         return new GitHubIssueDependencySyncService(
                 issues,
                 repositories,

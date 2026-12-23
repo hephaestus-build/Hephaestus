@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -45,8 +46,9 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Verification can short-circuit with {@code RespondImmediately} (Slack {@code url_verification}); on
  * {@code Verified} the pipeline takes the event and the delivery key that the adapter read and checks whether a handler
  * reads it. For a delivery with a handler, it answers 202 after {@link ProviderEventReceiver}
- * returns, and 503 when PostgreSQL cannot store it. A delivery with no handler gets 202 without an inbox write. A
- * verifier that throws ends the request with 500 and stores nothing.
+ * returns, and 503 when PostgreSQL cannot store it. A delivery with no handler gets 202 without an inbox write. An
+ * adapter can ask for 200 without a body in place of each 202. A verifier that throws ends the request with 500 and
+ * stores nothing.
  *
  * <p>At each address that the ingress chain opens, a delivery to a wrong route and a delivery that the check refuses get
  * the same answer: 401 with {@code "invalid"}. What failed — a missing secret, a signature mismatch, an old timestamp — is
@@ -87,6 +89,14 @@ public class WebhookIngestPipeline {
                 .collect(Collectors.toUnmodifiableMap(WebhookSignatureVerifier::kind, Function.identity(), (a, b) -> {
                     throw new IllegalStateException("Duplicate WebhookSignatureVerifier for kind=" + a.kind());
                 }));
+        // Without this, the server would accept each delivery of the provider and then drop it.
+        List<IntegrationKind> unread = verifiersByKind.keySet().stream()
+                .filter(kind -> !receiver.supports(kind))
+                .sorted()
+                .toList();
+        if (!unread.isEmpty()) {
+            throw new IllegalStateException("A WebhookSignatureVerifier without a SubjectParser for " + unread);
+        }
         this.receiver = receiver;
         this.objectMapper = objectMapper;
         // Exists from the start, so that the alert on it also counts the first refusal.
@@ -197,7 +207,7 @@ public class WebhookIngestPipeline {
 
     private ResponseEntity<?> publishHeld(
             IntegrationKind kind, WebhookRequest request, VerificationResult.Verified verified) {
-        byte[] body = request.body();
+        byte[] content = Objects.requireNonNullElse(verified.content(), request.body());
         JsonNode payload;
         try {
             // Erasure reads the stored bytes as PostgreSQL UTF-8 text. Jackson's byte parser also accepts UTF-16/32.
@@ -205,7 +215,7 @@ public class WebhookIngestPipeline {
                     .newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(body))
+                    .decode(ByteBuffer.wrap(content))
                     .toString();
             if (json.indexOf('\0') >= 0) return invalidJson(kind);
             payload = objectMapper.readTree(json);
@@ -236,7 +246,7 @@ public class WebhookIngestPipeline {
         String provider = kind.path();
         Reception reception;
         try {
-            reception = receiver.receive(kind, event, dedupId, body);
+            reception = receiver.receive(kind, event, dedupId, content);
         } catch (DataAccessException | TransactionException e) {
             meterRegistry
                     .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
@@ -254,7 +264,7 @@ public class WebhookIngestPipeline {
             meterRegistry
                     .counter(ConnectionMetricNames.WEBHOOK_UNHANDLED, "provider", provider, "event_type", eventType)
                     .increment();
-            return ResponseEntity.accepted().body(Map.of("status", "dropped"));
+            return accepted(verified, "dropped");
         }
         int stored = ((Reception.Stored) reception).events();
         meterRegistry
@@ -262,7 +272,7 @@ public class WebhookIngestPipeline {
                 .increment();
         if (stored == 0) {
             log.info("{} webhook added no event: dedupId={}", kind, sanitizeForLog(dedupId));
-            return ResponseEntity.accepted().body(Map.of("status", "ok"));
+            return accepted(verified, "ok");
         }
         log.info(
                 "Stored {} webhook: subject={} dedupId={} events={}",
@@ -270,7 +280,13 @@ public class WebhookIngestPipeline {
                 sanitizeForLog(subject),
                 sanitizeForLog(dedupId),
                 stored);
-        return ResponseEntity.accepted().body(Map.of("status", "ok"));
+        return accepted(verified, "ok");
+    }
+
+    private static ResponseEntity<?> accepted(VerificationResult.Verified verified, String status) {
+        return verified.bareAnswer()
+                ? ResponseEntity.ok().build()
+                : ResponseEntity.accepted().body(Map.of("status", status));
     }
 
     private ResponseEntity<?> invalidJson(IntegrationKind kind) {

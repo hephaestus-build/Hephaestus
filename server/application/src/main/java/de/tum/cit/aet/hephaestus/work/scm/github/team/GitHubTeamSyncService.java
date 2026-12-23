@@ -146,7 +146,7 @@ public class GitHubTeamSyncService {
         Long organizationNativeId = organization.getNativeId();
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         List<FetchedTeam> fetched = new ArrayList<>();
         boolean complete;
@@ -169,15 +169,13 @@ public class GitHubTeamSyncService {
                     break;
                 }
 
-                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                        client.documentName(GET_ORGANIZATION_TEAMS_DOCUMENT)
-                                .variable("login", organizationLogin)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                                GET_ORGANIZATION_TEAMS_DOCUMENT)
+                        .variable("login", organizationLogin)
+                        .variable(
+                                "first",
+                                adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
@@ -726,16 +724,14 @@ public class GitHubTeamSyncService {
                 break;
             }
 
-            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                    client.documentName(GET_TEAM_MEMBERS_DOCUMENT)
-                            .variable("orgLogin", organizationLogin)
-                            .variable("teamSlug", teamSlug)
-                            .variable(
-                                    "first",
-                                    adaptPageSize(
-                                            LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                            .variable("after", cursor),
-                    syncProperties.graphqlTimeout());
+            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                            GET_TEAM_MEMBERS_DOCUMENT)
+                    .variable("orgLogin", organizationLogin)
+                    .variable("teamSlug", teamSlug)
+                    .variable(
+                            "first",
+                            adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                    .variable("after", cursor));
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
@@ -837,16 +833,14 @@ public class GitHubTeamSyncService {
                 break;
             }
 
-            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                    client.documentName(GET_TEAM_REPOSITORIES_DOCUMENT)
-                            .variable("orgLogin", organizationLogin)
-                            .variable("teamSlug", teamSlug)
-                            .variable(
-                                    "first",
-                                    adaptPageSize(
-                                            LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                            .variable("after", cursor),
-                    syncProperties.graphqlTimeout());
+            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                            GET_TEAM_REPOSITORIES_DOCUMENT)
+                    .variable("orgLogin", organizationLogin)
+                    .variable("teamSlug", teamSlug)
+                    .variable(
+                            "first",
+                            adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                    .variable("after", cursor));
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);

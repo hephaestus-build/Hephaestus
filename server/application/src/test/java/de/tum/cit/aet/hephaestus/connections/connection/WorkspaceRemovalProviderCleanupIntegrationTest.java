@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
@@ -226,7 +226,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     }
 
     private String ownershipHash() {
-        return ProviderResourceAdapter.fingerprint(hookUrl());
+        return ProviderResource.fingerprint(hookUrl());
     }
 
     private static long projectId() {

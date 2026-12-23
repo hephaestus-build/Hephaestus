@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Optional;
@@ -24,7 +24,7 @@ public class GitHubHeldResources implements HeldResources {
     }
 
     @Override
-    public List<Resource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
+    public List<ProviderResource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
         // A personal access token holds nothing at GitHub that Hephaestus created.
         if (!(config instanceof GitHubAppConfig installation) || installation.installationId() == null)
             return List.of();
@@ -35,14 +35,14 @@ public class GitHubHeldResources implements HeldResources {
     }
 
     @Override
-    public List<Resource> lessExact(Resource resource) {
+    public List<ProviderResource> lessExact(ProviderResource resource) {
         return resource.type() == ResourceType.INSTALLATION && !ANY_APP.equals(resource.parentId())
                 ? List.of(installation(resource.origin(), ANY_APP, resource.resourceId()))
                 : List.of();
     }
 
     @Override
-    public boolean overlaps(Resource owned, Resource target) {
+    public boolean overlaps(ProviderResource owned, ProviderResource target) {
         return owned.type() == ResourceType.INSTALLATION
                 && target.type() == ResourceType.INSTALLATION
                 && owned.origin().equals(target.origin())
@@ -53,11 +53,11 @@ public class GitHubHeldResources implements HeldResources {
     /** The App removes its installation with its own key, so no stored credential does. */
     @Override
     public Optional<CredentialBundle> removalCredential(
-            Resource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
+            ProviderResource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
         return Optional.empty();
     }
 
-    private static Resource installation(String origin, String app, String id) {
-        return new Resource(IntegrationKind.GITHUB, origin, ResourceType.INSTALLATION, app, id, null);
+    private static ProviderResource installation(String origin, String app, String id) {
+        return new ProviderResource(IntegrationKind.GITHUB, origin, ResourceType.INSTALLATION, app, id, null);
     }
 }

@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -21,40 +22,37 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** Binds a GitHub App installation to its workspace, and follows its suspension and its end, as GitHub reports them. */
 @Component
 @ConditionalOnServerRole
-public class GitHubInstallationEventHandler extends AbstractProviderEventHandler<GitHubInstallationEventDTO> {
+public class GitHubInstallationEventHandler implements ProviderEventHandler<GitHubInstallationEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "installation." + GitHubEventType.INSTALLATION.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationEventHandler.class);
 
     private final GitHubInstallationBinding binding;
-    private final InstallationListener installationListener;
+    private final WorkspaceSetup workspaceSetup;
     private final GitHubAppTokenService gitHubAppTokenService;
 
     GitHubInstallationEventHandler(
             GitHubInstallationBinding binding,
-            InstallationListener installationListener,
-            GitHubAppTokenService gitHubAppTokenService,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "installation." + GitHubEventType.INSTALLATION.getValue(),
-                GitHubInstallationEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            WorkspaceSetup workspaceSetup,
+            GitHubAppTokenService gitHubAppTokenService) {
         this.binding = binding;
-        this.installationListener = installationListener;
+        this.workspaceSetup = workspaceSetup;
         this.gitHubAppTokenService = gitHubAppTokenService;
     }
 
-    /** Every action handles here: the default dispatch would hold its transaction across the GitHub status read. */
     @Override
-    protected void dispatchEvent(GitHubInstallationEventDTO event) {
-        handleEvent(event);
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubInstallationEventDTO> payloadType() {
+        return GitHubInstallationEventDTO.class;
     }
 
     /**
@@ -62,16 +60,7 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
      * workspace in one short transaction. A slow provider API therefore holds no database connection and no workspace row lock.
      */
     @Override
-    protected void dispatchEvent(GitHubInstallationEventDTO event, Instant arrivedAt) {
-        handleEvent(event, arrivedAt);
-    }
-
-    @Override
-    protected void handleEvent(GitHubInstallationEventDTO event) {
-        handleEvent(event, Instant.EPOCH);
-    }
-
-    private void handleEvent(GitHubInstallationEventDTO event, Instant arrivedAt) {
+    public void handle(GitHubInstallationEventDTO event, EventAttempt attempt) {
         var installation = event.installation();
         if (installation == null || installation.id() == null) {
             log.warn("Received installation event with missing data: action={}", event.action());
@@ -79,7 +68,8 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
         }
         GitHubInstallationAction.Installation action = event.actionType();
         ProviderStatus status = readsStatus(action) ? readStatus(installation.id()) : ProviderStatus.NOT_READ;
-        handleOnce(() -> apply(event, installation, action, status, arrivedAt));
+        Instant arrivedAt = attempt.stored().receivedAt();
+        attempt.once(() -> apply(event, installation, action, status, arrivedAt));
     }
 
     /** GitHub's installation status, as read before the transaction. */
@@ -185,13 +175,13 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
             gitHubAppTokenService.markInstallationSuspended(installationId);
             // The mark keeps the installation from a workspace. The workspace that it already has pauses.
             binding.report(installationData, RepositorySelection.SELECTED);
-            installationListener.onInstallationReported(installationData, repositorySelection);
+            workspaceSetup.update(installationData, repositorySelection);
             binding.reportSuspension(installationId, true);
             return;
         }
 
         binding.report(installationData, RepositorySelection.SELECTED);
-        installationListener.onInstallationReported(installationData, repositorySelection);
+        workspaceSetup.update(installationData, repositorySelection);
 
         // A failed status read must not release a pause.
         if (action == GitHubInstallationAction.Installation.CREATED && status == ProviderStatus.ACTIVE) {
@@ -200,18 +190,17 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
     }
 
     /**
-     * An installation that GitHub created while it was suspended got no workspace, so this event binds it. A workspace
-     * that was paused syncs again. One that the event binds starts its first sync by itself.
+     * An installation that GitHub created while it was suspended got no workspace, so this event binds it. Work starts
+     * the sync, of a workspace that was paused and of one that the event binds.
      */
     private void unsuspended(InstallationData installation, String repositorySelection) {
         long installationId = installation.installationId();
         log.info("Verified installation status via API: installationId={}, status=ACTIVE", installationId);
         gitHubAppTokenService.markInstallationActive(installationId);
         // The report holds the installation before the workspace, and only a resumed workspace takes the selection.
-        var reported = binding.report(installation, null);
+        binding.report(installation, null);
         binding.reportSuspension(installationId, false);
-        installationListener.onInstallationReported(installation, repositorySelection);
-        if (!reported.activated()) binding.requestSync(installationId);
+        workspaceSetup.update(installation, repositorySelection);
     }
 
     /** Updates the workspace to GitHub's verified status; a status that could not be read changes nothing. */
@@ -227,7 +216,6 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
                 log.info("Verified installation status via API: installationId={}, status=ACTIVE", installationId);
                 gitHubAppTokenService.markInstallationActive(installationId);
                 binding.reportSuspension(installationId, false);
-                binding.requestSync(installationId);
             }
             case GONE ->
                 log.info("Installation no longer exists, skipping status update: installationId={}", installationId);

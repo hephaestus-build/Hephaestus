@@ -25,8 +25,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -172,7 +170,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private final GitLabIssueSyncService issues = mock(GitLabIssueSyncService.class);
     private final GitLabMergeRequestSyncService mergeRequests = mock(GitLabMergeRequestSyncService.class);
     private final GitLabTeamSyncService teams = mock(GitLabTeamSyncService.class);
-    private final SourceCredentials credentials = mock(SourceCredentials.class);
     private final SourceConnections discoveryConfig = mock(SourceConnections.class, CALLS_REAL_METHODS);
     private GitLabProjectSyncService projects = mock(GitLabProjectSyncService.class);
     // The sync services a test adds; each one it leaves null skips its phase.
@@ -766,8 +763,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         when(config.findActive(workspace.getId()))
                 .thenReturn(Optional.of(
                         gitLab(connection.getId(), gitLabConfig.gitlabGroupId(), gitLabConfig.serverUrl())));
-        when(credentials.findActiveBearerToken(workspace.getId(), IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(new BearerToken("glpat-test-token", null)));
+        when(config.hasToken(workspace.getId(), IntegrationKind.GITLAB)).thenReturn(true);
         return config;
     }
 
@@ -798,7 +794,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 groupSync,
                 absent.getBeanProvider(GitLabDataSyncTrigger.class),
                 discoveryConfig,
-                credentials,
                 organizationLinkService,
                 repositoryMonitors,
                 new ConcurrentTaskExecutor(new SyncTaskExecutor()));

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -744,7 +745,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                                 """)
                         .build()))
                 .build();
-        when(clients.forScope(workspace.getId()))
+        when(clients.forScope(eq(workspace.getId()), any()))
                 .thenReturn(HttpGraphQlClient.builder(webClient)
                         .codecConfigurer(codecs -> {
                             var mapper = GitHubGraphQlTestMapper.create();

@@ -67,17 +67,17 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var store = mock(ProviderEventStore.class);
         var failures = mock(ProviderEventErrorHandler.class);
         var dispatcher = mock(ProviderEventHandlerResolver.class);
-        var handler = mock(ProviderEventHandler.class);
+        ProviderEventHandler<?> handler = mock();
         String subject = "github.private.repository.message";
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
-        doThrow(failure).when(handler).onMessage(any(ProviderEvent.class));
+        doThrow(failure).when(handler).handle(any(), any());
         var claimed = new ProviderEventStore.Claimed(
                 1234L, 41L, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), attempt, 0, 7, null);
         var consumer = new ProviderEventConsumer(
                 store,
                 dispatcher,
                 List.of(),
-                DeliveryInboxes.passthrough(),
+                PassThroughDispatch.create(),
                 failures,
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
@@ -131,12 +131,12 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var store = mock(ProviderEventStore.class);
         var failures = mock(ProviderEventErrorHandler.class);
         var dispatcher = mock(ProviderEventHandlerResolver.class);
-        var handler = mock(ProviderEventHandler.class);
+        ProviderEventHandler<?> handler = mock();
         String subject = "github.private.repository.message";
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         doThrow(new IllegalStateException("wrapped", new ProviderEventPausedException()))
                 .when(handler)
-                .onMessage(any(ProviderEvent.class));
+                .handle(any(), any());
         when(store.release(1234L, 7)).thenReturn(true);
         var claimed = new ProviderEventStore.Claimed(
                 1234L, 41L, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), 1, 0, 7, null);
@@ -144,7 +144,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 store,
                 dispatcher,
                 List.of(),
-                DeliveryInboxes.passthrough(),
+                PassThroughDispatch.create(),
                 failures,
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),

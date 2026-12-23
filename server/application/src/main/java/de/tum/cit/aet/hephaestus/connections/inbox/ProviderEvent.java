@@ -17,6 +17,9 @@ public record ProviderEvent(String subject, Map<String, String> headers, byte[] 
     /** Exact source namespace from the verified connection, retained after that connection is removed. */
     public static final String SOURCE_SERVER_URL = "Hephaestus-Source-Server-Url";
 
+    /** The key and route IDs of the address that verified an Outline delivery, never its secret. */
+    public static final String ROUTE = "Hephaestus-Route";
+
     /** Claims of the verified route of one connection. Only connection-scoped subjects carry these headers. */
     public static final String ROUTE_WORKSPACE = "Hephaestus-Route-Workspace";
 

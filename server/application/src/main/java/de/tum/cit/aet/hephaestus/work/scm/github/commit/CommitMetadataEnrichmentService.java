@@ -327,9 +327,8 @@ public class CommitMetadataEnrichmentService {
         int retryAttempt = 0;
         while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
             try {
-                var client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response =
-                        ScmGraphQlRead.execute(client.document(queryString), GRAPHQL_BATCH_TIMEOUT);
+                var client = graphQlClientProvider.forScope(scopeId, GRAPHQL_BATCH_TIMEOUT);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.document(queryString));
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncCoordinator.classifyGraphQlErrors(response);
@@ -938,8 +937,8 @@ public class CommitMetadataEnrichmentService {
         int retryAttempt = 0;
         while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
             try {
-                var client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.document(queryString), GRAPHQL_TIMEOUT);
+                var client = graphQlClientProvider.forScope(scopeId, GRAPHQL_TIMEOUT);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.document(queryString));
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncCoordinator.classifyGraphQlErrors(response);

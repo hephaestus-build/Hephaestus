@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
@@ -324,11 +325,13 @@ public class SlackHistoryReconciler {
                     channelId,
                     message.getTs(),
                     Objects.requireNonNullElse(message.getText(), ""),
-                    message.getEdited().getTs());
+                    message.getEdited().getTs(),
+                    EventAttempt.none());
         }
     }
 
     private void remove(SlackMonitoredChannel channel, SlackLiveMessage message) {
-        ingestService.tombstoneMessage(channel.getSlackTeamId(), channel.getSlackChannelId(), message.slackTs());
+        ingestService.tombstoneMessage(
+                channel.getSlackTeamId(), channel.getSlackChannelId(), message.slackTs(), EventAttempt.none());
     }
 }

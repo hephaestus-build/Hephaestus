@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -143,9 +144,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         return findAndLockLifecycleConnection(id, workspaceId).orElseThrow(() -> new EmptyResultDataAccessException(1));
     }
 
-    @Query("SELECT c.activatedAt FROM Connection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
-    Optional<Instant> findActivatedAt(@Param("id") long id, @Param("workspaceId") long workspaceId);
-
+    /** When the connection was made. A reconnect keeps this time. */
     @Query("SELECT c.createdAt FROM Connection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
     Optional<Instant> findCreatedAt(@Param("id") long id, @Param("workspaceId") long workspaceId);
 
@@ -248,15 +247,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         """)
     Optional<ActiveGrantRow> lockActiveGrant(long workspaceId, String kind);
 
-    /** The kind's connections that are not disconnected. A disconnect erased the others' data. */
-    @Query("""
-        SELECT c FROM Connection c
-        WHERE c.workspaceId = :workspaceId
-          AND c.kind = :kind
-          AND c.state <> de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
-        """)
-    List<Connection> findConnected(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
-
     boolean existsByWorkspaceIdAndKindAndState(long workspaceId, IntegrationKind kind, ConnectionState state);
 
     /** Lookup for kinds where there is at most one row per (workspace, kind). */
@@ -325,6 +315,28 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
               AND state = 'ACTIVE' AND provider_team_id IS NOT NULL)
             """)
     boolean hasActiveAuthorization(long workspaceId, long connectionId);
+
+    /** What an adapter may read, from the row as the database holds it now. Never loads a credential. */
+    String SELECT_STORED = """
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery$StoredConnection(
+                c.workspaceId, c.id, c.kind, c.lifecycleGeneration, c.credentialsGeneration, c.state, c.config,
+                CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END, c.activatedAt)
+            FROM Connection c
+            """;
+
+    @Query(SELECT_STORED + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind ORDER BY c.createdAt DESC, c.id DESC")
+    List<StoredConnection> findStored(long workspaceId, IntegrationKind kind);
+
+    /** Reads no other row, so an ended connection with settings that nobody can read does not stop the active one. */
+    @Query(SELECT_STORED + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.state = :state"
+            + " ORDER BY c.createdAt DESC, c.id DESC")
+    List<StoredConnection> findStored(long workspaceId, IntegrationKind kind, ConnectionState state);
+
+    @Query(SELECT_STORED + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.id = :connectionId")
+    Optional<StoredConnection> findStored(long workspaceId, IntegrationKind kind, long connectionId);
+
+    @Query(SELECT_STORED + "WHERE c.kind = :kind AND c.origin IN :origins ORDER BY c.id")
+    List<StoredConnection> findStoredAt(IntegrationKind kind, Collection<String> origins);
 
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
         return findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(workspaceId, kind, ConnectionState.ACTIVE);
@@ -495,6 +507,22 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("providerAccountId") String providerAccountId,
             @Param("state") ConnectionState state,
             Limit limit);
+
+    /**
+     * The workspace whose active connection has this App installation, else the latest that had it. Only one kind has a
+     * value in the column ({@code ck_connection_provider_ids}), so the query names none.
+     */
+    @Query("""
+            SELECT c.workspaceId FROM Connection c
+            WHERE c.config.installationId = :installationId
+            ORDER BY CASE
+                       WHEN c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE THEN 0
+                       ELSE 1
+                     END,
+                     c.id DESC
+            LIMIT 1
+            """)
+    Optional<Long> findInstallationWorkspaceId(long installationId);
 
     interface ActiveGrantRow {
         long getId();

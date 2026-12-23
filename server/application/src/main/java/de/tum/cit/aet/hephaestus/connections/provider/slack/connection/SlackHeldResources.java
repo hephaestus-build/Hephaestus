@@ -5,9 +5,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +27,7 @@ public class SlackHeldResources implements HeldResources {
 
     /** Names a token without telling it. Stored rows hold this value, so its input never changes. */
     public static String tokenFingerprint(String token) {
-        return ProviderResourceAdapter.fingerprint("hephaestus/slack-bot-token/v1" + token);
+        return ProviderResource.fingerprint("hephaestus/slack-bot-token/v1" + token);
     }
 
     @Override
@@ -37,11 +36,11 @@ public class SlackHeldResources implements HeldResources {
     }
 
     @Override
-    public List<Resource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
+    public List<ProviderResource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
         var slack = (SlackConfig) config;
         if (slack.teamId() == null) return List.of();
         String bot = slack.botUserId() == null ? ANY_BOT : slack.botUserId();
-        List<Resource> held = new ArrayList<>();
+        List<ProviderResource> held = new ArrayList<>();
         held.add(botUser(ORIGIN, slack.teamId(), bot));
         String fingerprint = credential instanceof BearerToken bearer
                 ? tokenFingerprint(bearer.token())
@@ -51,7 +50,7 @@ public class SlackHeldResources implements HeldResources {
     }
 
     @Override
-    public List<Resource> lessExact(Resource resource) {
+    public List<ProviderResource> lessExact(ProviderResource resource) {
         if (resource.type() == ResourceType.BOT_USER && !ANY_BOT.equals(resource.resourceId()))
             return List.of(botUser(resource.origin(), resource.parentId(), ANY_BOT));
         int slash = resource.parentId().indexOf('/');
@@ -62,7 +61,7 @@ public class SlackHeldResources implements HeldResources {
     }
 
     @Override
-    public boolean overlaps(Resource owned, Resource target) {
+    public boolean overlaps(ProviderResource owned, ProviderResource target) {
         if (!owned.origin().equals(target.origin())) return false;
         if (owned.type() == ResourceType.BOT_TOKEN)
             return target.type() == ResourceType.BOT_TOKEN && owned.resourceId().equals(target.resourceId());
@@ -84,7 +83,7 @@ public class SlackHeldResources implements HeldResources {
     /** A token ends only itself. Nothing that Hephaestus stores removes a bot user. */
     @Override
     public Optional<CredentialBundle> removalCredential(
-            Resource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
+            ProviderResource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
         if (target.type() != ResourceType.BOT_TOKEN) return Optional.empty();
         String recorded = ((SlackConfig) config).botTokenFingerprint();
         if (recorded != null && !recorded.equals(target.resourceId())) return Optional.empty();
@@ -93,11 +92,12 @@ public class SlackHeldResources implements HeldResources {
                         && tokenFingerprint(bearer.token()).equals(target.resourceId()));
     }
 
-    private static Resource botUser(String origin, String team, String bot) {
-        return new Resource(IntegrationKind.SLACK, origin, ResourceType.BOT_USER, team, bot, null);
+    private static ProviderResource botUser(String origin, String team, String bot) {
+        return new ProviderResource(IntegrationKind.SLACK, origin, ResourceType.BOT_USER, team, bot, null);
     }
 
-    private static Resource token(String origin, String team, String bot, String fingerprint) {
-        return new Resource(IntegrationKind.SLACK, origin, ResourceType.BOT_TOKEN, team + "/" + bot, fingerprint, null);
+    private static ProviderResource token(String origin, String team, String bot, String fingerprint) {
+        return new ProviderResource(
+                IntegrationKind.SLACK, origin, ResourceType.BOT_TOKEN, team + "/" + bot, fingerprint, null);
     }
 }

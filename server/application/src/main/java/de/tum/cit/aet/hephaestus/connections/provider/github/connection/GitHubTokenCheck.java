@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubClient;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Duration;
@@ -48,15 +49,15 @@ class GitHubTokenCheck implements TokenCheck {
     /** So that a workspace with several hundred repositories gets its answer in that time. */
     static final int READS_AT_ONCE = 8;
 
-    private final GitHubCalls calls;
+    private final GitHubClient calls;
     private final Duration limit;
 
     @Autowired
-    GitHubTokenCheck(GitHubCalls calls) {
+    GitHubTokenCheck(GitHubClient calls) {
         this(calls, LIMIT);
     }
 
-    GitHubTokenCheck(GitHubCalls calls, Duration limit) {
+    GitHubTokenCheck(GitHubClient calls, Duration limit) {
         this.calls = calls;
         this.limit = limit;
     }

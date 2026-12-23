@@ -117,7 +117,7 @@ public class GitHubMilestoneSyncService {
         boolean complete;
         int pagesProcessed;
         try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
             int milestonesReceived = 0;
             int reportedTotalCount = -1;
             String cursor = null;
@@ -135,16 +135,14 @@ public class GitHubMilestoneSyncService {
                     break;
                 }
 
-                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                        client.documentName(GET_MILESTONES_DOCUMENT)
-                                .variable("owner", owner)
-                                .variable("name", name)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                                GET_MILESTONES_DOCUMENT)
+                        .variable("owner", owner)
+                        .variable("name", name)
+                        .variable(
+                                "first",
+                                adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);

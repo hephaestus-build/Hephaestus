@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.CredentialGeneration;
@@ -36,7 +36,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     @Mock
     private CommitAuthorEnrichmentService commits;
 
-    private final SourceAccess credential = new SourceAccess(gitHubApp(1L, 1L), null);
+    private final SourceConnection connection = gitHubApp(1L, 1L);
 
     @Mock
     private GitHubUserProcessor users;
@@ -56,9 +56,9 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     }
 
     private Map<Question, Answer> ask(List<CommitActor> actors) {
-        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
+        when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
                 .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(SHA, actors), null));
-        return provider.answer("o/r", 7L, 9L, credential, Set.of(QUESTION)).answers();
+        return provider.answer("o/r", 7L, 9L, connection, Set.of(QUESTION)).answers();
     }
 
     @Test
@@ -116,10 +116,10 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
 
     @Test
     void shouldGiveNoAnswerWhenGitHubDoesNotReturnTheCommit() {
-        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
+        when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
                 .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), null));
 
-        assertThat(provider.answer("o/r", 7L, 9L, credential, Set.of(QUESTION)).answers())
+        assertThat(provider.answer("o/r", 7L, 9L, connection, Set.of(QUESTION)).answers())
                 .isEmpty();
     }
 
@@ -127,10 +127,10 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     void shouldDeferEveryUnansweredCommitOfAThrottledReadThoughTheQuotaLooksFree() {
         // A secondary limit, or a throttle answered with HTTP 200, while the tracked primary quota still has room.
         Instant deadline = Instant.now().plus(Duration.ofMinutes(3));
-        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
+        when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
                 .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), deadline));
 
-        var batch = provider.answer("o/r", 1L, 9L, credential, Set.of(QUESTION));
+        var batch = provider.answer("o/r", 1L, 9L, connection, Set.of(QUESTION));
         assertThat(batch.answers()).isEmpty();
         assertThat(batch.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L)));
     }
@@ -138,10 +138,10 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     @Test
     void shouldSayThatAnOutageStoppedTheRead() {
         Instant deadline = Instant.now().plus(Duration.ofMinutes(1));
-        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
+        when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
                 .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), deadline, true));
 
-        assertThat(provider.answer("o/r", 1L, 9L, credential, Set.of(QUESTION)).stop())
+        assertThat(provider.answer("o/r", 1L, 9L, connection, Set.of(QUESTION)).stop())
                 .isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L), Pause.Cause.OUTAGE));
     }
 
@@ -153,7 +153,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
         Question committer = new Question(SHA, "committer@example.com");
         Instant deadline = Instant.now().plus(Duration.ofMinutes(3));
         // Under the throttle, the committer's null user is no answer, and the author's account is one.
-        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
+        when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
                 .thenReturn(new CommitAuthorEnrichmentService.CommitActors(
                         Map.of(
                                 SHA,
@@ -162,8 +162,8 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
                                         new CommitActor("committer@example.com", null, false))),
                         deadline));
 
-        var mixed = provider.answer("o/r", 7L, 9L, credential, new LinkedHashSet<>(List.of(QUESTION, committer)));
-        var answered = provider.answer("o/r", 7L, 9L, credential, Set.of(QUESTION));
+        var mixed = provider.answer("o/r", 7L, 9L, connection, new LinkedHashSet<>(List.of(QUESTION, committer)));
+        var answered = provider.answer("o/r", 7L, 9L, connection, Set.of(QUESTION));
         assertThat(mixed.answers()).containsExactlyEntriesOf(Map.of(QUESTION, new Answer.Account(3L, 2L)));
         assertThat(answered.answers()).isEqualTo(mixed.answers());
         assertThat(mixed.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L)));

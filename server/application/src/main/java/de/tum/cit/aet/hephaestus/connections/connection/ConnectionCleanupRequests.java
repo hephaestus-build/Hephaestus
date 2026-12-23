@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanups;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.cleanup.RequestingConnection;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import java.util.List;
 import java.util.Objects;
@@ -36,12 +36,12 @@ class ConnectionCleanupRequests {
     }
 
     void request(Connection connection) {
-        List<Resource> targets = resources.held(connection);
+        List<ProviderResource> targets = resources.held(connection);
         operations.coordinate(targets);
         boolean earlierCallUntracked = !connection.providerOperationWasCaptured()
                 && connection.getState() == ConnectionState.DISCONNECTED
                 && connection.getProviderResourceCleanupRequestedAt() != null;
-        for (Resource target : targets) {
+        for (ProviderResource target : targets) {
             if (heldByLiveConnection(connection.getId(), target)) continue;
             if (earlierCallUntracked) cleanups.requestUntracked(requesting(connection), target);
             else cleanups.request(requesting(connection), target);
@@ -50,7 +50,7 @@ class ConnectionCleanupRequests {
 
     void requestDisplaced(Connection owner, WebhookSet held, WebhookSet next) {
         Set<String> kept = resources.hookResources(owner.getKind(), owner.getConfig(), next).stream()
-                .map(Resource::identity)
+                .map(ProviderResource::identity)
                 .collect(Collectors.toSet());
         resources.hookResources(owner.getKind(), owner.getConfig(), held).stream()
                 .filter(resource -> !kept.contains(resource.identity()))
@@ -61,12 +61,12 @@ class ConnectionCleanupRequests {
      * Skips a resource that an active connection holds, {@code owner} included. There is no {@code owner} when its
      * workspace was removed.
      */
-    void request(@Nullable Connection owner, Resource resource) {
+    void request(@Nullable Connection owner, ProviderResource resource) {
         if (heldByLiveConnection(null, resource)) return;
         cleanups.request(owner == null ? null : requesting(owner), resource);
     }
 
-    private boolean heldByLiveConnection(@Nullable Long removingId, Resource target) {
+    private boolean heldByLiveConnection(@Nullable Long removingId, ProviderResource target) {
         if (target.type().hookTarget().isPresent()) {
             return resources.hookOwners(target).stream()
                     .filter(owner -> owner.getState() == ConnectionState.ACTIVE)

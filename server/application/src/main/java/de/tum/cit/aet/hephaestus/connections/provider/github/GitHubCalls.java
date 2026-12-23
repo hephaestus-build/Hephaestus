@@ -36,11 +36,20 @@ public interface GitHubCalls {
      */
     Access ofWorkspace(long workspaceId, ConnectionFencingToken connection);
 
+    /**
+     * As {@link #ofWorkspace(long, ConnectionFencingToken)}, for the check after a restore. What GitHub says about the
+     * credential is not recorded on the connection.
+     */
+    Access afterRestore(long workspaceId, ConnectionFencingToken connection);
+
     /** The access of an installation of this server's App, whether or not a workspace is connected to it. */
     Access ofInstallation(long installationId);
 
-    /** A token that is no stored credential of a connection. If GitHub refuses it, no connection hears of it. */
-    Access ofToken(String token);
+    /**
+     * The access of the token that the configuration of this server names for public data of GitHub. Empty without one. No
+     * workspace is behind it. If GitHub refuses it, no connection hears of it.
+     */
+    Optional<Access> ofThisServer();
 
     /**
      * What GitHub last said about the workspace's GraphQL calls, with the time until which they wait. Empty when it has

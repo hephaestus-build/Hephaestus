@@ -35,8 +35,9 @@ With one slot, the server takes turns across providers and workspaces. With zero
 | Answer | Cause | Log record |
 | --- | --- | --- |
 | `202` | The inbox stored the delivery. A duplicate, a delivery that no active connection admits, or a message from a Slack channel without consent adds no event. | `Stored <kind> webhook`, or `<kind> webhook added no event`. `Webhook admission refused` gives the reason of a connection, and `Slack channel message not stored` names the workspace of a channel without consent. |
+| `200` without a body | The press of a button in Slack, in each case that otherwise gets `202`. What the person decided is stored before the answer. | As for `202`. |
 | `202` with `status: dropped` | No handler reads the event. The inbox adds no event. | `webhook.unhandled` increases. |
-| `401` with the detail `invalid` | The delivery has no valid signature or token, its Slack or Outline timestamp is too old, or the provider does not use this address. The answer does not say which. | `Webhook rejected for kind=<kind>`, for a missing signature only at the level `DEBUG`. A GitLab webhook that Hephaestus [replaces after an update](./connect-gitlab#after-an-update) counts with `reason=earlier-version`. Otherwise `webhook.rejected` counts `reason=unverified`, but not for a missing signature, an old timestamp or the press of a button in Slack. |
+| `401` with the detail `invalid` | The delivery has no valid signature or token, its Slack or Outline timestamp is too old, or the provider does not use this address. The answer does not say which. | `Webhook rejected for kind=<kind>`, for a missing signature only at the level `DEBUG`. A GitLab webhook that Hephaestus [replaces after an update](./connect-gitlab#after-an-update) counts with `reason=earlier-version`. Otherwise `webhook.rejected` counts `reason=unverified`, but not for a missing signature or an old timestamp. |
 | `500` | The server failed while it checked the signature. This is a fault of the server, not a wrong secret. The inbox adds no event. | An `ERROR` record names the failure, for each provider event as `Signature check failed for kind=<kind>`. `http.server.requests` counts the answer with `status=500`. |
 | `400` with the detail `invalid-json` | The receiver verified the delivery, but the body is not JSON text that the inbox can store. | `Refused webhook body`. `webhook.rejected` counts `reason=invalid-json`. |
 | `503` with the detail `store-failed` | PostgreSQL did not store the delivery in time. | `event.name=webhook.publish.failed`. The message names the exception class. |
@@ -147,7 +148,7 @@ The server exports these meters on its private management listener.
 | `github.webhook.unrecovered` | gauge | GitHub events that failed all six attempts, the last one in the past two hours. | `HephaestusWebhookEventsUnrecovered` |
 
 The events of a suspended workspace are not claimed, but they count in `integration.inbox.oldest.due.seconds`, also after a lock wait.
-If an admin suspends the workspace while a handler starts, the event returns to the queue and waits for the resume.
+If an admin suspends the workspace while a handler runs, the event returns to the queue and waits for the resume.
 A notice that the Slack app was removed is the exception. Hephaestus handles it also while the workspace is suspended, so its lock wait counts as usual.
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
 

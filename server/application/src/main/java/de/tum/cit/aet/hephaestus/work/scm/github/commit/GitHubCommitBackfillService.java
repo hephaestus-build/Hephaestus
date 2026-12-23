@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -13,9 +14,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubGitAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryAvailabilityProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import java.util.EnumMap;
@@ -32,7 +33,7 @@ public class GitHubCommitBackfillService {
 
     private final RepositoryAvailabilityProvider repositoryAvailabilityProvider;
     private final GitRepositoryManager gitRepositoryManager;
-    private final GitHubGitAccess gitAccess;
+    private final GitCredentials credentials;
     private final CommitRepository commitRepository;
     private final CommitDetailsPersister persister;
     private final CommitAuthorResolver authorResolver;
@@ -54,13 +55,12 @@ public class GitHubCommitBackfillService {
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         // The repository row is of github.com, so access to another server cannot fetch it.
-        var access = gitAccess
-                .of(scopeId)
-                .filter(found -> found.reaches(PersonSourceNamespace.GITHUB_DEFAULT_URL))
+        String cloneUrl = GitCloneUrl.require(PersonSourceNamespace.GITHUB_DEFAULT_URL, repository.getNameWithOwner());
+        var credential = credentials
+                .find(scopeId, IntegrationKind.GITHUB, cloneUrl)
                 .orElseThrow(
                         () -> new IllegalStateException("The workspace has no GitHub access for a commit backfill"));
-        gitRepositoryManager.ensureRepository(
-                key, GitCloneUrl.require(access.serverUrl(), repository.getNameWithOwner()), access.token());
+        gitRepositoryManager.ensureRepository(key, cloneUrl, credential);
 
         Long providerId = repository.getProviderId();
         var origin = new CommitDetailsPersister.Origin(
@@ -74,7 +74,8 @@ public class GitHubCommitBackfillService {
         gitRepositoryManager.forEachMissingCommit(
                 key,
                 shas -> commitRepository.findGitDetailsCapturedShas(repoId, shas),
-                info -> outcomes.merge(persister.persist(info, repository, origin), 1, Integer::sum));
+                info -> outcomes.merge(
+                        persister.persist(info, repository, origin, EventAttempt.none()), 1, Integer::sum));
         if (outcomes.getOrDefault(Outcome.FAILED, 0) > 0) {
             throw new IllegalStateException("Commit capture failed for one or more commits");
         }

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.contributors.ContributorDTO;
-import de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties;
 import de.tum.cit.aet.hephaestus.work.contributors.ProjectContributors;
 import java.time.Clock;
 import java.time.Duration;
@@ -42,12 +41,10 @@ public class ContributorService implements ProjectContributors {
     private static final Duration LONGEST = Duration.ofSeconds(30);
 
     private final GitHubCalls calls;
-    private final @Nullable String githubAuthToken;
     private final Clock clock;
 
-    public ContributorService(GitHubCalls calls, ContributorProperties contributorProperties, Clock clock) {
+    public ContributorService(GitHubCalls calls, Clock clock) {
         this.calls = calls;
-        this.githubAuthToken = contributorProperties.authToken();
         this.clock = clock;
     }
 
@@ -60,14 +57,14 @@ public class ContributorService implements ProjectContributors {
     public List<ContributorDTO> getGlobalContributors() {
         log.info("Fetching global contributors from GitHub.");
 
-        if (githubAuthToken == null || githubAuthToken.isBlank()) {
+        var github = calls.ofThisServer();
+        if (github.isEmpty()) {
             log.warn("Contributor endpoint requires hephaestus.contributors.github.auth-token to be configured.");
             return new ArrayList<>();
         }
 
         Map<Long, ContributorDTO> uniqueContributors = new LinkedHashMap<>();
-        collectContributorsForRepository(
-                calls.ofToken(githubAuthToken), "hephaestus-build", "Hephaestus", uniqueContributors);
+        collectContributorsForRepository(github.get(), "hephaestus-build", "Hephaestus", uniqueContributors);
         return sortContributors(uniqueContributors);
     }
 

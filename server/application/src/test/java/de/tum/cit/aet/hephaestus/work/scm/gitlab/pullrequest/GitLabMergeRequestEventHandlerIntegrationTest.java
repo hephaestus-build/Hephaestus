@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -183,9 +183,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private GitLabWebhookContextResolver webhookContextResolver;
-
-    @Autowired
-    private EventPayloadDeserializer inboxMessageDeserializer;
 
     @Autowired
     private PullRequestReviewThreadRepository threadRepository;
@@ -2284,7 +2281,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                             gitLabProperties,
                             projectAdmission,
                             mock(PullRequestRepository.class)),
-                    inboxMessageDeserializer,
                     transactionTemplate);
         }
 
@@ -2322,7 +2318,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                     closingIssues,
                     readinessReader,
                     discussions,
-                    inboxMessageDeserializer,
                     transactionTemplate);
 
             dispatchOnRoute(receiver, aboutAnotherMergeRequest(fixture), Instant.now());
@@ -2685,8 +2680,10 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     private @Nullable ProcessingContext handleOnRoute(GitLabMergeRequestEventDTO event, Instant arrivedAt) {
-        // As dispatchEvent does in production: the stored part runs in one transaction.
-        return onRoute(event, () -> transactionTemplate.execute(status -> handler.handle(event, arrivedAt)));
+        // As in production: the stored part runs in one transaction.
+        return onRoute(
+                event,
+                () -> transactionTemplate.execute(status -> handler.handle(event, arrivedAt, EventAttempt.none())));
     }
 
     private void dispatchOnRoute(GitLabMergeRequestEventDTO event, Instant arrivedAt) {
@@ -2696,7 +2693,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
     private void dispatchOnRoute(
             GitLabMergeRequestEventHandler receiver, GitLabMergeRequestEventDTO event, Instant arrivedAt) {
         onRoute(event, () -> {
-            receiver.dispatchEvent(event, arrivedAt);
+            handle(receiver, event, arrivedAt);
             return null;
         });
     }

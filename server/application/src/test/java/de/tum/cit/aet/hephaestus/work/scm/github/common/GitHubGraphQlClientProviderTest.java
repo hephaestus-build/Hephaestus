@@ -1,58 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.graphql.client.HttpGraphQlClient;
 
 class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     private final GitHubCalls gitHub = mock(GitHubCalls.class);
     private final GitHubGraphQlClientProvider provider = new GitHubGraphQlClientProvider(gitHub);
-
-    @Test
-    void shouldReadForARestoreWithoutTheConnectionSoThatARefusalReachesNoConnection() {
-        var ofToken = mock(HttpGraphQlClient.class);
-        var ofInstallation = mock(HttpGraphQlClient.class);
-        var accessOfToken = accessWith(ofToken);
-        var accessOfInstallation = accessWith(ofInstallation);
-        when(gitHub.ofToken("stored")).thenReturn(accessOfToken);
-        when(gitHub.ofInstallation(7L)).thenReturn(accessOfInstallation);
-
-        assertThat(provider.forRestoreRead(
-                        new SourceAccess(gitHubToken(1L, "https://github.com"), new BearerToken("stored", null))))
-                .isSameAs(ofToken);
-        assertThat(provider.forRestoreRead(new SourceAccess(gitHubApp(1L, 7L), null)))
-                .isSameAs(ofInstallation);
-    }
-
-    @Test
-    void shouldRefuseARestoreReadWithTheCredentialOfAnotherProviderOrWithNone() {
-        var gitLab = new SourceAccess(gitLab(1L, 41L, "https://other.example.test"), new BearerToken("stored", null));
-        var app = new SourceAccess(gitHubApp(1L, null), null);
-
-        assertThatThrownBy(() -> provider.forRestoreRead(gitLab)).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> provider.forRestoreRead(app)).isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(gitHub);
-    }
 
     /** GitHub gives a large installation more than 5000 calls, so an unknown count is that number only before the first answer. */
     @ParameterizedTest
@@ -99,11 +63,5 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     private static Optional<RateLimitSnapshot> count(
             @Nullable Integer limit, @Nullable Integer remaining, @Nullable Instant resetAt) {
         return Optional.of(new RateLimitSnapshot(limit, remaining, resetAt, Instant.now(), null));
-    }
-
-    private static GitHubCalls.Access accessWith(HttpGraphQlClient client) {
-        var access = mock(GitHubCalls.Access.class);
-        when(access.graphQl(any(Duration.class))).thenReturn(client);
-        return access;
     }
 }

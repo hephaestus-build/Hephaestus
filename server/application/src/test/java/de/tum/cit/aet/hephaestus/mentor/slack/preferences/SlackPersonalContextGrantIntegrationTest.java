@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
@@ -475,7 +476,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 .thenReturn(new SlackOAuthClient.TokenCheck(SlackTokenAnswer.ENDED, "account_inactive"));
 
         new IntegrationDispatchScope(workspace.getId()).call(() -> {
-            botTokenRevocation.onUninstall(team, "app_uninstalled", "EvGrant" + connection);
+            botTokenRevocation.onUninstall(team, "app_uninstalled", "EvGrant" + connection, EventAttempt.none());
             return null;
         });
         reset(slackOAuthClient);

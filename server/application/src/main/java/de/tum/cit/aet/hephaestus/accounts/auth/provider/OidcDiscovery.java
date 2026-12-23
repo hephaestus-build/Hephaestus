@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.web.reactive.function.client.WebClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -41,12 +42,14 @@ public class OidcDiscovery {
     public record Result(@Nullable Endpoints endpoints, String reason) {}
 
     private final ScmServerEndpointPolicy egress;
+    private final WebClient http;
     private final ObjectMapper objectMapper;
     private final AsyncCache<String, Result> results =
             Caffeine.newBuilder().expireAfterWrite(REMEMBER).maximumSize(64).buildAsync();
 
-    public OidcDiscovery(ScmServerEndpointPolicy egress, ObjectMapper objectMapper) {
+    public OidcDiscovery(ScmServerEndpointPolicy egress, WebClient.Builder clients, ObjectMapper objectMapper) {
         this.egress = egress;
+        this.http = clients.clone().clientConnector(egress.connector()).build();
         this.objectMapper = objectMapper;
     }
 
@@ -78,9 +81,7 @@ public class OidcDiscovery {
     private Result fetch(String issuer) {
         try {
             validateIssuer(issuer);
-            String origin = ScmOrigin.of(issuer).orElseThrow();
-            String body = egress.clientFor(origin)
-                    .get()
+            String body = http.get()
                     // Discovery § 4: the path is appended to the issuer without its trailing slash.
                     .uri(URI.create(issuer.replaceAll("/+$", "") + "/.well-known/openid-configuration"))
                     .retrieve()

@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -32,6 +35,17 @@ public final class OutlineClientFixture {
     /** What Work reads with: the real key and grant handling in front of {@code client}. */
     public static OutlineContentClient content(OutlineConnectionResolver connections, OutlineApiClient client) {
         return new GrantedOutlineContent(connections, connections, client, limits(Clock.systemUTC()));
+    }
+
+    /** The active connection that this grant names. */
+    public static StoredConnection connection(Grant grant) {
+        return new StoredConnection(
+                grant.workspaceId(),
+                grant.connection(),
+                true,
+                new OutlineConfig(grant.serverUrl(), grant.teamId()),
+                true,
+                null);
     }
 
     static WebClientResponseException.TooManyRequests refusal(String retryAfter, String limit) {

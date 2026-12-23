@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIden
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationWrites.Source;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMembershipUnavailableException;
@@ -98,14 +99,16 @@ public class SlackConversationService {
         this.timeline = timeline;
     }
 
-    /**
-     * A message the developer wrote in the DM.
-     *
-     * @param threadTs the Slack thread's parent {@code ts}; equal to {@code messageTs} for a top-level message
-     */
+    /** @param threadTs the Slack thread's parent {@code ts}; equal to {@code ts} for a top-level message */
+    public record DirectMessage(String text, String ts, String threadTs) {}
+
+    /** A message the developer wrote in the DM. */
     public void handleDm(
-            String teamId, String channelId, String slackUserId, String text, String messageTs, String threadTs) {
-        if (text.isBlank() || slackUserId.isBlank() || DeliveryInbox.current().completed(SUBMISSION_RECEIPT)) {
+            String teamId, String channelId, String slackUserId, DirectMessage message, EventAttempt attempt) {
+        String text = message.text();
+        String messageTs = message.ts();
+        String threadTs = message.threadTs();
+        if (text.isBlank() || slackUserId.isBlank() || attempt.completed(SUBMISSION_RECEIPT)) {
             return;
         }
         Optional<Source> connected = writes.source(teamId);
@@ -115,17 +118,27 @@ public class SlackConversationService {
         }
         Source source = connected.get();
         long workspaceId = source.workspaceId();
-        if (writes.predatesConnection(workspaceId, messageTs)) return;
+        if (isForEarlierConnection(source, messageTs)) return;
         String replyTs = threadTs.equals(messageTs) ? null : threadTs;
         SlackConversationInputGuard.Verdict verdict = inputGuard.decide(text);
         if (!verdict.allowsConversationTurn()) {
             if (verdict.responseText() != null && !verdict.responseText().isBlank()) {
-                reply(source, teamId, slackUserId, channelId, replyTs, messageTs, verdict.responseText(), false, null);
+                reply(
+                        source,
+                        teamId,
+                        slackUserId,
+                        channelId,
+                        replyTs,
+                        messageTs,
+                        verdict.responseText(),
+                        false,
+                        null,
+                        attempt);
             }
             log.info("Slack DM diverted by input guard: workspace={} action={}", workspaceId, verdict.action());
             return;
         }
-        if (!checkMembership(source, teamId, channelId, slackUserId)) {
+        if (!checkMembership(source, teamId, channelId, slackUserId, attempt)) {
             return;
         }
         if (!conversationReadinessQuery.isReady(workspaceId)) {
@@ -138,12 +151,13 @@ public class SlackConversationService {
                     messageTs,
                     ConversationRefusal.UNAVAILABLE.userMessage(),
                     false,
-                    null);
+                    null,
+                    attempt);
             return;
         }
         Optional<Long> account = identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId);
         if (account.isEmpty()) {
-            reply(source, teamId, slackUserId, channelId, replyTs, messageTs, NOT_LINKED, true, null);
+            reply(source, teamId, slackUserId, channelId, replyTs, messageTs, NOT_LINKED, true, null, attempt);
             return;
         }
         long accountId = account.get();
@@ -158,12 +172,13 @@ public class SlackConversationService {
                     messageTs,
                     refusal.get().userMessage(),
                     false,
-                    accountId);
+                    accountId,
+                    attempt);
             return;
         }
         try {
             writes.write(source, () -> {
-                if (!DeliveryInbox.current().claim(SUBMISSION_RECEIPT)) return false;
+                if (!attempt.claim(SUBMISSION_RECEIPT)) return false;
                 UUID conversationId = replyTs == null
                         ? topLevel(workspaceId, accountId, teamId, slackUserId, channelId)
                         : thread(workspaceId, accountId, teamId, slackUserId, channelId, replyTs);
@@ -194,7 +209,8 @@ public class SlackConversationService {
                     messageTs,
                     rejected.reason().userMessage(),
                     false,
-                    accountId);
+                    accountId,
+                    attempt);
         }
     }
 
@@ -223,18 +239,35 @@ public class SlackConversationService {
      * fixed support reply. The reply is stored under the time of the edit, so another notice to the same message, such
      * as the one to link an account, does not replace it.
      */
-    public void supportAfterEdit(String teamId, String channelId, String slackUserId, String editedTs, String text) {
+    public void supportAfterEdit(
+            String teamId, String channelId, String slackUserId, String editedTs, String text, EventAttempt attempt) {
         if (slackUserId.isBlank() || text.isBlank()) return;
         writes.source(teamId)
-                .filter(source -> !writes.predatesConnection(source.workspaceId(), editedTs))
                 .ifPresent(source -> inputGuard
                         .supportReply(text)
-                        .ifPresent(support ->
-                                reply(source, teamId, slackUserId, channelId, null, editedTs, support, false, null)));
+                        .filter(support -> !isForEarlierConnection(source, editedTs))
+                        .ifPresent(support -> reply(
+                                source,
+                                teamId,
+                                slackUserId,
+                                channelId,
+                                null,
+                                editedTs,
+                                support,
+                                false,
+                                null,
+                                attempt)));
+    }
+
+    private boolean isForEarlierConnection(Source source, String ts) {
+        if (!writes.predatesConnection(source.workspaceId(), ts)) return false;
+        EarlierConnection.logNotAnswered(source.workspaceId());
+        return true;
     }
 
     /** The developer edited a DM: the ledger keeps the new text and marks it edited. */
-    public void handleEdit(String teamId, String channelId, String slackUserId, String messageTs, String text) {
+    public void handleEdit(
+            String teamId, String channelId, String slackUserId, String messageTs, String text, EventAttempt attempt) {
         if (slackUserId.isBlank() || text.isBlank()) return;
         originalMessage(teamId, channelId, messageTs).ifPresent(found -> {
             ConversationEntry entry = found.entry();
@@ -247,7 +280,7 @@ public class SlackConversationService {
                             .findMainBySlack(found.workspaceId(), entry.getAccountId(), teamId, slackUserId, channelId)
                             .isPresent()) {
                 writes.changeStored(found.workspaceId(), teamId, () -> {
-                    if (DeliveryInbox.current().claim("slack.conversation.edit")) {
+                    if (attempt.claim("slack.conversation.edit")) {
                         entries.editSlackMessage(found.workspaceId(), entry.getConversationId(), messageTs, text);
                     }
                 });
@@ -256,14 +289,15 @@ public class SlackConversationService {
     }
 
     /** The developer deleted a DM: the ledger erases it and stops Hephaestus's work on it. */
-    public void handleDelete(String teamId, String channelId, String slackUserId, String deletedTs) {
+    public void handleDelete(
+            String teamId, String channelId, String slackUserId, String deletedTs, EventAttempt attempt) {
         // The signed deletion identifies the original message even when Slack omits the author or the DM was rebound.
         originalMessage(teamId, channelId, deletedTs)
                 .filter(found -> slackUserId.isBlank()
                         || !conversations.hasConflictingSlackSender(
                                 found.workspaceId(), teamId, channelId, slackUserId))
                 .ifPresent(found -> writes.changeStored(found.workspaceId(), teamId, () -> {
-                    if (DeliveryInbox.current().claim("slack.conversation.delete")) {
+                    if (attempt.claim("slack.conversation.delete")) {
                         entries.deleteMessage(found.workspaceId(), found.entry().getId());
                     }
                 }));
@@ -317,28 +351,34 @@ public class SlackConversationService {
         return "slack:" + teamId + ":" + channelId + ":" + messageTs;
     }
 
-    private boolean checkMembership(Source source, String teamId, String channelId, String slackUserId) {
+    private boolean checkMembership(
+            Source source, String teamId, String channelId, String slackUserId, EventAttempt attempt) {
         try {
             if (slack.isCurrentFullMember(source.workspaceId(), teamId, slackUserId)) return true;
         } catch (SlackMembershipUnavailableException unavailable) {
-            if (DeliveryInbox.current().isLastCountedAttempt() && !TransientFailures.isTransient(unavailable)) {
+            if (attempt.isLastCounted() && !TransientFailures.isTransient(unavailable)) {
                 // Keep submission open so an operator can replay the question after the connection is fixed.
-                refuseMembership(source, channelId, slackUserId, SLACK_MEMBERSHIP_UNAVAILABLE, false);
+                refuseMembership(source, channelId, slackUserId, SLACK_MEMBERSHIP_UNAVAILABLE, false, attempt);
             }
             throw unavailable;
         }
-        refuseMembership(source, channelId, slackUserId, SLACK_MEMBERSHIP_REQUIRED, true);
+        refuseMembership(source, channelId, slackUserId, SLACK_MEMBERSHIP_REQUIRED, true, attempt);
         return false;
     }
 
     private void refuseMembership(
-            Source source, String channelId, String slackUserId, String text, boolean closesSubmission) {
+            Source source,
+            String channelId,
+            String slackUserId,
+            String text,
+            boolean closesSubmission,
+            EventAttempt attempt) {
         long workspaceId = source.workspaceId();
         // Slack's ephemeral replies have no readback. Commit the receipt before sending, so a replay never repeats it.
         boolean claimed = writes.write(
                 source,
-                () -> (!closesSubmission || DeliveryInbox.current().claim(SUBMISSION_RECEIPT))
-                        && DeliveryInbox.current().claim(MEMBERSHIP_REPLY_RECEIPT));
+                () -> (!closesSubmission || attempt.claim(SUBMISSION_RECEIPT))
+                        && attempt.claim(MEMBERSHIP_REPLY_RECEIPT));
         if (!claimed) return;
         try {
             interactiveReplies.sendEphemeralForWorkspace(workspaceId, channelId, slackUserId, List.of(), text);
@@ -356,9 +396,10 @@ public class SlackConversationService {
             String messageTs,
             String text,
             boolean linkAccount,
-            @Nullable Long accountId) {
+            @Nullable Long accountId,
+            EventAttempt attempt) {
         writes.write(source, () -> {
-            if (!DeliveryInbox.current().claim(SUBMISSION_RECEIPT)) return false;
+            if (!attempt.claim(SUBMISSION_RECEIPT)) return false;
             notices.reply(
                     source.workspaceId(),
                     teamId,

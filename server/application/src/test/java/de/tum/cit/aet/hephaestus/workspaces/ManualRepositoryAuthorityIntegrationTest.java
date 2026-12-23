@@ -4,8 +4,9 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -26,8 +28,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -133,7 +135,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     private CredentialBundleConverter credentialConverter;
 
     @MockitoBean
-    private GitLabCalls gitlab;
+    private GitLabClient gitlab;
 
     @Autowired
     private SourceCredentials sourceCredentials;
@@ -194,7 +196,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 new RepositoryMonitoringChangedEvent(authorized.getId(), List.of(shared.getId()))));
         assertThat(directoryText(authorized)).contains(ISSUE_TITLE, PULL_TITLE);
         // B's own token: GitHub resolves no such repository for it, whatever it is asked about this path.
-        when(gitHubClients.withToken(tokenOf(refused))).thenReturn(answering("""
+        when(gitHubClients.forConnection(eq(refused.getId()), eq(stored(refused)), any()))
+                .thenReturn(answering("""
                 {"data":null,"errors":[{"type":"NOT_FOUND","path":["repository"],
                   "message":"Could not resolve to a Repository with the name '%s'."}]}
                 """.formatted(path)));
@@ -220,7 +223,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
         // GitHub names the repository, at the mirror's id, to this workspace's own token.
-        when(gitHubClients.withToken(tokenOf(confirmed))).thenReturn(answering(gitHubRepository(9201L, path)));
+        when(gitHubClients.forConnection(eq(confirmed.getId()), eq(stored(confirmed)), any()))
+                .thenReturn(answering(gitHubRepository(9201L, path)));
 
         monitorService.addRepositoryToMonitor(confirmed.getWorkspaceSlug(), path);
 
@@ -249,9 +253,9 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 catchThrowable(() -> monitorService.addRepositoryToMonitor(onServer.getWorkspaceSlug(), path));
 
         assertThat(refusal).isInstanceOf(RepositoryOriginNotSupportedException.class);
-        // Nothing reached GitHub's client: neither the scoped client nor one built from the stored token.
-        verify(gitHubClients, never()).forScope(anyLong());
-        verify(gitHubClients, never()).withToken(anyString());
+        // Nothing reached GitHub's client: neither for the scope nor for its connection.
+        verify(gitHubClients, never()).forScope(anyLong(), any());
+        verify(gitHubClients, never()).forConnection(anyLong(), any(), any());
         assertThat(monitors.findByWorkspaceIdAndNameWithOwner(onServer.getId(), path))
                 .isEmpty();
         assertThat(items.findSource(onServer.getId(), "scm.repository", mirrored.getId()))
@@ -305,7 +309,9 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         };
         // Only a request with this connection's stored token, to its stored server, is answered.
         if (gitLab) answerGitLab(own, source.getServerUrl(), held);
-        else when(gitHubClients.withToken(tokenOf(own))).thenReturn(gitHubClient(held));
+        else
+            when(gitHubClients.forConnection(eq(own.getId()), eq(stored(own)), any()))
+                    .thenReturn(gitHubClient(held));
 
         try (var threads = Executors.newSingleThreadExecutor()) {
             Future<?> add = threads.submit(() -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), path));
@@ -347,8 +353,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                     // The provider was asked once, for the connection as it was before the change.
                     assertThat(requests).hasValue(1);
                     if (!gitLab) {
-                        verify(gitHubClients, times(1)).withToken(anyString());
-                        verify(gitHubClients, never()).forScope(anyLong());
+                        verify(gitHubClients, times(1)).forConnection(anyLong(), any(), any());
+                        verify(gitHubClients, never()).forScope(anyLong(), any());
                     }
                 } else {
                     assertSoftly(softly -> {
@@ -372,6 +378,14 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     /** The synthetic token stored with the workspace's connection; no real credential is read anywhere here. */
     private static String tokenOf(Workspace workspace) {
         return "synthetic-token-" + workspace.getWorkspaceSlug();
+    }
+
+    /** The connection as it is now, which a later change of it no longer matches. */
+    private ConnectionFencingToken stored(Workspace workspace) {
+        return connections
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow()
+                .fencingToken();
     }
 
     /** Disconnects the connection and connects it again on its own row, with the same token. */

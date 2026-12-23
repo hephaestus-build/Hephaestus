@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
@@ -9,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
+import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -20,6 +23,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -65,6 +69,23 @@ public abstract class BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder sharedEventRecorder;
+
+    @Autowired
+    private TransactionTemplate eventTransactions;
+
+    /** Handles {@code payload} as the first attempt of an event that arrived now. No event is stored. */
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload) {
+        handle(handler, payload, Instant.now());
+    }
+
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        handler.handle(payload, TestEventAttempt.receivedAt(receivedAt, eventTransactions));
+    }
+
+    /** Handles {@code event} as its first attempt, but does not store it. */
+    protected void handle(ProviderEventHandler<?> handler, ProviderEvent event) {
+        TestEventAttempt.handle(handler, event, eventTransactions);
+    }
 
     @BeforeEach
     void forgetEarlierAuditedRequests() {

@@ -11,9 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
@@ -270,10 +269,9 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
     private CommitIdentityResolutionJob job() {
         var scopes = mock(RepositoryScopeProvider.class);
         when(scopes.getActiveScopesForRepository(anyLong(), anyLong())).thenReturn(List.of(1L));
-        var credentials = mock(SourceCredentials.class);
-        when(credentials.withToken(1L))
-                .thenReturn(Optional.of(new SourceAccess(
-                        gitHubToken(1L, serverUrl), new BearerToken("synthetic-correction-test-token", null))));
+        var connections = mock(SourceConnections.class);
+        when(connections.findForRequests(1L)).thenReturn(Optional.of(gitHubToken(1L, serverUrl)));
+        when(connections.hasToken(1L, IntegrationKind.GITHUB)).thenReturn(true);
         CommitIdentityProvider provider = new CommitIdentityProvider() {
             @Override
             public IntegrationKind kind() {
@@ -282,7 +280,7 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
 
             @Override
             public Batch answer(
-                    String name, long provider, long scope, SourceAccess credential, Set<Question> questions) {
+                    String name, long provider, long scope, SourceConnection connection, Set<Question> questions) {
                 Map<Question, Answer> answers = new HashMap<>();
                 questions.forEach(question -> answers.put(question, new Answer.Account(correct, 2)));
                 return new Batch(answers, null);
@@ -295,7 +293,7 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
                 new CommitIdentityResolutionProperties(true, 1),
                 List.of(provider),
                 scopes,
-                credentials,
+                connections,
                 new SimpleMeterRegistry());
     }
 

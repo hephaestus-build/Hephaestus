@@ -37,6 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Two servers with different handlers work on one inbox: each committed step happens once, no server asks the provider
@@ -95,7 +96,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     }
 
     /** For each step: ask the provider, then write once in the transaction that claims the step. */
-    private class StepHandler implements ProviderEventHandler {
+    private class StepHandler implements ProviderEventHandler<JsonNode> {
         private final EventTypeKey key;
         private final Provider provider;
 
@@ -109,20 +110,24 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
             return key;
         }
 
+        @Override
+        public Class<JsonNode> payloadType() {
+            return JsonNode.class;
+        }
+
         /** Runs after {@code committed} steps, between the answer of the provider and the next write. */
         void beforeWrite(int committed) {}
 
         @Override
-        public void onMessage(ProviderEvent event) {
-            var inbox = DeliveryInbox.current();
+        public void handle(JsonNode payload, EventAttempt attempt) {
             for (int i = 0; i < STEPS; i++) {
                 String step = "step." + i;
                 String mark = Integer.toString(i);
-                if (inbox.completed(step)) continue;
+                if (attempt.completed(step)) continue;
                 provider.call();
                 beforeWrite(i);
                 transactions.executeWithoutResult(status -> {
-                    if (inbox.claim(step)) {
+                    if (attempt.claim(step)) {
                         jdbc.update(
                                 "UPDATE workspace SET display_name = display_name || ? WHERE id = ?", mark, workspace);
                     }
@@ -160,7 +165,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private InboxServer server(ProviderEventConsumerProperties properties, ProviderEventHandler... handlers) {
+    private InboxServer server(ProviderEventConsumerProperties properties, ProviderEventHandler<?>... handlers) {
         return new InboxServer(context, properties, List.of(), handlers);
     }
 
@@ -267,7 +272,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Holds its slot for a fixed time. Both servers count in one order which event starts when. */
-    private static final class SlowHandler implements ProviderEventHandler {
+    private static final class SlowHandler implements ProviderEventHandler<JsonNode> {
         private static final Duration WORK = Duration.ofMillis(50);
 
         private record Start(int order, long nanos) {}
@@ -287,9 +292,14 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         }
 
         @Override
-        public void onMessage(ProviderEvent event) {
+        public Class<JsonNode> payloadType() {
+            return JsonNode.class;
+        }
+
+        @Override
+        public void handle(JsonNode payload, EventAttempt attempt) {
             int order = starts.incrementAndGet();
-            String delivery = new String(event.payload(), StandardCharsets.UTF_8);
+            String delivery = payload.asString("");
             if (delivery.startsWith("quiet")) quiet.put(delivery, new Start(order, System.nanoTime()));
             try {
                 Thread.sleep(WORK); // NOPMD - the handler keeps its slot for this time, by design
@@ -356,7 +366,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                                             false,
                                             Map.of(GitHubSubjectKeyDeriver.INSTALLATION_ID, installation)),
                                     delivery,
-                                    delivery.getBytes(StandardCharsets.UTF_8)))
+                                    ("\"" + delivery + "\"").getBytes(StandardCharsets.UTF_8)))
                             .isEqualTo(new Stored(1));
                     receipts.add(System.nanoTime() - start);
                     arrived.put(delivery, new SlowHandler.Start(starts.get(), start));

@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -199,7 +199,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         workspaceService.renameSlug(workspace.getId(), "install-alpha-renamed");
 
         Workspace created = installationReported(
-                999L, installationAccount.getNativeId(), "install-alpha", InstallationListener.AccountType.USER, null);
+                999L, installationAccount.getNativeId(), "install-alpha", WorkspaceSetup.AccountType.USER, null);
 
         assertThat(created).as("workspace should be created with fallback slug").isNotNull();
         assertThat(created.getWorkspaceSlug()).isNotEqualTo("install-alpha");
@@ -225,7 +225,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         workspaceRepository.saveAndFlush(existing);
 
         Workspace linked =
-                installationReported(1111L, 1112L, "collision", InstallationListener.AccountType.ORGANIZATION, null);
+                installationReported(1111L, 1112L, "collision", WorkspaceSetup.AccountType.ORGANIZATION, null);
 
         assertThat(linked).isNotNull();
         assertThat(linked.getId()).isEqualTo(existing.getId());

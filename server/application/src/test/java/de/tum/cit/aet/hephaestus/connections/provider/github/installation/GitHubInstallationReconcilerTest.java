@@ -11,8 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding.Reported;
@@ -31,11 +31,11 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
-/** An activated connection starts its first sync by itself, so nothing here requests one. */
+/** A connection that becomes active or resumes starts its sync by itself, so nothing here requests one. */
 class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     private static final InstallationData INSTALLATION =
@@ -51,19 +51,18 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     private WorkspaceService workspaceService;
 
     @Test
-    void shouldReleaseThePauseAndRequestNoSyncWhenTheInstallationIsActive() {
-        reported(new Reported(false, 11L, true));
+    void shouldReleaseThePauseWhenTheInstallationIsActive() {
+        reported(new Reported(false, 11L));
 
         start("null");
 
         verify(binding).reportSuspension(5001L, false);
-        verify(binding, never()).requestSync(anyLong());
         verify(workspaceService).updateAccountLogin(11L, "acme");
     }
 
     @Test
     void shouldReleaseThePauseWhenTheInstallationIsBoundToNoWorkspace() {
-        reported(new Reported(false, null, false));
+        reported(new Reported(false, null));
 
         start("null");
 
@@ -73,7 +72,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldKeepThePauseWhenGitHubSuspendsTheInstallationDuringTheBind() {
-        reported(new Reported(false, 11L, true));
+        reported(new Reported(false, 11L));
         when(appTokens.isInstallationMarkedSuspended(5001L)).thenReturn(true);
 
         start("null");
@@ -102,7 +101,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldChangeNothingWhenTheOrganizationIsFiltered() {
-        reported(new Reported(true, null, false));
+        reported(new Reported(true, null));
 
         start("null");
 
@@ -114,7 +113,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     void shouldBindTheNextInstallationWhenOneFails() {
         when(binding.report(any(), any()))
                 .thenThrow(new IllegalStateException("fixture"))
-                .thenReturn(new Reported(false, 12L, true));
+                .thenReturn(new Reported(false, 12L));
 
         start("null", "null");
 
@@ -123,7 +122,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheInstallationsOfEveryPage() {
-        when(binding.report(any(), any())).thenReturn(new Reported(false, 11L, false));
+        when(binding.report(any(), any())).thenReturn(new Reported(false, 11L));
 
         start(github(installations(101), null));
 
@@ -157,7 +156,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
                 Stream.of(suspendedAt).map(value -> installation(5001L, value)).toList(), null));
     }
 
-    private void start(WebClient.Builder github) {
+    private void start(ExchangeFilterFunction github) {
         new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
                 .reconcile();
     }
@@ -176,8 +175,8 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     }
 
     /** GitHub lists the installations in pages, 30 for each page unless the request asks for more, and at most 100. */
-    private static WebClient.Builder github(List<String> installations, @Nullable Integer failingPage) {
-        return WebClient.builder().exchangeFunction(request -> {
+    private static ExchangeFilterFunction github(List<String> installations, @Nullable Integer failingPage) {
+        return (request, _) -> {
             if (!request.url().getPath().endsWith("/installations"))
                 return json("{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}");
             var query = UriComponentsBuilder.fromUri(request.url()).build().getQueryParams();
@@ -192,7 +191,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
                     .skip((page - 1L) * size)
                     .limit(size)
                     .collect(Collectors.joining(",", "[", "]")));
-        });
+        };
     }
 
     private static Mono<ClientResponse> json(String body) {

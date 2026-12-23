@@ -106,7 +106,7 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
     @ParameterizedTest
     @ValueSource(strings = {"blocked_by_added", "blocking_added"})
     void shouldRecordTheBlockerWhenEitherSideReportsIt(String action) throws IOException {
-        handler.handleEvent(load(action));
+        handle(handler, load(action));
 
         assertThat(blockerNumbers()).containsExactly(BLOCKING_NUMBER);
     }
@@ -114,8 +114,8 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
     @ParameterizedTest
     @CsvSource({"blocked_by_added, blocked_by_removed", "blocking_added, blocking_removed"})
     void shouldRemoveTheBlockerWhenEitherSideReportsItsRemoval(String added, String removed) throws IOException {
-        handler.handleEvent(load(added));
-        handler.handleEvent(load(removed));
+        handle(handler, load(added));
+        handle(handler, load(removed));
 
         assertThat(blockerNumbers()).isEmpty();
     }
@@ -127,7 +127,7 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
                 .put("id", 1L)
                 .put("full_name", "HephaestusTest/Unsynchronized");
 
-        handler.handleEvent(objectMapper.treeToValue(payload, GitHubIssueDependenciesEventDTO.class));
+        handle(handler, objectMapper.treeToValue(payload, GitHubIssueDependenciesEventDTO.class));
 
         assertThat(issueRepository.findByRepositoryIdAndNumber(repository.getId(), BLOCKING_NUMBER))
                 .isEmpty();

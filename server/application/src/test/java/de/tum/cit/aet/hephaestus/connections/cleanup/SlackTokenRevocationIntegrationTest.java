@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupServices;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
@@ -90,7 +90,7 @@ class SlackTokenRevocationIntegrationTest extends AbstractWorkspaceIntegrationTe
         when(client.botIdentity(token)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
         UUID operationId = Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
             var row = rows.save(new ProviderResourceOperation(
-                    new ProviderResourceAdapter.Resource(
+                    new ProviderResource(
                             IntegrationKind.SLACK,
                             "https://slack.com",
                             ResourceType.BOT_TOKEN,

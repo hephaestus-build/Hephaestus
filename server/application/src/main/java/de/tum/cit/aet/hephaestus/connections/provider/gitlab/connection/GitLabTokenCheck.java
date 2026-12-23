@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService.GitLabProjectItem;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService.GitLabTokenResponse;
@@ -54,7 +55,7 @@ public class GitLabTokenCheck implements TokenCheck {
     private static final ParameterizedTypeReference<List<GitLabProjectItem>> PROJECTS =
             new ParameterizedTypeReference<>() {};
 
-    private final GitLabCalls gitlab;
+    private final GitLabClient gitlab;
 
     @Override
     public IntegrationKind kind() {

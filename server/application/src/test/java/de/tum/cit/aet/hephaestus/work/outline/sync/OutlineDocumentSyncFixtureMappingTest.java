@@ -12,15 +12,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
@@ -30,7 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineResp
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -91,7 +88,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
             OutlineClientConfig.tolerantMapper(JsonMapper.builder().build());
 
     @Mock
-    private ConnectionRepository connections;
+    private StoredConnectionQuery connections;
 
     @Mock
     private CredentialReader credentials;
@@ -108,9 +105,6 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     @Mock
     private OutlineCollectionRepository collectionRepository;
 
-    @Mock
-    private Connection connection;
-
     private OutlineCollection collection;
 
     private OutlineDocumentSyncService service() {
@@ -123,7 +117,6 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 .thenReturn(Optional.of(1L));
         var access = new OutlineConnectionResolver(
                 connections,
-                mock(ConnectionWebhooks.class),
                 credentials,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 WorkspaceSummaryFixtures.active(WORKSPACE),
@@ -148,21 +141,16 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        lenient().when(connection.getState()).thenReturn(ConnectionState.ACTIVE);
-        lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
-        lenient().when(connection.getId()).thenReturn(CONNECTION);
-        lenient().when(connection.fencingToken()).thenReturn(REF.connection());
         lenient().when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(true);
         lenient().when(locks.share(WORKSPACE, REF.connection())).thenReturn(true);
         lenient()
                 .when(locks.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new LockedConnection(REF.connection(), 1L)));
-        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL, null));
 
         lenient()
-                .when(connections.findConnected(WORKSPACE, IntegrationKind.OUTLINE))
-                .thenReturn(List.of(connection));
-        lenient().when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken("token", null)));
+                .when(connections.findActive(WORKSPACE, IntegrationKind.OUTLINE))
+                .thenReturn(Optional.of(OutlineClientFixture.connection(REF)));
+        lenient().when(credentials.findBearerToken(any())).thenReturn(Optional.of(new BearerToken("token", null)));
         lenient()
                 .when(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION))
                 .thenReturn(List.of());
@@ -225,7 +213,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_mapsTheRealParentDocument_slugTimestampsAndAuthor() {
-        service().syncWorkspace(REF);
+        service().syncWorkspace(REF, EventAttempt.none());
 
         OutlineDocument parent = savedDocument(PARENT_DOC_ID);
         assertThat(parent.getCollectionId()).isEqualTo(COLLECTION_ID);
@@ -245,7 +233,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_mapsTheRealNestedChildDocument_parentIdAndSlugFromTheRealTree() {
-        service().syncWorkspace(REF);
+        service().syncWorkspace(REF, EventAttempt.none());
 
         OutlineDocument child = savedDocument(CHILD_DOC_ID);
         assertThat(child.getTitle()).isEqualTo("Fixture Capture Child 2");
@@ -259,7 +247,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_refreshesTheCollectionCatalogFieldsFromTheRealCollectionsListFixture() {
-        service().syncWorkspace(REF);
+        service().syncWorkspace(REF, EventAttempt.none());
 
         assertThat(collection.getName()).isEqualTo("Engineering Docs");
         assertThat(collection.getUrlId()).isEqualTo("j4Gxqv1NCn");

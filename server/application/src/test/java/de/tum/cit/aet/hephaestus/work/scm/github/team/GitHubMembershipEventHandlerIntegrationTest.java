@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -15,8 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -42,12 +46,16 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -80,10 +88,16 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderLookup identityProviders;
 
     @Autowired
-    private ScopeIdResolver scopeIdResolver;
+    private ApplicationContext context;
 
     @Autowired
-    private EventPayloadDeserializer deserializer;
+    private ConnectionRepository connections;
+
+    @Autowired
+    private SourceWrites sourceWrites;
+
+    @Autowired
+    private ScopeIdResolver scopeIdResolver;
 
     @Autowired
     private TeamRepository teamRepository;
@@ -142,18 +156,20 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private GitHubMembershipEventHandler handler(SourceWrites sourceWrites) {
+        return handler(sourceWrites, scopeIdResolver);
+    }
+
+    private GitHubMembershipEventHandler handler(SourceWrites sourceWrites, ScopeIdResolver scopes) {
         return new GitHubMembershipEventHandler(
                 userProcessor,
                 erased,
                 identityProviders,
                 teamRepository,
                 teamMembershipRepository,
-                scopeIdResolver,
+                scopes,
                 accessReader,
                 new GitHubReaderRemovals(readers, repositories, providerLookup, observations),
-                sourceWrites,
-                deserializer,
-                transactionTemplate);
+                sourceWrites);
     }
 
     private void setupTestData() {
@@ -207,7 +223,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         GitHubMembershipEventDTO event = loadPayload("membership.added");
         createTestTeam(required(event.team().id()), event.team().name());
 
-        handler.dispatchEvent(event);
+        handle(handler, event);
 
         // Then - handler processes without error
         assertThat(event.action()).isEqualTo("added");
@@ -230,7 +246,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
             userRepository.save(member);
         }
 
-        handler.dispatchEvent(event);
+        handle(handler, event);
 
         // Then - handler processes without error
         assertThat(event.action()).isEqualTo("removed");
@@ -242,9 +258,48 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         createTestTeam(
                 required(required(added.team()).id()), required(added.team()).name());
 
-        handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate)).dispatchEvent(added);
+        var ended = handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate));
+
+        // The inbox delivers the event again, to the connection of then.
+        assertThatThrownBy(() -> handle(ended, added)).isInstanceOf(ConnectionEndedException.class);
 
         assertNoMemberIsStored(added);
+    }
+
+    /** The role is lower than the stored one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreTheLowerTeamRoleAfterTheResumeWhenTheWorkspaceIsSuspendedMeanwhile(boolean inStep)
+            throws Exception {
+        GitHubMembershipEventDTO added = loadPayload("membership.added");
+        createTestTeam(
+                required(required(added.team()).id()), required(added.team()).name());
+        githubReportsTeamRole("maintainer");
+        handle(handler, added);
+        Workspace workspace =
+                workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        githubReportsTeamRole("member");
+        var delivery = new InterruptedDelivery(context, required(workspace.getId()));
+        var suspended = inStep
+                ? handler(delivery.suspendingInTheStep())
+                : handler(sourceWrites, delivery.suspendingBeforeTheRead());
+
+        assertThat(delivery.handle(
+                        suspended,
+                        "github.HephaestusTest.?.membership",
+                        new ClassPathResource("github/membership.added.json").getContentAsByteArray()))
+                .isEqualTo("QUEUED");
+        assertThat(storedRoles()).containsExactly(TeamMembership.Role.MAINTAINER);
+
+        assertThat(delivery.handleAfterTheResume(handler(sourceWrites))).isEqualTo("DONE");
+        assertThat(storedRoles()).containsExactly(TeamMembership.Role.MEMBER);
+    }
+
+    private List<TeamMembership.Role> storedRoles() {
+        return teamRepository.findWithMembershipsById(testTeam.getId()).orElseThrow().getMemberships().stream()
+                .map(TeamMembership::getRole)
+                .toList();
     }
 
     @Test
@@ -268,7 +323,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         long teamId = required(testTeam.getId());
         assertThat(teamId).as("stored and GitHub ids must differ here").isNotEqualTo(nativeTeamId);
 
-        handler.dispatchEvent(added);
+        handle(handler, added);
 
         long nativeUserId = required(required(added.member()).id());
         long userId = required(userRepository
@@ -281,7 +336,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         GitHubMembershipEventDTO removed = loadPayload("membership.removed");
         githubReportsTeamMember(false);
-        handler.dispatchEvent(removed);
+        handle(handler, removed);
 
         assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(teamId, userId))
                 .isFalse();
@@ -429,7 +484,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void handle(GitHubMembershipEventDTO event) {
-        handler.dispatchEvent(event);
+        handle(handler, event);
     }
 
     /** Neither a membership in a team of the organization nor the person. */

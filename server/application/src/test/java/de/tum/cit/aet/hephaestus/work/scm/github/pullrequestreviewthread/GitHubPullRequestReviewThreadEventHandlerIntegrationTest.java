@@ -180,7 +180,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 .get()
                 .satisfies(t -> assertThat(t.getState()).isEqualTo(PullRequestReviewThread.State.UNRESOLVED));
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(threadRepository.findById(thread.getId())).isPresent().get().satisfies(t -> {
             assertThat(t.getState()).isEqualTo(PullRequestReviewThread.State.RESOLVED);
@@ -218,7 +218,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 gitProvider.getId(),
                 Long.toString(sender));
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(jdbc.queryForMap(
                         "SELECT state, resolved_by_id FROM pull_request_review_thread WHERE id = ?", thread.getId()))
@@ -249,8 +249,8 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         threadRepository.save(thread);
 
-        handler.handleEvent(event);
-        handler.handleEvent(event);
+        handle(handler, event);
+        handle(handler, event);
 
         assertThat(publications.stream(
                         ScmDomainEvent.ReviewThreadResolved.class,
@@ -294,7 +294,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 .get()
                 .satisfies(t -> assertThat(t.getState()).isEqualTo(PullRequestReviewThread.State.RESOLVED));
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(threadRepository.findById(thread.getId())).isPresent().get().satisfies(t -> {
             assertThat(t.getState()).isEqualTo(PullRequestReviewThread.State.UNRESOLVED);
@@ -309,8 +309,8 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         GitHubPullRequestReviewThreadEventDTO unresolve = loadPayload("pull_request_review_thread.unresolved");
         PullRequestReviewThread thread = unresolvedThreadFor(resolve);
 
-        handler.handleEvent(unresolve);
-        handler.handleEvent(resolve);
+        handle(handler, unresolve);
+        handle(handler, resolve);
 
         assertThat(threadRepository.findById(thread.getId())).get().satisfies(stored -> {
             assertThat(stored.getState()).isEqualTo(PullRequestReviewThread.State.UNRESOLVED);
@@ -338,8 +338,8 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 recorded.sender());
         PullRequestReviewThread thread = unresolvedThreadFor(resolveAgain);
 
-        handler.handleEvent(resolveAgain);
-        handler.handleEvent(unresolve);
+        handle(handler, resolveAgain);
+        handle(handler, unresolve);
 
         assertThat(threadRepository.findById(thread.getId())).get().satisfies(stored -> {
             assertThat(stored.getState()).isEqualTo(PullRequestReviewThread.State.RESOLVED);
@@ -377,7 +377,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         item.setCreatedAt(Instant.now());
         item = items.saveAndFlush(item);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(threadRepository.findById(thread.getId()))
                 .get()
@@ -399,7 +399,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread.setNodeId("PRRT_stored");
         threadRepository.save(thread);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(threadRepository.findById(thread.getId())).get().satisfies(stored -> {
             assertThat(stored.getNodeId()).isEqualTo("PRRT_stored");

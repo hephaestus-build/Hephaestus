@@ -1,0 +1,160 @@
+package de.tum.cit.aet.hephaestus.reviews.job;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelPools;
+import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+/** The dispatch asks the source of a due review before it starts a sandbox for it. */
+class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
+    private static final long POOL = 7;
+
+    private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
+    private final RunModelPools pools = mock(RunModelPools.class);
+    private final RunModelAdmission models = mock(RunModelAdmission.class);
+    private final ReviewAssignmentProgress progress = mock(ReviewAssignmentProgress.class);
+    private final AgentRuns runs = mock(AgentRuns.class);
+    private final ReviewStart starts = mock(ReviewStart.class);
+    private final ReviewPoolAdmission admission = new ReviewPoolAdmission(
+            jobs,
+            pools,
+            models,
+            progress,
+            runs,
+            mock(ActiveWorkspaceIds.class),
+            new ReviewSourceHold(jobs, starts, runs),
+            new SimpleMeterRegistry());
+
+    private final ReviewJob refused = RuntimeReviewTestData.job();
+    private final AgentRunRef run = new AgentRunRef(refused.getRunId(), refused.getWorkspaceId());
+
+    @BeforeEach
+    void idlePool() {
+        lenient().when(jobs.findStartingModels()).thenReturn(List.of());
+        lenient().when(jobs.poolLoad(POOL)).thenReturn(List.of());
+        lenient().when(models.schemaVersion()).thenReturn(1);
+        lenient().when(pools.poolFor(any())).thenReturn(POOL);
+        lenient().when(pools.poolLabel(anyLong())).thenReturn("shared");
+        lenient().when(progress.endedPracticeCounts(any())).thenReturn(Map.of());
+        when(jobs.findByRunIdAndWorkspaceId(run.id(), run.workspaceId())).thenReturn(Optional.of(refused));
+        lenient()
+                .when(starts.waitsForSource(
+                        refused.getWorkspaceId(), refused.getInput().itemId()))
+                .thenReturn(true);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AgentRunKind.class,
+            names = {"REVIEW", "REVIEW_COMPOSE"})
+    void shouldHoldTheRunForItsSourceAndStartNoSandbox(AgentRunKind kind) {
+        var pass = admission.pass(EnumSet.of(kind));
+
+        assertThat(pass.admits(new AgentRuns.DueRun(run, kind, "review"))).isFalse();
+
+        verify(runs).hold(run, AgentRunHold.SOURCE, Duration.ofHours(1));
+    }
+
+    @Test
+    void shouldGiveThePlaceInThePoolToTheNextReview() {
+        var next = new AgentRunRef(UUID.randomUUID(), refused.getWorkspaceId());
+        when(jobs.findByRunIdAndWorkspaceId(next.id(), next.workspaceId())).thenReturn(Optional.empty());
+        var queued = List.of(queued(run), queued(next));
+        when(jobs.findQueuedModels(any())).thenReturn(queued);
+        var pass = admission.pass(EnumSet.of(AgentRunKind.REVIEW));
+        var due = List.of(
+                new AgentRuns.DueRun(run, AgentRunKind.REVIEW, "first"),
+                new AgentRuns.DueRun(next, AgentRunKind.REVIEW, "second"));
+        pass.read(due);
+
+        assertThat(due.stream().map(pass::admits)).containsExactly(false, true);
+    }
+
+    /** The pool admits a review without open practices when it is full, and that says nothing about the next one. */
+    @Test
+    void shouldAskTheFullPoolAgainAfterAHeldReviewWithoutOpenPractices() {
+        var next = new AgentRunRef(UUID.randomUUID(), refused.getWorkspaceId());
+        var measured = queued(run);
+        UUID measuredJob = measured.getJobId();
+        var open = queued(next);
+        when(jobs.findQueuedModels(any())).thenReturn(List.of(measured, open));
+        var running = mock(ReviewJobRepository.PoolLoad.class);
+        when(running.getJobId()).thenReturn(UUID.randomUUID());
+        when(running.getPractices()).thenReturn(1);
+        when(running.getSessionLimit()).thenReturn(null);
+        when(jobs.poolLoad(POOL)).thenReturn(List.of(running));
+        when(pools.measurementRoom(anyInt(), anyInt())).thenReturn(1);
+        when(progress.endedPracticeCounts(any())).thenReturn(Map.of(measuredJob, 1));
+        var pass = admission.pass(EnumSet.of(AgentRunKind.REVIEW));
+        var due = List.of(
+                new AgentRuns.DueRun(run, AgentRunKind.REVIEW, "first"),
+                new AgentRuns.DueRun(next, AgentRunKind.REVIEW, "second"));
+        pass.read(due);
+
+        assertThat(due.stream().map(pass::admits)).containsExactly(false, false);
+        verify(runs).hold(run, AgentRunHold.SOURCE, Duration.ofHours(1));
+    }
+
+    @Test
+    void shouldStartTheSandboxOnceTheReviewIsOlderThanSevenDays() {
+        refused.setSubmittedAt(Instant.now().minus(Duration.ofDays(7)).minusSeconds(1));
+
+        assertThat(admission
+                        .pass(EnumSet.of(AgentRunKind.REVIEW))
+                        .admits(new AgentRuns.DueRun(run, AgentRunKind.REVIEW, "review")))
+                .isTrue();
+        verify(runs, never()).hold(any(), any(), any());
+    }
+
+    /** The claim decides with its own reason, and the runs behind it still get their sandboxes. */
+    @Test
+    void shouldStartTheSandboxWhenTheSourceCannotBeAsked() {
+        when(starts.waitsForSource(refused.getWorkspaceId(), refused.getInput().itemId()))
+                .thenThrow(new IllegalStateException("fixture"));
+
+        assertThat(admission
+                        .pass(EnumSet.of(AgentRunKind.REVIEW))
+                        .admits(new AgentRuns.DueRun(run, AgentRunKind.REVIEW, "review")))
+                .isTrue();
+    }
+
+    private static ReviewJobRepository.QueuedModel queued(AgentRunRef run) {
+        var model = mock(ReviewJobRepository.QueuedModel.class);
+        when(model.getRunId()).thenReturn(run.id());
+        when(model.getJobId()).thenReturn(UUID.randomUUID());
+        when(model.getSchemaVersion()).thenReturn(1);
+        lenient().when(model.getConnectionId()).thenReturn(1L);
+        lenient().when(model.getModelId()).thenReturn(1L);
+        when(model.getPractices()).thenReturn(1);
+        return model;
+    }
+}

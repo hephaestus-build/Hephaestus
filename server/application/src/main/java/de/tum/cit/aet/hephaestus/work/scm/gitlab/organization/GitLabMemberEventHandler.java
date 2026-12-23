@@ -4,8 +4,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
@@ -36,7 +37,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitLab member webhook events for real-time group membership updates.
@@ -50,7 +50,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabMemberEventHandler extends AbstractProviderEventHandler<GitLabMemberEventDTO> {
+public class GitLabMemberEventHandler implements ProviderEventHandler<GitLabMemberEventDTO> {
+    private static final EventTypeKey KEY = new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.MEMBER.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitLabMemberEventHandler.class);
 
@@ -77,15 +78,7 @@ public class GitLabMemberEventHandler extends AbstractProviderEventHandler<GitLa
             GitLabUserService gitLabUserService,
             ErasedScmPeople erased,
             ProviderSyncLocks syncLocks,
-            @Nullable OrganizationMembershipListener membershipListener,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITLAB,
-                GitLabEventType.MEMBER.getValue(),
-                GitLabMemberEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            @Nullable OrganizationMembershipListener membershipListener) {
         this.organizationRepository = organizationRepository;
         this.membershipRepository = membershipRepository;
         this.userRepository = userRepository;
@@ -99,7 +92,21 @@ public class GitLabMemberEventHandler extends AbstractProviderEventHandler<GitLa
     }
 
     @Override
-    protected void handleEvent(GitLabMemberEventDTO event) {
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitLabMemberEventDTO> payloadType() {
+        return GitLabMemberEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitLabMemberEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event));
+    }
+
+    private void handleEvent(GitLabMemberEventDTO event) {
         String safeGroupPath = sanitizeForLog(event.groupPath());
         log.debug(
                 "Received member event: eventName={}, groupPath={}, userNativeId={}, access={}",

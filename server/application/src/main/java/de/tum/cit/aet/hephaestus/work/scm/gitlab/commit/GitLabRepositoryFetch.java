@@ -1,0 +1,41 @@
+package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/** Fetches the mirror of a GitLab project for the commits of a push or of a sync. */
+@Component
+@RequiredArgsConstructor
+public class GitLabRepositoryFetch {
+    private final SourceConnections sources;
+    private final GitCredentials credentials;
+    private final GitRepositoryManager git;
+
+    /**
+     * @return the server that the project was fetched from
+     * @throws IllegalStateException if the workspace has no active GitLab connection that Git can sign in with
+     */
+    public String fetch(RepositoryKey key, String projectPath) {
+        long workspaceId = key.workspaceId();
+        String serverUrl = sources.findActive(workspaceId, IntegrationKind.GITLAB)
+                .map(SourceConnection::serverUrl)
+                .orElseThrow(() -> noAccess(workspaceId));
+        String cloneUrl = GitCloneUrl.require(serverUrl, projectPath);
+        var credential = credentials
+                .find(workspaceId, IntegrationKind.GITLAB, cloneUrl)
+                .orElseThrow(() -> noAccess(workspaceId));
+        git.ensureRepository(key, cloneUrl, credential);
+        return serverUrl;
+    }
+
+    private static IllegalStateException noAccess(long workspaceId) {
+        return new IllegalStateException("Workspace " + workspaceId + " has no GitLab access for Git");
+    }
+}

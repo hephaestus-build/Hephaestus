@@ -21,13 +21,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
@@ -75,7 +74,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 /**
@@ -119,13 +118,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private InstallationListener installationListener;
+    private WorkspaceSetup workspaceSetup;
 
     @Autowired
     private GitHubInstallationBinding binding;
-
-    @Autowired
-    private EventPayloadDeserializer deserializer;
 
     @Autowired
     private ProviderEventStore inbox;
@@ -610,14 +606,13 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 .collect(Collectors.joining(",", "[", "]"));
         var appTokens = mock(GitHubAppTokenService.class);
         when(appTokens.isAppConfigured()).thenReturn(true);
-        var github = WebClient.builder()
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body(
-                                request.url().getPath().endsWith("/installations")
-                                        ? listed
-                                        : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
-                        .build()));
+        ExchangeFilterFunction github = (request, _) -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body(
+                        request.url().getPath().endsWith("/installations")
+                                ? listed
+                                : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
+                .build());
         new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
                 .reconcile();
     }
@@ -632,9 +627,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     /** The webhook as the inbox delivers it. GitHub reports the installation as active. */
     private void deliver(GitHubInstallationEventDTO event) {
-        new GitHubInstallationEventHandler(
-                        binding, installationListener, mock(GitHubAppTokenService.class), deserializer, transactions)
-                .dispatchEvent(event, Instant.now());
+        handle(
+                new GitHubInstallationEventHandler(binding, workspaceSetup, mock(GitHubAppTokenService.class)),
+                event,
+                Instant.now());
     }
 
     /** Stores the {@code installation.created} webhook in the inbox, and returns its delivery key. */

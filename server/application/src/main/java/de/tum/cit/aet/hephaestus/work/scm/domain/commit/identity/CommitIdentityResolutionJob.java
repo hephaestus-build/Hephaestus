@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -75,7 +75,7 @@ public class CommitIdentityResolutionJob {
     private final CommitIdentityResolutionProperties properties;
     private final List<CommitIdentityProvider> providers;
     private final RepositoryScopeProvider scopes;
-    private final SourceCredentials connections;
+    private final SourceConnections connections;
     private final MeterRegistry meterRegistry;
     private final AtomicLong pending;
 
@@ -86,7 +86,7 @@ public class CommitIdentityResolutionJob {
             CommitIdentityResolutionProperties properties,
             List<CommitIdentityProvider> providers,
             RepositoryScopeProvider scopes,
-            SourceCredentials connections,
+            SourceConnections connections,
             MeterRegistry meterRegistry) {
         this.resolutions = resolutions;
         this.pauses = pauses;
@@ -162,7 +162,7 @@ public class CommitIdentityResolutionJob {
                             repository.getNameWithOwner(),
                             repository.getProviderId(),
                             selected.scopeId(),
-                            selected.credential(),
+                            selected.connection(),
                             questions);
             var stop = batch.stop();
             if (stop instanceof Pause pause) {
@@ -233,22 +233,19 @@ public class CommitIdentityResolutionJob {
             long scopeId, PendingRepository repository, Map<CredentialGeneration, Instant> pausedThisRun) {
         try {
             return connections
-                    .withToken(scopeId)
-                    .filter(credential ->
-                            credential.bearer() != null || credential.source().authMode() == AuthMode.INSTALLATION_APP)
-                    .filter(credential -> credential.source().kind().name().equals(repository.getProviderType())
-                            && repository
-                                    .getServerUrl()
-                                    .equals(credential.source().serverUrl()))
-                    .map(credential -> {
-                        var generation =
-                                CredentialGeneration.of(credential.source().fencingToken());
+                    .findForRequests(scopeId)
+                    .filter(connection -> connection.kind().name().equals(repository.getProviderType())
+                            && repository.getServerUrl().equals(connection.serverUrl()))
+                    .filter(connection -> connection.authMode() == AuthMode.INSTALLATION_APP
+                            || connections.hasToken(scopeId, connection.kind()))
+                    .map(connection -> {
+                        var generation = CredentialGeneration.of(connection.fencingToken());
                         Instant paused = pausedThisRun.get(generation);
                         if (paused == null) {
                             paused = pauses.pausedUntil(scopeId, generation.connectionId(), generation.generation())
                                     .orElse(null);
                         }
-                        return new RepositoryAccess(scopeId, credential, generation, paused);
+                        return new RepositoryAccess(scopeId, connection, generation, paused);
                     });
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. Another workspace may still have access.
@@ -258,7 +255,7 @@ public class CommitIdentityResolutionJob {
 
     private record RepositoryAccess(
             long scopeId,
-            SourceAccess credential,
+            SourceConnection connection,
             CredentialGeneration generation,
             @Nullable Instant pausedUntil) {}
 

@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
@@ -24,15 +24,15 @@ public class GitLabHeldResources implements HeldResources {
     }
 
     @Override
-    public List<Resource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
+    public List<ProviderResource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
         return List.of();
     }
 
     @Override
-    public Resource hook(ConnectionConfig config, WebhookSet set, WebhookSet.Hook hook) {
+    public ProviderResource hook(ConnectionConfig config, WebhookSet set, WebhookSet.Hook hook) {
         var gitlab = (GitLabConfig) config;
         Long project = hook.projectId();
-        return new Resource(
+        return new ProviderResource(
                 IntegrationKind.GITLAB,
                 ScmOrigin.of(gitlab.serverUrl()).orElseThrow(),
                 project == null ? ResourceType.GROUP_HOOK : ResourceType.PROJECT_HOOK,
@@ -43,19 +43,19 @@ public class GitLabHeldResources implements HeldResources {
 
     /** GitLab gives each webhook one ID, so a webhook has one exact identity. */
     @Override
-    public List<Resource> lessExact(Resource resource) {
+    public List<ProviderResource> lessExact(ProviderResource resource) {
         return List.of();
     }
 
     @Override
-    public boolean overlaps(Resource owned, Resource target) {
+    public boolean overlaps(ProviderResource owned, ProviderResource target) {
         return false;
     }
 
     /** The token of a group removes the webhook of that group and of each project in it. */
     @Override
     public Optional<CredentialBundle> removalCredential(
-            Resource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
+            ProviderResource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
         var gitlab = (GitLabConfig) config;
         String group = gitlab.gitlabGroupId().toString();
         boolean ofGroup = target.parentId().equals(group) || target.parentId().startsWith(group + "/");

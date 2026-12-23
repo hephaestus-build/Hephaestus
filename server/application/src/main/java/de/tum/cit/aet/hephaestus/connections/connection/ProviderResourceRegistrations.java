@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation.State;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwner;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations.Registration;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
@@ -98,7 +97,7 @@ public class ProviderResourceRegistrations {
             long lifecycleGeneration,
             long credentialsGeneration,
             WebhookSet read,
-            Resource registration) {
+            ProviderResource registration) {
         // A registration writes to the provider across transactions, so none starts during a migration.
         operations.requireNoMigration();
         Connection owner =
@@ -117,7 +116,7 @@ public class ProviderResourceRegistrations {
             long lifecycleGeneration,
             long credentialsGeneration,
             WebhookSet read,
-            List<Resource> additional) {
+            List<ProviderResource> additional) {
         long connectionId = Objects.requireNonNull(owner.getId());
         var locks = new ArrayList<>(resources.hookResources(owner.getKind(), owner.getConfig(), read));
         locks.addAll(additional);
@@ -135,7 +134,11 @@ public class ProviderResourceRegistrations {
     /** {@link #completeRegistrations} for one webhook. */
     @Transactional
     public boolean completeRegistration(
-            long workspaceId, long connectionId, UUID operationId, Resource created, UnaryOperator<WebhookSet> update) {
+            long workspaceId,
+            long connectionId,
+            UUID operationId,
+            ProviderResource created,
+            UnaryOperator<WebhookSet> update) {
         return settle(workspaceId, connectionId, Map.of(operationId, created), update);
     }
 
@@ -150,13 +153,16 @@ public class ProviderResourceRegistrations {
      */
     @Transactional
     public boolean completeRegistrations(
-            long workspaceId, long connectionId, Map<UUID, Resource> created, UnaryOperator<WebhookSet> update) {
+            long workspaceId,
+            long connectionId,
+            Map<UUID, ProviderResource> created,
+            UnaryOperator<WebhookSet> update) {
         return settle(workspaceId, connectionId, created, update);
     }
 
     /** Closes a registration that will not be adopted and captures the removal of {@code created}, the webhook it made. */
     @Transactional
-    public void discardRegistration(long workspaceId, long connectionId, UUID operationId, Resource created) {
+    public void discardRegistration(long workspaceId, long connectionId, UUID operationId, ProviderResource created) {
         settle(workspaceId, connectionId, Map.of(operationId, created), null);
     }
 
@@ -164,7 +170,7 @@ public class ProviderResourceRegistrations {
     private boolean settle(
             long workspaceId,
             long connectionId,
-            Map<UUID, Resource> created,
+            Map<UUID, ProviderResource> created,
             @Nullable UnaryOperator<WebhookSet> update) {
         var locks = new ArrayList<>(created.values());
         locks.addAll(operations.resourcesOf(created.keySet()));
@@ -177,12 +183,12 @@ public class ProviderResourceRegistrations {
         Objects.requireNonNull(entityManager).clear();
         Connection owner =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
-        List<ProviderResourceOperationOwner> requested = new ArrayList<>();
+        List<Registration> requested = new ArrayList<>();
         created.forEach((operationId, hook) -> operations
                 .registration(workspaceId, connectionId, operationId)
-                .ifPresent(reference -> {
-                    requireCreatedBy(reference.getOperation().resource(), hook);
-                    requested.add(reference);
+                .ifPresent(registration -> {
+                    requireCreatedBy(registration.resource(), hook);
+                    requested.add(registration);
                 }));
         boolean adopted = false;
         if (update != null
@@ -198,7 +204,7 @@ public class ProviderResourceRegistrations {
         return adopted;
     }
 
-    private void adopt(Connection owner, Collection<Resource> created, UnaryOperator<WebhookSet> update) {
+    private void adopt(Connection owner, Collection<ProviderResource> created, UnaryOperator<WebhookSet> update) {
         WebhookSet held = webhooks.of(owner);
         WebhookSet next = update.apply(held);
         if (!resources.hookResources(owner.getKind(), owner.getConfig(), next).containsAll(created)) {
@@ -210,17 +216,16 @@ public class ProviderResourceRegistrations {
         cleanups.requestDisplaced(owner, held, next);
     }
 
-    private static boolean stillRequestedBy(Connection owner, List<ProviderResourceOperationOwner> requested) {
+    private static boolean stillRequestedBy(Connection owner, List<Registration> requested) {
+        var now = ConnectionCleanupRequests.requesting(owner);
         return owner.getState() == ConnectionState.ACTIVE
                 && requested.stream()
-                        .allMatch(reference -> reference.getOperation().getState() == State.REGISTERING
-                                && Objects.equals(owner.getVersion(), reference.getConnectionVersion())
-                                && owner.getLifecycleGeneration() == reference.getLifecycleGeneration()
-                                && owner.getCredentialsGeneration() == reference.getCredentialsGeneration());
+                        .allMatch(registration -> registration.waitsForResult()
+                                && registration.requestedBy().equals(now));
     }
 
     /** A created webhook keeps the origin, parent and ownership of its registration, whatever the connection is now. */
-    private static void requireCreatedBy(Resource registration, Resource created) {
+    private static void requireCreatedBy(ProviderResource registration, ProviderResource created) {
         if (registration.kind() != created.kind()
                 || !registration.origin().equals(created.origin())
                 || !registration.parentId().equals(created.parentId())

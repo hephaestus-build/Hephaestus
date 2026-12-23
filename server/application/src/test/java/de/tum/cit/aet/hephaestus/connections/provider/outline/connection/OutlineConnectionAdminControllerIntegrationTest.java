@@ -26,9 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
@@ -474,14 +473,14 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         String url = publicApiUrls
                 .originUri("/webhooks/outline/{keyId}/{routeId}", "key-1", "late-route")
                 .toString();
-        String ownership = ProviderResourceAdapter.fingerprint(url);
+        String ownership = ProviderResource.fingerprint(url);
         UUID registration = registrations.beginRegistration(
                 workspace.getId(),
                 connection.getId(),
                 connection.getLifecycleGeneration(),
                 connection.getCredentialsGeneration(),
                 WebhookSet.NONE,
-                new Resource(
+                new ProviderResource(
                         IntegrationKind.OUTLINE,
                         SERVER_URL,
                         ResourceType.REGISTRATION,
@@ -509,7 +508,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 workspace.getId(),
                 connection.getId(),
                 registration,
-                new Resource(
+                new ProviderResource(
                         IntegrationKind.OUTLINE,
                         SERVER_URL,
                         ResourceType.SUBSCRIPTION,
@@ -523,8 +522,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         assertThat(adopted).isFalse();
         verify(outlineWebhookClient).deleteWebhookSubscription(SERVER_URL, "outline-token", "late-subscription");
-        assertThat(operations.forConnection(workspace.getId(), connection.getId()))
-                .isEmpty();
+        assertThat(operations.idsOf(workspace.getId(), connection.getId())).isEmpty();
         connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
                 .expectStatus()
                 .isOk()
@@ -746,15 +744,14 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     /** Does what the scheduled retry does, without the wait. */
     private void retryRemovalsAtTheOldAddress() {
-        jdbc.queryForList("""
+        jdbc.update("""
                 UPDATE provider_resource_operation operation SET next_attempt_at = clock_timestamp() - interval '1 minute'
                 FROM provider_resource_operation_owner reference
                 WHERE reference.operation_id = operation.id AND reference.connection_id = ? AND operation.origin = ?
                   AND operation.resource_type = 'SUBSCRIPTION'
-                RETURNING operation.id
-                """, UUID.class, connection.getId(), SERVER_URL).stream()
-                .map(Objects::requireNonNull)
-                .forEach(removalDispatcher::dispatch);
+                """, connection.getId(), SERVER_URL);
+        removalDispatcher.removeNow(
+                connection.getWorkspaceId(), Objects.requireNonNull(connection.getId()), Instant.MAX);
     }
 
     private long formerTeam(String team) {

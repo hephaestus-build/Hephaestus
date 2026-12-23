@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,10 +19,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -58,9 +60,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest {
@@ -94,13 +96,10 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     private OrganizationMembershipListener membershipListener;
 
     @Autowired
+    private ApplicationContext context;
+
+    @Autowired
     private ScopeIdResolver scopeIdResolver;
-
-    @Autowired
-    private EventPayloadDeserializer deserializer;
-
-    @Autowired
-    private TransactionTemplate transactionTemplate;
 
     @Autowired
     private OrganizationRepository organizationRepository;
@@ -158,6 +157,11 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     private GitHubOrganizationEventHandler handler(
             OrganizationMembershipListener listener, GitHubMemberHold memberHold) {
+        return handler(listener, memberHold, scopeIdResolver);
+    }
+
+    private GitHubOrganizationEventHandler handler(
+            OrganizationMembershipListener listener, GitHubMemberHold memberHold, ScopeIdResolver scopes) {
         return new GitHubOrganizationEventHandler(
                 organizationProcessor,
                 userProcessor,
@@ -165,12 +169,10 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
                 membershipRepository,
                 userRepository,
                 listener,
-                scopeIdResolver,
+                scopes,
                 accessReader,
                 new GitHubReaderRemovals(readers, repositories, providerLookup, observations),
-                memberHold,
-                deserializer,
-                transactionTemplate);
+                memberHold);
     }
 
     /** GitHub's answer for the fixture member; it also proves the read runs with no transaction open. */
@@ -254,7 +256,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     void shouldHandleMemberAddedEvent() throws Exception {
         GitHubOrganizationEventDTO event = loadPayload("organization.member_added");
 
-        handler.dispatchEvent(event);
+        handle(handler, event);
 
         // Then - organization should still exist
         assertThat(organizationRepository.findById(testOrganization.getId())).isPresent();
@@ -284,7 +286,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         // Load remove event
         GitHubOrganizationEventDTO removeEvent = loadPayload("organization.member_removed");
 
-        handler.dispatchEvent(removeEvent);
+        handle(handler, removeEvent);
 
         // Then - handler processes without error
         assertThat(organizationRepository.findById(testOrganization.getId())).isPresent();
@@ -297,7 +299,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         long organizationId = required(testOrganization.getId());
         assertThat(organizationId).as("stored and GitHub ids must differ here").isNotEqualTo(nativeOrganizationId);
 
-        handler.dispatchEvent(event);
+        handle(handler, event);
 
         long nativeUserId =
                 required(required(required(event.membership()).user()).id());
@@ -324,7 +326,14 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
                     return Optional.of("member");
                 });
 
-        handler(membershipListener, connectionHold).dispatchEvent(loadPayload("organization.member_added"));
+        var connected = handler(membershipListener, connectionHold);
+        var added = loadPayload("organization.member_added");
+        if (disconnects) {
+            // The inbox delivers the event again, to the connection of then.
+            assertThatThrownBy(() -> handle(connected, added)).isInstanceOf(ConnectionEndedException.class);
+        } else {
+            handle(connected, added);
+        }
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
                 .hasSize(disconnects ? 0 : 1);
@@ -332,6 +341,51 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
                         .findByNativeIdAndProviderId(MEMBER_ID, githubProviderId())
                         .isPresent())
                 .isEqualTo(!disconnects);
+    }
+
+    /** The role is lower than the stored one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreTheLowerRoleAfterTheResumeWhenTheWorkspaceIsSuspendedMeanwhile(boolean inStep) throws Exception {
+        githubReportsMembership("admin");
+        handle(handler, loadPayload("organization.member_added"));
+        Workspace workspace = workspaceRepository
+                .findByOrganizationId(required(testOrganization.getId()))
+                .orElseThrow();
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        githubReportsMembership("member");
+        var delivery = new InterruptedDelivery(context, required(workspace.getId()));
+        var suspendingHold = mock(GitHubMemberHold.class, delegatesTo(connectionHold));
+        doAnswer(hold -> {
+                    delivery.suspend();
+                    return connectionHold.hold(hold.getArgument(0), hold.getArgument(1));
+                })
+                .when(suspendingHold)
+                .hold(any(), any());
+        var suspended = inStep
+                ? handler(membershipListener, suspendingHold)
+                : handler(membershipListener, connectionHold, delivery.suspendingBeforeTheRead());
+
+        assertThat(delivery.handle(
+                        suspended,
+                        "github.HephaestusTest.?.organization",
+                        new ClassPathResource("github/organization.member_added.json").getContentAsByteArray()))
+                .isEqualTo("QUEUED");
+        assertThat(storedRole()).isEqualTo(OrganizationMemberRole.ADMIN);
+
+        assertThat(delivery.handleAfterTheResume(handler(membershipListener, connectionHold)))
+                .isEqualTo("DONE");
+        assertThat(storedRole()).isEqualTo(OrganizationMemberRole.MEMBER);
+    }
+
+    private OrganizationMemberRole storedRole() {
+        long organizationId = required(testOrganization.getId());
+        long userId = required(
+                membershipRepository.findUserIdsByOrganizationId(organizationId).getFirst());
+        return required(membershipRepository
+                .findByOrganizationIdAndUserId(organizationId, userId)
+                .orElseThrow()
+                .getRole());
     }
 
     private void disconnect(long workspaceId) {
@@ -344,13 +398,13 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldRemoveAMemberStoredUnderTheStoredOrganizationAndPerson() throws Exception {
         GitHubOrganizationEventDTO addEvent = loadPayload("organization.member_added");
-        handler.dispatchEvent(addEvent);
+        handle(handler, addEvent);
         long organizationId = required(testOrganization.getId());
         assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
                 .hasSize(1);
         githubReportsMembership(null);
 
-        handler.dispatchEvent(loadPayload("organization.member_removed"));
+        handle(handler, loadPayload("organization.member_removed"));
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
                 .isEmpty();
@@ -358,11 +412,11 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldKeepARemovedMemberRemovedWhenTheirOldAdditionIsDeliveredAgain() throws Exception {
-        handler.dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler, loadPayload("organization.member_added"));
         githubReportsMembership(null);
-        handler.dispatchEvent(loadPayload("organization.member_removed"));
+        handle(handler, loadPayload("organization.member_removed"));
 
-        handler.dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler, loadPayload("organization.member_added"));
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(required(testOrganization.getId())))
                 .isEmpty();
@@ -373,12 +427,12 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     @ValueSource(strings = {"", "admin"})
     void shouldLeaveAMemberUnchangedWhenAnAdditionIsAnsweredByAnotherOrganization(String answeredRole)
             throws Exception {
-        handler.dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler, loadPayload("organization.member_added"));
         githubReportsMembership(answeredRole.isEmpty() ? null : answeredRole);
         when(accessReader.organizationMatches(anyLong(), eq("HephaestusTest"), eq(ORGANIZATION_ID)))
                 .thenReturn(false);
 
-        handler.dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler, loadPayload("organization.member_added"));
 
         long organizationId = required(testOrganization.getId());
         long userId = required(userRepository
@@ -393,11 +447,11 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldApplyARemovalWhenAnotherOrganizationAnswersThatThePersonIsAMember() throws Exception {
-        handler.dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler, loadPayload("organization.member_added"));
         when(accessReader.organizationMatches(anyLong(), eq("HephaestusTest"), eq(ORGANIZATION_ID)))
                 .thenReturn(false);
 
-        handler.dispatchEvent(loadPayload("organization.member_removed"));
+        handle(handler, loadPayload("organization.member_removed"));
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(required(testOrganization.getId())))
                 .isEmpty();
@@ -407,7 +461,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     void shouldStoreTheRoleGitHubReportsRatherThanTheRoleInTheDelivery() throws Exception {
         githubReportsMembership("admin");
 
-        handler.dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler, loadPayload("organization.member_added"));
 
         long organizationId = required(testOrganization.getId());
         long userId = required(
@@ -420,9 +474,9 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldKeepTheMemberWhenTheirOldRemovalIsDeliveredAgain() throws Exception {
-        handler.dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler, loadPayload("organization.member_added"));
 
-        handler.dispatchEvent(loadPayload("organization.member_removed"));
+        handle(handler, loadPayload("organization.member_removed"));
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(required(testOrganization.getId())))
                 .hasSize(1);
@@ -430,11 +484,11 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldRemoveTheMemberWhenGitHubCannotBeReadForARemoval() throws Exception {
-        handler.dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler, loadPayload("organization.member_added"));
         when(accessReader.organizationRole(anyLong(), anyString(), anyLong()))
                 .thenThrow(new IllegalStateException("GitHub unavailable"));
 
-        handler.dispatchEvent(loadPayload("organization.member_removed"));
+        handle(handler, loadPayload("organization.member_removed"));
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(required(testOrganization.getId())))
                 .isEmpty();
@@ -446,7 +500,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
                 .thenThrow(new IllegalStateException("GitHub unavailable"));
         GitHubOrganizationEventDTO added = loadPayload("organization.member_added");
 
-        assertThatThrownBy(() -> handler.dispatchEvent(added)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> handle(handler, added)).isInstanceOf(IllegalStateException.class);
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(required(testOrganization.getId())))
                 .isEmpty();
@@ -454,12 +508,12 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldApplyARemovalButNoAdditionWhenTheWorkspaceCannotReadGitHub() throws Exception {
-        handler.dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler, loadPayload("organization.member_added"));
         when(memberHold.find(anyLong())).thenReturn(Optional.empty());
         long organizationId = required(testOrganization.getId());
 
-        handler.dispatchEvent(loadPayload("organization.member_removed"));
-        handler.dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler, loadPayload("organization.member_removed"));
+        handle(handler, loadPayload("organization.member_added"));
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
                 .isEmpty();
@@ -468,7 +522,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldRemoveAnErasedMembersStoredMembershipAndSignalTheRemovalWhenGitHubStillListsThem() throws Exception {
         GitHubOrganizationEventDTO added = loadPayload("organization.member_added");
-        handler.dispatchEvent(added);
+        handle(handler, added);
         long organizationId = required(testOrganization.getId());
         long nativeUserId =
                 required(required(required(added.membership()).user()).id());
@@ -485,7 +539,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         var listener = mock(OrganizationMembershipListener.class, delegatesTo(membershipListener));
 
         // GitHub still lists the erased person; the delivery must neither store nor fail.
-        handler(listener).dispatchEvent(loadPayload("organization.member_added"));
+        handle(handler(listener), loadPayload("organization.member_added"));
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
                 .as("a targeted delete of the erased person's row only")
@@ -505,7 +559,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
                 required(required(required(added.membership()).user()).id());
         databaseTestUtils.erase(githubProviderId(), Long.toString(nativeUserId), null);
 
-        handler.dispatchEvent(added);
+        handle(handler, added);
 
         assertThat(userRepository.findByNativeIdAndProviderId(nativeUserId, githubProviderId()))
                 .isEmpty();
@@ -517,7 +571,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     void shouldHandleRenamedEvent() throws Exception {
         GitHubOrganizationEventDTO event = loadPayload("organization.renamed");
 
-        handler.dispatchEvent(event);
+        handle(handler, event);
 
         // Then - organization should reflect new name
         assertThat(organizationRepository.findById(testOrganization.getId()))

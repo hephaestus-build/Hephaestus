@@ -57,16 +57,21 @@ public class ProviderEventHandlerResolver {
      * Look up the handler that owns the given subject. Returns empty if any link in the
      * chain (prefix → kind → key → handler) is missing.
      */
-    public Optional<ProviderEventHandler> dispatch(String fullSubject) {
+    public Optional<ProviderEventHandler<?>> dispatch(String fullSubject) {
         return parse(fullSubject).flatMap(registry::resolve).filter(ProviderEventHandler::isEnabled);
     }
 
-    Optional<EventTypeKey> parse(String subject) {
+    /** The event that the subject names, also one without a handler. Empty for a malformed subject. */
+    public Optional<EventTypeKey> parse(String subject) {
         return subjects.parse(subject);
     }
 
     public String unhandledEventLabel(IntegrationKind kind, String subject) {
         return subjects.unhandledEventLabel(kind, subject);
+    }
+
+    boolean supports(IntegrationKind kind) {
+        return subjects.supports(kind);
     }
 
     /** Number of {@link SubjectParser} bindings — one per registered kind. */

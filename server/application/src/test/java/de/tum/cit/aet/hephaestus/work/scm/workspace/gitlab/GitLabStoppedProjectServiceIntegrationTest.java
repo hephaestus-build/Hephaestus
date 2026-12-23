@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -136,7 +136,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
     /** GitLab itself: a manual Add asks it whether the workspace's own stored token reads the project. */
     @MockitoBean
-    private GitLabCalls gitlab;
+    private GitLabClient gitlab;
 
     @Autowired
     private SourceCredentials sourceCredentials;

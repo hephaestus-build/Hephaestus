@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -29,13 +29,14 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub member webhook events (repository collaborator changes).
  */
 @Component
-public class GitHubMemberEventHandler extends AbstractProviderEventHandler<GitHubMemberEventDTO> {
+public class GitHubMemberEventHandler implements ProviderEventHandler<GitHubMemberEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.MEMBER.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubMemberEventHandler.class);
 
@@ -58,15 +59,7 @@ public class GitHubMemberEventHandler extends AbstractProviderEventHandler<GitHu
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
-            SourceWrites sourceWrites,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.MEMBER.getValue(),
-                GitHubMemberEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            SourceWrites sourceWrites) {
         this.contextFactory = contextFactory;
         this.userProcessor = userProcessor;
         this.erased = erased;
@@ -78,25 +71,26 @@ public class GitHubMemberEventHandler extends AbstractProviderEventHandler<GitHu
         this.sourceWrites = sourceWrites;
     }
 
+    @Override
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubMemberEventDTO> payloadType() {
+        return GitHubMemberEventDTO.class;
+    }
+
     /**
      * The event names the repository and the person whose access changed; what is stored is the access GitHub reports
      * now, read before the write transaction. A delivery that arrives again after a later change cannot restore the
      * older access.
      */
     @Override
-    protected void dispatchEvent(GitHubMemberEventDTO event) {
+    public void handle(GitHubMemberEventDTO event, EventAttempt attempt) {
         Optional<CurrentAccess> current = currentAccess(event);
         if (current.isEmpty()) return;
-        try {
-            handleOnce(() -> apply(event, current.get()));
-        } catch (ConnectionEndedException e) {
-            log.info("Skipped member event: reason=connectionEnded, action={}", event.action());
-        }
-    }
-
-    @Override
-    protected void handleEvent(GitHubMemberEventDTO event) {
-        throw new IllegalStateException("A member event reads GitHub before its write transaction; dispatch it");
+        attempt.once(() -> apply(event, current.get()));
     }
 
     /** The person's role on the repository as GitHub reports it now and the connection that read it, or neither. */

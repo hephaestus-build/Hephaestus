@@ -48,6 +48,27 @@ public class SlackSubjectKeyDeriver {
                 Map.of());
     }
 
+    /**
+     * Each click has its own trigger and time. So the same content is the same click, also under a new signature, and the
+     * key names no person.
+     */
+    public String deriveClickKey(byte[] click) {
+        return "slack-click-" + sha256TruncatedHex(click);
+    }
+
+    /** Reads a click. Its subject names the team and no person, and a person can withdraw while the workspace is paused. */
+    public VerifiedEvent readClick(JsonNode click) {
+        String type = click.path("type").asString("");
+        if (type.isBlank()) throw new IllegalArgumentException("A click has a type");
+        String team = click.path("team").path("id").asString("");
+        return new VerifiedEvent(
+                SUBJECT_PREFIX + sanitize(team) + ".workspace." + sanitize(type),
+                team.isEmpty() ? null : new Team(PersonSourceNamespace.SLACK_URL, team),
+                false,
+                true,
+                Map.of());
+    }
+
     /** Build a event subject from a Slack Events API envelope. */
     public String subjectFor(JsonNode root) {
         JsonNode event = root == null ? null : root.path("event");

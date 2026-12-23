@@ -16,5 +16,7 @@ public enum AgentRunHold {
      * The model's pool had no room for the review when its sandbox claimed it. The run is not due, the claim gives the
      * sandbox back, and the dispatch starts a new one only once the pool admits the review.
      */
-    MODEL_POOL
+    MODEL_POOL,
+    /** The tool refuses this server's access to the reviewed work for now. The dispatch or the claim asks it again. */
+    SOURCE
 }

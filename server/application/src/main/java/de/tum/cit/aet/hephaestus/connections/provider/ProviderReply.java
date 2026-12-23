@@ -301,6 +301,17 @@ public sealed interface ProviderReply {
         return new Ok();
     }
 
+    /**
+     * Whether an answer that {@link #classify} calls a limit says that the provider did nothing. A successful status
+     * with an error and a spent count is a limit too. That is right for a read, which can come again, but a write can
+     * spend the last call and fail for another reason.
+     */
+    static boolean refusedForItsLimit(Signal limited) {
+        return limited.status() / 100 != 2
+                || limited.headers().containsKey("retry-after")
+                || limited.errors().stream().anyMatch(ProviderReply::isThrottle);
+    }
+
     private static Failed classifyGraphQlFailure(BodyError error, int count) {
         String text = lowerMessage(error);
         if (text.contains("couldn't respond in time")

@@ -64,14 +64,14 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
     void shouldAdmitAPausedWorkspaceForARemovalAlone() {
         when(workspace.getStatus()).thenReturn(Workspace.WorkspaceStatus.SUSPENDED);
 
-        assertThat(scope.admittedForRemoval(WS)).contains(new Admitted(WS, "acme"));
+        assertThat(scope.admittedWhilePaused(WS)).contains(new Admitted(WS, "acme"));
     }
 
     @Test
     void shouldNotAdmitAPurgedWorkspaceForARemoval() {
         when(workspace.getStatus()).thenReturn(Workspace.WorkspaceStatus.PURGED);
 
-        assertThat(scope.admittedForRemoval(WS)).isEmpty();
+        assertThat(scope.admittedWhilePaused(WS)).isEmpty();
     }
 
     @Test
@@ -79,7 +79,7 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
         when(scopeFilter.isWorkspaceAllowed(workspace)).thenReturn(false);
 
         assertThat(scope.admitted(WS)).isEmpty();
-        assertThat(scope.admittedForRemoval(WS)).isEmpty();
+        assertThat(scope.admittedWhilePaused(WS)).isEmpty();
     }
 
     @Test

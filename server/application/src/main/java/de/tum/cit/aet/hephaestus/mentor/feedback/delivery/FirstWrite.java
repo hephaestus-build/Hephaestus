@@ -13,10 +13,12 @@ import org.jspecify.annotations.Nullable;
  */
 final class FirstWrite {
     private final ActionAttempt owner;
+    private boolean started;
     private boolean refusedByAction;
 
     FirstWrite(ActionAttempt owner) {
         this.owner = owner;
+        started = owner.writeStarted();
     }
 
     /** Whether the write may start now. {@code copies} decides for the copies, under the action lock. */
@@ -26,9 +28,17 @@ final class FirstWrite {
             boolean decision = copies.getAsBoolean();
             admitted.set(decision);
             return decision;
-        })) return true;
+        })) {
+            started = true;
+            return true;
+        }
         if (!Boolean.FALSE.equals(admitted.get())) refusedByAction = true;
         return false;
+    }
+
+    /** Whether a write of the action started, in this attempt or in an earlier one. */
+    boolean started() {
+        return started;
     }
 
     boolean refusedByAction() {

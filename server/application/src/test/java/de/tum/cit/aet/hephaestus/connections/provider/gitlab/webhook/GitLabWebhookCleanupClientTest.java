@@ -11,19 +11,26 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabResourceAdapter;
+import de.tum.cit.aet.hephaestus.platform.http.SsrfGuardedResolverGroup;
+import de.tum.cit.aet.hephaestus.platform.security.PrivateHostAllowlist;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -33,6 +40,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -100,18 +108,18 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
                         new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.example")))));
     }
 
-    private static ProviderResourceAdapter.Resource target() {
+    private static ProviderResource target() {
         return target(3L);
     }
 
-    private static ProviderResourceAdapter.Resource target(long hook) {
-        return new ProviderResourceAdapter.Resource(
+    private static ProviderResource target(long hook) {
+        return new ProviderResource(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example",
-                ProviderResourceAdapter.ResourceType.GROUP_HOOK,
+                ProviderResource.ResourceType.GROUP_HOOK,
                 "42",
                 Long.toString(hook),
-                ProviderResourceAdapter.fingerprint(OWN + "key/route"));
+                ProviderResource.fingerprint(OWN + "key/route"));
     }
 
     @Test
@@ -130,7 +138,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     @Test
     void shouldNotDeleteAHookWithoutRecordedOwnership() {
         hooks.put(3L, OWN + "key/route");
-        var unowned = new ProviderResourceAdapter.Resource(
+        var unowned = new ProviderResource(
                 target().kind(), target().origin(), target().type(), target().parentId(), target().resourceId(), null);
 
         assertThat(adapter().remove(unowned, OWNERS, () -> true))
@@ -201,15 +209,44 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
 
     /** An operator took the private host of a connection off the list while its removal was open. */
     @Test
-    void shouldLeaveTheRemovalOpenWhenTheServerNoLongerAcceptsTheAddress() {
-        var gitlab = mock(GitLabCalls.class);
+    void shouldNameTheAddressWhenTheServerNoLongerAcceptsIt() {
+        var gitlab = mock(GitLabClient.class);
         when(gitlab.ofToken(any(), any())).thenThrow(new IllegalArgumentException("private host"));
         var adapter = adapter(new GitLabWebhookClient(gitlab));
 
         assertThat(adapter.remove(target(), OWNERS, () -> true))
-                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
+                .isEqualTo(ProviderResourceAdapter.Removal.ADDRESS_REFUSED);
         assertThat(adapter.discoverRegistration(target(), OWNERS))
                 .isEqualTo(new ProviderResourceAdapter.Discovery.Unconfirmed());
+    }
+
+    /** The name of a private host passes the check of the address, and the guard refuses it when the call connects. */
+    @Test
+    void shouldNameTheAddressWhenTheGuardRefusesTheHostBehindAName() throws UnknownHostException {
+        var address = new InetSocketAddress(InetAddress.getByName("10.0.0.9"), 443);
+        var blocked = Objects.requireNonNull(
+                SsrfGuardedResolverGroup.blockedReason("gitlab.example", address, false, PrivateHostAllowlist.NONE));
+        var client = new GitLabWebhookClient(GitLabCallsFixture.answeredBy(
+                mock(SourceCredentials.class),
+                request -> Mono.error(
+                        new WebClientRequestException(blocked, request.method(), request.url(), request.headers()))));
+
+        assertThat(adapter(client).remove(target(), OWNERS, () -> true))
+                .isEqualTo(ProviderResourceAdapter.Removal.ADDRESS_REFUSED);
+    }
+
+    @Test
+    void shouldNotBlameTheAddressWhenTheHostHasNone() {
+        var client = new GitLabWebhookClient(GitLabCallsFixture.answeredBy(
+                mock(SourceCredentials.class),
+                request -> Mono.error(new WebClientRequestException(
+                        new UnknownHostException("gitlab.example"),
+                        request.method(),
+                        request.url(),
+                        request.headers()))));
+
+        assertThat(adapter(client).remove(target(), OWNERS, () -> true))
+                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
     }
 
     @Test

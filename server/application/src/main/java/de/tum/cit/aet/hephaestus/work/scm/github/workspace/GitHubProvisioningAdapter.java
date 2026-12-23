@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
-import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
-
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -16,14 +15,12 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Component;
 
 /** Changes the workspace and the repositories of an installation, for Connections and for the GitHub events of Work. */
 @Component
 @ConditionalOnServerRole
-public class GitHubProvisioningAdapter implements InstallationListener {
+public class GitHubProvisioningAdapter implements WorkspaceSetup {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubProvisioningAdapter.class);
 
@@ -32,22 +29,15 @@ public class GitHubProvisioningAdapter implements InstallationListener {
     private final WorkspaceRepositoryMonitorService repositoryMonitorService;
     private final WorkspaceScopeFilter workspaceScopeFilter;
 
-    private final GitHubDataSyncTrigger dataSyncTrigger;
-    private final AsyncTaskExecutor monitoringExecutor;
-
     public GitHubProvisioningAdapter(
             GitHubInstallationLifecycle installationLifecycle,
             GitHubInstallationProvisioning installationProvisioning,
             WorkspaceRepositoryMonitorService repositoryMonitorService,
-            WorkspaceScopeFilter workspaceScopeFilter,
-            GitHubDataSyncTrigger dataSyncTrigger,
-            @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
+            WorkspaceScopeFilter workspaceScopeFilter) {
         this.installationLifecycle = installationLifecycle;
         this.installationProvisioning = installationProvisioning;
         this.repositoryMonitorService = repositoryMonitorService;
         this.workspaceScopeFilter = workspaceScopeFilter;
-        this.dataSyncTrigger = dataSyncTrigger;
-        this.monitoringExecutor = monitoringExecutor;
     }
 
     @Override
@@ -65,7 +55,7 @@ public class GitHubProvisioningAdapter implements InstallationListener {
     }
 
     @Override
-    public void onInstallationReported(InstallationData installation, String repositorySelection) {
+    public void update(InstallationData installation, String repositorySelection) {
         RepositorySelection selection = parseRepositorySelection(repositorySelection);
         installationLifecycle.updateRepositorySelection(installation.installationId(), selection);
         installationProvisioning.recordOrganization(installation);
@@ -76,7 +66,7 @@ public class GitHubProvisioningAdapter implements InstallationListener {
     }
 
     @Override
-    public void onRepositoriesAdded(long installationId, List<RepositorySnapshot> repositories) {
+    public void addRepositories(long installationId, List<RepositorySnapshot> repositories) {
         List<RepositorySnapshot> allowedRepos = repositories.stream()
                 .filter(r -> workspaceScopeFilter.isRepositoryAllowed(r.nameWithOwner())
                         && !workspaceScopeFilter.refusesNew(r.nameWithOwner(), r.id()))
@@ -96,7 +86,11 @@ public class GitHubProvisioningAdapter implements InstallationListener {
         }
 
         for (RepositorySnapshot snapshot : allowedRepos) {
-            repositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(installationId, snapshot);
+            repositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+                    installationId,
+                    new InstallationRepository(
+                            snapshot.id(), snapshot.nameWithOwner(), snapshot.name(), snapshot.isPrivate()),
+                    snapshot.observedAt());
         }
         log.info("Added repositories to monitor: installationId={}, repoCount={}", installationId, allowedRepos.size());
     }
@@ -108,24 +102,6 @@ public class GitHubProvisioningAdapter implements InstallationListener {
 
     public void onAccountRenamed(long installationId, @Nullable String oldLogin, String newLogin, Instant observedAt) {
         installationLifecycle.handleAccountRename(installationId, oldLogin, newLogin, observedAt);
-    }
-
-    @Override
-    public void onInstallationSyncRequested(long workspaceId) {
-        afterCommit(() -> syncResumed(workspaceId));
-    }
-
-    private void syncResumed(long workspaceId) {
-        log.info("Starting sync for resumed installation: workspaceId={}", workspaceId);
-
-        monitoringExecutor.execute(() -> {
-            try {
-                dataSyncTrigger.syncAllRepositories(workspaceId);
-                log.info("Completed sync for resumed installation: workspaceId={}", workspaceId);
-            } catch (Exception e) {
-                log.error("Failed sync for resumed installation: workspaceId={}", workspaceId, e);
-            }
-        });
     }
 
     private RepositorySelection parseRepositorySelection(String selection) {

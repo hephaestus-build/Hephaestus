@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -73,7 +73,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 /** Every way to a source connection starts exactly one sync of the workspace. */
@@ -195,8 +195,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldSyncOnceWhenAnInstanceAdminAdoptsTheInstallation() throws Exception {
-        transactions.executeWithoutResult(status -> installations.recordPending(
-                installationId, accountId, login, InstallationListener.AccountType.ORGANIZATION));
+        transactions.executeWithoutResult(status ->
+                installations.recordPending(installationId, accountId, login, WorkspaceSetup.AccountType.ORGANIZATION));
         gitHubHasTheInstallation();
         Account admin = persistInstanceAdmin("Adopting admin");
 
@@ -242,7 +242,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL);
     }
 
-    /** The resume has its own sync, because it activates no connection. */
+    /** The end of the pause has its own sync, because it activates no connection. */
     @Test
     void shouldSyncOnceMoreWhenGitHubReleasesAConnectedWorkspace() throws Exception {
         event("created", false);
@@ -274,9 +274,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL, "RECONCILIATION");
     }
 
-    /** GitHub ended the suspension while no server ran. The release requests no sync, because the start has its own. */
+    /** GitHub ended the suspension while no server ran. The end of the pause has its own sync, so the start adds none. */
     @Test
-    void shouldReconcileOnceWhenTheServerStartReleasesAPausedWorkspace() throws Exception {
+    void shouldSyncOnceMoreWhenTheServerStartReleasesAPausedWorkspace() throws Exception {
         event("created", false);
         assertJobs(connected(), INITIAL);
         event("suspend", true);
@@ -284,7 +284,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         startServer(mock(WorkspaceProvisioning.class), reconciler());
 
-        assertJobs(connected(), INITIAL, "RECONCILIATION");
+        assertJobs(connected(), INITIAL, INITIAL);
     }
 
     @Test
@@ -366,17 +366,19 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void event(String action, boolean suspended) {
         doReturn(suspended).when(appTokens).isInstallationSuspended(installationId);
-        handler.handleEvent(new GitHubInstallationEventDTO(
-                action,
-                new GitHubInstallationDTO(
-                        installationId,
-                        7L,
-                        "Organization",
-                        "all",
-                        List.of(),
-                        List.of(),
-                        new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png")),
-                List.of()));
+        handle(
+                handler,
+                new GitHubInstallationEventDTO(
+                        action,
+                        new GitHubInstallationDTO(
+                                installationId,
+                                7L,
+                                "Organization",
+                                "all",
+                                List.of(),
+                                List.of(),
+                                new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png")),
+                        List.of()));
     }
 
     private void gitHubHasTheInstallation() {
@@ -392,7 +394,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void connectedByAPerson(Workspace workspace) {
         var installation = new InstallationData(
-                installationId, accountId, login, InstallationListener.AccountType.ORGANIZATION, null, List.of());
+                installationId, accountId, login, WorkspaceSetup.AccountType.ORGANIZATION, null, List.of());
         callbacks.completeFirstConnection(
                 new ConnectAttempt(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace)),
                 new VerifiedInstallation(installation, RepositorySelection.ALL).completed(appTokens.appId()));
@@ -430,14 +432,13 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 [{"id": %d, "repository_selection": "all", "suspended_at": null,
                   "account": {"id": %d, "login": "%s", "type": "Organization"}}]
                 """.formatted(installationId, accountId, login);
-        var github = WebClient.builder()
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body(
-                                request.url().getPath().endsWith("/installations")
-                                        ? installation
-                                        : "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
-                        .build()));
+        ExchangeFilterFunction github = (request, _) -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body(
+                        request.url().getPath().endsWith("/installations")
+                                ? installation
+                                : "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
+                .build());
         return new GitHubInstallationReconciler(
                 appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github));
     }

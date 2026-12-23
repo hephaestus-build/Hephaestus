@@ -71,7 +71,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private ConnectionProvisioning connect;
 
     @Autowired
-    private ConnectionActivationQuery metadata;
+    private ConnectionQueries connectionQueries;
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
@@ -377,17 +377,23 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(replaceToken(original, "replaced", current(original).fencingToken()))
                 .isPresent();
         ConnectionFixtures.connect(connectionLifecycle, current(original));
-        ConnectionFixtures.end(connectionLifecycle, current(original));
-        assertThat(metadata.latestActivation(workspaceId, original.getId()))
-                .as("a new token, a connect of an active connection and a disconnect leave it")
+        assertThat(connectionQueries.activeSince(workspaceId, IntegrationKind.GITHUB))
+                .as("a new token and a connect of an active connection leave it")
                 .contains(Instant.EPOCH);
 
-        ConnectionFixtures.connect(connectionLifecycle, current(original));
-        assertThat(metadata.latestActivation(workspaceId, original.getId()).orElseThrow())
-                .isAfter(before);
-        assertThat(metadata.latestActivation(workspaceId + 1, original.getId()))
-                .as("another workspace")
+        ConnectionFixtures.end(connectionLifecycle, current(original));
+        assertThat(connectionQueries.activeSince(workspaceId, IntegrationKind.GITHUB))
+                .as("a removed connection")
                 .isEmpty();
+
+        ConnectionFixtures.connect(connectionLifecycle, current(original));
+        assertThat(connectionQueries
+                        .activeSince(workspaceId, IntegrationKind.GITHUB)
+                        .orElseThrow())
+                .isAfter(before);
+        assertThat(connectionQueries.activeSince(connection().getWorkspaceId(), IntegrationKind.GITHUB))
+                .as("another workspace")
+                .contains(Instant.EPOCH);
     }
 
     private Connection connection() {

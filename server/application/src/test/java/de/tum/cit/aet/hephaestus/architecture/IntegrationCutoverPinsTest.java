@@ -15,7 +15,6 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
-import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityController;
 import jakarta.persistence.Entity;
 import java.lang.reflect.AnnotatedElement;
 import java.util.HashSet;
@@ -48,8 +47,7 @@ class IntegrationCutoverPinsTest extends HephaestusArchitectureTest {
 
     /**
      * A provider delivers through {@link WebhookController}, which gives each request to the check of its adapter. A
-     * controller of an adapter would decide for itself what it reads and stores before that check. A click on a button
-     * that Hephaestus sent to Slack is no event of a provider.
+     * controller of an adapter would decide for itself what it reads and stores before that check.
      */
     @Test
     void shouldReceiveTheDeliveriesOfEachProviderInOneController() {
@@ -66,7 +64,7 @@ class IntegrationCutoverPinsTest extends HephaestusArchitectureTest {
             }
         }
 
-        assertThat(receivers).containsExactlyInAnyOrder(WebhookController.class, SlackInteractivityController.class);
+        assertThat(receivers).containsExactly(WebhookController.class);
     }
 
     private static List<String> paths(AnnotatedElement mapped) {

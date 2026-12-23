@@ -10,7 +10,6 @@ public final class SyncTargetTestBuilder {
     private Long id = 1L;
     private Long scopeId = 1L;
     private @Nullable Long installationId;
-    private @Nullable String accessToken;
     private AuthMode authMode = AuthMode.INSTALLATION_APP;
     private String repositoryNameWithOwner = "owner/repository";
     private @Nullable Instant lastLabelsSyncedAt;
@@ -48,11 +47,6 @@ public final class SyncTargetTestBuilder {
 
     public SyncTargetTestBuilder installationId(@Nullable Long value) {
         this.installationId = value;
-        return this;
-    }
-
-    public SyncTargetTestBuilder accessToken(@Nullable String value) {
-        this.accessToken = value;
         return this;
     }
 
@@ -151,7 +145,6 @@ public final class SyncTargetTestBuilder {
                 id,
                 scopeId,
                 installationId,
-                accessToken,
                 authMode,
                 repositoryNameWithOwner,
                 lastLabelsSyncedAt,

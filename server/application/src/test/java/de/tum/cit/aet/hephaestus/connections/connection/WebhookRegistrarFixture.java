@@ -11,7 +11,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
@@ -60,7 +60,7 @@ public final class WebhookRegistrarFixture {
     public WebhookSet held = WebhookSet.NONE;
 
     /** The webhooks whose removal was requested, in order. */
-    public final List<Resource> released = new ArrayList<>();
+    public final List<ProviderResource> released = new ArrayList<>();
 
     public final Set<ConnectionProblemType> problems = EnumSet.noneOf(ConnectionProblemType.class);
 
@@ -261,7 +261,7 @@ public final class WebhookRegistrarFixture {
     }
 
     /** Every webhook or none, and the ones that they displace. */
-    private boolean settle(Map<UUID, Resource> created, UnaryOperator<WebhookSet> update) {
+    private boolean settle(Map<UUID, ProviderResource> created, UnaryOperator<WebhookSet> update) {
         boolean current = config != null && created.keySet().stream().allMatch(id -> now().equals(open.get(id)));
         if (current) {
             WebhookSet after = update.apply(held);
@@ -276,14 +276,15 @@ public final class WebhookRegistrarFixture {
         return current;
     }
 
-    private List<Resource> resources(WebhookSet set) {
+    private List<ProviderResource> resources(WebhookSet set) {
         return set.hooks().stream()
                 .map(webhook -> resources.hook(Objects.requireNonNull(config), set, webhook))
                 .toList();
     }
 
-    private List<Resource> without(WebhookSet set, WebhookSet excluded) {
-        var identities = resources(excluded).stream().map(Resource::identity).collect(Collectors.toSet());
+    private List<ProviderResource> without(WebhookSet set, WebhookSet excluded) {
+        var identities =
+                resources(excluded).stream().map(ProviderResource::identity).collect(Collectors.toSet());
         return resources(set).stream()
                 .filter(resource -> !identities.contains(resource.identity()))
                 .toList();

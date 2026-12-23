@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -38,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
@@ -45,7 +48,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettings;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
@@ -79,7 +81,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private static final String SERVER_URL = "https://gitlab.checkouts.example";
-    private static final String TOKEN = "private-token";
+    private static final GitCredential CREDENTIAL = signIn("private-token");
 
     @Autowired
     private RepositoryRepository repositories;
@@ -144,7 +146,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private Git upstream;
     private Path source;
     private GitRepositoryManager git;
-    private ScmTokenSource tokens;
+    private GitCredentials credentials;
     private ScmRepositoryCheckouts checkouts;
     private ScmContextLoader loader;
     private User readerUser;
@@ -177,10 +179,9 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 .call();
         GitTestFixtures.disableSigning(upstream.getRepository());
 
-        tokens = mock(ScmTokenSource.class);
-        when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(tokens.serverUrl(anyLong())).thenReturn(Optional.of(SERVER_URL));
-        when(tokens.accessToken(anyLong(), startsWith(SERVER_URL + "/"))).thenReturn(Optional.of(TOKEN));
+        credentials = mock(GitCredentials.class);
+        when(credentials.find(anyLong(), eq(IntegrationKind.GITLAB), startsWith(SERVER_URL + "/")))
+                .thenReturn(Optional.of(CREDENTIAL));
         var properties = new GitRepositoryProperties(true, 1, 1024 * 1024, 1L << 40);
         var locks = new GitRepositoryLockManager();
         var layout = new FabricLayout(temporary.resolve("fabric").toString());
@@ -197,9 +198,10 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any(), any());
-        var preparer = new ReviewRepositoryPreparer(
-                git, pullRequests, connections, List.of(tokens), repositories, providerLookup);
-        checkouts = new ScmRepositoryCheckouts(git, snapshots, preparer, pullRequests, teamRepositorySettings);
+        var preparer =
+                new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providerLookup);
+        checkouts =
+                new ScmRepositoryCheckouts(git, snapshots, preparer, credentials, pullRequests, teamRepositorySettings);
         loader = new ScmContextLoader(
                 checkouts, preparer, teamRepositorySettings, pullRequests, work, authoredWork, access);
     }
@@ -225,15 +227,12 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStopBeforeTheCredentialWhenTheConnectedServerChangesDuringACheckout() {
-        when(tokens.serverUrl(anyLong()))
-                .thenReturn(Optional.of(SERVER_URL))
-                .thenReturn(Optional.of("https://gitlab.moved.example"));
+    void shouldFetchNothingWhenTheConnectionGivesNoCredential() {
+        when(credentials.find(anyLong(), any(), anyString())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> checkouts.checkout(workspace.getId(), "owner/repo", "main", null))
                 .isInstanceOf(RepositoryCheckoutException.class)
-                .hasMessage("SCM connection is unavailable");
-        verify(tokens, never()).accessToken(anyLong(), anyString());
+                .hasMessage("SCM credentials are unavailable");
         verify(git, never()).ensureRepository(any(), anyString(), any(), any());
     }
 
@@ -392,7 +391,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 .ensureRepository(
                         eq(new RepositoryKey(workspace.getId(), monitored.getId())),
                         eq(SERVER_URL + "/owner/repo.git"),
-                        eq(TOKEN),
+                        eq(CREDENTIAL),
                         any());
     }
 

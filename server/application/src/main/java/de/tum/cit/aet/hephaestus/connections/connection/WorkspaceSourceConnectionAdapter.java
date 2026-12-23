@@ -13,22 +13,19 @@ import org.springframework.stereotype.Component;
 @Component
 class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     private final SourceConnections sources;
-    private final SourceCredentials credentials;
     private final IdentityProviderLookup identityProviders;
     private final ConnectionQueries connectionQueries;
-    private final ConnectionActivationQuery metadata;
+    private final ConnectionRepository connections;
 
     WorkspaceSourceConnectionAdapter(
             SourceConnections sources,
-            SourceCredentials credentials,
             IdentityProviderLookup identityProviders,
             ConnectionQueries connectionQueries,
-            ConnectionActivationQuery metadata) {
+            ConnectionRepository connections) {
         this.sources = sources;
-        this.credentials = credentials;
         this.identityProviders = identityProviders;
         this.connectionQueries = connectionQueries;
-        this.metadata = metadata;
+        this.connections = connections;
     }
 
     @Override
@@ -70,7 +67,7 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     @Override
     public Optional<Instant> activeCreatedAt(long workspaceId) {
         return sources.findActive(workspaceId)
-                .flatMap(source -> metadata.createdAt(workspaceId, source.connectionId()));
+                .flatMap(source -> connections.findCreatedAt(source.connectionId(), workspaceId));
     }
 
     @Override
@@ -80,11 +77,9 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
             return new SyncCredential.NotNeeded();
         }
         try {
-            boolean present = credentials
-                    .findActiveBearerToken(workspaceId, source.kind())
-                    .filter(bearer -> !bearer.token().isBlank())
-                    .isPresent();
-            return present ? new SyncCredential.Present() : new SyncCredential.Missing(source.kind());
+            return sources.hasToken(workspaceId, source.kind())
+                    ? new SyncCredential.Present()
+                    : new SyncCredential.Missing(source.kind());
         } catch (CredentialUnreadableException e) {
             return new SyncCredential.Unreadable(e.connectionId(), e.kind());
         }

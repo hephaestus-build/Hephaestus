@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -21,7 +21,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Handles GitHub {@code status} (commit status) webhook events. */
 @Component
-public class GitHubStatusEventHandler extends AbstractProviderEventHandler<GitHubStatusEventDTO> {
+public class GitHubStatusEventHandler implements ProviderEventHandler<GitHubStatusEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.STATUS.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubStatusEventHandler.class);
 
@@ -38,14 +40,7 @@ public class GitHubStatusEventHandler extends AbstractProviderEventHandler<GitHu
             PullRequestRepository pullRequestRepository,
             GitHubCommitCheckRuns checkRuns,
             HeadCheckRunsRecorder checkRunsRecorder,
-            EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.STATUS.getValue(),
-                GitHubStatusEventDTO.class,
-                deserializer,
-                transactionTemplate);
         this.contextFactory = contextFactory;
         this.headCheckProcessor = headCheckProcessor;
         this.pullRequestRepository = pullRequestRepository;
@@ -54,13 +49,23 @@ public class GitHubStatusEventHandler extends AbstractProviderEventHandler<GitHu
         this.transactionTemplate = transactionTemplate;
     }
 
+    @Override
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubStatusEventDTO> payloadType() {
+        return GitHubStatusEventDTO.class;
+    }
+
     /**
      * The status is recorded in the short transaction. A status that ended has the commit's single runs read outside
      * it, when a pull request has that commit as its head: a commit status has no suite that completes.
      */
     @Override
-    protected void dispatchEvent(GitHubStatusEventDTO event) {
-        ProcessingContext context = transactionTemplate.execute(status -> handleEventAndReturnContext(event));
+    public void handle(GitHubStatusEventDTO event, EventAttempt attempt) {
+        ProcessingContext context = transactionTemplate.execute(status -> handleEventAndReturnContext(event, attempt));
         String sha = event.sha();
         if (context == null || sha == null || headCheckState(event) == CheckState.PENDING) {
             return;
@@ -77,15 +82,10 @@ public class GitHubStatusEventHandler extends AbstractProviderEventHandler<GitHu
                 scopeId,
                 repository.getNameWithOwner(),
                 sha,
-                runs -> checkRunsRecorder.observe(repository.getId(), runs, context));
+                runs -> checkRunsRecorder.observe(repository.getId(), runs, context, attempt));
     }
 
-    @Override
-    protected void handleEvent(GitHubStatusEventDTO event) {
-        handleEventAndReturnContext(event);
-    }
-
-    private @Nullable ProcessingContext handleEventAndReturnContext(GitHubStatusEventDTO event) {
+    private @Nullable ProcessingContext handleEventAndReturnContext(GitHubStatusEventDTO event, EventAttempt attempt) {
         CheckState state = headCheckState(event);
         if (event.sha() == null || state == null) {
             log.warn("Received status event with missing data: state={}", event.state());
@@ -95,8 +95,7 @@ public class GitHubStatusEventHandler extends AbstractProviderEventHandler<GitHu
         if (context == null || context.repository() == null) {
             return null;
         }
-        if (DeliveryInbox.current().claim("github.status.event"))
-            headCheckProcessor.observe(event.sha(), state, context);
+        if (attempt.claim("github.status.event")) headCheckProcessor.observe(event.sha(), state, context);
         return context;
     }
 

@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper.
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper.PaginationResult;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper.TerminationReason;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +55,6 @@ class GraphQlPaginationHelperTest {
     private static final Long SCOPE_ID = 123L;
     private static final String DOCUMENT_NAME = "TestQuery";
     private static final String FIELD_PATH = "repository.items";
-    private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
     @BeforeEach
     void setUp() {
@@ -176,7 +174,6 @@ class GraphQlPaginationHelperTest {
                     .scopeId(SCOPE_ID)
                     .documentName(DOCUMENT_NAME)
                     .variables(Map.of())
-                    .timeout(TIMEOUT)
                     .connectionFieldPath(FIELD_PATH)
                     .connectionType(TestConnection.class)
                     .pageInfoExtractor(TestConnection::getPageInfo)
@@ -275,7 +272,6 @@ class GraphQlPaginationHelperTest {
                     .scopeId(SCOPE_ID)
                     .documentName(DOCUMENT_NAME)
                     .variables(Map.of("key", "value"))
-                    .timeout(TIMEOUT)
                     .connectionFieldPath(FIELD_PATH)
                     .connectionType(TestConnection.class)
                     .pageInfoExtractor(TestConnection::getPageInfo)
@@ -306,7 +302,6 @@ class GraphQlPaginationHelperTest {
                     .scopeId(SCOPE_ID)
                     .documentName(DOCUMENT_NAME)
                     .variables(Map.of("key", "value"))
-                    .timeout(TIMEOUT)
                     .connectionFieldPath(FIELD_PATH)
                     .connectionType(TestConnection.class)
                     .pageInfoExtractor(TestConnection::getPageInfo)
@@ -415,7 +410,6 @@ class GraphQlPaginationHelperTest {
                 .scopeId(SCOPE_ID)
                 .documentName(DOCUMENT_NAME)
                 .variables(Map.of("key", "value"))
-                .timeout(TIMEOUT)
                 .connectionFieldPath(FIELD_PATH)
                 .connectionType(TestConnection.class)
                 .pageInfoExtractor(TestConnection::getPageInfo)

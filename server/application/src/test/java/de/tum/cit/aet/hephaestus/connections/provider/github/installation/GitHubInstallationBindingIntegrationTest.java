@@ -15,14 +15,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.RepositorySnapshot;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -72,7 +72,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     private WorkspaceScopeFilter scopeFilter;
 
     @Autowired
-    private InstallationListener work;
+    private WorkspaceSetup work;
 
     @Autowired
     private OrganizationService organizations;
@@ -90,7 +90,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private StoredConnectionQuery storedConnections;
 
     @Autowired
     private ProviderUninstalls uninstalls;
@@ -168,17 +168,16 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveNoWorkspaceConnectionOrRecordWhenTheRepositoriesCannotBeAdded() {
-        var failing = mock(InstallationListener.class, delegatesTo(work));
-        doThrow(new IllegalStateException("fixture")).when(failing).onRepositoriesAdded(anyLong(), any());
+        var failing = mock(WorkspaceSetup.class, delegatesTo(work));
+        doThrow(new IllegalStateException("fixture")).when(failing).addRepositories(anyLong(), any());
         var failingBinding = new GitHubInstallationBinding(
                 appTokens,
                 copies,
                 installations,
-                installationConnections,
                 workspaceSummaries,
                 connector,
                 scopeFilter,
-                connectionQueries,
+                storedConnections,
                 uninstalls,
                 recorder,
                 failing);

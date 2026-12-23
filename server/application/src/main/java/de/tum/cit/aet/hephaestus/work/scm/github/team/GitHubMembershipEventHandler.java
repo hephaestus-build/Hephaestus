@@ -5,9 +5,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -29,13 +29,14 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub membership webhook events (team member changes).
  */
 @Component
-public class GitHubMembershipEventHandler extends AbstractProviderEventHandler<GitHubMembershipEventDTO> {
+public class GitHubMembershipEventHandler implements ProviderEventHandler<GitHubMembershipEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "organization." + GitHubEventType.MEMBERSHIP.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubMembershipEventHandler.class);
 
@@ -60,15 +61,7 @@ public class GitHubMembershipEventHandler extends AbstractProviderEventHandler<G
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
-            SourceWrites sourceWrites,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "organization." + GitHubEventType.MEMBERSHIP.getValue(),
-                GitHubMembershipEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            SourceWrites sourceWrites) {
         this.userProcessor = userProcessor;
         this.erased = erased;
         this.identityProviders = identityProviders;
@@ -80,25 +73,26 @@ public class GitHubMembershipEventHandler extends AbstractProviderEventHandler<G
         this.sourceWrites = sourceWrites;
     }
 
+    @Override
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubMembershipEventDTO> payloadType() {
+        return GitHubMembershipEventDTO.class;
+    }
+
     /**
      * The event names the team and the person whose membership changed; what is stored is the membership GitHub
      * reports now, read before the write transaction. A delivery that arrives again after a later change cannot restore
      * the older membership.
      */
     @Override
-    protected void dispatchEvent(GitHubMembershipEventDTO event) {
+    public void handle(GitHubMembershipEventDTO event, EventAttempt attempt) {
         Optional<CurrentMembership> current = currentMembership(event);
         if (current.isEmpty()) return;
-        try {
-            handleOnce(() -> apply(event, current.get()));
-        } catch (ConnectionEndedException e) {
-            log.info("Skipped membership event: reason=connectionEnded, action={}", event.action());
-        }
-    }
-
-    @Override
-    protected void handleEvent(GitHubMembershipEventDTO event) {
-        throw new IllegalStateException("A membership event reads GitHub before its write transaction; dispatch it");
+        attempt.once(() -> apply(event, current.get()));
     }
 
     /** The person's role in the team as GitHub reports it now and the connection that read it, or neither. */

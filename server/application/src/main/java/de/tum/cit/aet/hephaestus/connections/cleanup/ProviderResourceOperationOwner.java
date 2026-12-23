@@ -73,16 +73,4 @@ public class ProviderResourceOperationOwner {
     public ProviderResourceOperation getOperation() {
         return operation;
     }
-
-    public long getConnectionVersion() {
-        return connectionVersion;
-    }
-
-    public long getLifecycleGeneration() {
-        return lifecycleGeneration;
-    }
-
-    public long getCredentialsGeneration() {
-        return credentialsGeneration;
-    }
 }

@@ -5,8 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDTO;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ReleaseProviderResourceCleanupRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -75,7 +73,7 @@ public class InstanceProviderResourceCleanupController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<Void> release(
             @PathVariable UUID cleanupId, @Valid @RequestBody ReleaseProviderResourceCleanupRequestDTO confirmation) {
-        operations.releaseOrphan(cleanupId, confirmation);
+        operations.releaseOrphan(cleanupId, confirmation.confirmedGone(), confirmation.identityHash());
         return ResponseEntity.noContent().build();
     }
 }

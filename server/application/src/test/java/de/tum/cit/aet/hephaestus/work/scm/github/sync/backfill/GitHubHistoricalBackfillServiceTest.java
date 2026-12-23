@@ -171,7 +171,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         assertThat(service.backfillRepository(target, 50, BackfillPageObserver.NOOP))
                 .isFalse();
-        verify(graphQlClientProvider, never()).forScope(any());
+        verify(graphQlClientProvider, never()).forScope(any(), any());
         verify(backfillRepair, never()).findRepository(any());
     }
 
@@ -460,7 +460,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
             boolean result = service.backfillRepository(target, 50, BackfillPageObserver.NOOP);
 
             assertThat(result).isFalse();
-            verify(graphQlClientProvider, never()).forScope(anyLong());
+            verify(graphQlClientProvider, never()).forScope(anyLong(), any());
         }
     }
 

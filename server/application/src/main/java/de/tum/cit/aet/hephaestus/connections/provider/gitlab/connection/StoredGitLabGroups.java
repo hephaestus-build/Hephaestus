@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.GroupConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -10,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 class StoredGitLabGroups implements GroupConnections {
-    private final GitLabConnectionRepository connections;
+    private final StoredConnectionQuery connections;
 
     @Override
     public IntegrationKind kind() {
@@ -20,6 +21,8 @@ class StoredGitLabGroups implements GroupConnections {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean belongsToGroup(long workspaceId) {
-        return connections.hasGroupConnection(workspaceId);
+        // Also a connection that ended names the group of the workspace.
+        return connections.findAll(workspaceId, IntegrationKind.GITLAB).stream()
+                .anyMatch(connection -> connection.config().providerAccountId() != null);
     }
 }

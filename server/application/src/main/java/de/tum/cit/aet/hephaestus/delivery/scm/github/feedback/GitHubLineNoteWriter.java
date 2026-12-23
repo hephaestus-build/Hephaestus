@@ -279,9 +279,10 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
 
     private ClientGraphQlResponse execute(long workspace, String document, Map<String, Object> variables) {
         var write = new GraphQlWrite(egressGuard);
-        var request = gitHubProvider.forWrites(workspace, write).documentName(document);
+        var request =
+                gitHubProvider.forWrites(workspace, GRAPHQL_TIMEOUT, write).documentName(document);
         variables.forEach(request::variable);
-        var response = write.send(request, GRAPHQL_TIMEOUT);
+        var response = write.send(request);
         if (response == null || !response.getErrors().isEmpty())
             throw new FeedbackDeliveryException("GitHub did not confirm the review operation");
         return response;
@@ -431,7 +432,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         try {
             for (int page = 1; ; page++) {
                 ClientGraphQlResponse response = gitHubProvider
-                        .forScope(scopeId)
+                        .forScope(scopeId, GRAPHQL_TIMEOUT)
                         .documentName("GetPullRequestReviewThreads")
                         .variable("owner", pr.owner())
                         .variable("name", pr.name())
@@ -439,7 +440,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                         .variable("first", THREADS_PAGE_SIZE)
                         .variable("after", after)
                         .execute()
-                        .block(GRAPHQL_TIMEOUT);
+                        .block();
 
                 if (response == null
                         || (response.getErrors() != null
@@ -648,12 +649,12 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             }
             try {
                 ClientGraphQlResponse read = gitHubProvider
-                        .forScope(workspaceId)
+                        .forScope(workspaceId, GRAPHQL_TIMEOUT)
                         .document(
                                 "query ReadPracticeCopy($id:ID!){node(id:$id){__typename ... on PullRequestReviewComment{id body viewerDidAuthor} ... on IssueComment{id body viewerDidAuthor}}}")
                         .variable("id", externalRef)
                         .execute()
-                        .block(GRAPHQL_TIMEOUT);
+                        .block();
                 if (read != null && prNodeIdResolver.commentGone(workspaceId, subject, read)) {
                     outcomes.add(CopyUpdateReceipt.gone(copy.copyId(), "The provider copy no longer exists"));
                     continue;
@@ -700,14 +701,14 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                         : "updatePullRequestReviewComment.pullRequestReviewComment";
                 var write = new GraphQlWrite(egressGuard);
                 var request = gitHubProvider
-                        .forWrites(workspaceId, write)
+                        .forWrites(workspaceId, GRAPHQL_TIMEOUT, write)
                         .document(
                                 fileCopy
                                         ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
                                         : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
                         .variable("id", externalRef)
                         .variable("body", rewritten);
-                var response = write.send(request, GRAPHQL_TIMEOUT);
+                var response = write.send(request);
                 if (response == null || !response.getErrors().isEmpty()) {
                     outcomes.add(CopyUpdateReceipt.transientFailure(
                             copy.copyId(), "Provider did not confirm the correction"));
@@ -723,7 +724,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             } catch (OutboundEgressSuppressedException e) {
                 throw e;
             } catch (RuntimeException e) {
-                outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider correction failed"));
+                outcomes.add(CopyUpdateReceipt.failed(copy.copyId(), e, "Provider correction failed"));
             }
         }
         return List.copyOf(outcomes);

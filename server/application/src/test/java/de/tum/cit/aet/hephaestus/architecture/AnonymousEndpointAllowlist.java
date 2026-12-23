@@ -13,7 +13,6 @@ final class AnonymousEndpointAllowlist {
             "ContributorController.listGlobalContributors",
             "WorkspaceRegistryController.getProviders",
             "EmailUnsubscribeController.unsubscribe",
-            "SlackInteractivityController.interactivity",
             "AuthBeginController.begin",
             "AuthBeginController.beginClient",
             "WellKnownController.jwks",

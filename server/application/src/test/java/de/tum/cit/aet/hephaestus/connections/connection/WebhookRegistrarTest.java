@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
@@ -82,7 +82,9 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.check(tool)).isEqualTo(Outcome.PARTLY_REFUSED);
 
         assertThat(connection.held).isEqualTo(ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK));
-        assertThat(connection.released).extracting(Resource::resourceId).containsExactly("webhook-1", "webhook-2");
+        assertThat(connection.released)
+                .extracting(ProviderResource::resourceId)
+                .containsExactly("webhook-1", "webhook-2");
         assertThat(connection.hasOpenRegistration()).isFalse();
         assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
         assertThat(connection.withoutWebhook)
@@ -106,7 +108,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
         assertThat(connection.held.registration()).isEqualTo(registration);
         assertThat(storedProjects()).containsExactly(1L, 2L, 3L);
-        assertThat(connection.released).extracting(Resource::resourceId).containsExactly("account-1");
+        assertThat(connection.released).extracting(ProviderResource::resourceId).containsExactly("account-1");
     }
 
     /** A fault of Hephaestus after the request leaves the same question as a missing answer: does the webhook exist? */
@@ -348,7 +350,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
         assertThat(connection.restored).isEqualTo(1);
         assertThat(connection.released)
-                .extracting(Resource::resourceId)
+                .extracting(ProviderResource::resourceId)
                 .containsExactly("stored-1", "webhook-2", "webhook-2");
     }
 
@@ -417,7 +419,9 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.check(tool)).isEqualTo(Outcome.SUPERSEDED);
 
         assertThat(connection.held.single()).contains(ACCOUNT_WEBHOOK);
-        assertThat(connection.released).extracting(Resource::resourceId).containsExactly("webhook-1", "webhook-1");
+        assertThat(connection.released)
+                .extracting(ProviderResource::resourceId)
+                .containsExactly("webhook-1", "webhook-1");
     }
 
     @Test
@@ -431,7 +435,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.check(tool)).isEqualTo(Outcome.COMPLETE);
 
         assertThat(connection.held.single()).map(Hook::nativeId).contains("account-2");
-        assertThat(connection.released).extracting(Resource::resourceId).containsExactly("account-1");
+        assertThat(connection.released).extracting(ProviderResource::resourceId).containsExactly("account-1");
         assertThat(connection.isDue(tool)).isFalse();
         assertThat(connection.problems).isEmpty();
     }
@@ -614,7 +618,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
             HeldResources resources = mock();
             when(resources.hook(any(), any(), any())).thenAnswer(call -> {
                 Hook webhook = call.getArgument(2);
-                return new Resource(
+                return new ProviderResource(
                         kind(),
                         "https://tool.example.test",
                         webhook.projectId() == null ? ResourceType.GROUP_HOOK : ResourceType.PROJECT_HOOK,

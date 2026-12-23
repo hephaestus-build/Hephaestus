@@ -11,8 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -37,7 +37,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.validation.beanvalidation.SpringConstraintValidatorFactory;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
@@ -66,9 +65,8 @@ class GitLabTokenValidationControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {"token-validation", "groups", "projects"})
     void shouldAnswer503WithTheWaitWhenGitLabLimitsUs(String request) throws Exception {
-        var endpoints = new ScmServerEndpointPolicy(
-                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of()));
-        GitLabCalls gitLab = GitLabCallsFixture.answeredBy(
+        var endpoints = new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of()));
+        GitLabClient gitLab = GitLabCallsFixture.answeredBy(
                 mock(SourceCredentials.class),
                 _ -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
                         .header(HttpHeaders.RETRY_AFTER, "90")

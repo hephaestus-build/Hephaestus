@@ -22,10 +22,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -151,7 +151,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldStillRefuseTheTeamWhileARevocationOfItsBotCanArrive() {
         var fresh = freshWorkspace("revoked");
         failFirstConnection(fresh);
-        var bot = new ProviderResourceAdapter.Resource(
+        var bot = new ProviderResource(
                 IntegrationKind.SLACK, "https://slack.com", ResourceType.BOT_USER, team, "U-BOT", null);
         removal = rows.saveAndFlush(
                         new ProviderResourceOperation(bot, clock.instant().plusSeconds(3600)))

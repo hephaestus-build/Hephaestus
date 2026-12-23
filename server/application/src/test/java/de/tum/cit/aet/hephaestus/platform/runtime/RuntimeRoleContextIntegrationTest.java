@@ -35,9 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityController;
 import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHandler;
-import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityRawBodyFilter;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackPurgeContributor;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
@@ -275,20 +273,20 @@ class RuntimeRoleContextIntegrationTest {
      */
     private static void assertSlackIngress(AssertableWebApplicationContext application) throws Exception {
         assertThat(application).hasSingleBean(SlackConnections.class);
-        assertThat(application).hasSingleBean(ProviderEventAdmission.class);
+        assertThat(application.getBeansOfType(ProviderEventAdmission.class))
+                .as("one admission for the messages, one for the clicks")
+                .hasSize(2);
         assertThat(application).hasSingleBean(SlackBotTokenRevocationService.class);
         assertThat(application).hasSingleBean(SlackSignatureVerifier.class);
         assertThat(application).hasSingleBean(SlackEventsApiSignatureVerifier.class);
-        assertThat(application).hasSingleBean(SlackInteractivityController.class);
         assertThat(application).hasSingleBean(SlackInteractivityHandler.class);
         assertSignedInteractivityIsAnswered(application);
     }
 
     /**
      * A button press through what the server registers for the path, in the servlet order: the payload
-     * bound, the raw-body cache, the security chain, then the controller's signature check and the real handler. The
-     * press names a team no workspace is connected to, so the handler looks it up in the migrated database, finds
-     * nothing to change and the request is answered 200.
+     * bound, the security chain, then the signature check of the receiver and the real handler. The press names a team
+     * no workspace is connected to, so the receiver looks it up in the migrated database, finds nobody and answers 200.
      */
     private static void assertSignedInteractivityIsAnswered(AssertableWebApplicationContext application)
             throws Exception {
@@ -299,9 +297,7 @@ class RuntimeRoleContextIntegrationTest {
                 .sorted(Comparator.comparingInt(registration -> registration.getOrder()))
                 .map(registration -> Objects.requireNonNull(registration.getFilter()))
                 .toList();
-        assertThat(guards)
-                .<Class<?>>extracting(Object::getClass)
-                .containsExactly(WebhookPayloadSizeFilter.class, SlackInteractivityRawBodyFilter.class);
+        assertThat(guards).<Class<?>>extracting(Object::getClass).containsExactly(WebhookPayloadSizeFilter.class);
         var builder = MockMvcBuilders.webAppContextSetup(application);
         guards.forEach(filter -> builder.addFilter(filter, SLACK_INTERACTIVITY));
         MockMvc mvc = builder.addFilter(application.getBean("springSecurityFilterChain", Filter.class))

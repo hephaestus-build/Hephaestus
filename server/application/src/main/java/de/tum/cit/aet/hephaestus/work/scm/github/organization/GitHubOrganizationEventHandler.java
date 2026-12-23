@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
@@ -28,13 +30,14 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub organization webhook events.
  */
 @Component
-public class GitHubOrganizationEventHandler extends AbstractProviderEventHandler<GitHubOrganizationEventDTO> {
+public class GitHubOrganizationEventHandler implements ProviderEventHandler<GitHubOrganizationEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "organization." + GitHubEventType.ORGANIZATION.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubOrganizationEventHandler.class);
 
@@ -61,15 +64,7 @@ public class GitHubOrganizationEventHandler extends AbstractProviderEventHandler
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
-            GitHubMemberHold memberHold,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "organization." + GitHubEventType.ORGANIZATION.getValue(),
-                GitHubOrganizationEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            GitHubMemberHold memberHold) {
         this.organizationProcessor = organizationProcessor;
         this.userProcessor = userProcessor;
         this.identityProviders = identityProviders;
@@ -82,24 +77,33 @@ public class GitHubOrganizationEventHandler extends AbstractProviderEventHandler
         this.memberHold = memberHold;
     }
 
+    @Override
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubOrganizationEventDTO> payloadType() {
+        return GitHubOrganizationEventDTO.class;
+    }
+
     /**
      * A member event names the person whose membership changed; what is stored is the membership GitHub reports now.
      * A delivery can arrive again after a later change, and the body's own membership would then restore it. The read
      * runs before the write transaction.
      */
     @Override
-    protected void dispatchEvent(GitHubOrganizationEventDTO event) {
+    public void handle(GitHubOrganizationEventDTO event, EventAttempt attempt) {
         if (!isMemberEvent(event)) {
-            super.dispatchEvent(event);
+            attempt.once(() -> handleEvent(event));
             return;
         }
         Optional<CurrentMembership> current = currentMembership(event);
         if (current.isEmpty()) return;
-        handleOnce(() -> applyMembership(event, current.get()));
+        attempt.once(() -> applyMembership(event, current.get()));
     }
 
-    @Override
-    protected void handleEvent(GitHubOrganizationEventDTO event) {
+    private void handleEvent(GitHubOrganizationEventDTO event) {
         var orgDto = event.organization();
 
         if (orgDto == null) {
@@ -207,10 +211,8 @@ public class GitHubOrganizationEventHandler extends AbstractProviderEventHandler
             Long nativeUserId = Objects.requireNonNull(userDto.getDatabaseId());
             // Held before the person is stored, because that row commits in a transaction of its own.
             if (!memberHold.hold(grant, new PersonIdentity(providerId, Long.toString(nativeUserId), null))) {
-                log.info(
-                        "Skipped organization member event: reason=connectionEnded, workspaceId={}",
-                        grant.workspaceId());
-                return;
+                // A return would commit the step, and no later delivery of the event could store the member.
+                throw new ConnectionEndedException(grant.workspaceId());
             }
             User user = userProcessor.ensureExists(userDto, providerId);
             if (user == null) {

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
@@ -405,6 +406,49 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(store.release(again.id(), again.leaseEpoch())).isTrue();
 
         assertThat(lockStart(notice)).isEqualTo(start);
+    }
+
+    @Test
+    void shouldEndOnlyTheRemovalNoticeOfAPausedWorkspace() {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-end"));
+        store.store(List.of(arrival(workspace.getId(), "github.org.?.organization", "paused-end")));
+        Claimed event = claim().orElseThrow();
+        removalNotice(workspace);
+        workspace.suspend();
+        workspaces.save(workspace);
+        Claimed notice = claim().orElseThrow();
+
+        assertThat(store.complete(event.id(), event.leaseEpoch())).isFalse();
+        assertThat(store.complete(notice.id(), notice.leaseEpoch())).isTrue();
+
+        assertThat(store.release(event.id(), event.leaseEpoch())).isTrue();
+    }
+
+    @Test
+    void shouldKeepNoRetryWindowWhenTheHandlerIsInterruptedByAPause() {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-window"));
+        store.store(List.of(arrival(workspace.getId(), "github.org.?.organization", "paused-window")));
+        Claimed interrupted = claim().orElseThrow();
+        workspace.suspend();
+        workspace = workspaces.saveAndFlush(workspace);
+
+        poison.handleFailure(interrupted, new ConnectionEndedException(Objects.requireNonNull(workspace.getId())));
+        workspace.resume();
+        workspace = workspaces.saveAndFlush(workspace);
+
+        Claimed resumed = nextAttempt(interrupted.id());
+        assertThat(resumed.transientSince()).isNull();
+        assertThat(resumed.failures()).isZero();
+        poison.handleFailure(resumed, new ConnectionEndedException(Objects.requireNonNull(workspace.getId())));
+
+        Claimed withOpenWindow = nextAttempt(interrupted.id());
+        assertThat(withOpenWindow.transientSince()).isNotNull();
+        workspace.suspend();
+        workspace = workspaces.saveAndFlush(workspace);
+        poison.handleFailure(withOpenWindow, new ConnectionEndedException(Objects.requireNonNull(workspace.getId())));
+        workspace.resume();
+        workspaces.saveAndFlush(workspace);
+        assertThat(nextAttempt(interrupted.id()).transientSince()).isNull();
     }
 
     @Test

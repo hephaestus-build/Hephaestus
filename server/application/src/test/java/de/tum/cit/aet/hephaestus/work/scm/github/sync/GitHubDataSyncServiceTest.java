@@ -21,7 +21,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
@@ -175,7 +177,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private SourceConnections sources;
 
     @Mock
-    private InstallationSuspensionTracker suspensions;
+    private GitHubApp app;
 
     @Mock
     private GitHubGraphQlClientProvider graphQlClientProvider;
@@ -214,7 +216,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 commitMetadataEnrichmentService,
                 exceptionClassifier,
                 sources,
-                suspensions,
+                app,
                 graphQlClientProvider,
                 activityLedgerRepair,
                 commentSyncService);
@@ -619,6 +621,28 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         assertThat(service.syncSyncTarget(target)).isTrue();
         verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
         verify(issueSyncService, times(2)).syncForRepository(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldShowARefusedGitAccessBeforeAnErrorThatTheNextSyncCanClear() {
+        SyncTarget target = syncTarget(null, null);
+        when(issueSyncService.syncForRepository(any(), any(), any(), any()))
+                .thenReturn(new RecentSyncResult(SyncResult.abortedError(0), null));
+        doThrow(GitFetchFailures.refused(GitRefusal.Reason.GIT_PERMISSION))
+                .doThrow(GitFetchFailures.outage())
+                .when(commitBackfillService)
+                .backfillCommits(any(), any(), any());
+
+        assertThat(service.syncSyncTarget(target)).isFalse();
+        verify(syncTargetProvider)
+                .updateSyncError(
+                        SYNC_TARGET_ID,
+                        SyncPass.RECENT,
+                        "Could not fetch commits: this connection can use the API but not Git. Check the permission"
+                                + " \"Contents: read\"");
+
+        assertThat(service.syncSyncTarget(target)).isFalse();
+        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Issue sync: ABORTED_ERROR");
     }
 
     @Test

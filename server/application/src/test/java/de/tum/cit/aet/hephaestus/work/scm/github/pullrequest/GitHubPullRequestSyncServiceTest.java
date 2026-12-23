@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -130,7 +131,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         lenient().when(syncProperties.extendedGraphqlTimeout()).thenReturn(Duration.ofSeconds(30));
         lenient().when(syncProperties.paginationThrottle()).thenReturn(Duration.ZERO);
 
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(graphQlClient);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(graphQlClient);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(5000);
         lenient().when(graphQlClientProvider.isRateLimitCritical(SCOPE_ID)).thenReturn(false);
 
@@ -261,7 +262,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(repositoryRepository.findById(REPO_ID)).thenReturn(Optional.of(repository));
             when(pullRequestProcessor.process(any(), any())).thenReturn(createPullRequest());
 
-            boolean refreshed = service.refreshPullRequest(SCOPE_ID, repository, PR_NUMBER);
+            boolean refreshed = service.refreshPullRequest(SCOPE_ID, repository, PR_NUMBER, EventAttempt.none());
 
             assertThat(refreshed).isTrue();
             verify(requestSpec).variable("number", PR_NUMBER);
@@ -276,7 +277,8 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.error(new IllegalStateException("GitHub is away")));
 
-            boolean refreshed = service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER);
+            boolean refreshed =
+                    service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventAttempt.none());
 
             assertThat(refreshed).isFalse();
             verify(pullRequestProcessor, never()).process(any(), any());

@@ -160,7 +160,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         assertThat(commentRepository.findByNativeIdAndProviderId(event.comment().id(), gitProviderId()))
                 .isEmpty();
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         // Then - verify comment is created with required fields
         assertThat(commentRepository.findByNativeIdAndProviderId(event.comment().id(), gitProviderId()))
@@ -186,12 +186,12 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         createTestPullRequest(
                 required(createEvent.pullRequest().getDatabaseId()),
                 createEvent.pullRequest().number());
-        handler.handleEvent(createEvent);
+        handle(handler, createEvent);
 
         // Load edited event
         GitHubPullRequestReviewCommentEventDTO editEvent = loadPayload("pull_request_review_comment.edited");
 
-        handler.handleEvent(editEvent);
+        handle(handler, editEvent);
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         editEvent.comment().id(), gitProviderId()))
@@ -208,12 +208,12 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         createTestPullRequest(
                 required(createEvent.pullRequest().getDatabaseId()),
                 createEvent.pullRequest().number());
-        handler.handleEvent(createEvent);
+        handle(handler, createEvent);
         GitHubPullRequestReviewCommentEventDTO editEvent = loadPayload("pull_request_review_comment.edited");
-        handler.handleEvent(editEvent);
+        handle(handler, editEvent);
 
         // The created payload, delivered as an edit, carries the older words and the older updated_at.
-        handler.handleEvent(loadPayload("pull_request_review_comment.created", "edited"));
+        handle(handler, loadPayload("pull_request_review_comment.created", "edited"));
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         editEvent.comment().id(), gitProviderId()))
@@ -229,7 +229,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         createTestPullRequest(
                 required(createEvent.pullRequest().getDatabaseId()),
                 createEvent.pullRequest().number());
-        handler.handleEvent(createEvent);
+        handle(handler, createEvent);
 
         // Verify it exists
         assertThat(commentRepository.findByNativeIdAndProviderId(
@@ -239,8 +239,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         // Load deleted event
         GitHubPullRequestReviewCommentEventDTO deleteEvent = loadPayload("pull_request_review_comment.deleted");
 
-        handler.handleEvent(deleteEvent);
-        handler.handleEvent(deleteEvent);
+        handle(handler, deleteEvent);
+        handle(handler, deleteEvent);
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         deleteEvent.comment().id(), gitProviderId()))
@@ -255,8 +255,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         var thread = persistThreadWithRootAndReply();
         var deleteEvent = loadPayload("pull_request_review_comment.deleted");
 
-        handler.handleEvent(deleteEvent);
-        handler.handleEvent(deleteEvent);
+        handle(handler, deleteEvent);
+        handle(handler, deleteEvent);
 
         assertRootDeletedAndReplyKept(thread);
         assertThat(publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId()))
@@ -280,7 +280,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         createTestPullRequest(
                 required(createEvent.pullRequest().getDatabaseId()),
                 createEvent.pullRequest().number());
-        handler.handleEvent(createEvent);
+        handle(handler, createEvent);
 
         long rootNativeId = createEvent.comment().id();
         long replyNativeId = rootNativeId + 1;
@@ -289,7 +289,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         replyJson.put("node_id", "PRRC_reply");
         replyJson.put("in_reply_to_id", rootNativeId);
         replyJson.put("body", "Reply to the root comment");
-        handler.handleEvent(objectMapper.treeToValue(json, GitHubPullRequestReviewCommentEventDTO.class));
+        handle(handler, objectMapper.treeToValue(json, GitHubPullRequestReviewCommentEventDTO.class));
 
         return required(transactions.execute(status -> {
             var root = commentRepository

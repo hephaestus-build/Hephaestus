@@ -8,9 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
@@ -33,8 +35,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubGitAccess;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.time.Instant;
 import java.util.Optional;
@@ -60,12 +60,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Component
-public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubPushEventDTO> {
+public class GitHubPushEventHandler implements ProviderEventHandler<GitHubPushEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.PUSH.getValue());
 
     private static final String ZERO_SHA = "0000000000000000000000000000000000000000";
 
     private final GitRepositoryManager gitRepositoryManager;
-    private final GitHubGitAccess gitAccess;
+    private final GitCredentials credentials;
     private final RepositoryRepository repositoryRepository;
     private final IdentityProviderLookup identityProviders;
     private final CommitRepository commitRepository;
@@ -78,7 +80,7 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
 
     public GitHubPushEventHandler(
             GitRepositoryManager gitRepositoryManager,
-            GitHubGitAccess gitAccess,
+            GitCredentials credentials,
             RepositoryRepository repositoryRepository,
             IdentityProviderLookup identityProviders,
             CommitRepository commitRepository,
@@ -87,16 +89,9 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
             ApplicationEventPublisher eventPublisher,
             ScopeIdResolver scopeIdResolver,
             SourceWrites sourceWrites,
-            EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.PUSH.getValue(),
-                GitHubPushEventDTO.class,
-                deserializer,
-                transactionTemplate);
         this.gitRepositoryManager = gitRepositoryManager;
-        this.gitAccess = gitAccess;
+        this.credentials = credentials;
         this.repositoryRepository = repositoryRepository;
         this.identityProviders = identityProviders;
         this.commitRepository = commitRepository;
@@ -109,12 +104,17 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
     }
 
     @Override
-    protected void dispatchEvent(GitHubPushEventDTO event) {
-        handleEvent(event);
+    public EventTypeKey key() {
+        return KEY;
     }
 
     @Override
-    protected void handleEvent(GitHubPushEventDTO event) {
+    public Class<GitHubPushEventDTO> payloadType() {
+        return GitHubPushEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubPushEventDTO event, EventAttempt attempt) {
         String repoName =
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown";
 
@@ -176,46 +176,48 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
                     "Skipped local git processing: reason=noActiveConnectionOrDisabled, scopeId={}, repoName={}",
                     scopeId,
                     repoName);
-            processCommitsViaWebhook(event, repository, false);
+            processCommitsViaWebhook(event, repository, false, attempt);
             return;
         }
-        processCommitsViaLocalGit(event, repository, grant);
+        processCommitsViaLocalGit(event, repository, grant, attempt);
     }
 
-    /** Fetches the clone with the access of the workspace that handles the push. */
-    private void processCommitsViaLocalGit(GitHubPushEventDTO event, Repository repository, SourceGrant grant) {
+    /**
+     * Fetches the clone with the access of the workspace that handles the push.
+     *
+     * @throws ConnectionEndedException when the connection ended during the walk, so that the inbox delivers the push
+     *     again; the next walk skips the commits that are stored
+     */
+    private void processCommitsViaLocalGit(
+            GitHubPushEventDTO event, Repository repository, SourceGrant grant, EventAttempt attempt) {
         long scopeId = grant.workspaceId();
         RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
         String repoName = sanitizeForLog(repository.getNameWithOwner());
         String beforeSha = event.before();
         String afterSha = event.after();
 
-        Optional<GitHubGitAccess.Access> access;
+        Optional<GitCredential> credential;
         try {
             // The repository row is of github.com, so access to another server cannot fetch it.
-            access = gitAccess.of(scopeId).filter(found -> found.reaches(PersonSourceNamespace.GITHUB_DEFAULT_URL));
-            if (access.isPresent()) {
-                gitRepositoryManager.ensureRepository(
-                        key,
-                        GitCloneUrl.require(access.get().serverUrl(), repository.getNameWithOwner()),
-                        access.get().token());
-            }
+            String cloneUrl =
+                    GitCloneUrl.require(PersonSourceNamespace.GITHUB_DEFAULT_URL, repository.getNameWithOwner());
+            credential = credentials.find(scopeId, IntegrationKind.GITHUB, cloneUrl);
+            if (credential.isPresent()) gitRepositoryManager.ensureRepository(key, cloneUrl, credential.get());
         } catch (GitOperationException
-                | ScmTokenUnavailableException
                 | CredentialUnreadableException
                 | EncryptionException
                 | IllegalArgumentException
                 | IllegalStateException e) {
             logGitFailure(repoName, e);
-            processCommitsViaWebhook(event, repository, true);
+            processCommitsViaWebhook(event, repository, true, attempt);
             return;
         }
-        if (access.isEmpty()) {
+        if (credential.isEmpty()) {
             log.info(
                     "Skipped local git processing: reason=noWorkspaceAccess, scopeId={}, repoName={}",
                     scopeId,
                     repoName);
-            processCommitsViaWebhook(event, repository, true);
+            processCommitsViaWebhook(event, repository, true, attempt);
             return;
         }
 
@@ -235,20 +237,15 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
                     afterSha,
                     shas -> commitRepository.findGitDetailsCapturedShas(repository.getId(), shas),
                     info -> {
-                        if (persister.persist(info, repository, origin) == Outcome.FAILED) failed[0]++;
+                        if (persister.persist(info, repository, origin, attempt) == Outcome.FAILED) failed[0]++;
                     });
 
             log.info("Processed push commits via local git: repoName={}, failed={}", repoName, failed[0]);
-        } catch (ConnectionEndedException e) {
-            // Another workspace with this repository misses no commit: the backfill of each sync captures what is
-            // missing.
-            log.info("Stopped push processing: reason=connectionEnded, scopeId={}, repoName={}", scopeId, repoName);
-            return;
         } catch (GitOperationException e) {
             logGitFailure(repoName, e);
             failed[0]++;
         }
-        if (failed[0] > 0) processCommitsViaWebhook(event, repository, true);
+        if (failed[0] > 0) processCommitsViaWebhook(event, repository, true, attempt);
     }
 
     private static void logGitFailure(@Nullable String repoName, RuntimeException e) {
@@ -263,10 +260,10 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
      * fallback after a local-git failure it stores no file count, so that a later capture or sync
      * supplies it.
      */
-    private void processCommitsViaWebhook(GitHubPushEventDTO event, Repository repository, boolean asFallback) {
+    private void processCommitsViaWebhook(
+            GitHubPushEventDTO event, Repository repository, boolean asFallback, EventAttempt attempt) {
         transactions.executeWithoutResult(status -> {
-            if (DeliveryInbox.current().claim("github.push.webhook"))
-                persistWebhookCommits(event, repository, asFallback);
+            if (attempt.claim("github.push.webhook")) persistWebhookCommits(event, repository, asFallback);
         });
     }
 

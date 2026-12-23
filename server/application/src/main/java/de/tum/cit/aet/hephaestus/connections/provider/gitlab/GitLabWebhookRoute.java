@@ -28,6 +28,19 @@ public record GitLabWebhookRoute(
         UUID hook,
         @Nullable Long projectId) {
 
+    /** Stored events carry this text, so it must not change. */
+    private static final String SUBJECT_PREFIX = "gitlab.?connection.";
+
+    /** The subject of an event that a webhook of the connection delivered. */
+    public static String subject(long connectionId, String event) {
+        return SUBJECT_PREFIX + connectionId + "." + event;
+    }
+
+    /** Whether {@code subject} has the form of {@link #subject}, so that it names a connection. */
+    public static boolean owns(String subject) {
+        return subject.startsWith(SUBJECT_PREFIX);
+    }
+
     public Webhook sender() {
         return new Webhook(providerOrigin, workspaceId, connectionId, groupId, registration, hook, projectId);
     }
@@ -45,11 +58,14 @@ public record GitLabWebhookRoute(
         return headers;
     }
 
-    /** The route that {@link #headers()} wrote on {@code event}. It throws when a header is absent or malformed. */
-    public static GitLabWebhookRoute of(long connectionId, ProviderEvent event) {
+    /**
+     * The route that {@link #subject} and {@link #headers()} wrote on {@code event}. It throws when a part is absent or
+     * malformed.
+     */
+    public static GitLabWebhookRoute of(ProviderEvent event) {
         String project = event.header(ProviderEvent.ROUTE_PROJECT_ID);
         return new GitLabWebhookRoute(
-                connectionId,
+                Long.parseLong(event.subject().split("\\.", -1)[2]),
                 Long.parseLong(required(event, ProviderEvent.ROUTE_WORKSPACE)),
                 required(event, ProviderEvent.ROUTE_ORIGIN),
                 Long.parseLong(required(event, ProviderEvent.ROUTE_GROUP_ID)),

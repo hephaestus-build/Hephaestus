@@ -7,8 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -42,9 +41,6 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private SourceConnections sources;
 
     @Autowired
-    private SourceCredentials credentials;
-
-    @Autowired
     private OrganizationService organizationService;
 
     @Autowired
@@ -54,17 +50,16 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @ParameterizedTest
-    @EnumSource(InstallationListener.AccountType.class)
-    void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(
-            InstallationListener.AccountType kind) {
+    @EnumSource(WorkspaceSetup.AccountType.class)
+    void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(WorkspaceSetup.AccountType kind) {
         User formerAccount = persistUser("reused-personal-account");
         Workspace existing = createWorkspace(
                 "reused-personal-account",
                 "Existing",
                 "reused-personal-account",
-                kind == InstallationListener.AccountType.USER ? AccountType.USER : AccountType.ORG,
+                kind == WorkspaceSetup.AccountType.USER ? AccountType.USER : AccountType.ORG,
                 formerAccount);
-        if (kind == InstallationListener.AccountType.ORGANIZATION) {
+        if (kind == WorkspaceSetup.AccountType.ORGANIZATION) {
             existing.setOrganizationId(organizationService
                     .upsertIdentity(
                             998880L,
@@ -94,7 +89,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long installedAccountId = 998877L;
 
         Workspace workspace = installationReported(
-                998878L, installedAccountId, "reassigned-installation", InstallationListener.AccountType.USER, null);
+                998878L, installedAccountId, "reassigned-installation", WorkspaceSetup.AccountType.USER, null);
 
         var installedActor = userRepository
                 .findByNativeIdAndProviderId(
@@ -126,7 +121,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 998893L,
                 erasedOwner.getNativeId(),
                 installedLogin,
-                InstallationListener.AccountType.USER,
+                WorkspaceSetup.AccountType.USER,
                 "https://avatars.example.com/erased");
 
         assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
@@ -208,17 +203,17 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // "PAT_ORG without token" shape the migration replaces. The lifecycle listener
         // should promote it cleanly to a GitHub App Connection.
 
-        Workspace promoted = installationReported(
-                95711017L, 95711018L, "ls1intum", InstallationListener.AccountType.ORGANIZATION, null);
+        Workspace promoted =
+                installationReported(95711017L, 95711018L, "ls1intum", WorkspaceSetup.AccountType.ORGANIZATION, null);
 
         // provider mode + installation id live on the Connection
         // registry now, not on Workspace.
         assertThat(promoted.getId()).isEqualTo(workspace.getId());
         assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB).map(SourceConnection::installationId))
                 .contains(95711017L);
-        assertThat(credentials.findActiveBearerToken(promoted.getId(), IntegrationKind.GITHUB))
+        assertThat(sources.hasToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
-                .isEmpty();
+                .isFalse();
         assertThat(promoted.getPracticeCatalogInstalledAt())
                 .as("a workspace that exists already keeps the practices it has")
                 .isNull();
@@ -230,8 +225,8 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long installation = 998894L;
         long organization = 998895L;
         String login = "installed-practices";
-        Supplier<Workspace> event = () -> installationReported(
-                installation, organization, login, InstallationListener.AccountType.ORGANIZATION, null);
+        Supplier<Workspace> event = () ->
+                installationReported(installation, organization, login, WorkspaceSetup.AccountType.ORGANIZATION, null);
 
         databaseTestUtils.withFailingCatalogCopy(
                 () -> assertThatThrownBy(event::get).isInstanceOf(InvalidInputException.class));

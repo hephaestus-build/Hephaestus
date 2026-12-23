@@ -69,7 +69,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
             mock(LoginProviderClientRegistrationRepository.class);
     // The real issuer checks; a test stubs the network read.
     private final OidcDiscovery oidcDiscovery = spy(new OidcDiscovery(
-            new ScmServerEndpointPolicy(new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+            new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of())),
+            WebClient.builder(),
             new ObjectMapper()));
 
     /** The real logger over a mocked writer: a mocked logger would assert nothing about what reaches the ledger. */
@@ -87,8 +88,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
                 authEventLogger,
                 new ObjectMapper(),
                 new OutlineOriginPolicy(Set.of("https://wiki.example.com", "https://wiki.acme.test")),
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+                new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of())),
                 SECRETS,
                 oidcDiscovery,
                 mock(PlatformTransactionManager.class));

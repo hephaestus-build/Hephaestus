@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 class ProviderEventHandlerResolverTest extends BaseUnitTest {
 
@@ -73,7 +74,7 @@ class ProviderEventHandlerResolverTest extends BaseUnitTest {
         ProviderEventHandlerResolver resolver =
                 new ProviderEventHandlerResolver(new ProviderEventHandlerRegistry(List.of(handler)), ALL_PARSERS);
 
-        Optional<ProviderEventHandler> resolved = resolver.dispatch("github.acme.foo.issues");
+        Optional<ProviderEventHandler<?>> resolved = resolver.dispatch("github.acme.foo.issues");
         assertThat(resolved).contains(handler);
         assertThat(resolver.claimableKeys()).containsExactly(handler.key());
         assertThat(new ProviderEventHandlerResolver(
@@ -108,7 +109,7 @@ class ProviderEventHandlerResolverTest extends BaseUnitTest {
                 .hasMessageContaining(GitHubSubjectParser.class.getName());
     }
 
-    private static class RecordingHandler implements ProviderEventHandler {
+    private static class RecordingHandler implements ProviderEventHandler<JsonNode> {
 
         private final EventTypeKey key;
         private final boolean enabled;
@@ -133,7 +134,12 @@ class ProviderEventHandlerResolverTest extends BaseUnitTest {
         }
 
         @Override
-        public void onMessage(ProviderEvent msg) {
+        public Class<JsonNode> payloadType() {
+            return JsonNode.class;
+        }
+
+        @Override
+        public void handle(JsonNode payload, EventAttempt attempt) {
             // No-op: these tests assert on dispatch resolution, not message handling.
         }
     }

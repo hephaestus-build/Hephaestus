@@ -15,11 +15,10 @@ public interface ConnectionProvisioning {
      * connection of that kind. An active connection to the installation stays active with its own settings. It only
      * takes a new name.
      *
-     * @return whether this call activated the connection
      * @throws IllegalStateException if a person ended the connection to this installation
      * @throws org.springframework.web.server.ResponseStatusException if the removal of the installation at the provider
      *     is still unresolved
      */
-    boolean withInstallation(
+    void withInstallation(
             long workspaceId, ConnectionConfig config, @Nullable String displayName, String correlationId);
 }

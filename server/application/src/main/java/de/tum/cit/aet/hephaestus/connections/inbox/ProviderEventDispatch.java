@@ -4,11 +4,14 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Write-step claims join business transactions; the handling of an event holds no transaction across provider calls.
@@ -19,14 +22,25 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ProviderEventDispatch {
     private static final int MAX_STEP_LENGTH = 200;
 
+    // A handler can span transactions. Its helper threads must not inherit the right to claim a step.
+    private static final ThreadLocal<@Nullable Context> CURRENT = new ThreadLocal<>();
+
     private record Context(
             ProviderEventDispatch inbox,
             long eventId,
             int leaseEpoch,
-            Instant receivedAt,
-            boolean lastCountedAttempt,
+            EventTypeKey handler,
+            ProviderEvent stored,
+            boolean isLastCounted,
             DispatchStatus status)
-            implements DeliveryInbox {
+            implements EventAttempt {
+
+        @Override
+        public void once(Runnable writes) {
+            inbox.transactions.executeWithoutResult(ignored -> {
+                if (claim("handler." + handler.kind() + "." + handler.eventType())) writes.run();
+            });
+        }
 
         @Override
         public boolean claim(String step) {
@@ -51,27 +65,18 @@ public class ProviderEventDispatch {
         }
 
         @Override
-        @SuppressWarnings(
-                "ReferenceEquality") // A record equals another one with the same values, but this asks for this
-        // delivery.
-        public boolean isDispatching() {
-            return DeliveryInbox.current() == this;
+        public boolean isEvent() {
+            return true;
         }
 
         @Override
         public Instant receivedAtOr(Instant fallback) {
-            requireCurrent();
-            return receivedAt;
+            return stored.receivedAt();
         }
 
-        @Override
-        public boolean isLastCountedAttempt() {
-            requireCurrent();
-            return lastCountedAttempt;
-        }
-
+        @SuppressWarnings("ReferenceEquality") // An equal record can be another attempt.
         private void requireCurrent() {
-            if (!isDispatching()) throw new IllegalStateException("The delivery is not active on this thread");
+            if (CURRENT.get() != this) throw new IllegalStateException("The event is not handled on this thread");
         }
     }
 
@@ -82,12 +87,17 @@ public class ProviderEventDispatch {
 
     private final ProviderEventStore store;
     private final TransactionTemplate transactions;
+    private final ObjectMapper mapper;
     private final ProviderEventConsumerProperties properties;
 
     public ProviderEventDispatch(
-            ProviderEventStore store, TransactionTemplate transactions, ProviderEventConsumerProperties properties) {
+            ProviderEventStore store,
+            TransactionTemplate transactions,
+            ObjectMapper mapper,
+            ProviderEventConsumerProperties properties) {
         this.store = store;
         this.transactions = transactions;
+        this.mapper = mapper;
         this.properties = properties;
     }
 
@@ -99,7 +109,8 @@ public class ProviderEventDispatch {
     // Installed for every write transaction on the dispatch thread, including REQUIRES_NEW natural-key upserts.
     // A named step prevents deletion early while allowing renewal. Every writer checks the epoch again at commit.
     static void fenceTransaction() {
-        if (DeliveryInbox.current() instanceof Context context) {
+        Context context = CURRENT.get();
+        if (context != null) {
             TransactionSynchronizationManager.registerSynchronization(new WriteFence(context));
         }
     }
@@ -124,8 +135,14 @@ public class ProviderEventDispatch {
         }
     }
 
+    /** Whether a stored event is handled on this thread. */
+    static boolean isHandling() {
+        return CURRENT.get() != null;
+    }
+
     static void erasedByHandler(List<ProviderEventRepository.ErasedRow> erased) {
-        if (!(DeliveryInbox.current() instanceof Context context)) return;
+        Context context = CURRENT.get();
+        if (context == null) return;
         var current =
                 erased.stream().filter(row -> row.getId() == context.eventId()).findFirst();
         if (current.isEmpty()) return;
@@ -140,34 +157,49 @@ public class ProviderEventDispatch {
         TransactionCallbacks.afterCommit(() -> context.status().erasedByHandler = true);
     }
 
-    /** Runs one claimed event and returns whether its handler committed the deletion of its own event row. */
-    public boolean dispatch(ProviderEventStore.Claimed claimed, Runnable work) {
-        return dispatch(
-                claimed.id(),
-                claimed.leaseEpoch(),
-                claimed.event().receivedAt(),
-                properties.poison().isLastCountedAttempt(claimed.failures()),
-                work);
-    }
-
-    public boolean dispatch(long eventId, int leaseEpoch, Instant receivedAt, Runnable work) {
-        return dispatch(eventId, leaseEpoch, receivedAt, false, work);
-    }
-
-    private boolean dispatch(
-            long eventId, int leaseEpoch, Instant receivedAt, boolean lastCountedAttempt, Runnable work) {
+    /**
+     * Runs {@code handler} for one claimed event, where {@code admission} lets it run. Returns whether the handler
+     * committed the deletion of its own event row.
+     */
+    public boolean dispatch(
+            ProviderEventStore.Claimed claimed,
+            ProviderEventHandler<?> handler,
+            BiConsumer<EventAttempt, Runnable> admission) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("An event cannot hold a transaction across handler preparation");
         }
-        Context context = new Context(this, eventId, leaseEpoch, receivedAt, lastCountedAttempt, new DispatchStatus());
+        var context = new Context(
+                this,
+                claimed.id(),
+                claimed.leaseEpoch(),
+                handler.key(),
+                claimed.event(),
+                properties.poison().isLastCountedAttempt(claimed.failures()),
+                new DispatchStatus());
+        Context previous = CURRENT.get();
+        CURRENT.set(context);
         try {
-            DeliveryScope.run(context, work);
+            admission.accept(context, () -> handle(handler, context));
         } catch (RejectedWriteException refused) {
             // The check below also catches a handler that contained the refusal.
             if (context.status().rejectedWrite == null) throw refused;
+        } finally {
+            if (previous == null) CURRENT.remove();
+            else CURRENT.set(previous);
         }
         RuntimeException rejected = context.status().rejectedWrite;
         if (rejected != null) throw rejected;
         return context.status().erasedByHandler;
+    }
+
+    private <T> void handle(ProviderEventHandler<T> handler, Context context) {
+        T payload;
+        try {
+            payload = mapper.readValue(context.stored().payload(), handler.payloadType());
+        } catch (JacksonException failure) {
+            throw new PayloadParsingException("The payload of the event cannot be read", failure);
+        }
+        if (payload == null) throw new PayloadParsingException("The event has no payload");
+        handler.handle(payload, context);
     }
 }

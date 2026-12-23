@@ -26,9 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
@@ -88,9 +87,9 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
     private static final String URL = "https://receiver.example.test/webhooks/gitlab/connections/1/key/route";
-    private static final String HASH = ProviderResourceAdapter.fingerprint(URL);
+    private static final String HASH = ProviderResource.fingerprint(URL);
     private static final String NEXT_URL = "https://receiver.example.test/webhooks/gitlab/connections/1/key/next";
-    private static final String NEXT_HASH = ProviderResourceAdapter.fingerprint(NEXT_URL);
+    private static final String NEXT_HASH = ProviderResource.fingerprint(NEXT_URL);
 
     @Autowired
     private ProviderResourceOperationRepository rows;
@@ -247,7 +246,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A captured removal, read inside its transaction: the removal behind a reference is a lazy proxy. */
-    private record Captured(UUID id, Resource resource) {}
+    private record Captured(UUID id, ProviderResource resource) {}
 
     private List<Captured> operationsOf(Connection owner) {
         var found = Objects.requireNonNull(transactions.execute(
@@ -270,12 +269,12 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         return hooksOf(owner).single().orElseThrow();
     }
 
-    private Resource projectHook(long projectId, long hookId) {
+    private ProviderResource projectHook(long projectId, long hookId) {
         return projectHook(projectId, hookId, HASH);
     }
 
-    private Resource projectHook(long projectId, long hookId, String ownershipHash) {
-        return new Resource(
+    private ProviderResource projectHook(long projectId, long hookId, String ownershipHash) {
+        return new ProviderResource(
                 IntegrationKind.GITLAB,
                 ORIGIN,
                 ResourceType.PROJECT_HOOK,
@@ -284,8 +283,8 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 ownershipHash);
     }
 
-    private Resource registration(long projectId, String ownershipHash) {
-        return new Resource(
+    private ProviderResource registration(long projectId, String ownershipHash) {
+        return new ProviderResource(
                 IntegrationKind.GITLAB,
                 ORIGIN,
                 ResourceType.REGISTRATION,
@@ -294,11 +293,11 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 ownershipHash);
     }
 
-    private UUID begin(Connection owner, Resource registration) {
+    private UUID begin(Connection owner, ProviderResource registration) {
         return begin(owner, hooksOf(owner), registration);
     }
 
-    private UUID begin(Connection owner, WebhookSet read, Resource registration) {
+    private UUID begin(Connection owner, WebhookSet read, ProviderResource registration) {
         UUID intent = registrations.beginRegistration(
                 owner.toRef().workspaceId(),
                 owner.getId(),
@@ -380,7 +379,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveTheHooksAtAnotherPublicAddressOnDisconnect() {
         String live = "https://original.example.test/webhooks/gitlab/connections/1/key/route";
-        String hash = ProviderResourceAdapter.fingerprint(live);
+        String hash = ProviderResource.fingerprint(live);
         Connection owner = connect("project-hooks-");
         List<Hook> stored = List.of(hook(7L, 40L, hash), hook(8L, 41L, hash));
         store(owner, ConnectionWebhookFixtures.projects(UUID.randomUUID(), stored));
@@ -398,7 +397,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 .hasSize(2)
                 .allSatisfy(operation -> assertThat(
                                 rows.findById(operation.id()).orElseThrow().getState())
-                        .isEqualTo(ProviderResourceOperation.State.CONFIRMATION_REQUIRED));
+                        .isEqualTo(ProviderResourceOperationState.CONFIRMATION_REQUIRED));
     }
 
     @Test
@@ -438,7 +437,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(projectHook(7L, 40L), projectHook(8L, 40L));
 
         // The neighbour can store the same number while the removal waits, because it names another webhook.
-        Resource theirs = onOrigin(elsewhere, projectHook(8L, 40L));
+        ProviderResource theirs = onOrigin(elsewhere, projectHook(8L, 40L));
         UUID intent = begin(neighbour, onOrigin(elsewhere, registration(8L, HASH)));
         assertThat(registrations.completeRegistration(
                         neighbour.toRef().workspaceId(),
@@ -464,8 +463,8 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(onOrigin(elsewhere, projectHook(7L, 40L)), theirs);
     }
 
-    private static Resource onOrigin(String origin, Resource resource) {
-        return new Resource(
+    private static ProviderResource onOrigin(String origin, ProviderResource resource) {
+        return new ProviderResource(
                 resource.kind(),
                 origin,
                 resource.type(),
@@ -571,7 +570,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldCaptureALateHookUnderTheGroupThatRequestedIt() {
         Connection owner = owner(Map.of(7L, 40L));
         UUID intent = createNext(owner, 7L, 50L);
-        Resource late = projectHook(7L, 50L, NEXT_HASH);
+        ProviderResource late = projectHook(7L, 50L, NEXT_HASH);
         // Another group now; a removal under it would look for the webhook in the wrong place.
         configure(owner, config -> new GitLabConfig(ORIGIN, groupId + 1, null));
 
@@ -603,7 +602,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldKeepALateHookForAnInstanceAdminWhenItsConnectionWasErased() {
         Connection owner = owner(Map.of(7L, 40L));
         UUID intent = createNext(owner, 7L, 50L);
-        Resource late = projectHook(7L, 50L, NEXT_HASH);
+        ProviderResource late = projectHook(7L, 50L, NEXT_HASH);
         transactions.executeWithoutResult(status -> Objects.requireNonNull(entities)
                 .createNativeQuery("DELETE FROM connection WHERE id = :id AND workspace_id = :workspaceId")
                 .setParameter("id", owner.getId())
@@ -675,7 +674,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRegisterNoHookWhileAMigrationRuns() throws Exception {
         Connection owner = owner(Map.of(7L, 40L));
-        Resource registration = registration(8L, HASH);
+        ProviderResource registration = registration(8L, HASH);
         long operations = rows.count();
 
         try (var _ = RunningMigration.start(dataSource)) {

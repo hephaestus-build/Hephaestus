@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -15,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Factory for creating SyncTarget instances from workspace and repository monitor entities.
  *
- * <p>Read the current source and its credential within the caller's transaction on each invocation.
+ * <p>Read the source again in each transaction: a connection can end or change between two reads.
  */
 public final class SyncTargetFactory {
 
@@ -28,26 +27,20 @@ public final class SyncTargetFactory {
      *
      * @param workspace the workspace containing the repository monitor
      * @param rtm the repository to monitor entity
-     * @return the SyncTarget, or empty when the workspace has no active SCM connection to authenticate with
+     * @return the SyncTarget, or empty when the workspace has no active SCM connection
+     * @throws CredentialUnreadableException if no key of this server reads the stored token
      */
-    public static Optional<SyncTarget> create(
-            Workspace workspace, RepositoryToMonitor rtm, SourceConnections sources, SourceCredentials credentials) {
+    public static Optional<SyncTarget> create(Workspace workspace, RepositoryToMonitor rtm, SourceConnections sources) {
         long workspaceId = workspace.getId();
         var source = sources.findActive(workspaceId).orElse(null);
         if (source == null) return Optional.empty();
-
-        String accessToken = source.authMode() == AuthMode.ACCESS_TOKEN
-                ? credentials
-                        .findActiveBearerToken(workspaceId, source.kind())
-                        .map(BearerToken::token)
-                        .orElse(null)
-                : null;
+        // No call to the provider would work without the token, so an unreadable one ends the read of the workspace.
+        if (source.authMode() == AuthMode.ACCESS_TOKEN) sources.hasToken(workspaceId, source.kind());
 
         return Optional.of(new SyncTarget(
                 rtm.getId(),
                 workspaceId,
                 source.installationId(),
-                accessToken,
                 source.authMode(),
                 rtm.getNameWithOwner(),
                 rtm.getLabelsSyncedAt(),

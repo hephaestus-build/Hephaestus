@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewthread;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -26,7 +26,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 public class GitHubPullRequestReviewThreadEventHandler
-        extends AbstractProviderEventHandler<GitHubPullRequestReviewThreadEventDTO> {
+        implements ProviderEventHandler<GitHubPullRequestReviewThreadEventDTO> {
+    private static final EventTypeKey KEY = new EventTypeKey(
+            IntegrationKind.GITHUB, "repository." + GitHubEventType.PULL_REQUEST_REVIEW_THREAD.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestReviewThreadEventHandler.class);
 
@@ -41,14 +43,7 @@ public class GitHubPullRequestReviewThreadEventHandler
             GitHubPullRequestProcessor prProcessor,
             GitHubPullRequestReviewThreadProcessor threadProcessor,
             GitHubUserProcessor userProcessor,
-            EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.PULL_REQUEST_REVIEW_THREAD.getValue(),
-                GitHubPullRequestReviewThreadEventDTO.class,
-                deserializer,
-                transactionTemplate);
         this.contextFactory = contextFactory;
         this.prProcessor = prProcessor;
         this.threadProcessor = threadProcessor;
@@ -56,17 +51,23 @@ public class GitHubPullRequestReviewThreadEventHandler
         this.transactionTemplate = transactionTemplate;
     }
 
-    /** The payload's pull request carries review requests, which are dated by when Hephaestus received them. */
     @Override
-    protected void dispatchEvent(GitHubPullRequestReviewThreadEventDTO event, Instant arrivedAt) {
-        transactionTemplate.executeWithoutResult(status -> {
-            if (DeliveryInbox.current().claim("github.review_thread.event")) handle(event, arrivedAt);
-        });
+    public EventTypeKey key() {
+        return KEY;
     }
 
     @Override
-    protected void handleEvent(GitHubPullRequestReviewThreadEventDTO event) {
-        handle(event, Instant.now());
+    public Class<GitHubPullRequestReviewThreadEventDTO> payloadType() {
+        return GitHubPullRequestReviewThreadEventDTO.class;
+    }
+
+    /** The payload's pull request carries review requests, which are dated by when Hephaestus received them. */
+    @Override
+    public void handle(GitHubPullRequestReviewThreadEventDTO event, EventAttempt attempt) {
+        transactionTemplate.executeWithoutResult(status -> {
+            if (attempt.claim("github.review_thread.event"))
+                handle(event, attempt.stored().receivedAt());
+        });
     }
 
     private void handle(GitHubPullRequestReviewThreadEventDTO event, Instant arrivedAt) {

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -876,7 +877,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         var provider = mock(GitHubGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(RequestSpec.class);
-        when(provider.forScope(testWorkspace.getId())).thenReturn(client);
+        when(provider.forScope(eq(testWorkspace.getId()), any())).thenReturn(client);
         when(provider.getRateLimitRemaining(testWorkspace.getId())).thenReturn(5000);
         when(client.documentName("GetIssueComments")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);

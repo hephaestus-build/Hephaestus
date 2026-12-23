@@ -204,10 +204,8 @@ class CredentialReaderTest extends BaseUnitTest {
     /** What an adapter holds after it read the settings. */
     private StoredConnectionQuery.StoredConnection readBefore() {
         when(connectionRepository.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(connection));
-        when(connectionRepository.findActive(7L, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
-        return new StoredConnectionQuery(connectionRepository)
-                .findActive(7L, IntegrationKind.SLACK)
-                .orElseThrow();
+        return new StoredConnectionQuery.StoredConnection(
+                7L, connection.fencingToken(), true, connection.getConfig(), true, null);
     }
 
     @Test

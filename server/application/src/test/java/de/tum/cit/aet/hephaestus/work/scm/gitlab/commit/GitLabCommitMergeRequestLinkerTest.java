@@ -17,7 +17,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -341,14 +340,15 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         var page = mockMrsPage(
                 List.of(merged, mrNode(10, List.of("other"), true, "next")), new GitLabPageInfo(true, "page-2"));
         var request = mockSequentialExecute(mockClient(), page);
-        when(commitRepository.linkPullRequestToCommits(anyLong(), anyLong(), any()))
-                .thenAnswer(call -> {
-                    DeliveryInbox.current().claim("link");
-                    return 0;
-                });
 
-        assertThatThrownBy(() -> RejectedInboxWrite.during(
-                        refused, () -> linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER)))
+        assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> {
+                    when(commitRepository.linkPullRequestToCommits(anyLong(), anyLong(), any()))
+                            .thenAnswer(call -> {
+                                attempt.claim("link");
+                                return 0;
+                            });
+                    linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+                }))
                 .isSameAs(refused);
 
         verify(request).execute();

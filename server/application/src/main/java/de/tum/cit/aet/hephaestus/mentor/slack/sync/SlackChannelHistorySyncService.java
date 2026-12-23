@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
@@ -399,10 +400,15 @@ public class SlackChannelHistorySyncService {
                             message.getThreadTs(),
                             message.getUser(),
                             text,
-                            message.getEdited().getTs()));
+                            message.getEdited().getTs()),
+                    EventAttempt.none());
         } else {
             ingestService.ingestChannelMessage(
-                    teamId, channelId, message.getTs(), message.getThreadTs(), message.getUser(), text);
+                    teamId,
+                    channelId,
+                    new SlackIngestService.ChannelMessage(
+                            message.getTs(), message.getThreadTs(), message.getUser(), text),
+                    EventAttempt.none());
         }
         return Routed.INGESTED;
     }

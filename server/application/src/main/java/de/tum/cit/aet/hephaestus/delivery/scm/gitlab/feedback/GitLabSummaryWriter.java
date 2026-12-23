@@ -71,7 +71,8 @@ public class GitLabSummaryWriter implements SummaryWriter {
      * gid://gitlab/Note/123}) addresses it directly. Returns a typed {@link CopyUpdateReceipt}: a
      * note that a read shows deleted is {@code GONE} (caller re-posts); a note that another account
      * wrote and that the current one may not edit is {@code WRITTEN_BY_ANOTHER_ACCOUNT}; a
-     * rate-limit / transport / unknown error is {@code TRANSIENT} (caller keeps the prior summary,
+     * refusal for a rate limit is {@code LIMITED} (the note is as it was, the caller edits it later); a
+     * transport / unknown error is {@code TRANSIENT} (caller keeps the prior summary,
      * does not re-post, so a flaky update never double-posts). Only a blank external id throws
      * {@link FeedbackDeliveryException}.
      */
@@ -99,8 +100,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
         } catch (OutboundEgressSuppressedException e) {
             throw e;
         } catch (RuntimeException e) {
-            return CopyUpdateReceipt.transientFailure(
-                    content.copyId(), "updateNote transport error: " + e.getMessage());
+            return CopyUpdateReceipt.failed(content.copyId(), e, "updateNote transport error: " + e.getMessage());
         }
 
         if (response == null) {

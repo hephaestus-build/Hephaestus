@@ -127,7 +127,7 @@ public class GitHubIssueTypeSyncService {
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         List<GHIssueType> fetched = new ArrayList<>();
         boolean complete;
@@ -148,15 +148,13 @@ public class GitHubIssueTypeSyncService {
                     break;
                 }
 
-                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                        client.documentName(GET_ISSUE_TYPES_DOCUMENT)
-                                .variable("login", orgLogin)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                                GET_ISSUE_TYPES_DOCUMENT)
+                        .variable("login", orgLogin)
+                        .variable(
+                                "first",
+                                adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);

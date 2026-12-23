@@ -97,8 +97,8 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     }
 
     /**
-     * Runs the first sync of a connection as one {@code INITIAL} job. The repositories of an App installation come from
-     * GitHub, because no event names all of them.
+     * Runs the first sync of a connection, or of one that GitHub released from a suspension, as one {@code INITIAL} job.
+     * The repositories of an App installation come from GitHub, because no event names all of them.
      */
     public void syncNewConnection(long workspaceId) {
         sources.findActive(workspaceId, kind())

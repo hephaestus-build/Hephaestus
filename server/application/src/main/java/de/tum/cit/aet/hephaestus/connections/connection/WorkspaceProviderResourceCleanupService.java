@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -25,19 +26,19 @@ class WorkspaceProviderResourceCleanupService implements WorkspaceProviderResour
 
     private final ConnectionRepository connections;
     private final ConnectionLifecycle connectionLifecycle;
-    private final ConnectionProviderResourceCleanup removal;
+    private final ProviderResourceCleanupDispatcher removals;
     private final ConnectionStrategies strategies;
     private final Clock clock;
 
     WorkspaceProviderResourceCleanupService(
             ConnectionRepository connections,
             ConnectionLifecycle connectionLifecycle,
-            ConnectionProviderResourceCleanup removal,
+            ProviderResourceCleanupDispatcher removals,
             ConnectionStrategies strategies,
             Clock clock) {
         this.connections = connections;
         this.connectionLifecycle = connectionLifecycle;
-        this.removal = removal;
+        this.removals = removals;
         this.strategies = strategies;
         this.clock = clock;
     }
@@ -70,7 +71,7 @@ class WorkspaceProviderResourceCleanupService implements WorkspaceProviderResour
             }
             // An earlier disconnect's removals run here too while their credential remains, unless one waits for
             // its next attempt: the purge then leaves it waiting for authorization.
-            removal.removeNow(workspaceId, connection.getId(), deadline);
+            removals.removeNow(workspaceId, connection.getId(), deadline);
         }
     }
 }

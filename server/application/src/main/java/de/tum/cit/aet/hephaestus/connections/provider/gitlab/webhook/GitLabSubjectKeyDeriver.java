@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -23,17 +24,13 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class GitLabSubjectKeyDeriver {
 
-    static final String SUBJECT_PREFIX = "gitlab.";
     static final String UNKNOWN_TOKEN = "unknown";
-
-    /** Namespace token of a connection subject. */
-    public static final String CONNECTION_TOKEN = "?connection";
 
     private static final String HEADER_EVENT_UUID = "x-gitlab-event-uuid";
 
     /** The subject a delivery authenticated for {@code connectionId} is published on, whatever its payload path. */
     public String deriveConnectionSubject(long connectionId, JsonNode payload) {
-        return SUBJECT_PREFIX + CONNECTION_TOKEN + "." + connectionId + "." + eventToken(payload);
+        return GitLabWebhookRoute.subject(connectionId, eventToken(payload));
     }
 
     private static String eventToken(JsonNode payload) {

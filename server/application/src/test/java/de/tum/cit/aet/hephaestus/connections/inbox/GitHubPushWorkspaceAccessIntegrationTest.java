@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signsInWith;
+import static de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubGitCredentialsFixture.gitHubGitCredentials;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -21,8 +23,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -34,11 +36,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubPushEventHandler;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubGitAccess;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -122,9 +124,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private SourceWrites sourceWrites;
 
     @Autowired
-    private EventPayloadDeserializer deserializer;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -146,7 +145,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder events;
 
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
-    private final GitHubInstallationTokens appTokens = mock(GitHubInstallationTokens.class);
+    private final GitHubAppTokenService appTokens = mock(GitHubAppTokenService.class);
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private ProviderEventConsumer consumer;
     private long repositoryId;
@@ -185,8 +184,8 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
         receivePush();
 
-        verify(git).ensureRepository(clone(installed), CLONE_URL, "installation-token");
-        verify(git).ensureRepository(clone(personal), CLONE_URL, "personal-token");
+        verify(git).ensureRepository(eq(clone(installed)), eq(CLONE_URL), signsInWith("installation-token"));
+        verify(git).ensureRepository(eq(clone(personal)), eq(CLONE_URL), signsInWith("personal-token"));
         verify(git, times(2)).ensureRepository(any(), any(), any());
         verify(appTokens).installationToken(INSTALLATION);
     }
@@ -198,7 +197,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
         receivePush();
 
-        verify(git).ensureRepository(clone(installed), CLONE_URL, "installation-token");
+        verify(git).ensureRepository(eq(clone(installed)), eq(CLONE_URL), signsInWith("installation-token"));
         verify(git, never()).ensureRepository(eq(clone(personal)), any(), any());
         verify(git).ensureRepository(any(), any(), any());
         // The replaced Git stores nothing, so the commit is the one of the payload.
@@ -261,7 +260,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private ProviderEventConsumer consumer() {
         var handler = new GitHubPushEventHandler(
                 git,
-                new GitHubGitAccess(credentials, appTokens),
+                new GitCredentials(List.of(gitHubGitCredentials(credentials, appTokens))),
                 repositories,
                 identityProviders,
                 commits,
@@ -270,7 +269,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 publisher,
                 scopes,
                 sourceWrites,
-                deserializer,
                 transactions);
         var dispatcher = new ProviderEventHandlerResolver(
                 new ProviderEventHandlerRegistry(List.of(handler)),

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -11,8 +12,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
@@ -27,7 +28,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.transaction.support.TransactionTemplate;
 
 // Renames must update monitors and provider inbox filters as well as mirror rows; stale filters discard subsequent
 // repository
@@ -53,9 +53,6 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
     private SyncTargetProvider syncTargetProvider;
 
     @Mock
-    private EventPayloadDeserializer deserializer;
-
-    @Mock
     private RepositoryObservationStore observations;
 
     private GitHubRepositoryEventHandler handler;
@@ -63,13 +60,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         handler = new GitHubRepositoryEventHandler(
-                provisioning,
-                repositoryRepository,
-                observations,
-                identityProviders,
-                syncTargetProvider,
-                deserializer,
-                new TransactionTemplate());
+                provisioning, repositoryRepository, observations, identityProviders, syncTargetProvider);
     }
 
     private void stubProvider() {
@@ -108,7 +99,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
 
-        handler.handleEvent(renamedEvent());
+        handler.handle(renamedEvent(), TestEventAttempt.receivedAt(Instant.EPOCH));
 
         verify(observations)
                 .observe(
@@ -131,7 +122,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
 
-        handler.handleEvent(transferredEvent());
+        handle(handler, transferredEvent());
 
         verify(observations).observe(any(), any());
         verify(syncTargetProvider)
@@ -144,7 +135,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.empty());
 
-        handler.handleEvent(renamedEvent());
+        handle(handler, renamedEvent());
 
         verify(repositoryRepository, never()).save(any());
         // The monitor is what the provider inbox filter is built from, so it must be re-keyed regardless.
@@ -160,7 +151,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.empty());
 
-        handler.handleEvent(renamedEvent());
+        handle(handler, renamedEvent());
 
         assertThat(replacement.getNameWithOwner()).isEqualTo(OLD_FULL_NAME);
         verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId(anyString(), anyLong());
@@ -178,12 +169,14 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         when(repositoryRepository.findByNameWithOwnerAndProviderId(OLD_FULL_NAME, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
         GitHubRepositoryEventDTO event = renamedEvent();
-        handler.handleEvent(new GitHubRepositoryEventDTO(
-                "renamed",
-                new GitHubRepositoryRefDTO(null, "R_node", NEW_NAME, NEW_FULL_NAME, false, null, "main"),
-                event.changes(),
-                null,
-                null));
+        handle(
+                handler,
+                new GitHubRepositoryEventDTO(
+                        "renamed",
+                        new GitHubRepositoryRefDTO(null, "R_node", NEW_NAME, NEW_FULL_NAME, false, null, "main"),
+                        event.changes(),
+                        null,
+                        null));
         verify(observations).observe(any(), any());
         assertThat(repository.getNativeId()).isEqualTo(NATIVE_ID);
         verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
@@ -194,7 +187,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         when(identityProviders.findId(IdentityProviderType.GITHUB, "https://github.com"))
                 .thenReturn(Optional.empty());
 
-        handler.handleEvent(renamedEvent());
+        handle(handler, renamedEvent());
 
         verify(repositoryRepository, never()).save(any());
         verify(syncTargetProvider, never()).reconcileSyncTargetsForRepository(anyLong(), any(), any());
@@ -205,7 +198,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         var archived =
                 new GitHubRepositoryEventDTO("archived", repositoryRef(NEW_NAME, NEW_FULL_NAME), null, null, null);
 
-        handler.handleEvent(archived);
+        handle(handler, archived);
 
         verifyNoInteractions(syncTargetProvider);
         verify(provisioning, never()).onRepositoriesRemoved(anyLong(), any());

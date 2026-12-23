@@ -61,14 +61,14 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         boolean pull = target.pullRequest();
         var grant = sourceWrites.find(workspaceId, IntegrationKind.GITHUB).orElse(null);
         if (grant == null) return Outcome.NOT_ADMITTED;
-        var response = clients.forScope(workspaceId)
+        var response = clients.forScope(workspaceId, properties.graphqlTimeout())
                 .documentName(pull ? "GetPullRequestDiscussion" : "GetIssueComments")
                 .variable("owner", repository.owner())
                 .variable("name", repository.name())
                 .variable("number", target.number())
                 .variable("first", 50)
                 .execute()
-                .block(properties.graphqlTimeout());
+                .block();
         if (response == null) return Outcome.PROVIDER_ERROR;
         if (!response.isValid() || !response.getErrors().isEmpty())
             return ScmGraphQlRead.rateLimited(response) ? Outcome.RATE_LIMITED : Outcome.PROVIDER_ERROR;

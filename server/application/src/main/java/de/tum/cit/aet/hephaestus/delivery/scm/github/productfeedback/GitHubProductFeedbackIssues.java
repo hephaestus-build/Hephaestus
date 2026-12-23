@@ -9,8 +9,8 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitH
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.number;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.text;
 
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
@@ -83,11 +83,8 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
     private volatile @Nullable String appLogin;
 
     public GitHubProductFeedbackIssues(
-            GitHubCalls calls,
-            InstallationSuspensionTracker suspensions,
-            AppInstallations installations,
-            OutboundEgressGuard egress) {
-        this.github = new GitHubProductFeedbackApi(calls, suspensions, installations, egress);
+            GitHubCalls calls, GitHubApp app, AppInstallations installations, OutboundEgressGuard egress) {
+        this.github = new GitHubProductFeedbackApi(calls, app, installations, egress);
     }
 
     @Override

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -115,6 +116,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     private boolean readbackUnavailable;
     private boolean movedByProvider;
+
+    /** Whether the provider limits the reads of the notes, but not those of the summary. */
+    private boolean notesLimited;
 
     /** Whether the reader already names the other account of {@code provider.otherAccount} as the author. */
     private boolean authorRead;
@@ -1109,6 +1113,109 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     }
 
     /**
+     * The provider limits the edit after its first comment. The other comment waits, and until it is written the
+     * feedback is not delivered. No comment is written twice.
+     */
+    @Test
+    void shouldWriteTheOtherCommentsOfAnEditWhenALimitEnds() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID note = children().get(1).getId();
+        String posted = provider.markers.get(note);
+        UUID revision = editBothComments("limit-after-first");
+        notesLimited = true;
+
+        transport.sender().send(workspace.getId(), revision);
+
+        var waiting = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
+        assertThat(waiting)
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.PLANNED);
+        assertThat(provider.markers.get(note)).isEqualTo(posted);
+        assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(sends.findById(revision).orElseThrow().getState()).isNotEqualTo(FeedbackSendState.DONE);
+
+        notesLimited = false;
+        ActionTestSupport.due(jdbc, executionLane(revision));
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .extracting(FeedbackCopy::getState)
+                .containsOnly(FeedbackCopyState.POSTED);
+        assertThat(provider.markers.get(note)).isNotEqualTo(posted);
+        assertThat(provider.updates).isEqualTo(1);
+        assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    /**
+     * The limit outlasts the attempts. The feedback is not delivered, and an admin can retry the other comment, because
+     * the ended send does not hold back the next one of the work.
+     */
+    @Test
+    void shouldFailTheOtherCommentsOfAnEditWhenItsAttemptsEndDuringALimit() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = editBothComments("limit-to-the-end");
+        notesLimited = true;
+        transport.sender().send(workspace.getId(), revision);
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'EXECUTING'",
+                executionLane(revision));
+        ActionTestSupport.due(jdbc, executionLane(revision));
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.FAILED);
+        assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.FAILED);
+
+        notesLimited = false;
+        store.retry(workspace.getId(), revision, developerId);
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .extracting(FeedbackCopy::getState)
+                .containsOnly(FeedbackCopyState.POSTED);
+        assertThat(provider.updates).isEqualTo(1);
+    }
+
+    /** The comment that the refused write named still has its earlier words, so the edit writes it when the limit ends. */
+    @Test
+    void shouldWriteACommentAgainWhenALimitRefusedItsChange() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = editBothComments("limited-change");
+        provider.updateFailure = Failure.LIMITED;
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .extracting(FeedbackCopy::getState)
+                .containsOnly(FeedbackCopyState.PLANNED);
+        assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+
+        provider.updateFailure = Failure.NONE;
+        ActionTestSupport.due(jdbc, executionLane(revision));
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .extracting(FeedbackCopy::getState)
+                .containsOnly(FeedbackCopyState.POSTED);
+        assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    private UUID editBothComments(String draftId) {
+        return repairs.prepare(changed("Cover the exception path.", true), feedbackId, draftId)
+                .pieces()
+                .getFirst()
+                .feedbackId();
+    }
+
+    /**
      * A write proven absent may be written again. Once the lineage closed, that retry is a new write, so it is not
      * sent. The cutoff passes after the editor's own check, so the write fence decides.
      */
@@ -1513,6 +1620,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             var hook = duringRead;
             duringRead = null;
             if (hook != null) hook.run();
+            if (notesLimited && requested.getFirst().anchor() != null)
+                throw new ProviderReply.ThrottleException(Instant.now().plusSeconds(600));
             return requested.stream()
                     .map(copy -> {
                         if (readbackUnavailable) throw new IllegalStateException("Provider unavailable");

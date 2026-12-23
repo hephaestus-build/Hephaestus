@@ -42,7 +42,7 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
 
     @Override
     @Transactional
-    public boolean withInstallation(
+    public void withInstallation(
             long workspaceId, ConnectionConfig config, @Nullable String displayName, String correlationId) {
         IntegrationKind kind = config.kind();
         String installationId = Objects.requireNonNull(config.providerAccountId());
@@ -77,7 +77,7 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
             connection = connectionRepository.save(connection);
         }
 
-        if (connection.getState() == ConnectionState.ACTIVE) return false;
+        if (connection.getState() == ConnectionState.ACTIVE) return;
         // A connection that ended is refused, and the refusal rolls back what the caller wrote for the bind.
         connectionLifecycle.connectNew(
                 connection,
@@ -87,6 +87,5 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
                         actor,
                         correlationId,
                         "Linked workspace to app installation " + installationId));
-        return true;
     }
 }

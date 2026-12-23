@@ -296,19 +296,25 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
-            UPDATE provider_event SET state = 'DONE', leased_until = NULL, lock_wait_started_at = NULL, ended_at = clock_timestamp()
+            UPDATE provider_event e SET state = 'DONE', leased_until = NULL, lock_wait_started_at = NULL, ended_at = clock_timestamp()
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
+              AND NOT EXISTS (SELECT 1 FROM workspace_standing w
+                              WHERE w.workspace_id = e.workspace_id AND\s""" + WAITS_FOR_RESUME + """
+              )
             """, nativeQuery = true)
     int complete(@Param("id") long id, @Param("epoch") int epoch);
 
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
-            UPDATE provider_event SET state = 'QUEUED', leased_until = NULL,
+            UPDATE provider_event e SET state = 'QUEUED', leased_until = NULL,
                    lock_wait_started_at = CASE WHEN :waitingForLock
                        THEN COALESCE(lock_wait_started_at, clock_timestamp()) END,
                    failures = failures + CASE WHEN :counted THEN 1 ELSE 0 END,
-                   transient_since = CASE WHEN :counted THEN NULL ELSE COALESCE(transient_since, clock_timestamp()) END,
+                   transient_since = CASE WHEN NOT :counted AND NOT EXISTS (SELECT 1 FROM workspace_standing w
+                                                                            WHERE w.workspace_id = e.workspace_id AND\s""" + WAITS_FOR_RESUME + """
+                       )
+                       THEN COALESCE(transient_since, clock_timestamp()) END,
                    available_at = clock_timestamp() + make_interval(secs => :delaySeconds)
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)

@@ -1,6 +1,3 @@
 # debt: shrink-only
 # Classes of a provider that use the entity Connection or have a repository over it.
 # Remove a line when it no longer holds.
-de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConnectionRepository uses the stored connection | a service of connections.connection answers the question instead
-de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionRepository uses the stored connection | a service of connections.connection answers the question instead
-de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver uses the stored connection | a service of connections.connection answers the question instead

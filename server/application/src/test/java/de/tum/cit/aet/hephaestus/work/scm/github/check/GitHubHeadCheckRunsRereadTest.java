@@ -87,7 +87,7 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("b".repeat(40)), any());
         verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("c".repeat(40)), any());
         verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("e".repeat(40)), any());
-        verify(recorder).observe(eq(7L), eq(settled), any());
+        verify(recorder).observe(eq(7L), eq(settled), any(), any());
     }
 
     @Test

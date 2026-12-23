@@ -23,13 +23,16 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest.ReplyCase;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -163,7 +166,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     private final RepositoryScopeProvider scopes = mock(RepositoryScopeProvider.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final List<SourceAccess> askedCredentials = new ArrayList<>();
+    private final List<SourceConnection> askedConnections = new ArrayList<>();
 
     private IdentityProvider github;
     private Function<Question, @Nullable Answer> provider = question -> null;
@@ -179,6 +182,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SourceCredentials sourceCredentials;
+
+    @Autowired
+    private SourceConnections sourceConnections;
 
     @Autowired
     private ConnectionService connections;
@@ -264,7 +270,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     new CommitIdentityResolutionProperties(true, 50),
                     List.of(adapter),
                     scopes,
-                    sourceCredentials,
+                    sourceConnections,
                     meters);
             Instant before = Instant.now();
 
@@ -362,12 +368,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     suppression);
         }
         var clients = mock(GitHubGraphQlClientProvider.class);
-        when(clients.forCredential(anyLong(), any(), any()))
+        when(clients.forConnection(anyLong(), any(), any(), any()))
                 .thenAnswer(call -> answeredAt(
                         endpoint,
                         // A limit that one case meets must not hold the next one.
-                        gitHub.ofToken(UUID.randomUUID().toString())
-                                .graphQl(Duration.ofSeconds(30), call.<ProviderReply.Exchange>getArgument(2))));
+                        GitHubCallsFixture.ofToken(gitHub, UUID.randomUUID().toString())
+                                .graphQl(Duration.ofSeconds(30), call.<ProviderReply.Exchange>getArgument(3))));
         var users = mock(GitHubUserProcessor.class);
         var reader = new CommitAuthorEnrichmentService(
                 commits,
@@ -395,7 +401,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 properties,
                 mock(GitLabUserService.class),
                 suppression,
-                sourceCredentials,
+                sourceConnections,
                 pauses);
     }
 
@@ -524,7 +530,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         contributors.upsertContributor(commit.getId(), author, "CO_AUTHOR", "A", EMAIL, 1),
                 null);
 
-        assertThat(capture.persist(details, repository, origin)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
+        assertThat(capture.persist(details, repository, origin, EventAttempt.none()))
+                .isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
 
         assertThat(authorOf(commitId)).isEqualTo(correct.getId());
         assertThat(committerOf(commitId)).isEqualTo(correct.getId());
@@ -720,11 +727,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     Instant actual = until.toInstant();
                     if (hours == 3) assertThat(actual).isEqualTo(reset);
                     else assertThat(actual).isBetween(earliestCap, Instant.now().plus(Duration.ofHours(24)));
-                    var credential = sourceCredentials.withToken(scope).orElseThrow();
+                    var credential = sourceConnections.findForRequests(scope).orElseThrow();
                     assertThat(pauses.pausedUntil(
                                     scope,
-                                    credential.source().connectionId(),
-                                    credential.source().fencingToken().credentialGeneration()))
+                                    credential.connectionId(),
+                                    credential.fencingToken().credentialGeneration()))
                             .contains(actual);
                 });
     }
@@ -735,15 +742,13 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         User right = user("right");
         long waiting = commit(repository(), null, null, EMAIL);
         seed();
-        var old = sourceCredentials.withToken(scope).orElseThrow();
+        var old = sourceConnections.findForRequests(scope).orElseThrow();
         Instant reset = Instant.now().plus(Duration.ofMinutes(40)).truncatedTo(ChronoUnit.SECONDS);
         provider = question -> throttle(reset);
         run(50);
         assertThat(attempts()).containsExactly(0);
         assertThat(pauses.pausedUntil(
-                        scope,
-                        old.source().connectionId(),
-                        old.source().fencingToken().credentialGeneration()))
+                        scope, old.connectionId(), old.fencingToken().credentialGeneration()))
                 .contains(reset);
 
         if (replaceToken) {
@@ -757,7 +762,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             ConnectionFixtures.storeToken(
                     tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "new-test-token");
         }
-        var replacement = sourceCredentials.withToken(scope).orElseThrow();
+        var replacement = sourceConnections.findForRequests(scope).orElseThrow();
         assertThat(replacement).isNotEqualTo(old);
         provider = question -> new Answer.Account(id(right), right.getNativeId());
 
@@ -765,17 +770,15 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(authorOf(waiting)).isEqualTo(right.getId());
-        assertThat(askedCredentials).containsExactly(old, replacement);
+        assertThat(askedConnections).containsExactly(old, replacement);
         assertThat(attempts()).containsExactly(1);
         assertThat(pauses.pausedUntil(
-                        scope,
-                        old.source().connectionId(),
-                        old.source().fencingToken().credentialGeneration()))
+                        scope, old.connectionId(), old.fencingToken().credentialGeneration()))
                 .contains(reset);
         assertThat(pauses.pausedUntil(
                         scope,
-                        replacement.source().connectionId(),
-                        replacement.source().fencingToken().credentialGeneration()))
+                        replacement.connectionId(),
+                        replacement.fencingToken().credentialGeneration()))
                 .isEmpty();
     }
 
@@ -817,7 +820,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(gitLabIdentities(gitlab, mock(PersonProcessingSuppression.class))),
                 scopes,
-                sourceCredentials,
+                sourceConnections,
                 meters);
 
         run(50);
@@ -851,11 +854,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(resolutions.findPendingRepositories().getFirst().getRepositoryId())
                 .as("the throttled repository stands first in the queue")
                 .isEqualTo(throttled.getId());
-        var credential = sourceCredentials.withToken(scope).orElseThrow();
+        var credential = sourceConnections.findForRequests(scope).orElseThrow();
         pauses.pause(
                 scope,
-                credential.source().connectionId(),
-                credential.source().fencingToken().credentialGeneration(),
+                credential.connectionId(),
+                credential.fencingToken().credentialGeneration(),
                 Instant.now().minusSeconds(1));
         List<String> asked = new ArrayList<>();
         provider = question -> {
@@ -892,14 +895,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long alternate = workspace();
         when(scopes.getActiveScopesForRepository(eq(project.getNativeId()), eq(project.getProviderId())))
                 .thenReturn(List.of(scope, alternate));
-        var first = sourceCredentials.withToken(scope).orElseThrow();
-        var second = sourceCredentials.withToken(alternate).orElseThrow();
+        var first = sourceConnections.findForRequests(scope).orElseThrow();
+        var second = sourceConnections.findForRequests(alternate).orElseThrow();
         Instant reset = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
-        pauses.pause(
-                scope,
-                first.source().connectionId(),
-                first.source().fencingToken().credentialGeneration(),
-                reset);
+        pauses.pause(scope, first.connectionId(), first.fencingToken().credentialGeneration(), reset);
         var ids = jdbc
                 .queryForList("SELECT id FROM commit_identity_resolution WHERE commit_id = ?", Long.class, queued)
                 .stream()
@@ -907,16 +906,16 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .toList();
         resolutions.defer(
                 ids,
-                first.source().connectionId(),
-                first.source().fencingToken().credentialGeneration(),
+                first.connectionId(),
+                first.fencingToken().credentialGeneration(),
                 reset,
                 false,
                 CommitIdentityResolutionJob.MAX_ATTEMPTS);
         if (rotateAlternate) {
             pauses.pause(
                     alternate,
-                    second.source().connectionId(),
-                    second.source().fencingToken().credentialGeneration(),
+                    second.connectionId(),
+                    second.fencingToken().credentialGeneration(),
                     reset.plusSeconds(60));
             ConnectionFixtures.storeToken(
                     tokenReplacement, connectionRows, alternate, IntegrationKind.GITHUB, "healthy-replacement");
@@ -926,13 +925,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         run(50);
 
-        assertThat(askedCredentials)
-                .containsExactly(sourceCredentials.withToken(alternate).orElseThrow());
+        assertThat(askedConnections)
+                .containsExactly(sourceConnections.findForRequests(alternate).orElseThrow());
         assertThat(authorOf(queued)).isEqualTo(right.getId());
         assertThat(pauses.pausedUntil(
-                        scope,
-                        first.source().connectionId(),
-                        first.source().fencingToken().credentialGeneration()))
+                        scope, first.connectionId(), first.fencingToken().credentialGeneration()))
                 .contains(reset);
     }
 
@@ -972,8 +969,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("attempts", lastAttempt)
                 .containsEntry("deferred_until", Timestamp.from(reset));
         assertThat(authorOf(ready)).isEqualTo(right.getId());
-        var second = sourceCredentials.withToken(alternate).orElseThrow();
-        assertThat(askedCredentials).hasSize(3).endsWith(second, second);
+        var second = sourceConnections.findForRequests(alternate).orElseThrow();
+        assertThat(askedConnections).hasSize(3).endsWith(second, second);
 
         var expired = Timestamp.from(Instant.EPOCH);
         jdbc.update("UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
@@ -1002,8 +999,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         when(adapter.answer(any(), anyLong(), eq(scope), any(), any())).thenAnswer(call -> {
             ConnectionFixtures.storeToken(
                     tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "paused-replacement");
-            var replacement = sourceCredentials.withToken(scope).orElseThrow();
-            var generation = CredentialGeneration.of(replacement.source().fencingToken());
+            var replacement = sourceConnections.findForRequests(scope).orElseThrow();
+            var generation = CredentialGeneration.of(replacement.fencingToken());
             Instant reset = Instant.now().plus(Duration.ofHours(1));
             pauses.pause(scope, generation.connectionId(), generation.generation(), reset);
             Set<Question> questions = call.getArgument(4);
@@ -1025,7 +1022,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
                 scopes,
-                sourceCredentials,
+                sourceConnections,
                 meters);
 
         run(50);
@@ -1071,7 +1068,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
                 scopes,
-                sourceCredentials,
+                sourceConnections,
                 meters);
 
         run(50);
@@ -1106,7 +1103,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(new TableProvider()),
                 scopes,
-                sourceCredentials,
+                sourceConnections,
                 meters);
         Instant reset = Instant.now().plus(Duration.ofHours(1));
         provider = question -> throttle(reset);
@@ -1128,14 +1125,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             // Only a turn reads a credential's pause, so no read here means the job skipped the repository.
             verify(watchedPauses, never()).pausedUntil(anyLong(), anyLong(), anyLong());
             assertThat(authorOf(waiting)).isNull();
-            assertThat(askedCredentials).hasSize(1);
+            assertThat(askedConnections).hasSize(1);
         } else {
             assertThat(authorOf(waiting)).isEqualTo(right.getId());
-            assertThat(askedCredentials)
+            assertThat(askedConnections)
                     .hasSize(2)
                     .last()
-                    .isEqualTo(sourceCredentials
-                            .withToken(change == Change.NEW_MONITOR ? alternate : scope)
+                    .isEqualTo(sourceConnections
+                            .findForRequests(change == Change.NEW_MONITOR ? alternate : scope)
                             .orElseThrow());
         }
     }
@@ -1224,7 +1221,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         job = null;
         run(50);
 
-        assertThat(askedCredentials).hasSize(1);
+        assertThat(askedConnections).hasSize(1);
         assertThat(authorOf(waiting)).isNull();
         assertThat(jdbc.queryForList(
                         "SELECT state, attempts, deferred_until FROM commit_identity_resolution WHERE commit_id = ?",
@@ -1357,7 +1354,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     new CommitIdentityResolutionProperties(true, batchSize),
                     List.of(new TableProvider()),
                     scopes,
-                    sourceCredentials,
+                    sourceConnections,
                     meters);
         }
         var running = job;
@@ -1396,8 +1393,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         @Override
         public Batch answer(
-                String nameWithOwner, long providerId, long scopeId, SourceAccess credential, Set<Question> questions) {
-            askedCredentials.add(credential);
+                String nameWithOwner,
+                long providerId,
+                long scopeId,
+                SourceConnection connection,
+                Set<Question> questions) {
+            askedConnections.add(connection);
             batchDeadline = null;
             batchCause = Pause.Cause.THROTTLE;
             Map<Question, Answer> answers = new HashMap<>();
@@ -1410,10 +1411,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     answers,
                     until == null
                             ? null
-                            : new Pause(
-                                    until,
-                                    CredentialGeneration.of(credential.source().fencingToken()),
-                                    batchCause));
+                            : new Pause(until, CredentialGeneration.of(connection.fencingToken()), batchCause));
         }
     }
 

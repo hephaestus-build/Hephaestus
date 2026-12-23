@@ -487,15 +487,13 @@ public class GitHubHistoricalBackfillService {
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
         // Use longer timeout for backfill - responses include embedded reviews/threads/comments
-        Duration timeout = syncProperties.backfillGraphqlTimeout();
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.backfillGraphqlTimeout());
 
         // Backfill issues using CREATED_AT DESC (newest first) - pass repositoryId, not the entity
         BackfillBatchResult issueResult = backfillIssues(
                 grant,
                 client,
-                timeout,
                 ownerAndName,
                 scopeId,
                 repositoryId,
@@ -535,7 +533,6 @@ public class GitHubHistoricalBackfillService {
         BackfillBatchResult prResult = backfillPullRequests(
                 grant,
                 client,
-                timeout,
                 ownerAndName,
                 scopeId,
                 repositoryId,
@@ -612,7 +609,6 @@ public class GitHubHistoricalBackfillService {
      *
      * @param grant          the connection that authorizes the read
      * @param client         the GraphQL client
-     * @param timeout        timeout for GraphQL requests
      * @param ownerAndName   parsed repository owner and name
      * @param scopeId        the scope ID for rate limit tracking
      * @param repositoryId   the repository ID (passed to transaction for fresh fetch)
@@ -626,7 +622,6 @@ public class GitHubHistoricalBackfillService {
     private BackfillBatchResult backfillIssues(
             SourceGrant grant,
             HttpGraphQlClient client,
-            Duration timeout,
             RepositoryOwnerAndName ownerAndName,
             Long scopeId,
             Long repositoryId,
@@ -650,17 +645,13 @@ public class GitHubHistoricalBackfillService {
             try {
                 SourceGrant pageGrant = sourceWrites.renewed(grant);
                 Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(ISSUES_HISTORICAL_QUERY)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                DEFAULT_PAGE_SIZE,
-                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        timeout);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(ISSUES_HISTORICAL_QUERY)
+                        .variable("owner", ownerAndName.owner())
+                        .variable("name", ownerAndName.name())
+                        .variable(
+                                "first",
+                                adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (response == null) {
                     log.warn("Null GraphQL response for issues backfill: repo={}", sanitizeForLog(repoNameForLog));
@@ -812,7 +803,6 @@ public class GitHubHistoricalBackfillService {
      *
      * @param grant          the connection that authorizes the read
      * @param client         the GraphQL client
-     * @param timeout        timeout for GraphQL requests
      * @param ownerAndName   parsed repository owner and name
      * @param scopeId        the scope ID for rate limit tracking
      * @param repositoryId   the repository ID (passed to transaction for fresh fetch)
@@ -826,7 +816,6 @@ public class GitHubHistoricalBackfillService {
     private BackfillBatchResult backfillPullRequests(
             SourceGrant grant,
             HttpGraphQlClient client,
-            Duration timeout,
             RepositoryOwnerAndName ownerAndName,
             Long scopeId,
             Long repositoryId,
@@ -856,13 +845,11 @@ public class GitHubHistoricalBackfillService {
                 final int prPageSize = resolveBackfillPrPageSize(scopeId, syncTargetId);
                 SourceGrant pageGrant = sourceWrites.renewed(grant);
                 final Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(PRS_HISTORICAL_QUERY)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable("first", prPageSize)
-                                .variable("after", cursor),
-                        timeout);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(PRS_HISTORICAL_QUERY)
+                        .variable("owner", ownerAndName.owner())
+                        .variable("name", ownerAndName.name())
+                        .variable("first", prPageSize)
+                        .variable("after", cursor));
 
                 if (response == null) {
                     log.warn(
@@ -1687,8 +1674,7 @@ public class GitHubHistoricalBackfillService {
                         || message.contains("500 Internal")
                         || lowerMessage.contains("connection prematurely closed")
                         || lowerMessage.contains("connection reset")
-                        || lowerMessage.contains("transport error")
-                        || lowerMessage.contains("timeout on blocking read")) {
+                        || lowerMessage.contains("transport error")) {
                     isTransientError = true;
                     break;
                 }

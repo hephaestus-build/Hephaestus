@@ -260,7 +260,7 @@ public class ProviderEventConsumer {
             return;
         }
         if (!result.erased() && !store.complete(claimed.id(), claimed.leaseEpoch())) {
-            dropIfFenced(claimed, start);
+            waitForResume(claimed, start);
             return;
         }
         if (!result.admitted()) {
@@ -277,7 +277,7 @@ public class ProviderEventConsumer {
         }
     }
 
-    private record Dispatch(ProviderEventHandler handler, boolean admitted, boolean erased) {}
+    private record Dispatch(ProviderEventHandler<?> handler, boolean admitted, boolean erased) {}
 
     private static final class UnparseableEventSubjectException extends PayloadParsingException {
         @Serial
@@ -292,21 +292,19 @@ public class ProviderEventConsumer {
     private Dispatch dispatch(ProviderEventStore.Claimed claimed) {
         ProviderEvent event = claimed.event();
         return new IntegrationDispatchScope(claimed.workspaceId()).call(() -> {
-            Optional<ProviderEventHandler> handler = resolver.dispatch(event.subject());
+            Optional<ProviderEventHandler<?>> handler = resolver.dispatch(event.subject());
             if (handler.isEmpty()) {
                 if (resolver.parse(event.subject()).isEmpty()) throw new UnparseableEventSubjectException();
                 return null;
             }
-            ProviderEventHandler resolved = handler.get();
+            ProviderEventHandler<?> resolved = handler.get();
             Optional<ProviderEventInterceptor> interceptor = providerEventInterceptors.stream()
                     .filter(candidate -> candidate.owns(event.subject()))
                     .findFirst();
             boolean[] admitted = {true};
-            boolean erased = inbox.dispatch(claimed, () -> {
-                if (interceptor.isEmpty()) resolved.onMessage(event);
-                else
-                    admitted[0] =
-                            interceptor.get().admit(claimed.workspaceId(), event, () -> resolved.onMessage(event));
+            boolean erased = inbox.dispatch(claimed, resolved, (attempt, handling) -> {
+                if (interceptor.isEmpty()) handling.run();
+                else admitted[0] = interceptor.get().admit(claimed.workspaceId(), attempt, handling);
             });
             if (!admitted[0]) {
                 log.info(
@@ -322,16 +320,7 @@ public class ProviderEventConsumer {
         if (dropIfFenced(claimed, start)) return;
         ProviderEvent event = claimed.event();
         if (ProviderEventErrorHandler.diagnosticCause(thrown) instanceof ProviderEventPausedException) {
-            // No failure of the event: it goes back unspent, and the claim passes over it until the workspace resumes.
-            if (!store.release(claimed.id(), claimed.leaseEpoch())) {
-                dropIfFenced(claimed, start);
-                return;
-            }
-            log.atDebug()
-                    .addKeyValue("event.name", "integration.event.paused")
-                    .addKeyValue("integration.event.id", claimed.id())
-                    .addKeyValue("workspace.id", claimed.workspaceId())
-                    .log("Provider event waits for the resume of its workspace");
+            waitForResume(claimed, start);
             return;
         }
         if (ProviderEventErrorHandler.diagnosticCause(thrown) instanceof ProviderEventBusyException busy) {
@@ -381,6 +370,22 @@ public class ProviderEventConsumer {
         metrics.handled(event, ProviderEventMetrics.Outcome.FAILED, System.nanoTime() - start);
         lastFailedAt = clock.instant();
         failures.handleFailure(claimed, thrown);
+    }
+
+    /**
+     * No failure of the event: it goes back unspent, and the claim passes over it until the workspace resumes. The
+     * handler then runs again and skips the steps that it committed before the pause.
+     */
+    private void waitForResume(ProviderEventStore.Claimed claimed, long start) {
+        if (!store.release(claimed.id(), claimed.leaseEpoch())) {
+            dropIfFenced(claimed, start);
+            return;
+        }
+        log.atDebug()
+                .addKeyValue("event.name", "integration.event.paused")
+                .addKeyValue("integration.event.id", claimed.id())
+                .addKeyValue("workspace.id", claimed.workspaceId())
+                .log("Provider event waits for the resume of its workspace");
     }
 
     private boolean retryContention(ProviderEventStore.Claimed claimed, Throwable failure, long start) {

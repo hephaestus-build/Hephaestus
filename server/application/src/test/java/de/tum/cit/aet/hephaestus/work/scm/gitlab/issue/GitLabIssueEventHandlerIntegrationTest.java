@@ -899,9 +899,8 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void handleOnRoute(GitLabIssueEventDTO event) {
-        // As dispatchEvent does in production: the handler runs in one transaction.
         onRoute(event, () -> {
-            transactionTemplate.executeWithoutResult(status -> handler.handleEvent(event));
+            handle(handler, event);
             return null;
         });
     }

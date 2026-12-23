@@ -131,11 +131,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             return SyncResult.Status.COMPLETED;
         }
         return fetchAllRemainingThreadComments(
-                threadDto.nodeId(),
-                commentsConnection,
-                commentsPageInfo.getEndCursor(),
-                graphQlClientProvider.forScope(scopeId),
-                scopeId);
+                threadDto.nodeId(), commentsConnection, commentsPageInfo.getEndCursor(), scopeId);
     }
 
     /**
@@ -229,18 +225,18 @@ public class GitHubPullRequestReviewCommentSyncService {
      * @param threadNodeId       the node ID of the thread (for pagination queries)
      * @param commentsConnection the existing comments connection to update
      * @param startCursor        the cursor to start fetching from
-     * @param client             the GraphQL client to use for fetching
      * @return how the read of the thread's comments ended
      */
     private SyncResult.Status fetchAllRemainingThreadComments(
             String threadNodeId,
             GHPullRequestReviewCommentConnection commentsConnection,
             String startCursor,
-            HttpGraphQlClient client,
             Long scopeId) {
         if (commentsConnection == null || commentsConnection.getNodes() == null) {
             return SyncResult.Status.COMPLETED;
         }
+
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         // Create a mutable list to collect all comments
         List<GHPullRequestReviewComment> allComments = new ArrayList<>(commentsConnection.getNodes());
@@ -274,15 +270,13 @@ public class GitHubPullRequestReviewCommentSyncService {
 
             try {
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_THREAD_COMMENTS_DOCUMENT)
-                                .variable("threadId", threadNodeId)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(
+                                GET_THREAD_COMMENTS_DOCUMENT)
+                        .variable("threadId", threadNodeId)
+                        .variable(
+                                "first",
+                                adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
@@ -461,11 +455,9 @@ public class GitHubPullRequestReviewCommentSyncService {
      * thread holds all of them.
      *
      * @param graphQlThread the GraphQL review thread, whose comments connection receives the remaining comments
-     * @param client        the GraphQL client to use for nested pagination
      * @return how the read of the thread's comments ended
      */
-    private SyncResult.Status completeGraphQlThread(
-            GHPullRequestReviewThread graphQlThread, HttpGraphQlClient client, Long scopeId) {
+    private SyncResult.Status completeGraphQlThread(GHPullRequestReviewThread graphQlThread, Long scopeId) {
         GHPullRequestReviewCommentConnection commentsConnection = graphQlThread.getComments();
         if (commentsConnection == null || commentsConnection.getNodes() == null) {
             return SyncResult.Status.COMPLETED;
@@ -475,7 +467,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             return SyncResult.Status.COMPLETED;
         }
         return fetchAllRemainingThreadComments(
-                graphQlThread.getId(), commentsConnection, commentsPageInfo.getEndCursor(), client, scopeId);
+                graphQlThread.getId(), commentsConnection, commentsPageInfo.getEndCursor(), scopeId);
     }
 
     private ThreadSync writeGraphQlThread(
@@ -760,7 +752,7 @@ public class GitHubPullRequestReviewCommentSyncService {
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.extendedGraphqlTimeout());
 
         log.debug(
                 "Starting remaining thread sync: repoName={}, prNumber={}, startCursor={}",
@@ -798,18 +790,15 @@ public class GitHubPullRequestReviewCommentSyncService {
                     break;
                 }
 
-                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                        client.documentName(GET_PR_REVIEW_COMMENTS_DOCUMENT)
-                                .variable("owner", owner)
-                                .variable("name", name)
-                                .variable("number", pullRequest.getNumber())
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                DEFAULT_PAGE_SIZE,
-                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        syncProperties.extendedGraphqlTimeout());
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                                GET_PR_REVIEW_COMMENTS_DOCUMENT)
+                        .variable("owner", owner)
+                        .variable("name", name)
+                        .variable("number", pullRequest.getNumber())
+                        .variable(
+                                "first",
+                                adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     log.warn(
@@ -844,8 +833,7 @@ public class GitHubPullRequestReviewCommentSyncService {
 
                 for (var graphQlThread : response.getNodes()) {
                     if (graphQlThread != null) {
-                        fetched.add(new FetchedThread(
-                                graphQlThread, completeGraphQlThread(graphQlThread, client, scopeId)));
+                        fetched.add(new FetchedThread(graphQlThread, completeGraphQlThread(graphQlThread, scopeId)));
                     }
                 }
 

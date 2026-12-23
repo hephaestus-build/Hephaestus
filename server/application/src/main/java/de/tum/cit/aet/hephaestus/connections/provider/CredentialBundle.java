@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Pure data — no closures, no Suppliers. JPA-persistable.
@@ -22,13 +21,11 @@ import org.springframework.modulith.NamedInterface;
     @JsonSubTypes.Type(value = CredentialBundle.BearerToken.class, name = "BEARER"),
     @JsonSubTypes.Type(value = CredentialBundle.AppInstallationCredential.class, name = "INSTALLATION_APP"),
 })
-@NamedInterface(name = "provider", propagate = false)
 public sealed interface CredentialBundle {
     /**
      * Long-lived or short-lived bearer (PAT, Slack xoxb, OAuth access token).
      * {@link #toString()} redacts {@code token} so accidental log calls do not leak it.
      */
-    @NamedInterface(name = "provider", propagate = false)
     record BearerToken(String token, @Nullable Instant expiresAt) implements CredentialBundle {
         @Override
         public String toString() {

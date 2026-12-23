@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.util.concurrent.locks.ReentrantLock;
@@ -105,7 +105,7 @@ public final class ScmCapturePreparation {
             Supplier<ReviewRepositoryPreparer.@Nullable PreparedReview> step) {
         try {
             return step.get();
-        } catch (GitRepositoryManager.RepositoryFetchException exception) {
+        } catch (RepositoryFetchException exception) {
             unavailable = SourceAbsenceReason.REPOSITORY_FETCH_FAILED;
         } catch (ItemCaptureException exception) {
             if (exception.code() == ItemCaptureCode.VERSION_UNAVAILABLE)

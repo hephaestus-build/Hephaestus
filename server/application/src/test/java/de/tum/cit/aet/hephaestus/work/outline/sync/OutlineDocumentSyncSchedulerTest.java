@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -120,8 +121,8 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
                 .containsExactlyInAnyOrder(
                         Tuple.tuple(WORKSPACE_1, CONNECTION_1, SyncJobType.RECONCILIATION, SyncJobTrigger.SCHEDULED),
                         Tuple.tuple(WORKSPACE_2, CONNECTION_2, SyncJobType.RECONCILIATION, SyncJobTrigger.SCHEDULED));
-        verify(syncService).syncWorkspace(grant(FIRST), jobHandle, SyncJobType.RECONCILIATION);
-        verify(syncService).syncWorkspace(grant(SECOND), jobHandle, SyncJobType.RECONCILIATION);
+        verify(syncService).syncWorkspace(eq(grant(FIRST)), eq(jobHandle), eq(SyncJobType.RECONCILIATION), any());
+        verify(syncService).syncWorkspace(eq(grant(SECOND)), eq(jobHandle), eq(SyncJobType.RECONCILIATION), any());
     }
 
     @Test
@@ -149,8 +150,9 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
 
         assertThatCode(() -> scheduler.syncAllNow()).doesNotThrowAnyException();
 
-        verify(syncService, never()).syncWorkspace(grant(FIRST), jobHandle, SyncJobType.RECONCILIATION);
-        verify(syncService).syncWorkspace(grant(SECOND), jobHandle, SyncJobType.RECONCILIATION);
+        verify(syncService, never())
+                .syncWorkspace(eq(grant(FIRST)), eq(jobHandle), eq(SyncJobType.RECONCILIATION), any());
+        verify(syncService).syncWorkspace(eq(grant(SECOND)), eq(jobHandle), eq(SyncJobType.RECONCILIATION), any());
     }
 
     @Test

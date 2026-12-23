@@ -60,7 +60,7 @@ class ProviderEventClaimersTest extends BaseUnitTest {
                 store,
                 dispatcher,
                 List.of(),
-                DeliveryInboxes.passthrough(),
+                PassThroughDispatch.create(),
                 mock(ProviderEventErrorHandler.class),
                 EventTraceContexts.none(),
                 new ProviderEventMetrics(registry, clock),

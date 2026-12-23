@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,9 +20,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver;
@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import java.io.IOException;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -59,7 +58,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
 
     private static final String PROJECT_PATH = "gitlab-org/gitlab";
-    private static final String EVENT_SUBJECT = "gitlab.?connection.7.merge_request";
 
     @Mock
     private GitLabMergeRequestProcessor mergeRequestProcessor;
@@ -69,9 +67,6 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
 
     @Mock
     private GitLabWebhookContextResolver contextResolver;
-
-    @Mock
-    private EventPayloadDeserializer deserializer;
 
     @Mock
     private GitLabClosingIssueClient closingIssueClient;
@@ -109,7 +104,6 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                 closingIssueClient,
                 readinessReader,
                 discussionSyncService,
-                deserializer,
                 transactionTemplate);
 
         var originalRead = new GitLabProjectAdmission.ProjectRead(
@@ -144,12 +138,11 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
     class ActionRouting {
 
         @Test
-        void openAction_routesToProcess() throws IOException {
+        void openAction_routesToProcess() {
             GitLabMergeRequestEventDTO event = createEvent("open", "opened", false);
             setupRepository();
 
-            ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, event);
 
             verify(mergeRequestProcessor).process(eq(event), any(ProcessingContext.class));
             verify(mergeRequestProcessor, never()).processClosed(any(), any());
@@ -160,39 +153,36 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldDateTheEventByWhenTheInboxStoredItWhenItArrivesThroughTheStream() throws IOException {
+        void shouldDateTheEventByWhenTheInboxStoredItWhenItArrivesThroughTheStream() {
             GitLabMergeRequestEventDTO event = createEvent("update", "opened", false);
             setupRepository();
             ZonedDateTime storedAt = ZonedDateTime.parse("2026-01-31T18:05:00Z");
-            ProviderEvent msg = mockMessage(event);
-            when(msg.receivedAt()).thenReturn(storedAt.toInstant());
 
-            handler.onMessage(msg);
+            handler.handle(event, TestEventAttempt.receivedAt(storedAt.toInstant()));
 
             verify(mergeRequestProcessor)
                     .process(eq(event), argThat(context -> storedAt.toInstant().equals(context.observedAt())));
         }
 
         @Test
-        void updateAction_routesToProcess() throws IOException {
+        void updateAction_routesToProcess() {
             GitLabMergeRequestEventDTO event = createEvent("update", "opened", false);
             setupRepository();
 
-            ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, event);
 
             verify(mergeRequestProcessor).process(eq(event), any(ProcessingContext.class));
         }
 
         @Test
-        void shouldReadTheIssuesAnUpdatedMergeRequestClosesAfterStoringTheEvent() throws IOException {
+        void shouldReadTheIssuesAnUpdatedMergeRequestClosesAfterStoringTheEvent() {
             // The event stores updated_at, the moment the sync later compares against, so the links
             // it would read for this change are read here instead.
             GitLabMergeRequestEventDTO event = createEvent("update", "opened", false);
             setupRepository();
             when(closingIssueClient.closesIssues(1L, 278964L, 5)).thenReturn(List.of(41, 42));
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             var context = ArgumentCaptor.forClass(ProcessingContext.class);
             verify(mergeRequestProcessor)
@@ -201,46 +191,46 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldLeaveTheLinksAloneWhenTheRouteCouldNotBeRead() throws IOException {
+        void shouldLeaveTheLinksAloneWhenTheRouteCouldNotBeRead() {
             GitLabMergeRequestEventDTO event = createEvent("open", "opened", false);
             setupRepository();
             when(closingIssueClient.closesIssues(1L, 278964L, 5)).thenReturn(null);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             verify(mergeRequestProcessor, never()).replaceClosingIssues(any(), anyInt(), any(), any(), any());
         }
 
         @Test
-        void shouldNotReadTheLinksForAnApprovalEvent() throws IOException {
+        void shouldNotReadTheLinksForAnApprovalEvent() {
             GitLabMergeRequestEventDTO event = createEvent("approved", "opened", false);
             setupRepository();
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             verify(closingIssueClient, never()).closesIssues(any(), anyLong(), anyInt());
         }
 
         @Test
-        void shouldRecordWhatGitLabSaysAboutTheMergeRequestAfterAnApproval() throws IOException {
+        void shouldRecordWhatGitLabSaysAboutTheMergeRequestAfterAnApproval() {
             GitLabMergeRequestEventDTO event = createEvent("approved", "opened", false);
             setupRepository();
             GitLabMergeRequestReadinessReader.Facts facts = facts();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             verify(readiness).applyReadiness(any(), eq(5), eq(facts), any(), any());
         }
 
         @Test
-        void shouldRecordWhoMergedTheMergeRequestAfterItsMergeHook() throws IOException {
+        void shouldRecordWhoMergedTheMergeRequestAfterItsMergeHook() {
             GitLabMergeRequestEventDTO event = createEvent("merge", "merged", false);
             setupRepository();
             GitLabMergeRequestReadinessReader.Facts facts = facts();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             InOrder order = inOrder(readinessReader, readiness, mergeRequestProcessor);
             order.verify(readinessReader).read(eq(1L), anyString(), eq(5));
@@ -251,50 +241,50 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldStillOfferTheMergeWhenGitLabCouldNotBeRead() throws IOException {
+        void shouldStillOfferTheMergeWhenGitLabCouldNotBeRead() {
             GitLabMergeRequestEventDTO event = createEvent("merge", "merged", false);
             setupRepository();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(null);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             verify(readiness, never()).applyTerminalFacts(any(), anyInt(), any());
             verify(mergeRequestProcessor).offerMerge(any(), eq(5), any());
         }
 
         @Test
-        void shouldOfferNoMergeOnceTheDeliveryMayNoLongerWrite() throws IOException {
+        void shouldOfferNoMergeOnceTheDeliveryMayNoLongerWrite() {
             GitLabMergeRequestEventDTO event = createEvent("merge", "merged", false);
             setupRepository();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts());
             when(contextResolver.mayStillWrite(any(), any())).thenReturn(false);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             verify(readiness, never()).applyTerminalFacts(any(), anyInt(), any());
             verify(mergeRequestProcessor, never()).offerMerge(any(), anyInt(), any());
         }
 
         @Test
-        void shouldRecordNothingWhenGitLabCouldNotBeRead() throws IOException {
+        void shouldRecordNothingWhenGitLabCouldNotBeRead() {
             GitLabMergeRequestEventDTO event = createEvent("update", "opened", false);
             setupRepository();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(null);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             verify(readiness, never()).applyReadiness(any(), anyInt(), any(), any(), any());
         }
 
         @Test
-        void shouldRecordNothingOnceTheDeliveryMayNoLongerWrite() throws IOException {
+        void shouldRecordNothingOnceTheDeliveryMayNoLongerWrite() {
             GitLabMergeRequestEventDTO event = createEvent("update", "opened", false);
             setupRepository();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts());
             when(closingIssueClient.closesIssues(1L, 278964L, 5)).thenReturn(List.of(41));
             when(contextResolver.mayStillWrite(any(), any())).thenReturn(false);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             verify(readiness, never()).applyReadiness(any(), anyInt(), any(), any(), any());
             verify(mergeRequestProcessor, never()).replaceClosingIssues(any(), anyInt(), any(), any(), any());
@@ -302,14 +292,13 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
 
         @ParameterizedTest
         @CsvSource({"update, opened", "merge, merged", "approved, opened"})
-        void shouldReadAndWriteNothingAfterAHookWhoseNumberHoldsAnotherMergeRequest(String action, String state)
-                throws IOException {
+        void shouldReadAndWriteNothingAfterAHookWhoseNumberHoldsAnotherMergeRequest(String action, String state) {
             // The processor refused the webhook: the row at its number is another merge request's (#6210).
             GitLabMergeRequestEventDTO event = createEvent(action, state, false);
             setupRepository();
             when(mergeRequestProcessor.storedVersion(any(), eq(5), eq(999555L))).thenReturn(Optional.empty());
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             verifyNoInteractions(readinessReader, closingIssueClient, discussionSyncService, readiness);
             verify(mergeRequestProcessor, never()).offerMerge(any(), anyInt(), any());
@@ -317,7 +306,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldNotOfferTheReplacementWhenTheNumberChangesHandsDuringTheRead() throws IOException {
+        void shouldNotOfferTheReplacementWhenTheNumberChangesHandsDuringTheRead() {
             var event = createEvent("merge", "merged", false);
             setupRepository();
             when(mergeRequestProcessor.storedVersion(any(), eq(5), eq(999555L)))
@@ -325,7 +314,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                     .thenReturn(Optional.empty());
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts());
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             verify(readinessReader).read(eq(1L), anyString(), eq(5));
             verifyNoInteractions(readiness);
@@ -333,11 +322,11 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldNotReadTheMergeRequestAfterItClosed() throws IOException {
+        void shouldNotReadTheMergeRequestAfterItClosed() {
             GitLabMergeRequestEventDTO event = createEvent("close", "closed", false);
             setupRepository();
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             verify(readinessReader, never()).read(any(), anyString(), anyInt());
         }
@@ -385,24 +374,22 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         void shouldHandALifecycleActionToItsOwnStepWhenTheHookArrives(
                 String action,
                 String state,
-                BiConsumer<GitLabMergeRequestProcessor, GitLabMergeRequestEventDTO> expectedStep)
-                throws IOException {
+                BiConsumer<GitLabMergeRequestProcessor, GitLabMergeRequestEventDTO> expectedStep) {
             GitLabMergeRequestEventDTO event = createEvent(action, state, false);
             setupRepository();
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, event);
 
             expectedStep.accept(verify(mergeRequestProcessor), event);
             verify(mergeRequestProcessor, never()).process(any(), any());
         }
 
         @Test
-        void unknownAction_skipsProcessing() throws IOException {
+        void unknownAction_skipsProcessing() {
             GitLabMergeRequestEventDTO event = createEvent("unknown_action", "opened", false);
             setupRepository();
 
-            ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, event);
 
             verify(mergeRequestProcessor, never()).process(any(), any());
             verify(mergeRequestProcessor, never()).processClosed(any(), any());
@@ -417,7 +404,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
     class ConfidentialMergeRequests {
 
         @Test
-        void confidentialMergeRequest_skipsProcessing() throws IOException {
+        void confidentialMergeRequest_skipsProcessing() {
             var attrs = new GitLabMergeRequestEventDTO.ObjectAttributes(
                     999555L,
                     5,
@@ -451,8 +438,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                     null,
                     null);
 
-            ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, event);
 
             verify(mergeRequestProcessor, never()).process(any(), any());
             verify(mergeRequestProcessor, never()).processClosed(any(), any());
@@ -467,18 +453,17 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
     class PayloadValidation {
 
         @Test
-        void missingObjectAttributes_skipsProcessing() throws IOException {
+        void missingObjectAttributes_skipsProcessing() {
             GitLabMergeRequestEventDTO event = new GitLabMergeRequestEventDTO(
                     "merge_request", "merge_request", createUser(), createProject(), null, null, null, null);
 
-            ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, event);
 
             verify(mergeRequestProcessor, never()).process(any(), any());
         }
 
         @Test
-        void missingProject_skipsProcessing() throws IOException {
+        void missingProject_skipsProcessing() {
             var attrs = new GitLabMergeRequestEventDTO.ObjectAttributes(
                     999555L,
                     5,
@@ -505,20 +490,8 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             GitLabMergeRequestEventDTO event = new GitLabMergeRequestEventDTO(
                     "merge_request", "merge_request", createUser(), null, attrs, null, null, null);
 
-            ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, event);
 
-            verify(mergeRequestProcessor, never()).process(any(), any());
-        }
-
-        @Test
-        void nonMergeRequestSubject_rejected() throws IOException {
-            ProviderEvent msg = mock(ProviderEvent.class);
-            when(msg.subject()).thenReturn("gitlab.org.proj.issue");
-
-            handler.onMessage(msg);
-
-            verify(deserializer, never()).deserialize(any(), any());
             verify(mergeRequestProcessor, never()).process(any(), any());
         }
     }
@@ -527,12 +500,11 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
     class ContextResolution {
 
         @Test
-        void contextResolverReturnsNull_skipsProcessing() throws IOException {
+        void contextResolverReturnsNull_skipsProcessing() {
             when(contextResolver.resolve(eq(PROJECT_PATH), any(), any())).thenReturn(null);
             GitLabMergeRequestEventDTO event = createEvent("open", "opened", false);
 
-            ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, event);
 
             verify(mergeRequestProcessor, never()).process(any(), any());
         }
@@ -591,12 +563,5 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
 
     private GitLabWebhookProject createProject() {
         return new GitLabWebhookProject(278964L, "gitlab", "https://gitlab.com/gitlab-org/gitlab", PROJECT_PATH);
-    }
-
-    private ProviderEvent mockMessage(GitLabMergeRequestEventDTO event) throws IOException {
-        ProviderEvent msg = mock(ProviderEvent.class);
-        when(msg.subject()).thenReturn(EVENT_SUBJECT);
-        when(deserializer.deserialize(msg, GitLabMergeRequestEventDTO.class)).thenReturn(event);
-        return msg;
     }
 }

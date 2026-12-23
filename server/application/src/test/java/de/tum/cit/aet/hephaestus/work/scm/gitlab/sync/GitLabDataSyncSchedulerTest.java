@@ -27,12 +27,14 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -506,6 +508,30 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
         verify(syncTargetProvider).updateSyncError(77L, SyncPass.RECENT, null);
+    }
+
+    @Test
+    void shouldShowARefusedGitAccessBeforeAnErrorThatTheNextSyncCanClear() {
+        var issueSync = mock(GitLabIssueSyncService.class);
+        var backfill = mock(GitLabCommitBackfillService.class);
+        issueSyncService = issueSync;
+        commitBackfillService = backfill;
+        Repository project = prepareProject();
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenReturn(new RecentSyncResult(SyncResult.abortedError(1), null));
+        when(backfill.backfillCommits(eq(WORKSPACE_ID), eq(project), any()))
+                .thenThrow(GitFetchFailures.refused(GitRefusal.Reason.GIT_PERMISSION), GitFetchFailures.outage());
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+        verify(syncTargetProvider)
+                .updateSyncError(
+                        77L,
+                        SyncPass.RECENT,
+                        "Could not fetch commits: this connection can use the API but not Git. Check the scope"
+                                + " \"read_repository\" and the role of the token in the project");
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+        verify(syncTargetProvider).updateSyncError(77L, SyncPass.RECENT, "Issue sync: ABORTED_ERROR");
     }
 
     @Test

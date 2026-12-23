@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
@@ -206,16 +207,21 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 SyncJobTrigger.SCHEDULED,
                 null));
 
-        assertThatThrownBy(() -> mirror.upsertDocument(grant, "late", null, document -> {
-                    document.setCollectionId(COLLECTION);
-                    document.setTitle("Late");
-                    document.setBodyMarkdown("Read before the disconnect.");
-                    try {
-                        CompletableFuture.runAsync(this::disconnect).get(30, TimeUnit.SECONDS);
-                    } catch (Exception failure) {
-                        throw new IllegalStateException(failure);
-                    }
-                }))
+        assertThatThrownBy(() -> mirror.upsertDocument(
+                        grant,
+                        "late",
+                        null,
+                        document -> {
+                            document.setCollectionId(COLLECTION);
+                            document.setTitle("Late");
+                            document.setBodyMarkdown("Read before the disconnect.");
+                            try {
+                                CompletableFuture.runAsync(this::disconnect).get(30, TimeUnit.SECONDS);
+                            } catch (Exception failure) {
+                                throw new IllegalStateException(failure);
+                            }
+                        },
+                        EventAttempt.none()))
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);

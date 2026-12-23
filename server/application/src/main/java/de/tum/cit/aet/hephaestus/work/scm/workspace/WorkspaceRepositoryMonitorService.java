@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -35,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import io.micrometer.common.util.StringUtils;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -76,13 +75,6 @@ public class WorkspaceRepositoryMonitorService {
 
     private final WorkspaceScopeFilter workspaceScopeFilter;
 
-    /**
-     * Installation-bound operations dispatch by the workspace's bound kind. A missing
-     * impl for a given kind is treated as "this kind doesn't support installation-bound
-     * operations" (e.g. GitLab PAT) rather than an error.
-     */
-    private final Map<IntegrationKind, InstallationSuspensionTracker> suspensionTrackers;
-
     private final InstallationRepositoryListing installationRepositories;
     private final Map<IntegrationKind, WorkspaceDataSyncTrigger> dataSyncTriggers;
     private final ApplicationEventPublisher eventPublisher;
@@ -108,7 +100,6 @@ public class WorkspaceRepositoryMonitorService {
             ConnectionLocks locks,
             ActiveGitLabStops stops,
             InstallationConnections installations,
-            List<InstallationSuspensionTracker> suspensionTrackerList,
             InstallationRepositoryListing installationRepositories,
             List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
             ApplicationEventPublisher eventPublisher,
@@ -137,12 +128,6 @@ public class WorkspaceRepositoryMonitorService {
         this.readTransactionTemplate = new TransactionTemplate(
                 Objects.requireNonNull(transactionTemplate.getTransactionManager()), transactionTemplate);
         this.readTransactionTemplate.setReadOnly(true);
-
-        Map<IntegrationKind, InstallationSuspensionTracker> suspensionMap = new EnumMap<>(IntegrationKind.class);
-        for (InstallationSuspensionTracker t : suspensionTrackerList) {
-            suspensionMap.put(t.kind(), t);
-        }
-        this.suspensionTrackers = suspensionMap;
 
         Map<IntegrationKind, WorkspaceDataSyncTrigger> triggerMap = new EnumMap<>(IntegrationKind.class);
         for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
@@ -373,8 +358,8 @@ public class WorkspaceRepositoryMonitorService {
 
     @Transactional
     public void ensureRepositoryAndMonitorFromSnapshot(
-            long installationId, InstallationListener.RepositorySnapshot snapshot) {
-        if (snapshot == null || StringUtils.isBlank(snapshot.nameWithOwner())) {
+            long installationId, InstallationRepositoryListing.InstallationRepository snapshot, Instant observedAt) {
+        if (StringUtils.isBlank(snapshot.nameWithOwner())) {
             return;
         }
 
@@ -397,8 +382,7 @@ public class WorkspaceRepositoryMonitorService {
                         "GitHub is not set up on this instance. Ask your" + " instance operator to set it up."));
 
         // The inbox timestamp orders this payload. Only a pre-request generation can restore access.
-        var read =
-                new ReadersRead(workspaceId, null, snapshot.id(), providerId, -1L, snapshot.observedAt(), credential);
+        var read = new ReadersRead(workspaceId, null, snapshot.id(), providerId, -1L, observedAt, credential);
         if (ensureRepositoryFromSnapshot(
                 workspace, read, snapshot.nameWithOwner(), snapshot.name(), snapshot.isPrivate())) {
             ensureRepositoryMonitorInternal(workspace, snapshot.id(), snapshot.nameWithOwner(), true);
@@ -418,7 +402,7 @@ public class WorkspaceRepositoryMonitorService {
     public boolean ensureAllInstallationRepositoriesCovered(
             long installationId, @Nullable Collection<String> protectedRepositories, boolean deferSync) {
         // Suspended workspaces must not restart syncs when provider inbox replays creation events.
-        if (isInstallationSuspended(installationId)) {
+        if (installationRepositories.isSuspended(installationId)) {
             log.info("Skipped repository enumeration: reason=installationSuspended, installationId={}", installationId);
             return false;
         }
@@ -451,7 +435,7 @@ public class WorkspaceRepositoryMonitorService {
                     .flatMap(held -> sources.findActive(authority.workspaceId(), IntegrationKind.GITHUB))
                     .filter(source -> Objects.equals(source.installationId(), installationId))
                     .isPresent();
-            if (!unchanged || isInstallationSuspended(installationId)) {
+            if (!unchanged || installationRepositories.isSuspended(installationId)) {
                 discardedEnumeration(installationId, authority, "connectionChanged");
                 return false;
             }
@@ -668,15 +652,6 @@ public class WorkspaceRepositoryMonitorService {
             throw new IllegalArgumentException("Workspace context slug must not be blank.");
         }
         return slug;
-    }
-
-    private boolean isInstallationSuspended(long installationId) {
-        for (InstallationSuspensionTracker t : suspensionTrackers.values()) {
-            if (t.isInstallationMarkedSuspended(installationId)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private boolean isGitHubAppWorkspace(Workspace workspace) {

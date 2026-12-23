@@ -1,9 +1,9 @@
 # debt: shrink-only
 # Tool names in the shared code of Connections (ProviderCouplingArchTest), in any case and inside a longer name. Each
-# line is a place that a new tool must visit, so it gives the reason why no adapter can answer there.
+# line gives the reason why the name must be there and no adapter can answer instead.
 # Ask the tool's adapter, or let the tool declare what it can do, instead of adding a line.
 # Format: <file under src/main/java> <name> x<count> | <why the name must be there>.
-de/tum/cit/aet/hephaestus/connections/connection/Connection.java GITHUB x1 | A query finds the account in the column of its ID, and two of these columns have the name of a tool.
-de/tum/cit/aet/hephaestus/connections/connection/Connection.java GITLAB x1 | A query finds the account in the column of its ID, and two of these columns have the name of a tool.
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfigType.java GITHUB x2 | The columns that store the native IDs have these names. A new tool needs no column of its own.
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfigType.java GITLAB x3 | The columns that store the native IDs have these names. A new tool needs no column of its own.
+de/tum/cit/aet/hephaestus/connections/connection/Connection.java GITHUB x1 | A query finds the account in the column of its ID, and two of these columns have the name of a tool. Nothing here decides by the tool, and a new tool needs no edit. A rename of the columns would prevent a return to the release before it.
+de/tum/cit/aet/hephaestus/connections/connection/Connection.java GITLAB x1 | A query finds the account in the column of its ID, and two of these columns have the name of a tool. Nothing here decides by the tool, and a new tool needs no edit. A rename of the columns would prevent a return to the release before it.
+de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfigType.java GITHUB x2 | The columns that store the native IDs have these names. A new tool needs no column of its own. Nothing here decides by the tool, and a new tool needs no edit. A rename of the columns would prevent a return to the release before it.
+de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfigType.java GITLAB x3 | The columns that store the native IDs have these names. A new tool needs no column of its own. Nothing here decides by the tool, and a new tool needs no edit. A rename of the columns would prevent a return to the release before it.

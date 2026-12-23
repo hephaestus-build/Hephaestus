@@ -96,7 +96,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         GitHubInstallationTargetEventDTO event = loadPayload("installation_target");
         setupTestWorkspace(required(event.installation()).id(), "OldName");
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         // Then - handler processes without error
         assertThat(event.action()).isEqualTo("renamed");
@@ -108,7 +108,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         GitHubInstallationTargetEventDTO event = loadPayload("installation_target_user");
         setupTestWorkspace(required(event.installation()).id(), "SoloMaintainer");
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         // Then - handler processes without error
         assertThat(event.action()).isEqualTo("renamed");
@@ -128,7 +128,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
                 );
 
         // When - should not throw
-        handler.handleEvent(event);
+        handle(handler, event);
         // Then - handler logs warning but doesn't crash
     }
 
@@ -146,7 +146,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         setupTestWorkspace(required(baseEvent.installation()).id(), "OldName");
 
         // When - should not throw
-        handler.handleEvent(event);
+        handle(handler, event);
         // Then - handler logs debug message for unhandled action
     }
 

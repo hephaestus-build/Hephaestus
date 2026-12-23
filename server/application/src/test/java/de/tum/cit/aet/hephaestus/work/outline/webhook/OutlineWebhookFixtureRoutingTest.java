@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSub
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -110,7 +111,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
 
         verifySignatureOverRealBytes(body);
         String subject = verifySubjectRoundTrip(payload, subscriptionId, event);
-        verifyHandlerRouting(body, subscriptionId, event, payloadId);
+        verifyHandlerRouting(subject, body, subscriptionId, event, payloadId);
 
         // The subject the deriver actually emitted for this fixture round-trips through the parser too.
         assertThat(PARSER.parse(subject).kind()).isEqualTo(IntegrationKind.OUTLINE);
@@ -137,7 +138,8 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         return subject;
     }
 
-    private void verifyHandlerRouting(byte[] rawBody, String subscriptionId, String event, String payloadId) {
+    private void verifyHandlerRouting(
+            String subject, byte[] rawBody, String subscriptionId, String event, String payloadId) {
         var grant = new Grant(
                 WORKSPACE_ID,
                 "team-1",
@@ -151,15 +153,13 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         // Route the fixture bytes exactly as they arrive off the wire — the handler only trusts
         // event/payload.id for routing (never the document body), but feeding the
         // full real envelope (rather than a hand-built minimal one) exercises the actual JSON shape.
-        ProviderEvent message = mock(ProviderEvent.class);
-        when(message.payload()).thenReturn(rawBody);
-        when(message.header("Hephaestus-Route")).thenReturn(ROUTE);
+        var message = ProviderEvents.event(subject, rawBody, Map.of("Hephaestus-Route", ROUTE));
 
-        handler.onMessage(message);
+        handle(handler, message);
 
         if (event.startsWith("documents.")) {
             ArgumentCaptor<OutlineDocumentModel> model = ArgumentCaptor.forClass(OutlineDocumentModel.class);
-            verify(syncScheduler).refreshDocumentNow(eq(grant), eq(event), eq(payloadId), model.capture());
+            verify(syncScheduler).refreshDocumentNow(eq(grant), eq(event), eq(payloadId), model.capture(), any());
             // Every committed fixture carries a full payload.model — the HMAC-authenticated metadata the
             // handler trusts, sparing the sync path its own documents.info round-trip.
             assertThat(model.getValue())
@@ -168,7 +168,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
             assertThat(model.getValue().getId()).isEqualTo(payloadId);
             assertThat(model.getValue().getCollectionId()).isNotBlank();
         } else if (event.startsWith("collections.")) {
-            verify(syncScheduler).refreshCollectionCatalogNow(grant, event, payloadId);
+            verify(syncScheduler).refreshCollectionCatalogNow(eq(grant), eq(event), eq(payloadId), any());
         } else {
             throw new AssertionError("Unhandled fixture event prefix: " + event);
         }

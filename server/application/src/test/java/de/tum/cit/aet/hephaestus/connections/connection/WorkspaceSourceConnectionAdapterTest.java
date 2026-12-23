@@ -4,6 +4,10 @@ import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionF
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -12,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
@@ -34,23 +37,19 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     private SourceConnections sources;
 
     @Mock
-    private SourceCredentials credentials;
-
-    @Mock
     private IdentityProviderLookup identityProviders;
 
     @Mock
     private ConnectionQueries connectionQueries;
 
     @Mock
-    private ConnectionActivationQuery metadata;
+    private ConnectionRepository connections;
 
     private WorkspaceSourceConnectionAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new WorkspaceSourceConnectionAdapter(
-                sources, credentials, identityProviders, connectionQueries, metadata);
+        adapter = new WorkspaceSourceConnectionAdapter(sources, identityProviders, connectionQueries, connections);
     }
 
     @Test
@@ -98,7 +97,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
         active(gitHubApp(1L, 7L));
 
         assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.NotNeeded.class);
-        verifyNoInteractions(credentials);
+        verify(sources, never()).hasToken(anyLong(), any());
     }
 
     @Test
@@ -108,15 +107,13 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
         active(gitHubApp(1L, 7L));
         var made = Instant.parse("2026-03-01T00:00:00Z");
-        when(metadata.createdAt(WORKSPACE, 1L)).thenReturn(Optional.of(made));
+        when(connections.findCreatedAt(1L, WORKSPACE)).thenReturn(Optional.of(made));
         assertThat(adapter.activeCreatedAt(WORKSPACE)).contains(made);
     }
 
     @Test
-    void aGitHubTokenThatIsBlankIsMissing() {
+    void aGitHubConnectionWithoutATokenIsMissing() {
         active(gitHubToken(1L, "https://github.com"));
-        when(credentials.findActiveBearerToken(WORKSPACE, IntegrationKind.GITHUB))
-                .thenReturn(Optional.of(new BearerToken(" ", null)));
 
         assertThat(adapter.syncCredential(WORKSPACE)).isEqualTo(new SyncCredential.Missing(IntegrationKind.GITHUB));
     }
@@ -124,8 +121,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     @Test
     void aGitLabTokenIsPresent() {
         active(gitLab(1L, 3L, SELF_HOSTED_GITLAB));
-        when(credentials.findActiveBearerToken(WORKSPACE, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(new BearerToken("glpat-x", null)));
+        when(sources.hasToken(WORKSPACE, IntegrationKind.GITLAB)).thenReturn(true);
 
         assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.Present.class);
     }
@@ -133,8 +129,6 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     @Test
     void aGitLabConnectionWithoutATokenIsMissing() {
         active(gitLab(1L, 3L, SELF_HOSTED_GITLAB));
-        when(credentials.findActiveBearerToken(WORKSPACE, IntegrationKind.GITLAB))
-                .thenReturn(Optional.empty());
 
         assertThat(adapter.syncCredential(WORKSPACE)).isEqualTo(new SyncCredential.Missing(IntegrationKind.GITLAB));
     }
@@ -142,7 +136,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     @Test
     void anUnreadableTokenNamesItsConnection() {
         active(gitLab(42L, 3L, SELF_HOSTED_GITLAB));
-        when(credentials.findActiveBearerToken(WORKSPACE, IntegrationKind.GITLAB))
+        when(sources.hasToken(WORKSPACE, IntegrationKind.GITLAB))
                 .thenThrow(new CredentialUnreadableException(42L, IntegrationKind.GITLAB, new IllegalStateException()));
 
         assertThat(adapter.syncCredential(WORKSPACE))
@@ -158,7 +152,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
         assertThat(adapter.activeIdentityProviderId(WORKSPACE)).isEmpty();
         assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
         assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.NotNeeded.class);
-        verifyNoInteractions(identityProviders, credentials);
+        verifyNoInteractions(identityProviders);
     }
 
     @Test

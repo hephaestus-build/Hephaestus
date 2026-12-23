@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PinnedParks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.io.IOException;
@@ -79,7 +80,7 @@ class ScmCapturePreparationTest extends BaseUnitTest {
     void shouldAnswerForAFailedFetchOnlyWhenASourceReadsTheClone() {
         var unreachable = new ScmCapturePreparation();
         unreachable.fetch(() -> {
-            throw new GitRepositoryManager.RepositoryFetchException(new InvalidRemoteException("upstream"));
+            throw new RepositoryFetchException(new InvalidRemoteException("upstream"), false);
         });
         var uncredentialed = new ScmCapturePreparation();
         var missing = new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "credentials");

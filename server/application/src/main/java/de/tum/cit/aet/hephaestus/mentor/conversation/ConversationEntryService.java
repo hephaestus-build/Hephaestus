@@ -105,9 +105,10 @@ public class ConversationEntryService {
 
     /**
      * Sets or clears the developer's vote on one of Hephaestus's messages. The update itself refuses an erased message, so
-     * a vote cannot write over a redaction that committed first.
+     * a vote cannot write over a redaction that committed first. A refused vote writes nothing, so the caller's
+     * transaction can still commit: the row of a click in Slack does.
      */
-    @Transactional
+    @Transactional(noRollbackFor = {EntityNotFoundException.class, ConversationRejectedException.class})
     public ConversationEntry vote(long workspaceId, UUID entryId, ConversationEntry.@Nullable Vote vote) {
         ConversationEntry entry = require(workspaceId, entryId);
         long accountId = holdWrite(workspaceId, entry.getConversationId());

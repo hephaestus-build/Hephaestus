@@ -156,6 +156,18 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
         assertThat(service.connectedWorkspaces()).containsExactly(12L);
     }
 
+    /** The end of its pause starts the sync of a workspace. */
+    @Test
+    void shouldLeaveOutAWorkspaceThatIsPausedBeforeTheProvisioning() {
+        var paused = workspace(9);
+        paused.suspendByProvider();
+        when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(paused, workspace(12)));
+        when(sourceConnection.activeKind(12)).thenReturn(Optional.of(IntegrationKind.GITHUB));
+
+        assertThat(service.connectedWorkspaces()).containsExactly(12L);
+        verify(sourceConnection, never()).activeKind(9);
+    }
+
     @Test
     void shouldRunStartupSyncWithoutFullSyncWhenFullStartupSyncIsDisabled() {
         service = activationService(false, new TaskExecutorAdapter(Runnable::run));

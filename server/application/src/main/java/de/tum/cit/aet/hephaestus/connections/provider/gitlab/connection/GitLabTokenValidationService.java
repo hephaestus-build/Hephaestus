@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabGroupDTO;
@@ -60,10 +60,10 @@ public class GitLabTokenValidationService {
     private static final String GROUP_PROJECTS_PATH =
             "/groups/{group}/projects?include_subgroups=true" + "&with_shared=false&simple=true&order_by=path&sort=asc";
 
-    private final GitLabCalls gitlab;
+    private final GitLabClient gitlab;
     private final ConfiguredGitLabInstance instance;
 
-    public GitLabTokenValidationService(GitLabCalls gitlab, ConfiguredGitLabInstance instance) {
+    public GitLabTokenValidationService(GitLabClient gitlab, ConfiguredGitLabInstance instance) {
         this.gitlab = gitlab;
         this.instance = instance;
     }

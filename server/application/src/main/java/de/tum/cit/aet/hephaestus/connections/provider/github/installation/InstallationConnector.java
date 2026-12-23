@@ -27,13 +27,11 @@ public class InstallationConnector {
      * Connects the workspace to {@code installationId} as {@link ConnectionProvisioning#withInstallation} describes. The
      * caller can have no proof that the installation belongs to {@code appId}, so a connection that exists keeps its
      * App ID. {@link #recordApp} stores one with proof.
-     *
-     * @return whether this call activated the connection
      */
     @Transactional
-    public boolean toInstallation(
+    public void toInstallation(
             long workspaceId, long appId, long installationId, @Nullable String accountLogin, String correlationId) {
-        return connect.withInstallation(
+        connect.withInstallation(
                 workspaceId, new GitHubAppConfig(installationId, appId, null), accountLogin, correlationId);
     }
 

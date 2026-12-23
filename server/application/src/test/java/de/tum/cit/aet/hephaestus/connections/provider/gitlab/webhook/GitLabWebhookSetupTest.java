@@ -34,9 +34,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrarFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -188,7 +187,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
     private void storeHook(WebhookInfo hook) {
         hooks.add(hook);
-        connection.held = groupHook(hook.id(), ProviderResourceAdapter.fingerprint(hook.url()));
+        connection.held = groupHook(hook.id(), ProviderResource.fingerprint(hook.url()));
     }
 
     private void storeHook(long webhookId, String url) {
@@ -229,7 +228,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
     void shouldMissTheHooksOnlyOfAnActiveConnectionThatStoresNone() {
         assertThat(connection.isDue(setup)).isTrue();
 
-        connection.held = groupHook(99L, ProviderResourceAdapter.fingerprint(connectionUrl(webhookSecretToken)));
+        connection.held = groupHook(99L, ProviderResource.fingerprint(connectionUrl(webhookSecretToken)));
         assertThat(connection.isDue(setup)).isFalse();
 
         connection.held = WebhookSet.NONE;
@@ -316,16 +315,12 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                 InOrder order = inOrder(connection.registrations, webhookClient);
                 order.verify(connection.registrations)
                         .recordOwnership(
-                                eq(1L),
-                                eq(CONNECTION_ID),
-                                any(),
-                                eq(HOOK),
-                                eq(ProviderResourceAdapter.fingerprint(url)));
+                                eq(1L), eq(CONNECTION_ID), any(), eq(HOOK), eq(ProviderResource.fingerprint(url)));
                 order.verify(webhookClient).registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class));
                 order.verify(connection.registrations).completeRegistrations(eq(1L), eq(CONNECTION_ID), any(), any());
                 assertThat(connection.released).singleElement().satisfies(resource -> {
                     assertThat(resource.resourceId()).isEqualTo("99");
-                    assertThat(resource.ownershipHash()).isEqualTo(ProviderResourceAdapter.fingerprint(url));
+                    assertThat(resource.ownershipHash()).isEqualTo(ProviderResource.fingerprint(url));
                 });
                 assertThat(groupHookId()).isEqualTo(100L);
                 assertThat(connection.held.registration()).isNotEqualTo(REGISTRATION);
@@ -344,7 +339,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(connection.released).singleElement().satisfies(resource -> {
                 assertThat(resource.resourceId()).isEqualTo("99");
-                assertThat(resource.ownershipHash()).isEqualTo(ProviderResourceAdapter.fingerprint(url));
+                assertThat(resource.ownershipHash()).isEqualTo(ProviderResource.fingerprint(url));
             });
         }
 
@@ -357,7 +352,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(connection.check(setup(credential(NEXT_KEY, KEY)))).isEqualTo(Outcome.NO_ANSWER);
 
-            assertThat(connection.held).isEqualTo(groupHook(99L, ProviderResourceAdapter.fingerprint(url)));
+            assertThat(connection.held).isEqualTo(groupHook(99L, ProviderResource.fingerprint(url)));
             assertThat(connection.released).isEmpty();
             assertThat(connection.hasOpenRegistration()).as("left to discovery").isTrue();
         }
@@ -391,7 +386,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(connection.check(setup)).isEqualTo(Outcome.COMPLETE);
 
             assertThat(groupHookId()).isEqualTo(100L);
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("8944");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("8944");
             assertThat(connection.problems).isEmpty();
             assertThat(connection.restored).isEqualTo(1);
         }
@@ -431,7 +428,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(installation.storedAddress()).isEqualTo(API_ORIGIN);
             assertThat(installation.providerChangesAllowed()).isTrue();
             assertThat(groupHookId()).isEqualTo(100L);
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("8944");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("8944");
         }
 
         @Test
@@ -540,7 +539,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(groupHookId()).isEqualTo(100L);
             assertThat(hooks).extracting(WebhookInfo::id).containsExactlyInAnyOrder(99L, 100L);
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("99");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("99");
             verify(connection.registrations).beginRegistration(eq(1L), eq(CONNECTION_ID), eq(3L), eq(7L), any(), any());
         }
 
@@ -675,7 +676,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(groupHookId()).isEqualTo(555L);
             // Only the webhook that this registration created is removed.
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("100");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("100");
         }
 
         @Test
@@ -939,7 +942,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             connection.readBack(setup);
 
             // A fresh webhook is registered and its id persisted; only that captures the disabled webhook's removal.
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("99");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("99");
             verify(webhookClient).registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class));
             assertThat(groupHookId()).isEqualTo(100L);
         }
@@ -957,7 +962,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                     .isEqualTo(connection.held.registration());
             assertThat(connection.released).singleElement().satisfies(resource -> {
                 assertThat(resource.resourceId()).isEqualTo("99");
-                assertThat(resource.ownershipHash()).isEqualTo(ProviderResourceAdapter.fingerprint(url));
+                assertThat(resource.ownershipHash()).isEqualTo(ProviderResource.fingerprint(url));
             });
         }
 
@@ -993,7 +998,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             connection.readBack(setup);
 
             assertThat(registered).hasSize(1);
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("99");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("99");
             assertThat(groupHookId()).isEqualTo(100L);
         }
 
@@ -1084,7 +1091,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                     .singleElement()
                     .satisfies(config -> assertThat(config.url()).startsWith(CONNECTION_URL));
             assertThat(groupHookId()).isEqualTo(100L);
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("99");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("99");
             assertThat(connection.problems).isEmpty();
         }
 
@@ -1328,7 +1337,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                 assertThat(resource.parentId()).isEqualTo("42/7");
                 assertThat(resource.resourceId()).isEqualTo("100");
                 assertThat(resource.ownershipHash())
-                        .isEqualTo(ProviderResourceAdapter.fingerprint(
+                        .isEqualTo(ProviderResource.fingerprint(
                                 registered.getFirst().url()));
             });
             assertThat(storedHooks()).containsOnlyKeys(8L);
@@ -1410,7 +1419,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(Outcome.COMPLETE);
             assertThat(connection.released)
-                    .extracting(Resource::parentId, Resource::resourceId)
+                    .extracting(ProviderResource::parentId, ProviderResource::resourceId)
                     .containsExactlyInAnyOrder(tuple("42/7", "100"), tuple("42/8", "101"));
             assertThat(proven(rotated, registered.getLast()).projectId()).isEqualTo(8L);
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 102L, 8L, 103L));
@@ -1443,7 +1452,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(Outcome.PARTLY_REFUSED);
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 102L, 8L, 101L));
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("100");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("100");
             assertThat(registeredOn).containsExactly(7L, 8L, 7L);
             // The project keeps a webhook that delivers.
             assertThat(connection.problems).isEmpty();
@@ -1460,7 +1471,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(Outcome.PARTLY_REFUSED);
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 101L));
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("100");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("100");
         }
 
         @Test
@@ -1473,7 +1486,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(connection.check(rotated)).isEqualTo(Outcome.NO_ANSWER);
 
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 102L, 8L, 101L));
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("100");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("100");
             // The new webhook of project 8 can exist, so its registration stays open for discovery.
             assertThat(connection.hasOpenRegistration()).isTrue();
         }
@@ -1488,7 +1503,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(Outcome.PARTLY_REFUSED);
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 102L, 8L, 101L));
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("100");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("100");
             assertThat(connection.hasOpenRegistration()).isFalse();
         }
 
@@ -1514,7 +1531,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(result).isEqualTo(Outcome.COMPLETE);
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 102L, 8L, 104L));
             assertThat(connection.released)
-                    .extracting(Resource::resourceId)
+                    .extracting(ProviderResource::resourceId)
                     .as("the replaced ones, and the one that no record names")
                     .containsExactlyInAnyOrder("100", "101", "103");
         }
@@ -1528,7 +1545,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             connection.check(setup(credential(NEXT_KEY, KEY)));
 
-            assertThat(connection.released).extracting(Resource::parentId).containsExactly("42/9", "42/7");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::parentId)
+                    .containsExactly("42/9", "42/7");
             assertThat(storedHooks()).containsOnlyKeys(7L, 8L);
         }
 
@@ -1543,7 +1562,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(groupHookId()).isNull();
             assertThat(storedHooks()).containsOnlyKeys(7L, 8L);
             assertThat(connection.released)
-                    .extracting(Resource::type, Resource::resourceId)
+                    .extracting(ProviderResource::type, ProviderResource::resourceId)
                     .containsExactly(tuple(ResourceType.GROUP_HOOK, "99"));
             verify(connection.registrations, never())
                     .releaseHooks(anyLong(), anyLong(), anyLong(), anyLong(), any(), any());
@@ -1582,7 +1601,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(connection.withoutWebhook).isEmpty();
             assertThat(connection.held).isEqualTo(stored);
             assertThat(connection.released)
-                    .extracting(Resource::type, Resource::resourceId)
+                    .extracting(ProviderResource::type, ProviderResource::resourceId)
                     .containsExactly(tuple(ResourceType.PROJECT_HOOK, "100"));
             assertThat(connection.hasOpenRegistration()).isFalse();
         }
@@ -1758,7 +1777,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             connection.readBack(setup);
 
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("100");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("100");
             assertThat(registeredOn).containsExactly(7L, 8L, 7L);
             assertThat(registered.getLast().url()).isNotEqualTo(url);
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 102L, 8L, 101L));
@@ -1788,7 +1809,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             connection.readBack(setup);
 
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("100");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("100");
             assertThat(registeredOn).containsExactly(7L, 8L, 7L);
             assertThat(registered.getLast().url()).isNotEqualTo(url);
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 102L, 8L, 101L));
@@ -1797,7 +1820,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
         /** One webhook on each of the projects 7 and 8 as an earlier version stored them: one URL, without an identity. */
         private String storeProjectHooksOfAnEarlierVersion() {
             String url = releaseCandidateUrl(KEY, ROUTE) + "?hephaestus_resource=" + UUID.randomUUID();
-            String hash = ProviderResourceAdapter.fingerprint(url);
+            String hash = ProviderResource.fingerprint(url);
             projectHooks.put(7L, new ArrayList<>(List.of(new WebhookInfo(41L, url, "executable"))));
             projectHooks.put(8L, new ArrayList<>(List.of(new WebhookInfo(42L, url, "executable"))));
             connection.held = ConnectionWebhookFixtures.projects(
@@ -1819,8 +1842,12 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(registered)
                     .extracting(config -> proven(webhookSecretToken, config).projectId())
                     .containsExactly(7L, 8L);
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("41", "42");
-            assertThat(connection.released).extracting(Resource::ownershipHash).containsOnly(hash);
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("41", "42");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::ownershipHash)
+                    .containsOnly(hash);
         }
 
         @Test
@@ -1860,10 +1887,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                 String url = (project == foreign ? "https://original.example.com" : API_ORIGIN) + "/webhooks/gitlab";
                 projectHooks.put(project, new ArrayList<>(List.of(new WebhookInfo(project + 30, url, "executable"))));
                 stored.add(new WebhookSet.Hook(
-                        UUID.randomUUID(),
-                        project,
-                        Long.toString(project + 30),
-                        ProviderResourceAdapter.fingerprint(url)));
+                        UUID.randomUUID(), project, Long.toString(project + 30), ProviderResource.fingerprint(url)));
             }
             connection.held = ConnectionWebhookFixtures.projects(REGISTRATION, stored);
             WebhookSet before = connection.held;
@@ -1898,10 +1922,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                 String url = OLD_ORIGIN + "/webhooks/gitlab/connections/" + CONNECTION_ID + "/key/" + project;
                 projectHooks.put(project, new ArrayList<>(List.of(new WebhookInfo(project + 30, url, "executable"))));
                 stored.add(new WebhookSet.Hook(
-                        UUID.randomUUID(),
-                        project,
-                        Long.toString(project + 30),
-                        ProviderResourceAdapter.fingerprint(url)));
+                        UUID.randomUUID(), project, Long.toString(project + 30), ProviderResource.fingerprint(url)));
             }
             connection.held = ConnectionWebhookFixtures.projects(REGISTRATION, stored);
             monitor(7L, 8L);
@@ -1911,7 +1932,9 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(Outcome.COMPLETE);
             assertThat(registeredOn).containsExactly(7L, 8L);
-            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("37", "38");
+            assertThat(connection.released)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactly("37", "38");
         }
 
         /** The stored URL is this server's own, so only GitLab shows that somebody changed the webhook. */
@@ -1937,8 +1960,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             String foreign = "https://original.example.com/webhooks/gitlab";
             connection.held = ConnectionWebhookFixtures.projects(
                     REGISTRATION,
-                    List.of(new WebhookSet.Hook(
-                            UUID.randomUUID(), 7L, "37", ProviderResourceAdapter.fingerprint(foreign))));
+                    List.of(new WebhookSet.Hook(UUID.randomUUID(), 7L, "37", ProviderResource.fingerprint(foreign))));
             monitor(7L);
             refusing.add(7L);
             connection.problems.add(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
@@ -2090,7 +2112,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             lenient()
                     .when(webhookClient.getGroupWebhook(1L, 42L, 99L))
                     .thenReturn(Optional.of(new WebhookInfo(99L, url)));
-            connection.held = groupHook(99L, ProviderResourceAdapter.fingerprint(url));
+            connection.held = groupHook(99L, ProviderResource.fingerprint(url));
             monitor(7L);
 
             assertThat(connection.check(setup)).isEqualTo(Outcome.COMPLETE);

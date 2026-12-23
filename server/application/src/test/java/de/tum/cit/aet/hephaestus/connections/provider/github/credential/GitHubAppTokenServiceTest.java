@@ -34,7 +34,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
@@ -44,10 +44,10 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     /** GitHub answers each mint after a moment, as a real call waits on the network. */
     private GitHubAppTokenService service() {
-        return service(WebClient.builder().exchangeFunction(request -> {
+        return service((request, _) -> {
             mints.incrementAndGet();
             return Mono.delay(Duration.ofMillis(50)).map(_ -> token("ghs_test", Duration.ofHours(1)));
-        }));
+        });
     }
 
     private static ClientResponse token(String token, Duration validity) {
@@ -58,11 +58,11 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                 .build();
     }
 
-    private static GitHubAppTokenService service(WebClient.Builder github) {
+    private static GitHubAppTokenService service(ExchangeFilterFunction github) {
         return service(github, Clock.systemUTC());
     }
 
-    private static GitHubAppTokenService service(WebClient.Builder github, Clock clock) {
+    private static GitHubAppTokenService service(ExchangeFilterFunction github, Clock clock) {
         return new GitHubAppTokenService(GitHubAppCallsFixture.over(github, clock));
     }
 
@@ -83,8 +83,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
     @Test
     void shouldAnswerWithANewTokenWhenTheOldOneIsAboutToEnd() {
         var validity = new AtomicReference<>(Duration.ofSeconds(20));
-        var tokens = service(WebClient.builder()
-                .exchangeFunction(request -> Mono.just(token("ghs_" + mints.incrementAndGet(), validity.get()))));
+        var tokens = service((request, _) -> Mono.just(token("ghs_" + mints.incrementAndGet(), validity.get())));
         String ending = tokens.installationToken(11);
 
         validity.set(Duration.ofHours(1));
@@ -101,7 +100,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
     @Test
     void shouldFindAnInstallationOnAnyPageByTheAccountId() {
         List<String> pages = new ArrayList<>();
-        var tokens = service(WebClient.builder().exchangeFunction(request -> {
+        var tokens = service((request, _) -> {
             String query = Objects.requireNonNull(request.url().getQuery());
             pages.add(query);
             int page = Integer.parseInt(Objects.requireNonNull(UriComponentsBuilder.fromUri(request.url())
@@ -118,7 +117,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                     .body(body)
                     .build());
-        }));
+        });
 
         assertThat(tokens.installedOnAccount(102)).isTrue();
         assertThat(pages).containsExactly("per_page=100&page=1", "per_page=100&page=2");
@@ -136,11 +135,11 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         var limited = new AtomicBoolean(true);
         var clock = MutableClock.atFixedInstant();
         var tokens = service(
-                WebClient.builder().exchangeFunction(_ -> {
+                (_, _) -> {
                     var refusal = ClientResponse.create(HttpStatus.FORBIDDEN);
                     if (limited.get()) refusal.header(HttpHeaders.RETRY_AFTER, "60");
                     return Mono.just(refusal.build());
-                }),
+                },
                 clock);
 
         assertThatThrownBy(() -> tokens.installationToken(11))
@@ -165,10 +164,8 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                     .body("{\"token\":\"" + "a".repeat(100_000) + "\"}")
                     .onResponseBody(new SocketEffect.CloseSocket())
                     .build());
-            var tokens = service(WebClient.builder()
-                    .filter((request, next) -> next.exchange(ClientRequest.from(request)
-                            .url(github.url("/token").uri())
-                            .build())));
+            var tokens = service((request, next) -> next.exchange(
+                    ClientRequest.from(request).url(github.url("/token").uri()).build()));
 
             assertThatThrownBy(() -> tokens.installationToken(11))
                     .satisfies(failure ->
@@ -179,10 +176,10 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
     @Test
     void shouldAskGitHubToDeleteTheInstallation() {
         List<String> requests = new ArrayList<>();
-        var tokens = service(WebClient.builder().exchangeFunction(request -> {
+        var tokens = service((request, _) -> {
             requests.add(request.method() + " " + request.url().getPath());
             return Mono.just(ClientResponse.create(HttpStatus.NO_CONTENT).build());
-        }));
+        });
 
         tokens.deleteInstallation(11);
 
@@ -191,9 +188,8 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReportNoAnswerWhenGitHubRefusesTheList() {
-        var tokens = service(WebClient.builder()
-                .exchangeFunction(_ ->
-                        Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY).build())));
+        var tokens = service((_, _) ->
+                Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY).build()));
 
         assertThatThrownBy(() -> tokens.installedOnAccount(1)).isInstanceOf(UncheckedIOException.class);
     }

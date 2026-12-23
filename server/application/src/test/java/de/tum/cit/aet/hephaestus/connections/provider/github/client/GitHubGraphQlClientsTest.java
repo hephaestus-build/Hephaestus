@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -14,21 +16,31 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Objects;
+import java.util.concurrent.TimeoutException;
+import mockwebserver3.MockWebServer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.reactive.ClientHttpRequest;
+import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClientRequest;
+import reactor.test.StepVerifier;
 
 class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
     private static final String QUERY = "query ReadThing { thing }";
@@ -277,6 +289,46 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
         assertThat(limitOf(failureOf(github, MUTATION))).isNotNull();
     }
 
+    /** The mutation may have written, so its writer must read GitHub before it writes again. */
+    @Test
+    void shouldGiveTheWriterAnErrorThatNamesNoLimitAlsoWhenItSpentTheLastCall() {
+        var github = calls.ofToken("token").graphQl(LONGEST, operation -> {});
+        Instant reset = clock.instant().plusSeconds(600);
+        answers.add(answer(
+                        HttpStatus.OK,
+                        "{\"data\":{\"addThing\":null},\"errors\":[{\"message\":\"We couldn't respond in time.\"}]}")
+                .header("X-RateLimit-Limit", "5000")
+                .header("X-RateLimit-Remaining", "0")
+                .header("X-RateLimit-Reset", Long.toString(reset.getEpochSecond()))
+                .header("X-RateLimit-Resource", "graphql")
+                .build());
+
+        assertThat(run(github, MUTATION).getErrors())
+                .singleElement()
+                .satisfies(error -> assertThat(error.getMessage()).contains("respond in time"));
+
+        assertThat(limitOf(failureOf(github, MUTATION)))
+                .as("the next call waits")
+                .isEqualTo(reset);
+        assertThat(asked).hasSize(1);
+    }
+
+    /** An answer of this type reaches the client as an answer of GraphQL, although its status is a refusal. */
+    @ParameterizedTest
+    @CsvSource({"429, 5", "403, 0"})
+    void shouldFailAWriteThatAStatusRefusedForALimit(int status, String remaining) {
+        var github = calls.ofToken("token").graphQl(LONGEST, operation -> {});
+        answers.add(ClientResponse.create(HttpStatus.valueOf(status))
+                .header(HttpHeaders.CONTENT_TYPE, "application/graphql-response+json")
+                .header("X-RateLimit-Remaining", remaining)
+                .body("{\"errors\":[{\"message\":\"Retry later\"}]}")
+                .build());
+
+        assertThat(limitOf(failureOf(github, MUTATION))).isNotNull();
+        assertThat(limitOf(failureOf(github, MUTATION))).isNotNull();
+        assertThat(asked).hasSize(1);
+    }
+
     @Test
     void shouldSendAMutationOnceWhenNobodyKnowsWhetherItArrived() {
         var github = calls.ofToken("token").graphQl(LONGEST, operation -> {});
@@ -333,6 +385,50 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
                 .hasCauseInstanceOf(IllegalStateException.class);
 
         assertThat(asked).isEmpty();
+    }
+
+    /** The time is longer than any that the server sets by itself, so a limit of the client below it would show. */
+    @ParameterizedTest
+    @ValueSource(strings = {QUERY, MUTATION})
+    void shouldWaitAsLongAsTheCallerSaysAndNoLonger(String document) {
+        var longest = Duration.ofSeconds(200);
+        var sent = new ArrayList<ClientRequest>();
+        var github = GitHubCallsFixture.over(
+                        (request, _) -> {
+                            sent.add(request);
+                            return Mono.never();
+                        },
+                        "token")
+                .ofToken("token")
+                .graphQl(longest, operation -> {});
+
+        StepVerifier.withVirtualTime(() -> github.document(document).execute())
+                .expectSubscription()
+                .expectNoEvent(longest.minusSeconds(1))
+                .thenAwait(Duration.ofSeconds(2))
+                .verifyErrorSatisfies(failure -> assertThat(failure).hasCauseInstanceOf(TimeoutException.class));
+
+        var onTheWire = mock(HttpClientRequest.class);
+        var transport = mock(ClientHttpRequest.class);
+        when(transport.getNativeRequest()).thenReturn(onTheWire);
+        Objects.requireNonNull(sent.getFirst().httpRequest()).accept(transport);
+        verify(onTheWire).responseTimeout(longest);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {QUERY, MUTATION})
+    void shouldEndACallToAServerThatNeverAnswers(String document) throws IOException {
+        try (var silent = new MockWebServer()) {
+            silent.start();
+            var github = GitHubCallsFixture.over(
+                            GitHubCallsFixture.answeredBy(silent.url("/").toString()), "token")
+                    .ofToken("token")
+                    .graphQl(Duration.ofMillis(300), operation -> {});
+
+            failureOf(github, document);
+
+            assertThat(silent.getRequestCount()).isPositive();
+        }
     }
 
     @Test

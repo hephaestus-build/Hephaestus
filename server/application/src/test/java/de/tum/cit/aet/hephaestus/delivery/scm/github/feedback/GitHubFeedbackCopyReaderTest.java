@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -194,7 +196,7 @@ class GitHubFeedbackCopyReaderTest {
 
     private static GitHubFeedbackCopyReader reader(ObjectNode data) {
         var provider = mock(GitHubGraphQlClientProvider.class);
-        when(provider.forScope(1L)).thenReturn(FeedbackReadbackFixtures.client("github", data));
+        when(provider.forScope(eq(1L), any())).thenReturn(FeedbackReadbackFixtures.client("github", data));
         var subjects = mock(GitHubPrNodeIdResolver.class);
         when(subjects.resolveSubject(1, "group/repo#3")).thenReturn("PR_3");
         when(subjects.resolveSubject(1, "group/repo/issues/3")).thenReturn("I_3");

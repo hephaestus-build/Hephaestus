@@ -13,9 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Receives the deliveries of every provider whose adapter has a {@link WebhookSignatureVerifier}, at {@code
- * /webhooks/{kind}} or below it, and hands them to {@link WebhookIngestPipeline}. Slack interactivity has its own
- * controller at {@code /webhooks/slack/interactivity}: Slack configures it as a separate Request URL, and a click
- * commits the consent change before the answer.
+ * /webhooks/{kind}} or below it, and hands them to {@link WebhookIngestPipeline}.
  */
 @RestController
 @ConditionalOnServerRole

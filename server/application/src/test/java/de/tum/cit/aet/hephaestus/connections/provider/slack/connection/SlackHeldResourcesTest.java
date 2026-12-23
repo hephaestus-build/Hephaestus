@@ -5,9 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
@@ -23,7 +22,7 @@ class SlackHeldResourcesTest extends BaseUnitTest {
     @Test
     void shouldNotReadTheStoredTokenWhenTheConfigurationNamesAnotherOne() {
         var reads = new AtomicInteger();
-        var other = new Resource(
+        var other = new ProviderResource(
                 IntegrationKind.SLACK,
                 "https://slack.com",
                 ResourceType.BOT_TOKEN,
@@ -43,8 +42,8 @@ class SlackHeldResourcesTest extends BaseUnitTest {
     @Test
     void shouldKeepTheFingerprintOfATokenThatReleasedRowsHold() {
         assertThat(SlackHeldResources.tokenFingerprint("test-token"))
-                .isEqualTo(ProviderResourceAdapter.fingerprint("hephaestus/slack-bot-token/v1test-token"))
+                .isEqualTo(ProviderResource.fingerprint("hephaestus/slack-bot-token/v1test-token"))
                 .hasSize(64)
-                .isNotEqualTo(ProviderResourceAdapter.fingerprint("test-token"));
+                .isNotEqualTo(ProviderResource.fingerprint("test-token"));
     }
 }

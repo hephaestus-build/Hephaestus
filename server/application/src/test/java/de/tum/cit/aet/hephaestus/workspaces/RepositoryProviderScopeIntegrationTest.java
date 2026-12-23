@@ -28,8 +28,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -94,6 +96,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -111,6 +114,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -214,7 +218,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private GitLabGraphQlClientProvider clients;
 
     @MockitoBean
-    private GitLabCalls gitlab;
+    private GitLabClient gitlab;
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -779,7 +783,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .getBytes(StandardCharsets.UTF_8),
                 headers);
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var result = executor.submit(() -> eventInterceptor.admit(own.getId(), event, () -> {}));
+            var handled = new AtomicBoolean();
+            var attempt = new TestEventAttempt(event, TransactionOperations.withoutTransaction());
+            var result = executor.submit(() -> eventInterceptor.admit(own.getId(), attempt, () -> handled.set(true)));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
@@ -793,7 +799,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .body(unavailable ? "{\"data\":{\"projects\":{\"nodes\":[]}}}" : moved)
                         .build();
                 held.complete(response);
-                assertThat(result.get(30, TimeUnit.SECONDS)).isFalse();
+                result.get(30, TimeUnit.SECONDS);
+                assertThat(handled).isFalse();
                 assertThat(monitors.findById(replacement)).isPresent();
                 assertThat(syncTargets.isRepositoryUnavailable(own.getId(), replacement))
                         .isFalse();

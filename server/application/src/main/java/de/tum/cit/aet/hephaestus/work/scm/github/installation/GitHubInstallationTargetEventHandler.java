@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -16,15 +17,15 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub installation_target webhook events.
  */
 @Component
 @ConditionalOnServerRole
-public class GitHubInstallationTargetEventHandler
-        extends AbstractProviderEventHandler<GitHubInstallationTargetEventDTO> {
+public class GitHubInstallationTargetEventHandler implements ProviderEventHandler<GitHubInstallationTargetEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "installation." + GitHubEventType.INSTALLATION_TARGET.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationTargetEventHandler.class);
 
@@ -37,28 +38,25 @@ public class GitHubInstallationTargetEventHandler
     GitHubInstallationTargetEventHandler(
             GitHubProvisioningAdapter provisioning,
             OrganizationService organizationService,
-            IdentityProviderLookup identityProviders,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "installation." + GitHubEventType.INSTALLATION_TARGET.getValue(),
-                GitHubInstallationTargetEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            IdentityProviderLookup identityProviders) {
         this.provisioning = provisioning;
         this.organizationService = organizationService;
         this.identityProviders = identityProviders;
     }
 
     @Override
-    protected void dispatchEvent(GitHubInstallationTargetEventDTO event, Instant arrivedAt) {
-        handleOnce(() -> handleEvent(event, arrivedAt));
+    public EventTypeKey key() {
+        return KEY;
     }
 
     @Override
-    protected void handleEvent(GitHubInstallationTargetEventDTO event) {
-        handleEvent(event, Instant.EPOCH);
+    public Class<GitHubInstallationTargetEventDTO> payloadType() {
+        return GitHubInstallationTargetEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubInstallationTargetEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event, attempt.stored().receivedAt()));
     }
 
     private void handleEvent(GitHubInstallationTargetEventDTO event, Instant arrivedAt) {

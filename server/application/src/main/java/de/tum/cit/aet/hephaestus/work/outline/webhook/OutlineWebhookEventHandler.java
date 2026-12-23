@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import org.jspecify.annotations.Nullable;
@@ -15,7 +14,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -29,14 +27,14 @@ import tools.jackson.databind.ObjectMapper;
  * body's event name, while the specific event still travels on the subject and dedup key for observability.
  *
  * <p>The workspace is resolved from the subscription id in the (HMAC-covered) body, never from the subject. The
- * receiver verified the delivery against the route it was posted to ({@link OutlineWebhookSigningSecret#ROUTE}), and
+ * receiver verified the delivery against the route it was posted to ({@link ProviderEvent#ROUTE}), and
  * {@link OutlineAccess#forDelivery} drops it if that subscription registered another route.
  * Throwing propagates to the consumer's poison handler rather than being swallowed.
  */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-public class OutlineWebhookEventHandler implements ProviderEventHandler {
+public class OutlineWebhookEventHandler implements ProviderEventHandler<JsonNode> {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookEventHandler.class);
 
@@ -57,9 +55,15 @@ public class OutlineWebhookEventHandler implements ProviderEventHandler {
     }
 
     @Override
-    public void onMessage(ProviderEvent stored) {
-        Delivery delivery = parse(stored.payload());
-        var grant = access.forDelivery(delivery.subscriptionId(), stored.header(OutlineWebhookSigningSecret.ROUTE))
+    public Class<JsonNode> payloadType() {
+        return JsonNode.class;
+    }
+
+    @Override
+    public void handle(JsonNode root, EventAttempt attempt) {
+        Delivery delivery = parse(root);
+        var grant = access.forDelivery(
+                        delivery.subscriptionId(), attempt.stored().header(ProviderEvent.ROUTE))
                 .orElse(null);
         if (grant == null) {
             // There is nothing to refresh. Return normally, so the inbox does not try the delivery again.
@@ -70,13 +74,13 @@ public class OutlineWebhookEventHandler implements ProviderEventHandler {
         if (type == OutlineEventType.DOCUMENT) {
             if (delivery.payloadId().isBlank()) {
                 // Cannot target without a document id — fall back to the authoritative reconcile.
-                syncScheduler.syncWorkspaceNow(grant);
+                syncScheduler.syncWorkspaceNow(grant, attempt);
             } else {
-                syncScheduler.refreshDocumentNow(grant, event, delivery.payloadId(), delivery.model());
+                syncScheduler.refreshDocumentNow(grant, event, delivery.payloadId(), delivery.model(), attempt);
             }
         } else if (type == OutlineEventType.COLLECTION) {
             syncScheduler.refreshCollectionCatalogNow(
-                    grant, event, delivery.payloadId().isBlank() ? null : delivery.payloadId());
+                    grant, event, delivery.payloadId().isBlank() ? null : delivery.payloadId(), attempt);
         } else {
             log.debug("outline.consumer: ignoring event '{}' for workspaceId={}", event, grant.workspaceId());
         }
@@ -85,21 +89,13 @@ public class OutlineWebhookEventHandler implements ProviderEventHandler {
         grant.requireCurrent(access);
     }
 
-    private Delivery parse(byte[] body) {
-        if (body == null || body.length == 0) {
-            throw new PayloadParsingException("Outline webhook payload is empty");
-        }
-        try {
-            JsonNode root = objectMapper.readTree(body);
-            String event = root.path("event").asString("");
-            return new Delivery(
-                    root.path("webhookSubscriptionId").asString(""),
-                    event,
-                    root.path("payload").path("id").asString(""),
-                    parseModel(event, root.path("payload").path("model")));
-        } catch (JacksonException e) {
-            throw new PayloadParsingException("Outline webhook payload cannot be parsed", e);
-        }
+    private Delivery parse(JsonNode root) {
+        String event = root.path("event").asString("");
+        return new Delivery(
+                root.path("webhookSubscriptionId").asString(""),
+                event,
+                root.path("payload").path("id").asString(""),
+                parseModel(event, root.path("payload").path("model")));
     }
 
     /**

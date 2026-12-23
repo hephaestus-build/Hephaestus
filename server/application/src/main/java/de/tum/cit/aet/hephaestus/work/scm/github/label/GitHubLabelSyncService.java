@@ -105,14 +105,13 @@ public class GitHubLabelSyncService {
 
         try {
             SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
             List<GitHubLabelDTO> fetched = new ArrayList<>();
             PaginationResult result = paginationHelper.paginate(PaginationRequest.<GHLabelConnection>builder()
                     .client(client)
                     .scopeId(scopeId)
                     .documentName(GET_LABELS_DOCUMENT)
                     .variables(Map.of("owner", owner, "name", name, "first", LARGE_PAGE_SIZE))
-                    .timeout(syncProperties.graphqlTimeout())
                     .connectionFieldPath("repository.labels")
                     .listedOwner("repository.databaseId", repository.getNativeId())
                     .connectionType(GHLabelConnection.class)

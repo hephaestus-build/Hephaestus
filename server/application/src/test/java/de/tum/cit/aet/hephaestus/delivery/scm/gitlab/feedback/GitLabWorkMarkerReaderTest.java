@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -39,8 +40,7 @@ import reactor.core.publisher.Mono;
 class GitLabWorkMarkerReaderTest {
     @Test
     void readsOlderIssueNotesAndRequiresKnownAuthorsAndViewer() {
-        var credential = new SourceAccess(
-                gitLab(1L, 41L, "https://gitlab.example.test"), new BearerToken("synthetic-token", null));
+        var connection = gitLab(1L, 41L, "https://gitlab.example.test");
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
         when(client.document(anyString())).thenAnswer(call -> {
@@ -79,7 +79,7 @@ class GitLabWorkMarkerReaderTest {
         var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabCalls.class));
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
         var target = new WorkMarkerReader.Target("group/project", 123L, 31, false);
-        reader.read(credential, target, parts::add);
+        reader.read(9L, connection, target, parts::add);
 
         assertThat(parts)
                 .containsExactly(
@@ -89,19 +89,19 @@ class GitLabWorkMarkerReaderTest {
                                 "gid://gitlab/Note/7", "gid://gitlab/Discussion/1", "body", true, false, false));
         verify(request).variable("before", "older");
         verify(request, times(2)).execute();
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("unknown-author");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("incomplete-page");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("author-unknown:gid://gitlab/Note/9");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("foreign-marker:gid://gitlab/Note/11");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("author-unknown:gid://gitlab/Note/12");
     }
@@ -109,8 +109,7 @@ class GitLabWorkMarkerReaderTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReportWhetherAMergeRequestNoteHasALinePosition(boolean onLine) {
-        var credential = new SourceAccess(
-                gitLab(1L, 41L, "https://gitlab.example.test"), new BearerToken("synthetic-token", null));
+        var connection = gitLab(1L, 41L, "https://gitlab.example.test");
         var gitlab = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
@@ -128,17 +127,19 @@ class GitLabWorkMarkerReaderTest {
         var note = note("gid://gitlab/Note/7", "gid://gitlab/User/17", "body", onLine ? position : null);
         when(request.execute()).thenReturn(Mono.just(gitLabNotesPage(Map.of("hasPreviousPage", false), List.of(note))));
         var asked = new ArrayList<String>();
-        var reader = new GitLabWorkMarkerReader(
-                gitlab, GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), call -> {
-                    asked.add(call.url() + " " + call.headers().getFirst(HttpHeaders.AUTHORIZATION));
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header("Content-Type", "application/json")
-                            .body("[]")
-                            .build());
-                }));
+        var credentials = mock(SourceCredentials.class);
+        when(credentials.withReadOnlyToken(9L))
+                .thenReturn(Optional.of(new SourceAccess(connection, new BearerToken("synthetic-token", null))));
+        var reader = new GitLabWorkMarkerReader(gitlab, GitLabCallsFixture.answeredBy(credentials, call -> {
+            asked.add(call.url() + " " + call.headers().getFirst(HttpHeaders.AUTHORIZATION));
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json")
+                    .body("[]")
+                    .build());
+        }));
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
 
-        reader.read(credential, new WorkMarkerReader.Target("group/project", 123L, 31, true), parts::add);
+        reader.read(9L, connection, new WorkMarkerReader.Target("group/project", 123L, 31, true), parts::add);
 
         assertThat(parts)
                 .containsExactly(new WorkMarkerReader.NativePart(

@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
@@ -839,9 +838,9 @@ class GitRepositoryManagerTest extends BaseUnitTest {
 
             assertThatThrownBy(() -> RejectedInboxWrite.during(
                             refused,
-                            () -> manager.forEachCommitInRange(KEY, null, head, shas -> Set.of(), details -> {
+                            attempt -> manager.forEachCommitInRange(KEY, null, head, shas -> Set.of(), details -> {
                                 received.add(details.sha());
-                                DeliveryInbox.current().claim("capture");
+                                attempt.claim("capture");
                             })))
                     .isSameAs(refused);
 

@@ -199,8 +199,11 @@ The review ends `CANCELLED` with that reason, and its job ends with the same can
 Moved sources alone end nothing: the run captures the sources again.
 A started review, a person's requested review, a trial, a scheduled or backfill review, and a review in an inactive workspace are never ended here.
 
-Next, the claim asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
-The run then waits for one hour, spends no retry and gives its sandbox back, and the next claim asks again.
+The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
+The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
+The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
+
+Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
 If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
 A run that composes waits in the same way, and its composition leaves both private destinations open.
 After 7 days the review no longer waits, and its attempts bound it.
@@ -2238,8 +2241,16 @@ If the head moved past the reviewed version, the piece is withheld as `REVIEWED_
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
 A rate limit before the first write of new feedback spends no attempt.
 The copy deadline still ends the wait of a send that a review's seal made on its own.
+
 An edit of posted feedback waits in the same way.
-After its first write it waits no more, and the copies that a rate limit stops are withheld.
+If a rate limit stops it after its first write, the other copies stay planned and the send continues when the limit ends.
+If the limit refuses the change of a copy, that copy is planned again, because nothing was changed.
+Each of these waits spends an attempt and lasts one minute or more.
+No copy is written twice.
+
+The attempts or the connection can also end during the wait.
+If the result of each started write is known, the other copies then fail, and an admin can retry them.
+If a check at egress refuses the feedback during the wait, for example because delivery is paused, the other copies are withheld.
 
 If the send uses all its attempts, the copy ends Failed.
 The copy detail says that the head check failed.
@@ -2298,6 +2309,8 @@ Of several such rows, the newest with a reason in `FeedbackStopReason.PERSON_ACT
 A `REPLACED` row is not the card's row when it has no posted copy:
 
 - A repair that edited a posted copy replaces it, so the card reads the newest edit.
+  A correction of the same review replaces the copy only when each comment shows the new words.
+  Until then, the card reads the copy that it corrects: `POSTED`, with the links to all its comments.
 - A newer send of the same work and person replaces a copy before its first write.
   The card then reads the copy of the newest send in that copy lane. Without one, it has no copy.
 
@@ -2418,12 +2431,41 @@ GitLab gives one answer for a deleted note and for a note that the account canno
 GitHub gives one answer for a deleted comment and for a comment that the token cannot see.
 Thus, a summary or line comment is gone only when a read does not find it and the item is readable.
 
-Removing the mark rechecks current policy, then restores what the mark withdrew and no other copy.
+Removing the mark leaves the feedback as if the mark had never been set.
+It restores what the mark withdrew and no other copy.
 A copy stays withdrawn until the last mark on its support is gone.
+Feedback that another reason withheld before the mark keeps that reason.
+
 A restored note gets its original words back in the same provider note.
-A copy that the mark held back before any write gets its first post.
 Restoration never reposts an earlier confirmed copy.
 A provider note that no longer exists stays retracted with its recorded reason.
+
+A copy that the mark held back before any write gets its first post.
+It passes every check of a first post: the delivery policy, the current head and the place of the note.
+A copy that a check refuses is not posted, and it records the reason.
+
+Before the first send, the copy goes out in that send, with the same deadline.
+A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
+While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
+When the other copies missed their deadline or failed, the copy joins them, so the next command or retry posts them together.
+
+When newer feedback for the same person and work was queued, the removal posts nothing.
+Feedback that has no post yet then ends as replaced, also when a withdrawal ends.
+Its withheld copies have no stop reason: the later generation of their lane records that newer feedback was queued.
+Feedback that was withheld before its first send was queued has no lane, so Hephaestus cannot see the newer feedback.
+
+A mark that is removed while the feedback is withdrawn restores nothing until the withdrawal ends.
+After a restore of the database, a send can find its own copies on the work.
+A copy that a mark withheld in that send stays withheld, because it can also be on the work already.
+
+On the practice page and in conversation, the feedback is ready again as soon as its last mark is gone.
+The policy is checked each time that the page is read or Hephaestus claims the feedback to show it in a conversation.
+So the order in which the marks and another refusal end does not matter.
+
+Feedback that a person read, or that Hephaestus showed in a conversation, before the mark stays delivered.
+Conversation feedback that waited 14 days expires, also after its mark is removed.
+A later review does not replace private feedback while a mark withholds it.
+After the removal, the page or Hephaestus can thus have two pieces about one practice to show.
 
 An accepted mark removes a result from open-problem lists without changing its outcome.
 Neither mark ends the current result or restores older proof.

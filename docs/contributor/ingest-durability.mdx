@@ -19,6 +19,7 @@ The inbox first stores the row without its content, and then asks in the same tr
 | `Later` | It queues the row for the handler, with the content or with a reduced form of it. |
 
 An event that the inbox already holds asks nobody. Slack uses this for messages that need the consent of a channel, and for questions to Hephaestus.
+An admission with an `onlyEvent` handles that event alone, so the event needs no handler of the queue. The press of a button in Slack is such an event: the withdrawal of a person commits with its row, before Slack has the answer.
 The receiver requires UTF-8 JSON without raw NUL bytes, so person erasure can read every stored payload as PostgreSQL text.
 Each stored row keeps the connection's exact source URL in `Hephaestus-Source-Server-Url`.
 The receiver sets that header from the connection, and person erasure matches its registered source namespace.
@@ -26,10 +27,10 @@ It asks `ConnectionLookup` in the same transaction which connections the event i
 The adapter reads a delivery once, at its check. Its `VerifiedEvent` names the sender of the event: a webhook, a subscription, a team or an installation.
 The lookup finds the connections that the sender names. It then takes the scoped lifecycle lock of each one, reads its state again and compares it with the sender.
 Only an `ACTIVE` connection of an ACTIVE workspace can admit a workspace row.
-The one exception is an event that ends the access of Hephaestus. The adapter sets `endsAccess` for it.
+A suspended workspace admits only an event with `whilePaused`. The adapter sets it for the press of a button in Slack, because a person can withdraw at any time.
+It also sets it for an event that ends the access of Hephaestus, together with `endsAccess`.
 Slack sends such a removal notice as `app_uninstalled` or `tokens_revoked`.
-A suspended workspace also admits it.
-It still holds the token that the removal deletes, and the data that gets an erasure date.
+The suspended workspace still holds the token that the removal deletes, and the data that gets an erasure date.
 A concurrent disconnect or workspace suspension commits before this check or waits until the inbox insert commits.
 A refused connection adds no payload or dedupe row. Its refusal reason is recorded in `webhook.rejected` and the admission log.
 GitHub App deliveries match the installation ID from the signed body. A request header cannot set that ID.
@@ -136,8 +137,9 @@ The first transient failure sets `transient_since` and starts a 6-hour window (`
 Time in the queue before that failure does not count.
 The first transient failure after the window expires makes the event DEAD and keeps its payload for replay.
 A counted failure, an expired lease or a replay clears the start time.
-A lock or write fence that blocks a delivery starts the same window. So does a connection or a token that changes while the handler runs, or a workspace that is suspended meanwhile (`ConnectionEndedException`), but only a lock or a fence counts as a lock wait. A server stop that gives the lease back leaves the window unchanged.
-The window counts wall time, also while the event cannot run, for example while its workspace is suspended.
+A lock or write fence that blocks a delivery starts the same window. So does a connection or a token that changes while the handler runs (`ConnectionEndedException`), but only a lock or a fence counts as a lock wait. A server stop that gives the lease back leaves the window unchanged.
+A transient failure in a suspended workspace starts no window, and it clears an open window that has not expired. The event waits for the resume, and its next transient failure starts a new window.
+If no failure occurs during the suspension, an open window stays. It counts wall time, also while the event waits.
 After such a pause, one more transient failure ends the event. Its payload stays for replay.
 The inbox uses `SKIP LOCKED` for workspace and event-row fences and distinguishes a busy event row from a deleted row.
 A renewal or a workspace operation can briefly hold a required row. Person erasure can also hold the copy fence. The handler rolls back and the inbox retries it in the same order without using the failure budget.
@@ -172,14 +174,17 @@ The dispatch scope ends when handling returns or throws and does not cross to as
 `provider_event_step` (event id, step name) records each committed handler step.
 It holds no person data, and the event's deletion cascades to its steps.
 
-`ProviderEventDispatch` binds the event to the handler thread. When the handler returns or throws, the previous binding is restored.
-`DeliveryInbox.current().claim` inserts a named step with `ON CONFLICT DO NOTHING` inside the business transaction.
+`ProviderEventDispatch` reads the payload and gives it to the `ProviderEventHandler`, together with an `EventAttempt`.
+The attempt is valid only on the thread that handles the event, and only until the handler ends.
+`EventAttempt.claim` inserts a named step with `ON CONFLICT DO NOTHING` inside the business transaction.
+`EventAttempt.once` opens a transaction, claims the step of the handler in it, and runs the writes.
+A handler that calls none of them has no step, so each attempt runs it completely.
 A conflict skips that step's writes.
 A retry or replay of an event therefore skips its committed steps and resumes the unfinished ones.
 A single-step event uses a fixed operation name, without message or direct-message channel identifiers.
 A loop names each step by a stable item id, such as repository id and commit SHA, rather than the loop position.
 Keep step names stable across releases while their events can stay in the inbox.
-Calls from a sync job have no event and follow their usual natural-key and version rules.
+A sync job passes `EventAttempt.none()`. Its writes follow their usual natural-key and version rules.
 A read can reconstruct the context that a later step needs after a committed step is skipped.
 Failures still reach the retry and poison budget, also when an earlier step committed.
 
@@ -202,7 +207,11 @@ The two row locks are key-share locks. Lease renewal and an update of the worksp
 A purge of a team workspace does not wait at the workspace row. It waits at the event, because it deletes the inbox first.
 The step also reads the status of the workspace under its lock. The claim only filters, because it commits before the handler starts.
 If the workspace was suspended after the claim, the step writes nothing. The event returns to the queue without a spent attempt and waits for the resume.
-Only a removal notice runs its steps in a suspended workspace.
+The inbox applies the same rule at the end of an event. A handler can look for the connection first, find none because of the suspension, and return without a step.
+Such an event also returns to the queue and waits. After the resume, the handler runs again and skips each step that it already committed.
+Let `ConnectionEndedException` leave the handler, so that the inbox delivers the event again. If a step returns normally after a refused write, its record commits and no later delivery can repeat it.
+Of the events in the queue, only a removal notice runs its steps and ends in a suspended workspace.
+An event that its admission answers with `Later` is in the queue too, so it waits for the resume.
 A step does not stop for a suspension that is not committed yet. Its writes can commit beside that suspension.
 A write without a named step does not check the workspace.
 The reaper uses FOR UPDATE SKIP LOCKED, which skips that key-share lock.
@@ -231,8 +240,8 @@ A failure leaves the rows in place and increments `integration_inbox_retention_f
 
 | Handler | Atomic database steps and retry decision |
 | --- | --- |
-| GitHub organization, repository, member, issue, issue comment, sub-issue, issue dependency, review, review comment, milestone, label, installation, installation repositories, installation target, membership, team repository and team handlers | The default `AbstractProviderEventHandler` transaction claims one handler step with the writes and event publications in that transaction. User and label upserts commit separately and use natural keys. Installation handlers use the instance inbox. |
-| GitLab member, project event, note, milestone, subgroup and issue handlers | The same default handler boundary. Admission first verifies the route and provider data. Its project discovery and monitor changes have separate atomic steps. |
+| GitHub organization, repository, member, issue, issue comment, sub-issue, issue dependency, review, review comment, milestone, label, installation, installation repositories, installation target, membership, team repository and team handlers | `EventAttempt.once` claims one handler step with the writes and event publications in its transaction. User and label upserts commit separately and use natural keys. Installation handlers use the instance inbox. |
+| GitLab member, project event, note, milestone, subgroup and issue handlers | The same handler boundary. Admission first verifies the route and provider data. Its project discovery and monitor changes have separate atomic steps. |
 | GitHub pull request, status and check suite handlers | Claim the event write in their existing short transaction. Reconstruct processing context on retry, then finish check reads and per-pull-request refresh steps. |
 | GitHub review thread and GitLab pipeline handlers | Claim the event write in their own transaction. |
 | GitHub and GitLab push handlers | Claim webhook persistence and each commit-details write. A failed GitLab commit rolls back its step; the delivery retries after the other commits finish. Repository id and SHA identify each item. Check-run writes have their own step. JGit traversal and write callbacks execute on the dispatch thread. |
@@ -284,7 +293,7 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 | `ConversationTurnCompletion.billTakenBack` | Each model call already has its ledger row, so a repeat bills nothing twice; the cost metric can repeat. |
 | `ConversationTurnCompletion.settle` | Settles the remaining conversation-copy claims by their persisted receipt identity. |
 | `SlackThreadEventScheduler.onReviewCompleted` | A version check advances the reviewed watermark to the same thread timestamp. |
-| `GitHubInstallationRecheck.onActivated` | Reads the current state of the installation from GitHub. A repeat applies the same state again, and an ended connection is skipped. |
+| `ActivationChecks.on` | Asks the tool of the connection to read its provider again. GitHub reads the current state of the installation, and the other tools read nothing. A repeat applies the same state again, and an ended connection is skipped. |
 | `ConnectionUpkeep.onCredentialsReplaced` | Asks the provider only while a webhook check is due, so a repeat after a complete check does nothing. It logs a failure and completes: the check every 5 minutes asks again. |
 | `WebhookGapSync.on` | Starts a sync, which reads the current state of the provider. A repeat reads it again. While another sync of the connection runs, the event waits for its next delivery. |
 | `SharedTokenChecks.on` | Compares the tokens that are stored now, so a repeat writes nothing new. It logs a failure and completes: `ConnectionUpkeep.checkAll` and each rotation compare again. |
@@ -300,7 +309,7 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 
 `ProviderEventStoreIntegrationTest` stores a redelivery once, keeps a scope's order beside other scopes, holds a scope behind a failed row, and refuses a taken-back lease's outcome.
 It also makes a reaped row DEAD after its attempts, replays a DEAD row with its payload and committed steps, and deletes ended rows after their window.
-`DeliveryInboxIntegrationTest` retries after commit, rolls back a partial step, reorders remaining items and runs concurrent dispatch threads against PostgreSQL.
+`EventAttemptIntegrationTest` retries after commit, rolls back a partial step, reorders remaining items and runs concurrent dispatch threads against PostgreSQL.
 `GitLabWorkspaceEventRoutingIntegrationTest` receives over HTTP and waits until running claimers handle the rows of each subscribing workspace.
 `OutlineDocumentSyncIntegrationTest` stops between mirror commit and event recording, then proves that retry completes the event without another mirror write.
 `DeadLetterIntegrationTest` covers the dead-letter API, paging, permissions, workspace isolation, replay, the installation audit and person-data erasure.

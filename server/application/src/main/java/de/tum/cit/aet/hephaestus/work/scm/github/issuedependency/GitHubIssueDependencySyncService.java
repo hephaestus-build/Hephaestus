@@ -206,7 +206,7 @@ public class GitHubIssueDependencySyncService {
                         + PersonSourceNamespace.GITHUB_DEFAULT_URL));
         Long providerId = Objects.requireNonNull(provider);
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
         int totalSynced = 0;
         int failedRepoCount = 0;
 
@@ -308,16 +308,14 @@ public class GitHubIssueDependencySyncService {
             // GraphQL call OUTSIDE of @Transactional to avoid blocking DB connection
 
             SourceGrant pageGrant = sourceWrites.renewed(grant);
-            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                    client.documentName(GET_DEPENDENCIES_DOCUMENT)
-                            .variable("owner", owner)
-                            .variable("name", name)
-                            .variable(
-                                    "first",
-                                    adaptPageSize(
-                                            LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                            .variable("after", after),
-                    syncProperties.graphqlTimeout());
+            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                            GET_DEPENDENCIES_DOCUMENT)
+                    .variable("owner", owner)
+                    .variable("name", name)
+                    .variable(
+                            "first",
+                            adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                    .variable("after", after));
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);

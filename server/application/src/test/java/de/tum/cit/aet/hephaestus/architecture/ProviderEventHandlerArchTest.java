@@ -1,30 +1,27 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.domain.JavaModifier;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
+import com.tngtech.archunit.lang.ArchCondition;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * Invariant: every production message handler routes through the unified
- * {@code ProviderEventHandlerRegistry}, never a per-kind registry.
- *
- * <ol>
- *   <li>No production class may name the deleted legacy registries — re-introducing one
- *       splits the routing surface into a parallel resolution path.</li>
- *   <li>Every concrete {@code *MessageHandler} under {@code integration/<kind>/} must extend
- *       {@link AbstractProviderEventHandler} or implement {@link ProviderEventHandler}
- *       directly; anything else cannot be picked up by the unified registry.</li>
- *   <li>The registry must be non-empty per kind — an empty registry silently routes 100% of
- *       traffic to ACK-as-no-op.</li>
- * </ol>
+ * The inbox finds the handler of an event in its one registry. A class that looks like a handler and is none would receive
+ * nothing, and no test would show it.
  */
 class ProviderEventHandlerArchTest extends HephaestusArchitectureTest {
+
+    private static final String INBOX = ProviderEventHandler.class.getPackageName();
+    private static final List<String> TOOLS = List.of("github", "gitlab", "slack", "outline");
 
     /**
      * Simple names of the deleted registries. A class with such a name in any package brings one of them back.
@@ -48,81 +45,52 @@ class ProviderEventHandlerArchTest extends HephaestusArchitectureTest {
                 .isEmpty();
     }
 
-    @Test
-    void everyMessageHandlerExtendsUnifiedBaseOrImplementsSpi() {
-        // Whitelist: classes that look like handlers by name but aren't inbox event
-        // handlers (e.g. ABSTRACT bases, support classes). Add here ONLY if intentional.
-        List<String> whitelist = List.of(AbstractProviderEventHandler.class.getName());
-
-        List<String> violations = classes.stream()
-                .filter(c -> isBelow(c, "github"))
-                .filter(c -> c.getSimpleName().endsWith("EventHandler"))
-                .filter(c -> !c.getModifiers().contains(JavaModifier.ABSTRACT))
-                .filter(c -> !whitelist.contains(c.getFullName()))
-                .filter(c -> !bindsToUnifiedSpi(c))
-                .map(JavaClass::getFullName)
-                .collect(Collectors.toList());
-
-        // Same scan for GitLab.
-        violations.addAll(classes.stream()
-                .filter(c -> isBelow(c, "gitlab"))
-                .filter(c -> c.getSimpleName().endsWith("EventHandler"))
-                .filter(c -> !c.getModifiers().contains(JavaModifier.ABSTRACT))
-                .filter(c -> !whitelist.contains(c.getFullName()))
-                .filter(c -> !bindsToUnifiedSpi(c))
-                .map(JavaClass::getFullName)
-                .toList());
-
-        assertThat(violations)
-                .as("Every concrete *EventHandler class of a provider must extend "
-                        + "AbstractProviderEventHandler or implement ProviderEventHandler "
-                        + "directly. Anything else cannot be picked up by the unified registry and "
-                        + "would silently NOT receive events.")
-                .isEmpty();
-    }
+    /** Each class with the name of a handler in the code of a tool, so also a new class of a tool that is new. */
+    private static final DescribedPredicate<JavaClass> NAMED_LIKE_A_HANDLER = DescribedPredicate.describe(
+            "are named like the handler of an event of a tool",
+            type -> TOOLS.stream().anyMatch(tool -> isBelow(type, tool))
+                    && type.getSimpleName().matches(".*(Event|Message)Handler"));
 
     @Test
-    void everyKindWithMessageHandlersBindsAtLeastOneToTheUnifiedRegistry() {
-        long githubBound = countBoundHandlersUnder("github");
-        long gitlabBound = countBoundHandlersUnder("gitlab");
-
-        assertThat(githubBound)
-                .as("GitHub handlers must bind to the unified registry; zero means the SPI wiring regressed.")
-                .isPositive();
-        assertThat(gitlabBound)
-                .as("GitLab handlers must bind to the unified registry; zero means the SPI wiring regressed.")
-                .isPositive();
-    }
-
-    private long countBoundHandlersUnder(String provider) {
-        return classes.stream()
-                .filter(c -> isBelow(c, provider))
-                .filter(c -> c.getSimpleName().endsWith("EventHandler"))
-                .filter(c -> !c.getModifiers().contains(JavaModifier.ABSTRACT))
-                .filter(ProviderEventHandlerArchTest::bindsToUnifiedSpi)
-                .count();
-    }
-
-    private static boolean isBelow(JavaClass type, String provider) {
-        return type.getPackageName().startsWith(ArchitectureTestConstants.BASE_PACKAGE)
-                && (type.getPackageName() + ".").contains("." + provider + ".");
-    }
-
-    private static boolean bindsToUnifiedSpi(JavaClass c) {
-        // Direct interface implementation.
-        if (c.getAllRawInterfaces().stream()
-                .anyMatch(i -> i.getFullName().equals(ProviderEventHandler.class.getName()))) {
-            return true;
+    void shouldBindEachHandlerOfAToolToTheOneRegistry() {
+        for (String tool : TOOLS) {
+            assertThat(classes.stream().filter(type -> isBelow(type, tool)).filter(NAMED_LIKE_A_HANDLER))
+                    .as("handlers of %s", tool)
+                    .isNotEmpty();
         }
-        // Inheritance chain (covers the AbstractProviderEventHandler<T> case, which
-        // itself implements ProviderEventHandler).
-        JavaClass parent = c.getRawSuperclass().orElse(null);
-        while (parent != null && !parent.getFullName().equals("java.lang.Object")) {
-            if (parent.getFullName().equals(AbstractProviderEventHandler.class.getName())) {
-                return true;
+        classes()
+                .that(NAMED_LIKE_A_HANDLER)
+                .should()
+                .implement(ProviderEventHandler.class)
+                .because("the registry of the inbox collects only this type")
+                .check(classes);
+    }
+
+    /** A base class would give a tool a second way to handle an event, with an attempt that nobody sees. */
+    @Test
+    void shouldExtendNoClassOfTheInbox() {
+        noClasses()
+                .that()
+                .resideOutsideOfPackage(INBOX)
+                .should(extendAClassOfTheInbox())
+                .because("a handler implements the interface and gets the attempt as an argument")
+                .check(classes);
+    }
+
+    private static ArchCondition<JavaClass> extendAClassOfTheInbox() {
+        return new ArchCondition<>("extend a class of the inbox") {
+            @Override
+            public void check(JavaClass type, ConditionEvents events) {
+                type.getAllRawSuperclasses().stream()
+                        .filter(parent -> parent.getPackageName().equals(INBOX))
+                        .forEach(parent -> events.add(
+                                SimpleConditionEvent.satisfied(type, type.getName() + " extends " + parent.getName())));
             }
-            parent = parent.getRawSuperclass().orElse(null);
-        }
-        return false;
+        };
+    }
+
+    private static boolean isBelow(JavaClass type, String tool) {
+        return type.getPackageName().startsWith(ArchitectureTestConstants.BASE_PACKAGE)
+                && (type.getPackageName() + ".").contains("." + tool + ".");
     }
 }

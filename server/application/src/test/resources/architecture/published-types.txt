@@ -222,7 +222,6 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ModelEgressConfig is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallsInFlight is a Spring bean
-de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.AgentActions is a Spring bean
@@ -342,7 +341,6 @@ de.tum.cit.aet.hephaestus.work.api.ItemEventService is a Spring bean
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService is a Spring bean
 de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution is a Spring bean
 de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor is a Spring bean
-de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties is a Spring bean
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource is a Spring bean
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor is a Spring bean
 de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry is a Spring bean
@@ -375,7 +373,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier is a 
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupMemberSyncService is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor is a Spring bean
@@ -470,7 +467,6 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits$Permit is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxGatewayRateLimitFilter is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.UpstreamHeaders is a class
-de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler is a class
 de.tum.cit.aet.hephaestus.connections.provider.ProviderReply$Exchange is a class
 de.tum.cit.aet.hephaestus.delivery.action.ActionVariants is a class
 de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys is a class

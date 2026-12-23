@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
-/** What a tool demands before a new workspace reads from it. Each tool that can start a workspace has one. */
+/** What a tool demands before a new workspace reads from it, and who owns it. Each tool that can start a workspace has one. */
 public interface FirstSourceRules {
     IntegrationKind kind();
 
@@ -27,4 +29,17 @@ public interface FirstSourceRules {
 
     /** Whether a new workspace can follow only some repositories of its account. */
     boolean choosesRepositories();
+
+    /**
+     * Asks the tool who owns the first workspace of a server, as {@link FirstSource#findOwner} says.
+     *
+     * @param serverUrl the server that {@link #serverUrl} answered
+     * @param account the login or path of the account that the workspace follows
+     */
+    FirstSource.Owner findOwner(String serverUrl, String token, String account);
+
+    /** Asks the tool for a repository by its path, as {@link FirstSource#findRepository} says. */
+    default Optional<FirstSource.Repository> findRepository(String serverUrl, String token, String nameWithOwner) {
+        throw new IllegalArgumentException("A " + kind() + " workspace starts with its whole account");
+    }
 }

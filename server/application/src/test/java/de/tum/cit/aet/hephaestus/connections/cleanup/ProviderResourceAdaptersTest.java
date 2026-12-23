@@ -20,11 +20,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -89,24 +88,24 @@ class ProviderResourceAdaptersTest {
             List.of(new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 5L));
 
     private final ConnectionResources resources = mock(ConnectionResources.class);
-    private static final String HOOK_HASH = ProviderResourceAdapter.fingerprint("https://receiver.example.test/hook");
-    private static final Resource GROUP_HOOK = new Resource(
+    private static final String HOOK_HASH = ProviderResource.fingerprint("https://receiver.example.test/hook");
+    private static final ProviderResource GROUP_HOOK = new ProviderResource(
             IntegrationKind.GITLAB, "https://gitlab.example.test", ResourceType.GROUP_HOOK, "99", "42", HOOK_HASH);
-    private static final Resource GROUP_REGISTRATION = new Resource(
+    private static final ProviderResource GROUP_REGISTRATION = new ProviderResource(
             IntegrationKind.GITLAB, "https://gitlab.example.test", ResourceType.REGISTRATION, "99", "m", HOOK_HASH);
-    private static final Resource SUBSCRIPTION = new Resource(
+    private static final ProviderResource SUBSCRIPTION = new ProviderResource(
             IntegrationKind.OUTLINE, "https://outline.example.test", ResourceType.SUBSCRIPTION, "", "42", HOOK_HASH);
-    private static final Resource SUBSCRIPTION_REGISTRATION = new Resource(
+    private static final ProviderResource SUBSCRIPTION_REGISTRATION = new ProviderResource(
             IntegrationKind.OUTLINE, "https://outline.example.test", ResourceType.REGISTRATION, "", "m", HOOK_HASH);
-    private static final Resource BOT_TOKEN = new Resource(
+    private static final ProviderResource BOT_TOKEN = new ProviderResource(
             IntegrationKind.SLACK,
             "https://slack.com",
             ResourceType.BOT_TOKEN,
             "T1/U1",
             SlackHeldResources.tokenFingerprint(TOKEN.token()),
             null);
-    private static final Resource INSTALLATION =
-            new Resource(IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
+    private static final ProviderResource INSTALLATION = new ProviderResource(
+            IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
 
     @BeforeEach
     void storeTheCredential() {
@@ -120,7 +119,7 @@ class ProviderResourceAdaptersTest {
         when(app.isAppConfigured()).thenReturn(true);
         var adapter = new GitHubResourceAdapter(app);
         var config = new GitHubAppConfig(42L, 77L, "https://github.com");
-        Resource target = new GitHubHeldResources().of(config, null).getFirst();
+        ProviderResource target = new GitHubHeldResources().of(config, null).getFirst();
         assertThat(adapter.remove(target, List.of(), () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
         verify(app).installation(42L);
         verify(app).deleteInstallation(42L);
@@ -136,8 +135,8 @@ class ProviderResourceAdaptersTest {
         GitHubAppTokenService app = mock(GitHubAppTokenService.class);
         when(app.appId()).thenReturn(77L);
         when(app.isAppConfigured()).thenReturn(true);
-        Resource target =
-                new Resource(IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
+        ProviderResource target = new ProviderResource(
+                IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
         var adapter = new GitHubResourceAdapter(app);
         assertThat(adapter.remove(target, List.of(), () -> false)).isEqualTo(Removal.CANCELLED);
         doThrow(wrapped(answer(403))).when(app).installation(42L);
@@ -151,8 +150,8 @@ class ProviderResourceAdaptersTest {
         when(app.isAppConfigured()).thenReturn(true);
         when(app.appId()).thenReturn(77L);
         when(app.installation(42L)).thenThrow(new InstallationNotFoundException(42L));
-        var target =
-                new Resource(IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
+        var target = new ProviderResource(
+                IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
         assertThat(new GitHubResourceAdapter(app).remove(target, List.of(), () -> true))
                 .isEqualTo(Removal.VERIFIED_ABSENT);
         verify(app, never()).deleteInstallation(anyLong());
@@ -166,13 +165,13 @@ class ProviderResourceAdaptersTest {
         var adapter =
                 new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), resources, installation);
         String oldUrl = "https://receiver.example.test/api/hooks/old";
-        Resource target = new Resource(
+        ProviderResource target = new ProviderResource(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.test",
                 ResourceType.GROUP_HOOK,
                 "99",
                 "42",
-                ProviderResourceAdapter.fingerprint(oldUrl));
+                ProviderResource.fingerprint(oldUrl));
         when(client.listGroupWebhooksWithCredentials(target.origin(), TOKEN.token(), 99L))
                 .thenReturn(List.of(new WebhookInfo(42L, "https://foreign.example.test/hook")));
         assertThat(adapter.remove(target, OWNERS, () -> true)).isEqualTo(Removal.DIFFERENT_OWNER);
@@ -194,20 +193,24 @@ class ProviderResourceAdaptersTest {
         var adapter =
                 new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), resources, installation);
         String url = "https://receiver.example.test/webhooks/gitlab/connections/5/k/r";
-        String hash = ProviderResourceAdapter.fingerprint(url);
+        String hash = ProviderResource.fingerprint(url);
         var config = new GitLabConfig("https://gitlab.example.test", 99L, null);
         WebhookSet set = ConnectionWebhookFixtures.projectHooks(hash, new long[] {7L, 8L}, new long[] {40L, 41L});
 
-        List<Resource> resources = set.hooks().stream()
+        List<ProviderResource> resources = set.hooks().stream()
                 .map(hook -> new GitLabHeldResources().hook(config, set, hook))
                 .toList();
 
         assertThat(resources)
-                .extracting(Resource::type, Resource::parentId, Resource::resourceId, Resource::ownershipHash)
+                .extracting(
+                        ProviderResource::type,
+                        ProviderResource::parentId,
+                        ProviderResource::resourceId,
+                        ProviderResource::ownershipHash)
                 .containsExactly(
                         tuple(ResourceType.PROJECT_HOOK, "99/7", "40", hash),
                         tuple(ResourceType.PROJECT_HOOK, "99/8", "41", hash));
-        Resource target = resources.getFirst();
+        ProviderResource target = resources.getFirst();
         when(client.listProjectWebhooksWithCredentials(target.origin(), TOKEN.token(), 7L))
                 .thenReturn(List.of(new WebhookInfo(40L, url)));
         when(client.deregisterProjectWebhookWithCredentials(
@@ -218,8 +221,8 @@ class ProviderResourceAdaptersTest {
         verify(client, never())
                 .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
 
-        Resource registration =
-                new Resource(IntegrationKind.GITLAB, target.origin(), ResourceType.REGISTRATION, "99/7", "m", hash);
+        ProviderResource registration = new ProviderResource(
+                IntegrationKind.GITLAB, target.origin(), ResourceType.REGISTRATION, "99/7", "m", hash);
         assertThat(adapter.discoverRegistration(registration, OWNERS)).isEqualTo(new Discovery.Found(List.of(target)));
     }
 
@@ -230,13 +233,13 @@ class ProviderResourceAdaptersTest {
         beans.addBean("client", client);
         var adapter =
                 new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), resources, installation);
-        Resource target = new Resource(
+        ProviderResource target = new ProviderResource(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.test",
                 ResourceType.PROJECT_HOOK,
                 "99/7",
                 "40",
-                ProviderResourceAdapter.fingerprint("https://receiver.example.test/hook"));
+                ProviderResource.fingerprint("https://receiver.example.test/hook"));
         var notFound = WebClientResponseException.create(404, "Not Found", HttpHeaders.EMPTY, new byte[0], null);
         when(client.listProjectWebhooksWithCredentials(target.origin(), TOKEN.token(), 7L))
                 .thenThrow(notFound);
@@ -263,19 +266,20 @@ class ProviderResourceAdaptersTest {
                 new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), resources, installation);
         String url = "https://original.example.test/webhooks/gitlab/connections/5/k/r";
         String origin = "https://gitlab.example.test";
-        String hash = ProviderResourceAdapter.fingerprint(url);
+        String hash = ProviderResource.fingerprint(url);
         when(client.listGroupWebhooksWithCredentials(origin, TOKEN.token(), 99L))
                 .thenReturn(List.of(new WebhookInfo(42L, url)));
         when(client.listProjectWebhooksWithCredentials(origin, TOKEN.token(), 7L))
                 .thenReturn(List.of(new WebhookInfo(40L, url)));
 
         assertThat(adapter.remove(
-                        new Resource(IntegrationKind.GITLAB, origin, ResourceType.GROUP_HOOK, "99", "42", hash),
+                        new ProviderResource(IntegrationKind.GITLAB, origin, ResourceType.GROUP_HOOK, "99", "42", hash),
                         OWNERS,
                         () -> true))
                 .isEqualTo(Removal.ADMIN_CONFIRMATION);
         assertThat(adapter.remove(
-                        new Resource(IntegrationKind.GITLAB, origin, ResourceType.PROJECT_HOOK, "99/7", "40", hash),
+                        new ProviderResource(
+                                IntegrationKind.GITLAB, origin, ResourceType.PROJECT_HOOK, "99/7", "40", hash),
                         OWNERS,
                         () -> true))
                 .isEqualTo(Removal.ADMIN_CONFIRMATION);
@@ -293,7 +297,7 @@ class ProviderResourceAdaptersTest {
         installation.confirmMove();
         installation.hold();
         assertThat(adapter.remove(
-                        new Resource(IntegrationKind.GITLAB, origin, ResourceType.GROUP_HOOK, "99", "42", hash),
+                        new ProviderResource(IntegrationKind.GITLAB, origin, ResourceType.GROUP_HOOK, "99", "42", hash),
                         OWNERS,
                         installation::providerChangesAllowed))
                 .as("the permit answers a hold, so the claim can be taken back")
@@ -302,7 +306,7 @@ class ProviderResourceAdaptersTest {
 
         installation.confirmMove();
         assertThat(adapter.remove(
-                        new Resource(IntegrationKind.GITLAB, origin, ResourceType.GROUP_HOOK, "99", "42", hash),
+                        new ProviderResource(IntegrationKind.GITLAB, origin, ResourceType.GROUP_HOOK, "99", "42", hash),
                         OWNERS,
                         () -> true))
                 .isEqualTo(Removal.TERMINAL_SUCCESS);
@@ -328,13 +332,13 @@ class ProviderResourceAdaptersTest {
                     accepted.add(call.getArgument(3));
                     throw unanswered();
                 });
-        Resource target = new Resource(
+        ProviderResource target = new ProviderResource(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.test",
                 ResourceType.GROUP_HOOK,
                 "99",
                 "42",
-                ProviderResourceAdapter.fingerprint("https://receiver.example.test/old"));
+                ProviderResource.fingerprint("https://receiver.example.test/old"));
         assertThat(adapter.remove(target, OWNERS, () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
         accepted.forEach(upstream::remove);
         assertThat(upstream).containsOnlyKeys(43L);
@@ -349,13 +353,13 @@ class ProviderResourceAdaptersTest {
                 URLS,
                 installation);
         String oldUrl = "https://receiver.example.test/old";
-        Resource target = new Resource(
+        ProviderResource target = new ProviderResource(
                 IntegrationKind.OUTLINE,
                 "https://outline.example.test",
                 ResourceType.SUBSCRIPTION,
                 "",
                 "old",
-                ProviderResourceAdapter.fingerprint(oldUrl));
+                ProviderResource.fingerprint(oldUrl));
         when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
                 .thenReturn(
                         List.of(new OutlineWebhookSubscription().id("old").url("https://receiver.example.test/new")));
@@ -381,9 +385,9 @@ class ProviderResourceAdaptersTest {
         String url = "https://original.example.test/webhooks/outline/key/route";
         WebhookSet stored = ConnectionWebhookFixtures.subscription("old", "key/route");
         WebhookSet set = recorded
-                ? stored.withOwnership(stored.hooks().getFirst().id(), ProviderResourceAdapter.fingerprint(url))
+                ? stored.withOwnership(stored.hooks().getFirst().id(), ProviderResource.fingerprint(url))
                 : stored;
-        Resource target = new OutlineHeldResources(URLS)
+        ProviderResource target = new OutlineHeldResources(URLS)
                 .hook(
                         new OutlineConfig("https://outline.example.test", null),
                         set,
@@ -391,7 +395,7 @@ class ProviderResourceAdaptersTest {
         when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
                 .thenReturn(List.of(new OutlineWebhookSubscription().id("old").url(url)));
 
-        assertThat(ProviderResourceAdapter.fingerprint(url).equals(target.ownershipHash()))
+        assertThat(ProviderResource.fingerprint(url).equals(target.ownershipHash()))
                 .isEqualTo(recorded);
         assertThat(adapter.remove(target, OWNERS, () -> true)).isEqualTo(Removal.ADMIN_CONFIRMATION);
         verify(client, never()).deleteWebhookSubscription(anyString(), anyString(), anyString());
@@ -425,7 +429,7 @@ class ProviderResourceAdaptersTest {
                 URLS,
                 installation);
         WebhookSet set = ConnectionWebhookFixtures.subscription("old", "key/route");
-        Resource resource = new OutlineHeldResources(URLS)
+        ProviderResource resource = new OutlineHeldResources(URLS)
                 .hook(
                         new OutlineConfig("https://outline.example.test", null),
                         set,
@@ -433,8 +437,7 @@ class ProviderResourceAdaptersTest {
 
         assertThat(resource.resourceId()).isEqualTo("old");
         assertThat(resource.ownershipHash())
-                .isEqualTo(ProviderResourceAdapter.fingerprint(
-                        "https://receiver.example.test/webhooks/outline/key/route"));
+                .isEqualTo(ProviderResource.fingerprint("https://receiver.example.test/webhooks/outline/key/route"));
         assertThat(adapter.remove(resource, OWNERS, () -> true)).isEqualTo(Removal.NEEDS_AUTHORIZATION);
     }
 
@@ -447,13 +450,13 @@ class ProviderResourceAdaptersTest {
                 URLS,
                 installation);
         String url = "https://receiver.example.test/old";
-        Resource registration = new Resource(
+        ProviderResource registration = new ProviderResource(
                 IntegrationKind.OUTLINE,
                 "https://outline.example.test",
                 ResourceType.REGISTRATION,
                 "",
                 "marker-1",
-                ProviderResourceAdapter.fingerprint(url));
+                ProviderResource.fingerprint(url));
         when(client.listWebhookSubscriptions(registration.origin(), TOKEN.token()))
                 .thenReturn(List.of(
                         new OutlineWebhookSubscription()
@@ -472,7 +475,7 @@ class ProviderResourceAdaptersTest {
                 .isInstanceOfSatisfying(
                         Discovery.Found.class,
                         found -> assertThat(found.resources())
-                                .extracting(Resource::resourceId)
+                                .extracting(ProviderResource::resourceId)
                                 .containsExactly("owned"));
     }
 
@@ -484,9 +487,9 @@ class ProviderResourceAdaptersTest {
                 resources);
         String fingerprint = SlackHeldResources.tokenFingerprint(TOKEN.token());
         var config = new SlackConfig("T1", "U1", fingerprint, "Team", null);
-        List<Resource> identities = new SlackHeldResources().of(config, TOKEN);
+        List<ProviderResource> identities = new SlackHeldResources().of(config, TOKEN);
         assertThat(identities)
-                .extracting(Resource::type)
+                .extracting(ProviderResource::type)
                 .containsExactly(ResourceType.BOT_USER, ResourceType.BOT_TOKEN);
         assertThat(new SlackHeldResources().of(config, null)).isEqualTo(identities);
         assertThat(identities.toString()).doesNotContain(TOKEN.token());
@@ -522,7 +525,7 @@ class ProviderResourceAdaptersTest {
         var adapter = new SlackResourceAdapter(
                 new StaticListableBeanFactory(Map.of("slack", client)).getBeanProvider(SlackOAuthClient.class),
                 resources);
-        Resource old = new Resource(
+        ProviderResource old = new ProviderResource(
                 IntegrationKind.SLACK,
                 "https://slack.com",
                 ResourceType.BOT_TOKEN,

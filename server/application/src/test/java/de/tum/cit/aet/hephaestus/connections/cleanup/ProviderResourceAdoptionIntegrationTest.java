@@ -33,8 +33,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -587,7 +587,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(pending)
                 .singleElement()
                 .satisfies(id -> assertThat(rows.findById(id).orElseThrow().getState())
-                        .isEqualTo(ProviderResourceOperation.State.CONFIRMATION_REQUIRED));
+                        .isEqualTo(ProviderResourceOperationState.CONFIRMATION_REQUIRED));
     }
 
     @ParameterizedTest
@@ -709,7 +709,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             var operation = rows.findById(removal).orElseThrow();
             context.services().operations.coordinate(List.of(operation.resource()));
             operation.transition(
-                    ProviderResourceOperation.State.CHECKING, context.clock().instant());
+                    ProviderResourceOperationState.CHECKING, context.clock().instant());
             rows.saveAndFlush(operation);
         });
         long admin = admin();
@@ -725,7 +725,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .hasCauseInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("still removing its webhook from the previous Outline address");
         assertThat(current(old).getConfig()).isEqualTo(old.getConfig());
-        assertThat(state(removal)).isEqualTo(ProviderResourceOperation.State.CHECKING);
+        assertThat(state(removal)).isEqualTo(ProviderResourceOperationState.CHECKING);
     }
 
     @ParameterizedTest
@@ -744,7 +744,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         context.dispatcher().dispatch(id);
         if (previouslyDispatched) {
             assertThat(rows.findById(id).orElseThrow().getState())
-                    .isEqualTo(ProviderResourceOperation.State.CONFIRMATION_REQUIRED);
+                    .isEqualTo(ProviderResourceOperationState.CONFIRMATION_REQUIRED);
         } else {
             assertThat(rows.existsById(id)).isFalse();
             assertThat(provider.accepted).isEmpty();
@@ -766,10 +766,10 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 var row = rows.findById(rowId).orElseThrow();
                 for (int i = 0; i < 7; i++) {
                     row.transition(
-                            ProviderResourceOperation.State.CHECKING,
+                            ProviderResourceOperationState.CHECKING,
                             context.clock().instant());
                     row.transition(
-                            ProviderResourceOperation.State.NEEDS_AUTHORIZATION,
+                            ProviderResourceOperationState.NEEDS_AUTHORIZATION,
                             context.clock().instant());
                 }
             }
@@ -781,7 +781,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .executeWithoutResult(status -> rows.findById(id)
                         .orElseThrow()
                         .transition(
-                                ProviderResourceOperation.State.CHECKING,
+                                ProviderResourceOperationState.CHECKING,
                                 context.clock().instant()));
         assertThatThrownBy(() ->
                         context.services().operations.retryWithRestoredAuthorization(old.getWorkspaceId(), old.getId()))
@@ -791,7 +791,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .executeWithoutResult(status -> rows.findById(id)
                         .orElseThrow()
                         .transition(
-                                ProviderResourceOperation.State.NEEDS_AUTHORIZATION,
+                                ProviderResourceOperationState.NEEDS_AUTHORIZATION,
                                 context.clock().instant()));
         context.services().operations.retryWithRestoredAuthorization(old.getWorkspaceId(), old.getId());
         context.dispatcher().dispatch(id);
@@ -799,7 +799,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(provider.live).doesNotContain(provider.oldRemoteKey());
         assertThat(rows.findById(other).orElseThrow().getNextAttemptAt()).isEqualTo(delayed);
         assertThat(rows.findById(other).orElseThrow().getState())
-                .isEqualTo(ProviderResourceOperation.State.NEEDS_AUTHORIZATION);
+                .isEqualTo(ProviderResourceOperationState.NEEDS_AUTHORIZATION);
     }
 
     @ParameterizedTest
@@ -890,13 +890,13 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         UUID id = request(context, old).getFirst();
         UUID registration = Objects.requireNonNull(context.transactions().execute(status -> {
-            var marker = new Resource(
+            var marker = new ProviderResource(
                     IntegrationKind.OUTLINE,
                     provider.origin(),
-                    ProviderResourceAdapter.ResourceType.REGISTRATION,
+                    ProviderResource.ResourceType.REGISTRATION,
                     "subscriptions",
                     UUID.randomUUID().toString(),
-                    ProviderResourceAdapter.fingerprint(provider.hookUrl(false)));
+                    ProviderResource.fingerprint(provider.hookUrl(false)));
             var row = rows.saveAndFlush(
                     new ProviderResourceOperation(marker, context.clock().instant()));
             references.save(new ProviderResourceOperationOwner(ProviderResourceCleanupServices.requesting(old), row));
@@ -909,14 +909,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         provider.readUnavailable = true;
         context.dispatcher().dispatch(registration);
         assertThat(rows.findById(registration).orElseThrow().getState())
-                .isEqualTo(ProviderResourceOperation.State.AWAITING_CONFIRMATION);
+                .isEqualTo(ProviderResourceOperationState.AWAITING_CONFIRMATION);
         provider.readUnavailable = false;
         context.transactions().executeWithoutResult(status -> {
             var removal = rows.findById(id).orElseThrow();
             removal.transition(
-                    ProviderResourceOperation.State.CHECKING, context.clock().instant());
+                    ProviderResourceOperationState.CHECKING, context.clock().instant());
             removal.transition(
-                    ProviderResourceOperation.State.NEEDS_AUTHORIZATION,
+                    ProviderResourceOperationState.NEEDS_AUTHORIZATION,
                     context.clock().instant());
         });
 
@@ -925,7 +925,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(rows.existsById(id)).isFalse();
         assertThat(rows.findById(registration).orElseThrow().getState())
-                .isEqualTo(ProviderResourceOperation.State.AWAITING_CONFIRMATION);
+                .isEqualTo(ProviderResourceOperationState.AWAITING_CONFIRMATION);
     }
 
     @ParameterizedTest
@@ -955,11 +955,11 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(attempts(context, kind, "internal_error")).isEqualTo(1);
         // Slack's bot user stays for an admin: Hephaestus never removes it.
         assertThat(pending)
-                .filteredOn(id -> state(id) != ProviderResourceOperation.State.CONFIRMATION_REQUIRED)
+                .filteredOn(id -> state(id) != ProviderResourceOperationState.CONFIRMATION_REQUIRED)
                 .singleElement()
                 .satisfies(id -> {
                     var row = rows.findById(id).orElseThrow();
-                    assertThat(row.getState()).isEqualTo(ProviderResourceOperation.State.PENDING);
+                    assertThat(row.getState()).isEqualTo(ProviderResourceOperationState.PENDING);
                     assertThat(row.getRemovalAttempts()).isZero();
                     assertThat(row.getNextAttemptAt())
                             .isEqualTo(context.clock().instant().plusSeconds(60));
@@ -984,10 +984,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(provider.accepted).containsExactly(provider.oldRemoteKey());
         assertThat(attempts(context, kind, "internal_error")).isEqualTo(1);
         assertThat(pending)
-                .filteredOn(id -> state(id) != ProviderResourceOperation.State.CONFIRMATION_REQUIRED)
+                .filteredOn(id -> state(id) != ProviderResourceOperationState.CONFIRMATION_REQUIRED)
                 .singleElement()
-                .satisfies(
-                        id -> assertThat(state(id)).isEqualTo(ProviderResourceOperation.State.AWAITING_CONFIRMATION));
+                .satisfies(id -> assertThat(state(id)).isEqualTo(ProviderResourceOperationState.AWAITING_CONFIRMATION));
     }
 
     @ParameterizedTest
@@ -1012,7 +1011,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         context.dispatcher().dispatch(registration);
 
-        assertThat(state(registration)).isEqualTo(ProviderResourceOperation.State.NEEDS_AUTHORIZATION);
+        assertThat(state(registration)).isEqualTo(ProviderResourceOperationState.NEEDS_AUTHORIZATION);
         assertThat(attempts(context, kind, "needs_authorization")).isEqualTo(1);
 
         provider.refused = false;
@@ -1023,7 +1022,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         context.dispatcher().dispatch(registration);
 
         // Discovery ran without a wait for the backoff.
-        assertThat(state(registration)).isEqualTo(ProviderResourceOperation.State.AWAITING_CONFIRMATION);
+        assertThat(state(registration)).isEqualTo(ProviderResourceOperationState.AWAITING_CONFIRMATION);
         assertThat(rows.findById(registration).orElseThrow().getAttemptEpoch()).isEqualTo(2);
     }
 
@@ -1040,12 +1039,12 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         other.dispatcher().dispatch(registration);
 
-        assertThat(state(registration)).isEqualTo(ProviderResourceOperation.State.NEEDS_AUTHORIZATION);
+        assertThat(state(registration)).isEqualTo(ProviderResourceOperationState.NEEDS_AUTHORIZATION);
         assertThat(attempts(other, IntegrationKind.OUTLINE, "needs_authorization"))
                 .isEqualTo(1);
     }
 
-    private ProviderResourceOperation.State state(UUID operation) {
+    private ProviderResourceOperationState state(UUID operation) {
         return rows.findById(operation).orElseThrow().getState();
     }
 
@@ -1073,7 +1072,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 context, owner, provider.holding(owner, provider.oldId), registration(provider, id != provider.oldId));
     }
 
-    private UUID begin(Context context, Connection owner, WebhookSet read, Resource registration) {
+    private UUID begin(Context context, Connection owner, WebhookSet read, ProviderResource registration) {
         UUID intent = Objects.requireNonNull(context.transactions()
                 .execute(status -> context.services()
                         .registrations
@@ -1088,14 +1087,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         return intent;
     }
 
-    private static Resource registration(Wire provider, boolean fresh) {
-        return new Resource(
+    private static ProviderResource registration(Wire provider, boolean fresh) {
+        return new ProviderResource(
                 provider.kind,
                 provider.origin(),
-                ProviderResourceAdapter.ResourceType.REGISTRATION,
+                ProviderResource.ResourceType.REGISTRATION,
                 provider.kind == IntegrationKind.GITLAB ? "99" : "",
                 UUID.randomUUID().toString(),
-                ProviderResourceAdapter.fingerprint(provider.hookUrl(fresh)));
+                ProviderResource.fingerprint(provider.hookUrl(fresh)));
     }
 
     private boolean complete(Context context, Wire provider, Connection owner, UUID intent, long id) {
@@ -1111,7 +1110,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** What the connection leaves to remove, read inside a transaction: the removal behind a reference is lazy. */
-    private record Captured(UUID id, Resource resource) {}
+    private record Captured(UUID id, ProviderResource resource) {}
 
     private List<Captured> captured(Context context, Connection owner) {
         List<Captured> found = Objects.requireNonNull(context.transactions()
@@ -1166,7 +1165,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                     .requireAdoptable(new ConnectionTarget(provider.kind, workspace.getId(), null), config, credential);
             long hook = fresh ? provider.freshId : provider.oldId;
             if (config.holdsHooks()) {
-                List<Resource> adopted = List.of(provider.hook(hook));
+                List<ProviderResource> adopted = List.of(provider.hook(hook));
                 context.services().operations.coordinate(adopted);
                 context.services().adoption.requireAdoptableHooks(adopted);
             }
@@ -1342,7 +1341,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         WebhookSet holding(Connection owner, long id) {
             return holdings.computeIfAbsent(new Holding(Objects.requireNonNull(owner.getId()), id), ignored -> {
                 boolean fresh = id != oldId;
-                String ownership = ProviderResourceAdapter.fingerprint(hookUrl(fresh));
+                String ownership = ProviderResource.fingerprint(hookUrl(fresh));
                 if (kind == IntegrationKind.GITLAB) return ConnectionWebhookFixtures.groupHook(id, ownership);
                 WebhookSet set = ConnectionWebhookFixtures.subscription(
                         Long.toString(id), "key/" + (fresh ? freshRoute : oldRoute));
@@ -1354,16 +1353,16 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         }
 
         /** The webhook {@code id}, as its registration requested it. */
-        Resource hook(long id) {
-            return new Resource(
+        ProviderResource hook(long id) {
+            return new ProviderResource(
                     kind,
                     origin(),
                     kind == IntegrationKind.GITLAB
-                            ? ProviderResourceAdapter.ResourceType.GROUP_HOOK
-                            : ProviderResourceAdapter.ResourceType.SUBSCRIPTION,
+                            ? ProviderResource.ResourceType.GROUP_HOOK
+                            : ProviderResource.ResourceType.SUBSCRIPTION,
                     kind == IntegrationKind.GITLAB ? "99" : "",
                     Long.toString(id),
-                    ProviderResourceAdapter.fingerprint(hookUrl(id != oldId)));
+                    ProviderResource.fingerprint(hookUrl(id != oldId)));
         }
 
         void completeAccepted() {

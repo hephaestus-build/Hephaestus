@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
@@ -53,14 +55,15 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     private static final String SHA = "a".repeat(40);
     private static final Question QUESTION = new Question(SHA, "someone@example.com");
 
-    private final SourceAccess credential = new SourceAccess(
-            withGrant(
-                    gitLab(10L, 41L, "https://gitlab.example.test"),
-                    new ConnectionFencingToken(10L, IntegrationKind.GITLAB, 1L, 2L)),
-            new BearerToken("synthetic-token", null));
+    private final SourceConnection connection = withGrant(
+            gitLab(10L, 41L, "https://gitlab.example.test"),
+            new ConnectionFencingToken(10L, IntegrationKind.GITLAB, 1L, 2L));
 
     @Mock
-    private SourceCredentials connections;
+    private SourceConnections connections;
+
+    @Mock
+    private SourceCredentials credentials;
 
     @Mock
     private ProviderCredentialPauseRepository pauses;
@@ -81,14 +84,17 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var gitlab = GitLabCallsFixture.answeredBy(
-                connections,
+                credentials,
                 request -> Mono.fromSupplier(() -> {
                     calls.incrementAndGet();
                     return answer.mutate().build();
                 }));
         provider = new GitLabCommitIdentityProvider(
                 gitlab, new GitLabGraphQlClientProvider(gitlab), properties, users, suppression, connections, pauses);
-        when(connections.withToken(9L)).thenReturn(Optional.of(credential));
+        when(credentials.withToken(9L))
+                .thenReturn(Optional.of(new SourceAccess(connection, new BearerToken("synthetic-token", null))));
+        lenient().when(connections.findForRequests(9L)).thenReturn(Optional.of(connection));
+        lenient().when(connections.hasToken(9L, IntegrationKind.GITLAB)).thenReturn(true);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
     }
 
@@ -106,7 +112,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
                 .header(HttpHeaders.CONTENT_TYPE, "application/json")
                 .body(body)
                 .build();
-        return provider.answer("org/project", 7L, 9L, credential, questions);
+        return provider.answer("org/project", 7L, 9L, connection, questions);
     }
 
     private static String commit(String fields) {
@@ -162,8 +168,18 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReportALostCredentialWhenItIsUnreadableFromTheStart() {
+        when(credentials.withToken(9L)).thenThrow(new MissingCredentialKeyException("no key"));
+
+        var batch = ask(HttpStatus.OK, new HttpHeaders(), actor());
+
+        assertThat(batch.stop()).isEqualTo(new CredentialLost());
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
     void shouldReportALostCredentialWhenItBecomesUnreadable() {
-        when(connections.withToken(9L)).thenThrow(new MissingCredentialKeyException("no key"));
+        when(connections.hasToken(9L, IntegrationKind.GITLAB)).thenThrow(new MissingCredentialKeyException("no key"));
 
         var batch = ask(HttpStatus.OK, new HttpHeaders(), actor());
 

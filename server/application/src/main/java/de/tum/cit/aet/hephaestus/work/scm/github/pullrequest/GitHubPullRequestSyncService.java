@@ -8,7 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -46,7 +46,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHub
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -187,11 +186,10 @@ public class GitHubPullRequestSyncService {
         RepositoryOwnerAndName ownerAndName = parsedName.get();
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
         // Use extended timeout for PR sync — PR queries are complex (nested reviews,
         // labels, assignees) and large repositories like Artemis consistently hit the
         // standard 30s timeout, triggering retries that waste rate limit budget.
-        Duration timeout = syncProperties.extendedGraphqlTimeout();
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.extendedGraphqlTimeout());
 
         Instant effectiveSyncTimestamp;
         if (lastSyncTimestamp != null) {
@@ -216,8 +214,7 @@ public class GitHubPullRequestSyncService {
         // Probe the newest PR's updatedAt before running the expensive full query. Mirrors the
         // issue-sync totalCount probe (~1 point vs ~59). A resumed cursor means there are still pages to read.
         if (resumeCursor == null) {
-            if (!hasPullRequestsUpdatedSince(
-                    client, ownerAndName, effectiveSyncTimestamp, timeout, safeNameWithOwner)) {
+            if (!hasPullRequestsUpdatedSince(client, ownerAndName, effectiveSyncTimestamp, safeNameWithOwner)) {
                 log.info(
                         "Skipped PR sync: reason=noUpdatedPullRequests, repoName={}, since={}",
                         safeNameWithOwner,
@@ -266,17 +263,13 @@ public class GitHubPullRequestSyncService {
             try {
                 SourceGrant pageGrant = sourceWrites.renewed(grant);
                 final Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(QUERY_DOCUMENT)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                PR_SYNC_PAGE_SIZE,
-                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", cursor),
-                        timeout);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(QUERY_DOCUMENT)
+                        .variable("owner", ownerAndName.owner())
+                        .variable("name", ownerAndName.name())
+                        .variable(
+                                "first",
+                                adaptPageSize(PR_SYNC_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
@@ -632,8 +625,10 @@ public class GitHubPullRequestSyncService {
      * a failure is logged and the webhook's upsert stands.
      *
      * @return whether the pull request was read and processed
+     * @throws ConnectionEndedException when the connection ended during the read, so that the inbox delivers the event
+     *     again; nothing is stored
      */
-    public boolean refreshPullRequest(@Nullable Long scopeId, Repository repository, int number) {
+    public boolean refreshPullRequest(@Nullable Long scopeId, Repository repository, int number, EventAttempt attempt) {
         String nameWithOwner = repository.getNameWithOwner();
         String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(nameWithOwner), "<unknown>");
         Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(nameWithOwner);
@@ -641,16 +636,21 @@ public class GitHubPullRequestSyncService {
             log.debug("Skipped pull request refresh: reason=noScopeOrName, repoName={}", safeNameWithOwner);
             return false;
         }
+        SourceGrant grant = sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
+        if (grant == null) {
+            log.info(
+                    "Skipped pull request refresh: reason=noActiveConnection, repoName={}, prNumber={}",
+                    safeNameWithOwner,
+                    number);
+            return false;
+        }
         try {
-            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.extendedGraphqlTimeout());
             Instant fetchedAt = Instant.now();
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    client.documentName(SINGLE_PR_DOCUMENT)
-                            .variable("owner", parsedName.get().owner())
-                            .variable("name", parsedName.get().name())
-                            .variable("number", number),
-                    syncProperties.extendedGraphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(SINGLE_PR_DOCUMENT)
+                    .variable("owner", parsedName.get().owner())
+                    .variable("name", parsedName.get().name())
+                    .variable("number", number));
             if (response == null || !response.isValid()) {
                 log.warn(
                         "Pull request refresh got an invalid response: repoName={}, prNumber={}, errors={}",
@@ -672,8 +672,7 @@ public class GitHubPullRequestSyncService {
             }
             Long repositoryId = repository.getId();
             return sourceWrites.write(grant, () -> {
-                if (!DeliveryInbox.current().claim("github.pull_request.refresh." + repositoryId + "." + number))
-                    return true;
+                if (!attempt.claim("github.pull_request.refresh." + repositoryId + "." + number)) return true;
                 Repository repo = repositoryRepository.findById(repositoryId).orElse(null);
                 if (repo == null) {
                     return false;
@@ -685,11 +684,7 @@ public class GitHubPullRequestSyncService {
                         != null;
             });
         } catch (ConnectionEndedException e) {
-            log.info(
-                    "Stopped pull request refresh: reason=connectionEnded, repoName={}, prNumber={}",
-                    safeNameWithOwner,
-                    number);
-            return false;
+            throw e;
         } catch (RuntimeException e) {
             log.warn(
                     "Pull request refresh failed, the webhook's view stands: repoName={}, prNumber={}, error={}",
@@ -800,22 +795,16 @@ public class GitHubPullRequestSyncService {
      * @param client            the GraphQL client
      * @param ownerAndName      the parsed repository owner and name
      * @param since             the incremental cutoff
-     * @param timeout           the GraphQL request timeout
      * @param safeNameWithOwner sanitized repository name for logging
      * @return {@code false} only when the probe positively proves nothing changed
      */
     private boolean hasPullRequestsUpdatedSince(
-            HttpGraphQlClient client,
-            RepositoryOwnerAndName ownerAndName,
-            Instant since,
-            Duration timeout,
-            String safeNameWithOwner) {
+            HttpGraphQlClient client, RepositoryOwnerAndName ownerAndName, Instant since, String safeNameWithOwner) {
         try {
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    client.documentName("GetRepositoryPullRequestLatestUpdate")
+            ClientGraphQlResponse response =
+                    ScmGraphQlRead.execute(client.documentName("GetRepositoryPullRequestLatestUpdate")
                             .variable("owner", ownerAndName.owner())
-                            .variable("name", ownerAndName.name()),
-                    timeout);
+                            .variable("name", ownerAndName.name()));
 
             if (response == null || !response.isValid()) {
                 log.warn(

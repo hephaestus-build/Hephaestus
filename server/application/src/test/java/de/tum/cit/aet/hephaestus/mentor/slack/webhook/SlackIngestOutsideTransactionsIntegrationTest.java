@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
@@ -57,7 +56,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A Slack message asks Slack for its author's name with no transaction open, then stores the message. Slack's
@@ -169,10 +167,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 true,
                 new TransactionTemplate(transactionManager),
                 (kind, refs) -> {});
-        return new SlackChannelMessageHandler(
-                ingest,
-                new EventPayloadDeserializer(JsonMapper.builder().build()),
-                new TransactionTemplate(transactionManager));
+        return new SlackChannelMessageHandler(ingest);
     }
 
     @ParameterizedTest
@@ -200,10 +195,10 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
             try (gateway) {
                 var handler = handler(gateway);
                 if (restricted == null) {
-                    assertThatThrownBy(() -> handler.onMessage(event))
+                    assertThatThrownBy(() -> handle(handler, event))
                             .isInstanceOf(SlackMembershipUnavailableException.class);
                 } else {
-                    handler.onMessage(event);
+                    handle(handler, event);
                 }
             }
 
@@ -227,8 +222,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"500.1","user":"U1","text":"hi"}}
                 """.formatted(team, channel);
 
-        handler(slack)
-                .onMessage(ProviderEvents.event(
+        handle(
+                handler(slack),
+                ProviderEvents.event(
                         "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8)));
 
         assertThat(transactionOpenAtLookup).containsExactly(false);
@@ -249,8 +245,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"600.1","user":"U2","text":"bye"}}
                 """.formatted(team, channel);
 
-        handler(slack)
-                .onMessage(ProviderEvents.event(
+        handle(
+                handler(slack),
+                ProviderEvents.event(
                         "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8)));
 
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channel, "600.1"))

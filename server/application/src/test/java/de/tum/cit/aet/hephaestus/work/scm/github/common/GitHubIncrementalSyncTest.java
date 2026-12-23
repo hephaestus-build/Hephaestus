@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -94,7 +95,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
         repository.setId(2L);
         repository.setNameWithOwner("test-org/test-repo");
         when(repositories.findById(2L)).thenReturn(Optional.of(repository));
-        when(clients.forScope(1L)).thenReturn(client);
+        when(clients.forScope(eq(1L), any())).thenReturn(client);
         when(client.documentName(anyString())).thenAnswer(invocation -> {
             documents.add(invocation.getArgument(0));
             return request;

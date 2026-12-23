@@ -102,8 +102,7 @@ public class FeedbackSendService {
         if (syncSources && reconciling) gate.syncSources(workspaceId, feedbackId);
         boolean issueCopyUnconfirmed = false;
         try {
-            var target = attempt.action() == FeedbackSendAction.RETRACT
-                            || attempt.copies().stream().anyMatch(copy -> copy.getWriteStartedAt() != null)
+            var target = attempt.action() == FeedbackSendAction.RETRACT || attempt.wroteBefore()
                     ? targets.resolveExisting(attempt.feedback())
                     : targets.resolve(attempt.feedback());
             // A readback only reads the provider back, below.
@@ -111,12 +110,17 @@ public class FeedbackSendService {
             switch (attempt.action()) {
                 case READBACK -> {}
                 case EDIT -> {
-                    if (editor.edit(attempt, target, owner, writes)) {
+                    var limit = editor.edit(attempt, target, owner, writes);
+                    if (limit != null) {
                         log.info(
                                 "Feedback edit waits for a limit of the provider: workspaceId={}, feedbackId={}",
                                 workspaceId,
                                 feedbackId);
-                        return new ActionResult.Defer(LIMITED);
+                        // Without the finish, the rest of a started edit stays planned and its feedback unconfirmed.
+                        if (!writes.started()) return new ActionResult.Defer(LIMITED);
+                        // Each wait spends an attempt, so a limit without a known end must not end them in seconds.
+                        var wait = ActionExecutor.untilEndOf(limit);
+                        return new ActionResult.Reread(wait.compareTo(LIMITED) < 0 ? LIMITED : wait);
                     }
                 }
                 case RETRACT -> corrector.correct(attempt, target, owner);
@@ -129,7 +133,14 @@ public class FeedbackSendService {
             }
             if (writes.refusedByAction()) return new ActionResult.Abandoned();
         } catch (FeedbackTargetResolver.TargetUnavailable refusal) {
-            transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());
+            // If the connection ends while the rest of an edit waits, nobody decided against the rest: it fails, and an
+            // admin can retry it. Withheld, it would read as delivered with old words on the work. The copies tell it,
+            // because the action of a retry has started no write yet.
+            if (attempt.action() == FeedbackSendAction.EDIT
+                    && attempt.wroteBefore()
+                    && refusal.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE)
+                transactions.error(workspaceId, feedbackId, owner);
+            else transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());
         } catch (OutboundEgressSuppressedException held) {
             // The guard stopped the write before it left. A withdrawal waits until writes may go out again. Feedback
             // is withheld, as at the gate, so the end of Silent Mode does not post it.

@@ -145,7 +145,7 @@ public class ReviewStartService implements ReviewStart {
     }
 
     @Override
-    public boolean waitsForSource(ItemRef item) {
-        return items.refusedForNow(item);
+    public boolean waitsForSource(long workspaceId, long itemId) {
+        return items.find(workspaceId, itemId).filter(items::refusedForNow).isPresent();
     }
 }

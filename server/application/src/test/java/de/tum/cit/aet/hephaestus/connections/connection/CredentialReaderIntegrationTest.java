@@ -42,7 +42,10 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     @Autowired
-    private SourceCredentials connectionService;
+    private ConnectionService connectionService;
+
+    @Autowired
+    private SourceConnections sources;
 
     @Autowired
     private CredentialBundleConverter credentialBundleConverter;
@@ -150,20 +153,17 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         activeGitLabConnection(healthy, healthyToken, credentialBundleConverter);
         Class<? extends RuntimeException> expected =
                 missingKey ? MissingCredentialKeyException.class : CredentialUnreadableException.class;
-        Optional<SourceCredentials.BearerConnection> snapshot = transactionTemplate.execute(status -> {
-            assertThatThrownBy(() -> connectionService.findActiveBearerConnection(
-                            unreadable.getId(), IntegrationKind.GITLAB, server -> server))
+        Boolean snapshot = transactionTemplate.execute(status -> {
+            assertThatThrownBy(() -> sources.hasToken(unreadable.getId(), IntegrationKind.GITLAB))
                     .isInstanceOf(expected);
             var current = connectionRepository
                     .findActive(healthy.getId(), IntegrationKind.GITLAB)
                     .orElseThrow();
             current.setDisplayName("Committed after credential failure");
             connectionRepository.saveAndFlush(current);
-            return connectionService.findActiveBearerConnection(
-                    healthy.getId(), IntegrationKind.GITLAB, server -> server);
+            return sources.hasToken(healthy.getId(), IntegrationKind.GITLAB);
         });
-        assertThat(snapshot)
-                .contains(new SourceCredentials.BearerConnection("https://gitlab.example.com", healthyToken));
+        assertThat(snapshot).isTrue();
         assertThat(jdbc.queryForObject(
                         "SELECT display_name FROM connection WHERE workspace_id = ? AND kind = 'GITLAB' AND state = 'ACTIVE'",
                         String.class,

@@ -123,9 +123,9 @@ public class SandboxDispatcher implements DisposableBean {
     private void dispatchAdmitted(
             AgentSandboxKind sandbox, Set<AgentRunKind> kinds, int limit, int free, RunAdmission.Pass pass) {
         int room = free;
-        // Held runs keep their place, so the pass reads past them, a page at a time, until its room is used or the
-        // queue
-        // ends. A claim between two pages can move a run across them; the next pass reads it.
+        // Runs that the pool refuses keep their place, so the pass reads past them, a page at a time, until its room
+        // is used or the queue ends. A claim between two pages, or a hold that this pass sets, can move a run across
+        // them; the next pass reads it.
         for (int offset = 0; ; offset += PAGE) {
             var page = runs.due(kinds, offset, PAGE);
             var live = sandboxes.withLive(page);

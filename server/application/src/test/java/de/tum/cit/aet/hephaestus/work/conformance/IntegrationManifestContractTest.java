@@ -83,8 +83,9 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
                 producers.addAll(event.producedBy());
             }
         }
-        List<ProviderEventHandler> handlers =
-                producers.stream().map(FixtureIntegration::handler).toList();
+        List<ProviderEventHandler<?>> handlers = producers.stream()
+                .<ProviderEventHandler<?>>map(FixtureIntegration::handler)
+                .toList();
         return new ReviewContractValidator(new ItemDescriptorRegistry(descriptors), handlers);
     }
 }

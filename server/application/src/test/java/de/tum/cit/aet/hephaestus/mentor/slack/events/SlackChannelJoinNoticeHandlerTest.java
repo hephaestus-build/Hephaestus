@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -82,7 +84,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
                 .thenReturn(true);
         when(slackConnections.findBotUserId(WORKSPACE_ID)).thenReturn(Optional.of(BOT));
 
-        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true);
+        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
 
         verify(replies)
                 .sendEphemeralForWorkspace(
@@ -101,7 +103,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
                 .thenReturn(false);
         when(slackConnections.findBotUserId(WORKSPACE_ID)).thenReturn(Optional.of(BOT));
 
-        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true);
+        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
 
         verify(slackConnections).findBotUserId(WORKSPACE_ID);
         verify(replies, never()).sendEphemeralForWorkspace(anyLong(), anyString(), anyString(), anyList(), anyString());
@@ -112,7 +114,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
         when(slackConnections.findBotUserId(WORKSPACE_ID)).thenReturn(Optional.of(BOT));
 
-        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true);
+        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
 
         verify(slackConnections).findBotUserId(WORKSPACE_ID);
         verify(replies, never()).sendEphemeralForWorkspace(anyLong(), anyString(), anyString(), anyList(), anyString());
@@ -123,9 +125,9 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
         when(slackConnections.findBotUserId(WORKSPACE_ID)).thenReturn(Optional.of(BOT));
 
-        handler.onMemberJoined(TEAM, joinEvent(BOT, CHANNEL), true);
+        handler.onMemberJoined(TEAM, joinEvent(BOT, CHANNEL), true, EventAttempt.none());
 
-        verify(consentService).register(WORKSPACE_ID, CHANNEL, null);
+        verify(consentService).register(eq(WORKSPACE_ID), eq(CHANNEL), eq(null), any());
         verify(consentGate, never()).ingestAllowed(WORKSPACE_ID, TEAM, CHANNEL);
         verify(replies, never()).sendEphemeralForWorkspace(anyLong(), anyString(), anyString(), anyList(), anyString());
     }
@@ -134,7 +136,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
     void unknownWorkspace_noOp() {
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.empty());
 
-        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true);
+        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
 
         verifyNoInteractions(consentGate);
         verify(slackConnections, never()).findBotUserId(anyLong());
@@ -142,8 +144,8 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
 
     @Test
     void blankJoinerOrChannel_noOp() {
-        handler.onMemberJoined(TEAM, joinEvent("", CHANNEL), true);
-        handler.onMemberJoined(TEAM, joinEvent(JOINER, ""), true);
+        handler.onMemberJoined(TEAM, joinEvent("", CHANNEL), true, EventAttempt.none());
+        handler.onMemberJoined(TEAM, joinEvent(JOINER, ""), true, EventAttempt.none());
 
         verifyNoInteractions(workspaceResolver, consentGate, slackConnections);
     }

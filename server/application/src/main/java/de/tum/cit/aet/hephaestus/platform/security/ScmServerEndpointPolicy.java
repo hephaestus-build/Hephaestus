@@ -11,21 +11,16 @@ import org.springframework.core.env.Profiles;
 import org.springframework.http.client.reactive.ClientHttpConnector;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 
-/** SCM endpoint validation shared by workspace input and outbound preflight requests. */
+/** Which server addresses Hephaestus may call. It checks an address and the connection to it, and offers no client. */
 @Component
 public class ScmServerEndpointPolicy {
     private final String simulationOrigin;
-
-    private final WebClient.Builder webClients;
     private final PrivateHostAllowlist privateHosts;
     private final SsrfGuardedResolverGroup resolverGroup;
 
-    public ScmServerEndpointPolicy(Environment environment, WebClient.Builder webClients, ScmEgressProperties egress) {
-        this.webClients = webClients;
+    public ScmServerEndpointPolicy(Environment environment, ScmEgressProperties egress) {
         this.privateHosts = PrivateHostAllowlist.parse(egress.privateHosts(), PrivateHostAllowlist.ownAddresses());
         simulationOrigin = environment.getProperty("hephaestus.e2e.scm-origin", "");
         // The simulator's loopback exemption covers its own port only.
@@ -81,24 +76,6 @@ public class ScmServerEndpointPolicy {
         if (!isSimulation(serverUrl)) {
             ServerUrlValidator.validate(serverUrl, privateHosts);
         }
-    }
-
-    public WebClient clientFor(String serverUrl) {
-        validate(serverUrl);
-        URI origin = URI.create(serverUrl);
-        return webClients
-                .clone()
-                .clientConnector(connector())
-                .filter((request, next) -> {
-                    URI target = request.url();
-                    if (!origin.getScheme().equals(target.getScheme())
-                            || !origin.getRawAuthority().equals(target.getRawAuthority())) {
-                        return Mono.error(
-                                new IllegalArgumentException("SCM request must stay on its validated origin"));
-                    }
-                    return next.exchange(request);
-                })
-                .build();
     }
 
     /** Whether the origin is the e2e SCM simulator, the only one that may speak plain HTTP. */

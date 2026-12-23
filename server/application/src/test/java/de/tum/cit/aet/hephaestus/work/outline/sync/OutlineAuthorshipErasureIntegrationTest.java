@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -245,14 +246,19 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         var erasedOnce = new AtomicBoolean();
         Instant archivedAt = Instant.now();
 
-        mirror.updateDocument(outlineAccess.require(workspace.getId()), written.getDocumentId(), null, doc -> {
-            if (erasedOnce.compareAndSet(false, true)) {
-                // Another transaction erases the row after this one read it.
-                CompletableFuture.runAsync(() -> store.erase(store.select(person), person))
-                        .join();
-            }
-            doc.setArchivedAt(archivedAt);
-        });
+        mirror.updateDocument(
+                outlineAccess.require(workspace.getId()),
+                written.getDocumentId(),
+                null,
+                doc -> {
+                    if (erasedOnce.compareAndSet(false, true)) {
+                        // Another transaction erases the row after this one read it.
+                        CompletableFuture.runAsync(() -> store.erase(store.select(person), person))
+                                .join();
+                    }
+                    doc.setArchivedAt(archivedAt);
+                },
+                EventAttempt.none());
 
         OutlineDocument row = documents
                 .findByWorkspaceIdAndConnectionIdAndDocumentId(
@@ -303,18 +309,23 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
             @Nullable String editorName,
             List<String> collaborators) {
         String documentId = UUID.randomUUID().toString();
-        mirror.upsertDocument(outlineAccess.require(workspace.getId()), documentId, Instant.now(), doc -> {
-            doc.setCollectionId(COLLECTION);
-            doc.setTitle("Release guide");
-            doc.setSlug("release-guide");
-            doc.setBodyMarkdown("Tag the release, then publish it.");
-            doc.setContentHash("hash");
-            doc.setCreatedBySubject(creator);
-            doc.setCreatedByName(creatorName);
-            doc.setUpdatedBySubject(editor);
-            doc.setUpdatedByName(editorName);
-            doc.setCollaboratorSubjects(collaborators.isEmpty() ? null : collaborators);
-        });
+        mirror.upsertDocument(
+                outlineAccess.require(workspace.getId()),
+                documentId,
+                Instant.now(),
+                doc -> {
+                    doc.setCollectionId(COLLECTION);
+                    doc.setTitle("Release guide");
+                    doc.setSlug("release-guide");
+                    doc.setBodyMarkdown("Tag the release, then publish it.");
+                    doc.setContentHash("hash");
+                    doc.setCreatedBySubject(creator);
+                    doc.setCreatedByName(creatorName);
+                    doc.setUpdatedBySubject(editor);
+                    doc.setUpdatedByName(editorName);
+                    doc.setCollaboratorSubjects(collaborators.isEmpty() ? null : collaborators);
+                },
+                EventAttempt.none());
         return documents
                 .findByWorkspaceIdAndConnectionIdAndDocumentId(workspace.getId(), connection.getId(), documentId)
                 .orElseThrow();

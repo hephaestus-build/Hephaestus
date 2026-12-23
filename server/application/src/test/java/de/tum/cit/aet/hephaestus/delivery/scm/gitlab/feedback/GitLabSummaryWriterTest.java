@@ -183,7 +183,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
         CopyUpdateReceipt outcome = channel.updateSummary(
                 target, new SummaryHandle("gid://gitlab/Note/1", null), ScmFeedbackFixtures.summary("body", "marker"));
 
-        assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.TRANSIENT);
+        assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.LIMITED);
     }
 
     @Test

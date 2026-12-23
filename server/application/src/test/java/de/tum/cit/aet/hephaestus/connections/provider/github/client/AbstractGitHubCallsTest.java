@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
@@ -31,7 +30,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /** The real client and token service over a GitHub that answers from a list and remembers who asked. */
@@ -54,28 +52,24 @@ abstract class AbstractGitHubCallsTest extends BaseUnitTest {
     int failedMints;
     HttpStatus mintStatus = HttpStatus.CREATED;
     boolean mintAnswers = true;
-    GitHubCalls calls;
+    GitHubClient calls;
 
     @BeforeEach
     void startGitHub() throws Exception {
         var limits = new GitHubLimits(new ProviderLimits(clock), metrics, clock);
         var tokens = new GitHubAppTokenService(GitHubAppCallsFixture.over(
-                WebClient.builder()
-                        .exchangeFunction(request -> mintAnswers ? Mono.fromSupplier(this::mint) : Mono.never()),
+                (request, _) -> mintAnswers ? Mono.fromSupplier(this::mint) : Mono.never(),
                 new GitHubAppKey(new GitHubProperties(new GitHubProperties.App(7, null, pem(), null, null, null))),
                 limits));
         calls = GitHubCallsFixture.over(
-                WebClient.builder()
-                        .exchangeFunction(request -> Mono.fromSupplier(() -> {
-                            String authorization = Objects.requireNonNullElse(
-                                    request.headers().getFirst(HttpHeaders.AUTHORIZATION), "");
-                            assertThat(authorization).startsWith("Bearer ");
-                            asked.add(authorization.substring("Bearer ".length()));
-                            addresses.add(request.url().toString());
-                            return answers.isEmpty()
-                                    ? answer(HttpStatus.OK, "{}").build()
-                                    : answers.remove();
-                        })),
+                (request, _) -> Mono.fromSupplier(() -> {
+                    String authorization =
+                            Objects.requireNonNullElse(request.headers().getFirst(HttpHeaders.AUTHORIZATION), "");
+                    assertThat(authorization).startsWith("Bearer ");
+                    asked.add(authorization.substring("Bearer ".length()));
+                    addresses.add(request.url().toString());
+                    return answers.isEmpty() ? answer(HttpStatus.OK, "{}").build() : answers.remove();
+                }),
                 new GitHubCredentials(connections, tokens, problems),
                 GitHubCallsFixture.NO_MODEL,
                 limits);

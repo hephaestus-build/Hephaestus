@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.ArrayList;
@@ -424,7 +424,7 @@ class GitLabTokenCheckTest extends BaseUnitTest {
     @CsvSource({"true, 1", "false, 0"})
     void shouldCheckTokensOnlyWhileGitLabIsOnForTheServer(boolean enabled, int checks) {
         new ApplicationContextRunner()
-                .withBean(GitLabCalls.class, () -> mock(GitLabCalls.class))
+                .withBean(GitLabClient.class, () -> mock(GitLabClient.class))
                 .withUserConfiguration(GitLabTokenCheck.class, GitLabTokenValidationService.class)
                 .withBean(ConfiguredGitLabInstance.class, () -> mock(ConfiguredGitLabInstance.class))
                 .withPropertyValues("hephaestus.integration.gitlab.enabled=" + enabled)

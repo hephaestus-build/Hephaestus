@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
@@ -50,7 +49,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
@@ -95,15 +93,11 @@ class ProviderWaitRetryTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheEventWhenTheProviderDoesNotAnswerInTime() {
-        var client = HttpGraphQlClient.builder(WebClient.builder()
-                        .baseUrl("https://gitlab.example.com/api/graphql")
-                        .exchangeFunction(request -> Mono.never())
-                        .build())
-                .build();
+        var client = GitLabCallsFixture.answeredBy(1L, "https://gitlab.example.com", "token", request -> Mono.never())
+                .ofWorkspace(1L)
+                .graphQl(Duration.ofMillis(50), GitLabCallsFixture.NO_DOCUMENTS);
 
-        handler.handleFailure(
-                atTheBudget(),
-                failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"), Duration.ofMillis(50))));
+        handler.handleFailure(atTheBudget(), failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"))));
 
         assertRetriedWithoutCounting();
     }
@@ -212,17 +206,16 @@ class ProviderWaitRetryTest extends BaseUnitTest {
     }
 
     private static Throwable longRateLimit() {
-        var throttle = new ProviderGraphQlThrottle(Clock.systemUTC(), () -> {});
-        var client = HttpGraphQlClient.builder(WebClient.builder()
-                        .baseUrl("https://gitlab.example.com/api/graphql")
-                        .filter(throttle.capture("caller"))
-                        .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+        var client = GitLabCallsFixture.answeredBy(
+                        1L,
+                        "https://gitlab.example.com",
+                        "token",
+                        request -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
                                 .header(HttpHeaders.RETRY_AFTER, "2400")
                                 .build()))
-                        .build())
-                .interceptor(throttle)
-                .build();
-        return failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"), Duration.ofSeconds(5)));
+                .ofWorkspace(1L)
+                .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS);
+        return failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }")));
     }
 
     private static Throwable failureOf(Runnable call) {

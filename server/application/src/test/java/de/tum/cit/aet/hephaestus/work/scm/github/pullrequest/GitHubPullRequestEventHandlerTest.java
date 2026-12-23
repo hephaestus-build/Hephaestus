@@ -8,9 +8,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
@@ -38,9 +37,6 @@ class GitHubPullRequestEventHandlerTest extends BaseUnitTest {
     private GitHubPullRequestSyncService syncService;
 
     @Mock
-    private EventPayloadDeserializer deserializer;
-
-    @Mock
     private TransactionTemplate transactionTemplate;
 
     @Test
@@ -53,10 +49,6 @@ class GitHubPullRequestEventHandlerTest extends BaseUnitTest {
                         new ClassPathResource("github/pull_request.review_requested.json").getInputStream(),
                         GitHubPullRequestEventDTO.class);
         ZonedDateTime storedAt = ZonedDateTime.parse("2025-11-01T23:31:41Z");
-        ProviderEvent msg = mock(ProviderEvent.class);
-        when(msg.subject()).thenReturn("github.HephaestusTest.demo-repository.pull_request");
-        when(msg.receivedAt()).thenReturn(storedAt.toInstant());
-        when(deserializer.deserialize(msg, GitHubPullRequestEventDTO.class)).thenReturn(event);
         when(contextFactory.forWebhookEvent(event))
                 .thenReturn(Optional.of(ProcessingContext.forWebhook(
                         1L, new Repository(), "review_requested", IdentityProviderType.GITHUB)));
@@ -65,8 +57,8 @@ class GitHubPullRequestEventHandlerTest extends BaseUnitTest {
                         .<TransactionCallback<?>>getArgument(0)
                         .doInTransaction(mock(TransactionStatus.class)));
 
-        new GitHubPullRequestEventHandler(contextFactory, prProcessor, syncService, deserializer, transactionTemplate)
-                .onMessage(msg);
+        new GitHubPullRequestEventHandler(contextFactory, prProcessor, syncService, transactionTemplate)
+                .handle(event, TestEventAttempt.receivedAt(storedAt.toInstant()));
 
         verify(prProcessor)
                 .process(

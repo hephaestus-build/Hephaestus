@@ -433,6 +433,29 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         verify(publisher, never()).receive(any(), any(), any(), any());
     }
 
+    /** The body of a click in Slack is a form, no handler of the queue reads it, and Slack wants 200. */
+    @Test
+    void shouldReceiveTheContentThatTheAdapterReadAndGiveTheAnswerThatTheProviderNeeds() {
+        String subject = "slack.T1.workspace.block_actions";
+        byte[] content = "{\"action\":\"withdraw\"}".getBytes(StandardCharsets.UTF_8);
+        var event = new VerifiedEvent(subject, null, false, true, Map.of());
+        var pipeline = pipeline(List.of(stubVerifier(
+                IntegrationKind.SLACK,
+                new VerificationResult.Verified(() -> "click", payload -> event, content, true))));
+        byte[] form = "payload=x".getBytes(StandardCharsets.UTF_8);
+
+        when(publisher.receive(IntegrationKind.SLACK, event, "click", content))
+                .thenReturn(new Unread("block_actions"), new Stored(1));
+
+        var unread = handle(pipeline, IntegrationKind.SLACK, form, headers());
+        var received = handle(pipeline, IntegrationKind.SLACK, form, headers());
+
+        for (var answer : List.of(unread, received)) {
+            assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(answer.getBody()).isNull();
+        }
+    }
+
     @Test
     void duplicateVerifierRejected() {
         assertThatThrownBy(() -> pipeline(List.of(
@@ -440,6 +463,25 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                         stubVerifier(IntegrationKind.GITHUB, verified("s", "d")))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Duplicate WebhookSignatureVerifier");
+    }
+
+    @Test
+    void shouldNotStartWhenTheInboxCannotReadTheEventsOfAProviderThatDelivers() {
+        when(publisher.supports(any())).thenAnswer(call -> call.getArgument(0) == IntegrationKind.SLACK);
+        List<WebhookSignatureVerifier> verifiers = Stream.of(
+                        IntegrationKind.OUTLINE, IntegrationKind.SLACK, IntegrationKind.GITHUB)
+                .map(kind -> stubVerifier(kind, verified("s", "d")))
+                .toList();
+
+        assertThatThrownBy(() -> new WebhookIngestPipeline(
+                        verifiers,
+                        publisher,
+                        objectMapper,
+                        WebhookInFlightBudget.forHeap(Runtime.getRuntime().maxMemory()),
+                        new SimpleMeterRegistry()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContainingAll("SubjectParser", "GITHUB", "OUTLINE")
+                .hasMessageNotContaining("SLACK");
     }
 
     /** A delivery at the provider's general address. */
@@ -456,6 +498,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     private WebhookIngestPipeline pipeline(
             List<WebhookSignatureVerifier> verifiers, WebhookInFlightBudget budget, MeterRegistry meters) {
         lenient().when(publisher.receive(any(), any(), any(), any())).thenReturn(new Stored(1));
+        lenient().when(publisher.supports(any())).thenReturn(true);
         return new WebhookIngestPipeline(verifiers, publisher, objectMapper, budget, meters);
     }
 

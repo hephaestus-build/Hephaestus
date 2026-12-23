@@ -7,9 +7,9 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.agentruns.LlmProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository;
+import de.tum.cit.aet.hephaestus.platform.http.BlockedAddressException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.ConnectException;
-import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -61,7 +61,7 @@ class LlmProxyWebClientConfigTest extends BaseUnitTest {
             Throwable root = NestedExceptionUtils.getMostSpecificCause(thrown);
             assertThat(root)
                     .as("guard must reject at DNS resolution, not surface a plain connect failure")
-                    .isInstanceOf(UnknownHostException.class)
+                    .isInstanceOf(BlockedAddressException.class)
                     .isNotInstanceOf(ConnectException.class);
             assertThat(root.getMessage()).contains("SSRF guard");
         } finally {

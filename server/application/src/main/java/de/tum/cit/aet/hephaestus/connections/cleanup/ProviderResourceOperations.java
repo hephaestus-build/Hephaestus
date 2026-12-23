@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import jakarta.persistence.EntityManager;
@@ -47,13 +47,16 @@ public class ProviderResourceOperations {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void coordinate(List<Resource> resources) {
+    public void coordinate(List<ProviderResource> resources) {
         lockIdentities(resources);
     }
 
-    void lockIdentities(List<Resource> resources) {
-        for (String identity :
-                resources.stream().map(Resource::identity).distinct().sorted().toList()) {
+    void lockIdentities(List<ProviderResource> resources) {
+        for (String identity : resources.stream()
+                .map(ProviderResource::identity)
+                .distinct()
+                .sorted()
+                .toList()) {
             // A hash collision adds serialization; the full identity hash still decides equality in the table.
             operations.lockIdentity(identity);
         }
@@ -61,7 +64,7 @@ public class ProviderResourceOperations {
 
     /** Whether a removal or a registration of one of these is not finished. The caller holds their identity locks. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean isPending(Collection<Resource> resources) {
+    public boolean isPending(Collection<ProviderResource> resources) {
         return resources.stream()
                 .anyMatch(resource ->
                         operations.findByIdentityHash(resource.identity()).isPresent());
@@ -78,8 +81,8 @@ public class ProviderResourceOperations {
      * this transaction before it sends the creation request.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public UUID register(RequestingConnection connection, Resource registration) {
-        if (registration.type() != ProviderResourceAdapter.ResourceType.REGISTRATION) {
+    public UUID register(RequestingConnection connection, ProviderResource registration) {
+        if (registration.type() != ProviderResource.ResourceType.REGISTRATION) {
             throw new IllegalArgumentException("A registration requires an ownership marker");
         }
         ProviderResourceOperation operation =
@@ -91,7 +94,7 @@ public class ProviderResourceOperations {
 
     /** What the registrations name, whichever connection requested them. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Resource> resourcesOf(Collection<UUID> registrations) {
+    public List<ProviderResource> resourcesOf(Collection<UUID> registrations) {
         return operations.findAllById(registrations).stream()
                 .map(ProviderResourceOperation::resource)
                 .toList();
@@ -102,14 +105,25 @@ public class ProviderResourceOperations {
      * waits for the identity locks reads the state of each operation as it is after the wait.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Resource> resourcesOf(long workspaceId, long connectionId) {
+    public List<ProviderResource> resourcesOf(long workspaceId, long connectionId) {
         return references.readResources(workspaceId, connectionId);
     }
 
+    /**
+     * A registration as its connection requested it.
+     *
+     * @param waitsForResult whether nothing has read its result yet, not even discovery
+     */
+    public record Registration(ProviderResource resource, RequestingConnection requestedBy, boolean waitsForResult) {}
+
     /** The registration as this connection requested it, or empty when it did not or when it was closed. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ProviderResourceOperationOwner> registration(long workspaceId, long connectionId, UUID id) {
-        return requestedBy(workspaceId, connectionId, id);
+    public Optional<Registration> registration(long workspaceId, long connectionId, UUID id) {
+        return requestedBy(workspaceId, connectionId, id)
+                .map(reference -> new Registration(
+                        reference.getOperation().resource(),
+                        reference.requestedBy(),
+                        reference.getOperation().getState() == ProviderResourceOperationState.REGISTERING));
     }
 
     private Optional<ProviderResourceOperationOwner> requestedBy(long workspaceId, long connectionId, UUID id) {
@@ -153,8 +167,8 @@ public class ProviderResourceOperations {
                 .map(ProviderResourceOperationOwner::getOperation)
                 .toList();
         if (pending.stream()
-                .anyMatch(operation -> operation.getState() == ProviderResourceOperation.State.CHECKING
-                        || operation.getState() == ProviderResourceOperation.State.DISPATCHING)) {
+                .anyMatch(operation -> operation.getState() == ProviderResourceOperationState.CHECKING
+                        || operation.getState() == ProviderResourceOperationState.DISPATCHING)) {
             // Keep the credential publication unfinished until the previous provider outcome is recorded.
             throw new TransientDataAccessResourceException("The provider operation is still in progress");
         }
@@ -163,7 +177,7 @@ public class ProviderResourceOperations {
                 .forEach(operation -> events.publishEvent(new ProviderResourceCleanupRequested(operation.getId())));
     }
 
-    public Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {
+    Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {
         return adapters.stream().filter(adapter -> adapter.kind() == kind).findFirst();
     }
 
@@ -180,8 +194,10 @@ public class ProviderResourceOperations {
     }
 
     @Transactional(readOnly = true)
-    public List<ProviderResourceOperation> forConnection(long workspaceId, long connectionId) {
-        return ofConnection(workspaceId, connectionId);
+    public List<UUID> idsOf(long workspaceId, long connectionId) {
+        return ofConnection(workspaceId, connectionId).stream()
+                .map(ProviderResourceOperation::getId)
+                .toList();
     }
 
     private List<ProviderResourceOperation> ofConnection(long workspaceId, long connectionId) {

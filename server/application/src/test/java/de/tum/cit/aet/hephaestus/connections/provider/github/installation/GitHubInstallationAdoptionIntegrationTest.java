@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
@@ -135,8 +135,8 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldRecordANewInstallationWithoutCreatingAWorkspace() {
-        installationCreated(InstallationListener.AccountType.USER);
-        installationCreated(InstallationListener.AccountType.USER);
+        installationCreated(WorkspaceSetup.AccountType.USER);
+        installationCreated(WorkspaceSetup.AccountType.USER);
 
         assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
         assertThat(workspaces.findByAccountLoginIgnoreCase(login)).isEmpty();
@@ -144,14 +144,14 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(request.getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
         assertThat(request.getAccountId()).isEqualTo(accountId);
         assertThat(request.getAccountLogin()).isEqualTo(login);
-        assertThat(request.getAccountType()).isEqualTo(InstallationListener.AccountType.USER);
+        assertThat(request.getAccountType()).isEqualTo(WorkspaceSetup.AccountType.USER);
         assertThat(request.getDecidedByAccountId()).isNull();
     }
 
     /** The organization filter holds back the sync, not the admin's decision. */
     @Test
     void shouldLetTheInstanceAdminDecideOnAnInstallationThatTheOrganizationFilterExcludes() {
-        installations.recordFiltered(installationId, accountId, login, InstallationListener.AccountType.ORGANIZATION);
+        installations.recordFiltered(installationId, accountId, login, WorkspaceSetup.AccountType.ORGANIZATION);
 
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
     }
@@ -162,7 +162,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         connections.save(
                 new Connection(existing.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null)));
 
-        installations.recordFiltered(installationId, accountId, login, InstallationListener.AccountType.ORGANIZATION);
+        installations.recordFiltered(installationId, accountId, login, WorkspaceSetup.AccountType.ORGANIZATION);
 
         assertThat(requests.findById(installationId)).isEmpty();
     }
@@ -170,7 +170,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     /** No attempt is open, so only the policy holds the installation back. */
     @Test
     void shouldLeaveTheDecisionToTheInstanceAdminWhenTheScheduledPassRuns() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
 
         ScheduledLocks.free(jdbc, GitHubPendingInstallationJob.class, "decidePending");
         pendingInstallations.decidePending();
@@ -185,7 +185,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         connections.save(
                 new Connection(existing.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null)));
 
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
 
         assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaces::findById))
                 .map(Workspace::getId)
@@ -204,7 +204,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 .getId());
         workspaces.saveAndFlush(organizations);
 
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
 
         assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaces::findById))
                 .map(Workspace::getId)
@@ -219,7 +219,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         createWorkspace("shared-c-" + accountId, "Shared C", login, AccountType.ORG, persistUser("c-" + accountId));
         createWorkspace("shared-d-" + accountId, "Shared D", login, AccountType.ORG, persistUser("d-" + accountId));
 
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
 
         assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
@@ -227,7 +227,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldRefuseToAdoptAnInstallationThatGitHubNoLongerHas() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
         doThrow(new InstallationNotFoundException(installationId))
                 .when(appTokens)
@@ -240,7 +240,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldRefuseToAdoptASuspendedInstallation() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
         doReturn(new AppInstallation(
                         installationId,
@@ -258,7 +258,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldRefuseToAdoptAnInstallationThatMovedToAnotherAccount() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
         doReturn(new AppInstallation(
                         installationId,
@@ -276,7 +276,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldCreateTheWorkspaceWithTheAdoptingAdminAsOwnerAndAuditIt() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
         givenGitHubConfirms("Organization");
 
@@ -306,7 +306,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldAdoptNothingWhenTheAdminLosesTheInstanceRoleWhileGitHubAnswers() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Former admin");
         givenGitHubConfirms("Organization");
         doAnswer(asked -> {
@@ -326,7 +326,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldNeverLetAReplayedInstallationEventReplaceAnAdoptedWorkspace() {
-        installationCreated(InstallationListener.AccountType.USER);
+        installationCreated(WorkspaceSetup.AccountType.USER);
         Account admin = persistInstanceAdmin("Adopting admin");
         givenGitHubConfirms("User");
         adopt(admin, HttpStatus.OK);
@@ -335,7 +335,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 .flatMap(workspaces::findById)
                 .orElseThrow();
 
-        installationCreated(InstallationListener.AccountType.USER);
+        installationCreated(WorkspaceSetup.AccountType.USER);
 
         assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaces::findById))
                 .map(Workspace::getId)
@@ -350,7 +350,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(request().getAccountLogin()).isNull();
         assertThat(request().getAccountId()).isNull();
 
-        installationCreated(InstallationListener.AccountType.USER);
+        installationCreated(WorkspaceSetup.AccountType.USER);
 
         assertThat(installationConnections
                         .findWorkspaceId(installationId)
@@ -362,7 +362,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldFindNoInstallationToAdoptAfterItsUninstall() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Late admin");
         givenGitHubConfirms("Organization");
 
@@ -375,7 +375,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldCloseTheAdoptedWorkspaceWhenItsInstallationIsUninstalled() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
         givenGitHubConfirms("Organization");
         adopt(admin, HttpStatus.OK);
@@ -395,7 +395,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldTellTheInstallerOfADeclinedInstallationThatItWasDeclined() {
-        installationCreated(InstallationListener.AccountType.USER);
+        installationCreated(WorkspaceSetup.AccountType.USER);
         Account admin = persistInstanceAdmin("Deciding admin");
         client.post()
                 .uri("/admin/github-installations/{id}/decline", installationId)
@@ -414,7 +414,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldNameTheWorkspaceOnlyToItsMembers() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
         givenGitHubConfirms("Organization");
         adopt(admin, HttpStatus.OK);
@@ -440,7 +440,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldAuditADeclineAndStillAllowAnAdoptionLater() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Deciding admin");
 
         client.post()
@@ -465,7 +465,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldRefuseTheAdminEndpointsToAnyoneButAnInstanceAdmin() {
-        installationCreated(InstallationListener.AccountType.ORGANIZATION);
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
         Account member = persistAccount("Member");
 
         for (String action : List.of("adopt", "decline")) {
@@ -544,7 +544,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldEraseAPersonsUnadoptedInstallationAndKeepTheDecidersDecision() {
-        installationCreated(InstallationListener.AccountType.USER);
+        installationCreated(WorkspaceSetup.AccountType.USER);
         Account admin = persistInstanceAdmin("Deciding admin");
         client.post()
                 .uri("/admin/github-installations/{id}/decline", installationId)
@@ -583,9 +583,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 .doesNotContain(installationId);
     }
 
-    private void installationCreated(InstallationListener.AccountType type) {
+    private void installationCreated(WorkspaceSetup.AccountType type) {
         binding.report(
-                new InstallationListener.InstallationData(installationId, accountId, login, type, null, List.of()),
+                new WorkspaceSetup.InstallationData(installationId, accountId, login, type, null, List.of()),
                 RepositorySelection.SELECTED);
     }
 

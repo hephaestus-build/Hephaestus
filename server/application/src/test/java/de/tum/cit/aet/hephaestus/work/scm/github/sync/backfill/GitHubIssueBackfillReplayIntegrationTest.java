@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -130,7 +133,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         when(repair.findRepository(target)).thenReturn(Optional.of(savedRepository));
         var requests = new AtomicInteger();
         var client = ScriptedGitHub.answering(
-                gitHub.ofToken("test").graphQl(Duration.ofSeconds(30)),
+                GitHubCallsFixture.ofToken(gitHub, "test").graphQl(Duration.ofSeconds(30)),
                 request -> Mono.fromSupplier(() -> {
                     boolean issuePage = requests.getAndIncrement() == 0;
                     if (issuePage && writeDuringRequest) {
@@ -154,7 +157,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                             .body(body)
                             .build();
                 }));
-        when(clients.forScope(workspace.getId())).thenReturn(client);
+        when(clients.forScope(eq(workspace.getId()), any())).thenReturn(client);
 
         assertThat(service().backfillRepository(target, 1, BackfillPageObserver.NOOP))
                 .isTrue();

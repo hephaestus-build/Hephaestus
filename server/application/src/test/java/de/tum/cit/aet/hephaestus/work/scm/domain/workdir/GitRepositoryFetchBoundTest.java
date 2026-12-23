@@ -139,7 +139,7 @@ class GitRepositoryFetchBoundTest extends BaseUnitTest {
         assertThat(holding.await(5, TimeUnit.SECONDS)).isTrue();
 
         assertThatThrownBy(() -> git.ensureRepository(KEY, source.toUri().toString(), null))
-                .isInstanceOf(GitRepositoryManager.RepositoryFetchException.class);
+                .isInstanceOf(RepositoryFetchException.class);
         assertThat(stopped("mirror_busy")).isOne();
 
         release.countDown();

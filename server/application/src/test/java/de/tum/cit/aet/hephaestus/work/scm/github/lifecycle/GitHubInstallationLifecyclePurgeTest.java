@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,11 +14,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent.Deactivated;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent.RemovedAtProvider;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent.SuspensionReported;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.OrganizationWorkspace;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.OrganizationWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -36,8 +34,6 @@ import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
 class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
@@ -105,41 +101,13 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPauseTheWorkspaceUntilGitHubEndsTheSuspension() {
-        Workspace workspace = workspace(11L, "acme");
-        locked(workspace);
-
-        listener.onSuspensionReported(suspension(IntegrationKind.GITHUB, true));
-        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-
-        listener.onSuspensionReported(suspension(IntegrationKind.GITHUB, false));
-        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-    }
-
-    @Test
-    void shouldPauseOnceWhenGitHubReportsTheSameSuspensionTwice() {
-        Workspace workspace = workspace(11L, "acme");
-        locked(workspace);
-        listener.onSuspensionReported(suspension(IntegrationKind.GITHUB, true));
-        var paused = workspace.getSuspendedByProviderAt();
-
-        listener.onSuspensionReported(suspension(IntegrationKind.GITHUB, true));
-
-        assertThat(workspace.getSuspendedByProviderAt()).isNotNull().isEqualTo(paused);
-        verify(workspaceRepository, times(1)).save(workspace);
-    }
-
-    /** The first event is GitHub's report, the second the end of the connection. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepAnAdminsPauseWhenGitHubsPauseEnds(boolean reported) {
+    void shouldKeepAnAdminsPauseWhenTheConnectionEnds() {
         Workspace workspace = workspace(11L, "acme");
         workspace.suspend();
         workspace.suspendByProvider();
         locked(workspace);
 
-        if (reported) listener.onSuspensionReported(suspension(IntegrationKind.GITHUB, false));
-        else listener.onDeactivated(new Deactivated(1L, 11L, IntegrationKind.GITHUB));
+        listener.onDeactivated(new Deactivated(1L, 11L, IntegrationKind.GITHUB));
 
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
         assertThat(workspace.getSuspendedByAdminAt()).isNotNull();
@@ -150,13 +118,8 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     void shouldLeaveTheWorkspaceUnchangedWhenTheEventIsAboutAnotherProvider() {
         listener.onRemovedAtProvider(new RemovedAtProvider(1L, 11L, IntegrationKind.SLACK));
         listener.onDeactivated(new Deactivated(1L, 11L, IntegrationKind.GITLAB));
-        listener.onSuspensionReported(suspension(IntegrationKind.GITLAB, true));
 
         verifyNoInteractions(workspaceRepository);
-    }
-
-    private static SuspensionReported suspension(IntegrationKind kind, boolean suspended) {
-        return new SuspensionReported(1L, 11L, kind, suspended);
     }
 
     @Test

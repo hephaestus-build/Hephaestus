@@ -72,9 +72,9 @@ de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryOriginNotSupportedExcepti
 de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryProviderNotConnectedException.java GITHUB x1 | The message names the providers that can hold a repository.
 de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryProviderNotConnectedException.java GITLAB x1 | The message names the providers that can hold a repository.
 de/tum/cit/aet/hephaestus/work/scm/workspace/ScmWorkspaceController.java GITLAB x32 | The controller has routes for the project selection that only GitLab offers.
-de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITHUB x12 | GitHub and GitLab create a workspace in different ways.
-de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITLAB x31 | GitHub and GitLab create a workspace in different ways.
-de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB x15 | GitHub and GitLab monitor repositories in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITHUB x9 | GitHub and GitLab create a workspace in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITLAB x30 | GitHub and GitLab create a workspace in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB x14 | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITLAB x10 | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/RepositoryRemovalRecoveryAdapter.java GITLAB x3 | Only the removal of a GitLab project stores a stop that a retry reads.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceOrganizationMembershipAdapter.java GITLAB x2 | Only the grants of a GitLab group are compared with the connection.

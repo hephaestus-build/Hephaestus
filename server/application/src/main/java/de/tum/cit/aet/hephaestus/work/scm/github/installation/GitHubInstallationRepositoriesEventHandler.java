@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.RepositorySnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
@@ -16,7 +17,6 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub installation_repositories webhook events.
@@ -27,33 +27,31 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @ConditionalOnServerRole
 public class GitHubInstallationRepositoriesEventHandler
-        extends AbstractProviderEventHandler<GitHubInstallationRepositoriesEventDTO> {
+        implements ProviderEventHandler<GitHubInstallationRepositoriesEventDTO> {
+    private static final EventTypeKey KEY = new EventTypeKey(
+            IntegrationKind.GITHUB, "installation." + GitHubEventType.INSTALLATION_REPOSITORIES.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationRepositoriesEventHandler.class);
 
     private final GitHubProvisioningAdapter provisioning;
 
-    GitHubInstallationRepositoriesEventHandler(
-            EventPayloadDeserializer deserializer,
-            GitHubProvisioningAdapter provisioning,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "installation." + GitHubEventType.INSTALLATION_REPOSITORIES.getValue(),
-                GitHubInstallationRepositoriesEventDTO.class,
-                deserializer,
-                transactionTemplate);
+    GitHubInstallationRepositoriesEventHandler(GitHubProvisioningAdapter provisioning) {
         this.provisioning = provisioning;
     }
 
     @Override
-    protected void dispatchEvent(GitHubInstallationRepositoriesEventDTO event, Instant arrivedAt) {
-        handleOnce(() -> handleEvent(event, arrivedAt));
+    public EventTypeKey key() {
+        return KEY;
     }
 
     @Override
-    protected void handleEvent(GitHubInstallationRepositoriesEventDTO event) {
-        handleEvent(event, Instant.EPOCH);
+    public Class<GitHubInstallationRepositoriesEventDTO> payloadType() {
+        return GitHubInstallationRepositoriesEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubInstallationRepositoriesEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event, attempt.stored().receivedAt()));
     }
 
     private void handleEvent(GitHubInstallationRepositoriesEventDTO event, Instant arrivedAt) {
@@ -95,7 +93,7 @@ public class GitHubInstallationRepositoriesEventHandler
                     .map(ref -> new RepositorySnapshot(
                             Objects.requireNonNull(ref.id()), ref.fullName(), ref.name(), ref.isPrivate(), arrivedAt))
                     .toList();
-            provisioning.onRepositoriesAdded(installationId, addedSnapshots);
+            provisioning.addRepositories(installationId, addedSnapshots);
             log.info(
                     "Added repositories to installation: installationId={}, repoCount={}",
                     installationId,

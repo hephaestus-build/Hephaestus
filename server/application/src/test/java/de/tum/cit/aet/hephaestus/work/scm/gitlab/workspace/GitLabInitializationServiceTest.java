@@ -17,8 +17,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -83,9 +81,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
     private SourceConnections sources;
 
-    @Mock
-    private SourceCredentials credentials;
-
     private static final long CONNECTED_PROVIDER_ID = 100L;
 
     private final WorkspaceActorSelector actorSelector = mock(WorkspaceActorSelector.class);
@@ -111,9 +106,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         ReflectionTestUtils.setField(workspace, "id", 1L);
 
         lenient().when(sources.findActive(anyLong())).thenReturn(Optional.of(gitLab(11L, 42L, "https://gitlab.com")));
-        lenient()
-                .when(credentials.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
-                .thenReturn(Optional.of(new BearerToken("glpat-test-token", null)));
+        lenient().when(sources.hasToken(anyLong(), eq(IntegrationKind.GITLAB))).thenReturn(true);
     }
 
     private GitLabInitializationService initService() {
@@ -122,7 +115,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                 groupSyncService,
                 dataSyncTriggerProvider,
                 sources,
-                credentials,
                 new GitLabOrganizationLinkService(
                         workspaces,
                         workspaceLookup,
@@ -169,19 +161,8 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldSkipNullToken() {
-            when(credentials.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
-                    .thenReturn(Optional.empty());
-
-            assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
-
-            verifyNoInteractions(gitLabGroupSyncService);
-        }
-
-        @Test
-        void shouldSkipBlankToken() {
-            when(credentials.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
-                    .thenReturn(Optional.of(new BearerToken("   ", null)));
+        void shouldSkipWhenTheConnectionHasNoToken() {
+            when(sources.hasToken(anyLong(), eq(IntegrationKind.GITLAB))).thenReturn(false);
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 

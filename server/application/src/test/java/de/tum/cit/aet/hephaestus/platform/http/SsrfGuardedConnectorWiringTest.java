@@ -35,12 +35,12 @@ class SsrfGuardedConnectorWiringTest extends BaseUnitTest {
                 .bodyToMono(String.class)
                 .block(BLOCK));
 
-        // The guard fires at RESOLUTION, before any socket is opened: UnknownHostException with our message.
+        // The guard fires at RESOLUTION, before any socket is opened: an unknown host with our cause.
         assertThat(thrown).isNotNull();
         Throwable root = NestedExceptionUtils.getMostSpecificCause(thrown);
         assertThat(root)
                 .as("guard must reject at DNS resolution, not surface a plain connect failure")
-                .isInstanceOf(UnknownHostException.class)
+                .isInstanceOf(BlockedAddressException.class)
                 .isNotInstanceOf(ConnectException.class);
         assertThat(root.getMessage())
                 .as("failure must identify the SSRF guard, distinguishing it from 'nothing listening'")
@@ -64,7 +64,7 @@ class SsrfGuardedConnectorWiringTest extends BaseUnitTest {
         assertThat(thrown).isNotNull();
 
         Throwable root = NestedExceptionUtils.getMostSpecificCause(thrown);
-        assertThat(root).isNotInstanceOf(UnknownHostException.class);
+        assertThat(root).isNotInstanceOfAny(UnknownHostException.class, BlockedAddressException.class);
         assertThat(String.valueOf(root.getMessage())).doesNotContain("SSRF guard");
     }
 }

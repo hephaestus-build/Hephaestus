@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -89,13 +89,9 @@ public class SlackIngestService {
      * open, then one short write that checks the gates again and holds the channel, because consent can change
      * while Slack answers. Slack is asked only for a message that passes the gates.
      */
-    public void ingestChannelMessage(
-            String teamId,
-            String channelId,
-            String ts,
-            @Nullable String threadTs,
-            @Nullable String authorSlackUserId,
-            @Nullable String text) {
+    public void ingestChannelMessage(String teamId, String channelId, ChannelMessage message, EventAttempt attempt) {
+        String ts = message.ts();
+        String authorSlackUserId = message.authorSlackUserId();
         if (!conversationIngestEnabled) {
             return;
         }
@@ -118,18 +114,19 @@ public class SlackIngestService {
         }
         String name = authorName;
         transactionTemplate.executeWithoutResult(
-                status -> store(workspaceId, teamId, channelId, ts, threadTs, authorSlackUserId, name, text));
+                status -> store(workspaceId, teamId, channelId, message, name, attempt));
     }
 
     private void store(
             long workspaceId,
             String teamId,
             String channelId,
-            String ts,
-            @Nullable String threadTs,
-            @Nullable String authorSlackUserId,
+            ChannelMessage message,
             @Nullable String authorName,
-            @Nullable String text) {
+            EventAttempt attempt) {
+        String ts = message.ts();
+        String threadTs = message.threadTs();
+        String authorSlackUserId = message.authorSlackUserId();
         if (!stillAdmitted(workspaceId, teamId, channelId, ts, authorSlackUserId)) return;
         Long authorAccountId = null;
         if (authorSlackUserId != null && !authorSlackUserId.isBlank()) {
@@ -149,10 +146,10 @@ public class SlackIngestService {
                         .holdForWrite(workspaceId, channelId)
                         .isEmpty()
                 || !stillAdmitted(workspaceId, teamId, channelId, ts, authorSlackUserId)) return;
-        if (!DeliveryInbox.current().claim("slack.message.ingest")) return;
+        if (!attempt.claim("slack.message.ingest")) return;
 
         int inserted = messageRepository.insertIfAbsent(
-                workspaceId, teamId, channelId, ts, threadTs, authorSlackUserId, authorAccountId, text);
+                workspaceId, teamId, channelId, ts, threadTs, authorSlackUserId, authorAccountId, message.text());
         if (inserted > 0) {
             // thread_ts := the reply's parent, or the message's own ts for a thread root.
             String aggregateThreadTs = (threadTs == null || threadTs.isBlank()) ? ts : threadTs;
@@ -222,7 +219,7 @@ public class SlackIngestService {
      * {@code previous_message.ts}) — NOT the tombstone event's own {@code ts}.
      */
     @Transactional
-    public void tombstoneMessage(String teamId, String channelId, String deletedTs) {
+    public void tombstoneMessage(String teamId, String channelId, String deletedTs, EventAttempt attempt) {
         if (!conversationIngestEnabled || channelId.isEmpty() || deletedTs.isEmpty()) {
             return;
         }
@@ -245,7 +242,7 @@ public class SlackIngestService {
                         .isEmpty()) {
             return;
         }
-        if (DeliveryInbox.current().claim("slack.message.delete")) {
+        if (attempt.claim("slack.message.delete")) {
             messageRepository.tombstone(workspaceId, teamId, channelId, deletedTs, Instant.now());
             logChange(workspaceId, channelId, deletedTs, MessageChange.DELETED);
         }
@@ -275,6 +272,13 @@ public class SlackIngestService {
         DELETED
     }
 
+    /** A message as posted in a channel. {@code threadTs} is null for a message outside a thread. */
+    public record ChannelMessage(
+            String ts,
+            @Nullable String threadTs,
+            @Nullable String authorSlackUserId,
+            @Nullable String text) {}
+
     /** One edit of a message: the message's own fields as edited, and {@code editedTs}, Slack's time of the edit. */
     public record Edit(
             String ts,
@@ -291,7 +295,7 @@ public class SlackIngestService {
      * participant firewall + identity stamp), rather than lost. A no-op when the row is tombstoned (never
      * resurrected) or holds a later edit. Honors the channel-ingest kill switch, like ingest and tombstone.
      */
-    public void editMessage(String teamId, String channelId, Edit edit) {
+    public void editMessage(String teamId, String channelId, Edit edit, EventAttempt attempt) {
         String ts = edit.ts();
         String threadTs = edit.threadTs();
         String authorSlackUserId = edit.authorSlackUserId();
@@ -318,7 +322,7 @@ public class SlackIngestService {
             boolean present =
                     messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channelId, ts);
             if (present
-                    && DeliveryInbox.current().claim(step)
+                    && attempt.claim(step)
                     && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0) {
                 logChange(workspaceId, channelId, ts, MessageChange.EDITED);
             }
@@ -329,13 +333,12 @@ public class SlackIngestService {
         }
         // Edit raced ahead of a NAK-redelivered base insert. The full ingest asks Slack for the author's name with no
         // transaction open, then writes.
-        ingestChannelMessage(teamId, channelId, ts, threadTs, authorSlackUserId, text);
+        ingestChannelMessage(teamId, channelId, new ChannelMessage(ts, threadTs, authorSlackUserId, text), attempt);
         // Stamp edited_at (insertIfAbsent does not): a row born from message_changed genuinely is an edited message,
         // so the projector's `edited` flag reads true. Idempotent second write on the now-present row.
         transactionTemplate.executeWithoutResult(status -> {
             // A base insert that won the race stored the old words, which this edit replaces.
-            if (DeliveryInbox.current().claim(step)
-                    && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0)
+            if (attempt.claim(step) && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0)
                 logChange(workspaceId, channelId, ts, MessageChange.EDITED);
         });
     }
@@ -345,11 +348,17 @@ public class SlackIngestService {
      * unlike {@link #editMessage}, it never ingests, so it may run on history below the watermark.
      */
     @Transactional
-    public void refreshEdit(long workspaceId, String channelId, String ts, String text, @Nullable String editedTs) {
+    public void refreshEdit(
+            long workspaceId,
+            String channelId,
+            String ts,
+            String text,
+            @Nullable String editedTs,
+            EventAttempt attempt) {
         Instant editedAt = instantOf(editedTs);
         if (conversationIngestEnabled
                 && editedAt != null
-                && DeliveryInbox.current().claim("slack.message.refresh")
+                && attempt.claim("slack.message.refresh")
                 && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0) {
             logChange(workspaceId, channelId, ts, MessageChange.EDITED);
         }
@@ -365,8 +374,8 @@ public class SlackIngestService {
      * consent and deletes the channel's content now, rather than waiting for the retention sweep.
      */
     @Transactional
-    public void eraseChannel(long workspaceId, String channelId, Instant erasedAt) {
-        if (!DeliveryInbox.current().claim("slack.channel.erase")) return;
+    public void eraseChannel(long workspaceId, String channelId, Instant erasedAt, EventAttempt attempt) {
+        if (!attempt.claim("slack.channel.erase")) return;
         channelErasure.erase(workspaceId, channelId, erasedAt);
     }
 }

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecorder;
@@ -25,7 +25,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Handles GitHub {@code check_suite} webhook events. */
 @Component
-public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<GitHubCheckSuiteEventDTO> {
+public class GitHubCheckSuiteEventHandler implements ProviderEventHandler<GitHubCheckSuiteEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.CHECK_SUITE.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubCheckSuiteEventHandler.class);
 
@@ -36,7 +38,7 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
     private final GitHubCommitCheckRuns checkRuns;
     private final HeadCheckRunsRecorder checkRunsRecorder;
     private final TransactionTemplate transactionTemplate;
-    private final GitHubInstallationTokens installationTokens;
+    private final GitHubApp ownApp;
 
     GitHubCheckSuiteEventHandler(
             ProcessingContextFactory contextFactory,
@@ -45,15 +47,8 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
             PullRequestRepository pullRequestRepository,
             GitHubCommitCheckRuns checkRuns,
             HeadCheckRunsRecorder checkRunsRecorder,
-            GitHubInstallationTokens installationTokens,
-            EventPayloadDeserializer deserializer,
+            GitHubApp ownApp,
             TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.CHECK_SUITE.getValue(),
-                GitHubCheckSuiteEventDTO.class,
-                deserializer,
-                transactionTemplate);
         this.contextFactory = contextFactory;
         this.headCheckProcessor = headCheckProcessor;
         this.syncService = syncService;
@@ -61,7 +56,17 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
         this.checkRuns = checkRuns;
         this.checkRunsRecorder = checkRunsRecorder;
         this.transactionTemplate = transactionTemplate;
-        this.installationTokens = installationTokens;
+        this.ownApp = ownApp;
+    }
+
+    @Override
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubCheckSuiteEventDTO> payloadType() {
+        return GitHubCheckSuiteEventDTO.class;
     }
 
     /**
@@ -71,13 +76,13 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
      * runs are read once for all of them, and stored in a transaction of their own.
      */
     @Override
-    protected void dispatchEvent(GitHubCheckSuiteEventDTO event) {
-        Observed observed = transactionTemplate.execute(status -> handleEventAndReturnObserved(event));
+    public void handle(GitHubCheckSuiteEventDTO event, EventAttempt attempt) {
+        Observed observed = transactionTemplate.execute(status -> handleEventAndReturnObserved(event, attempt));
         if (observed == null || event.actionType() != GitHubEventAction.CheckSuite.COMPLETED) {
             return;
         }
         for (int number : observed.pullRequestNumbers()) {
-            syncService.refreshPullRequest(observed.context().scopeId(), observed.repository(), number);
+            syncService.refreshPullRequest(observed.context().scopeId(), observed.repository(), number, attempt);
         }
         Long scopeId = observed.context().scopeId();
         if (scopeId != null && !observed.pullRequestNumbers().isEmpty()) {
@@ -85,19 +90,15 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
                     scopeId,
                     observed.repository().getNameWithOwner(),
                     observed.sha(),
-                    runs -> checkRunsRecorder.observe(observed.repository().getId(), runs, observed.context()));
+                    runs -> checkRunsRecorder.observe(
+                            observed.repository().getId(), runs, observed.context(), attempt));
         }
-    }
-
-    @Override
-    protected void handleEvent(GitHubCheckSuiteEventDTO event) {
-        handleEventAndReturnObserved(event);
     }
 
     private record Observed(
             ProcessingContext context, Repository repository, String sha, List<Integer> pullRequestNumbers) {}
 
-    private @Nullable Observed handleEventAndReturnObserved(GitHubCheckSuiteEventDTO event) {
+    private @Nullable Observed handleEventAndReturnObserved(GitHubCheckSuiteEventDTO event, EventAttempt attempt) {
         var suite = event.checkSuite();
         if (suite == null || suite.headSha() == null) {
             log.warn("Received check_suite event with missing data: action={}", event.action());
@@ -106,7 +107,7 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
         // Hephaestus's own check run follows the review; it says nothing about the work.
         var app = suite.app();
         Long appId = app == null ? null : app.id();
-        if (appId != null && appId == installationTokens.appId()) {
+        if (appId != null && appId == ownApp.appId()) {
             log.debug("Skipped check_suite event: reason=ownApp, action={}", event.action());
             return null;
         }
@@ -118,7 +119,7 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
         // A suite that ended neutral, skipped or stale says nothing about the head, but it may be the last to end:
         // the head's runs are read after it all the same.
         CheckState state = GitHubHeadCheckProcessor.fromCheckSuite(suite.status(), suite.conclusion());
-        if (state != null && DeliveryInbox.current().claim("github.check_suite.event"))
+        if (state != null && attempt.claim("github.check_suite.event"))
             headCheckProcessor.observe(suite.headSha(), state, context);
         List<Integer> numbers =
                 pullRequestRepository.findAllByRepository_IdAndHeadRefOid(repository.getId(), suite.headSha()).stream()

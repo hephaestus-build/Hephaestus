@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.ArrayList;
@@ -42,7 +42,7 @@ public class ProviderResourceAdoption {
      * row, and a sync start locks that row before the connection. So every ending locks it first.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void coordinateEnding(long workspaceId, List<Resource> resources) {
+    public void coordinateEnding(long workspaceId, List<ProviderResource> resources) {
         if (workspaces.findStateForUpdate(workspaceId).isEmpty()) {
             throw new EntityNotFoundException("Workspace", workspaceId);
         }
@@ -50,8 +50,8 @@ public class ProviderResourceAdoption {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requireCoordinated(List<Resource> acquired, List<Resource> current) {
-        var coordinated = acquired.stream().map(Resource::identity).collect(Collectors.toSet());
+    public void requireCoordinated(List<ProviderResource> acquired, List<ProviderResource> current) {
+        var coordinated = acquired.stream().map(ProviderResource::identity).collect(Collectors.toSet());
         if (current.stream().anyMatch(resource -> !coordinated.contains(resource.identity())))
             throw new TransientDataAccessResourceException(
                     "The connection's provider identity changed during its update");
@@ -63,7 +63,7 @@ public class ProviderResourceAdoption {
         requireNoRemoval(resources.withLessExact(resources.namedBy(target.kind(), config, credential)));
     }
 
-    private void requireNoRemoval(List<Resource> targets) {
+    private void requireNoRemoval(List<ProviderResource> targets) {
         operations.coordinate(targets);
         // A removal that its connection requested before its resources were captured has no removal row yet.
         boolean uncapturedRemoval =
@@ -94,7 +94,7 @@ public class ProviderResourceAdoption {
      * captured yet. The caller holds their identity locks.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requireAdoptableHooks(Collection<Resource> created) {
+    public void requireAdoptableHooks(Collection<ProviderResource> created) {
         boolean uncapturedRemoval = created.stream()
                 .flatMap(hook -> resources.hookOwners(hook).stream())
                 .filter(owner -> owner.getState() == ConnectionState.DISCONNECTED

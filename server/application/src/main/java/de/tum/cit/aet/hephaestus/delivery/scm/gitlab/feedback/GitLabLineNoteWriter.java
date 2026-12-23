@@ -52,6 +52,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -908,6 +909,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                             copy.copyId(), "Provider correction outcome is unknown"));
                     continue;
                 }
+                if (written.status() == HttpStatus.TOO_MANY_REQUESTS.value()) {
+                    outcomes.add(CopyUpdateReceipt.limited(copy.copyId()));
+                    continue;
+                }
                 JsonNode stored = written.status() == 200 ? written.json() : null;
                 boolean confirmed = stored != null
                         && GitLabDiscussionNotes.ownNote(stored, noteId, type, author)
@@ -920,7 +925,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             } catch (OutboundEgressSuppressedException e) {
                 throw e;
             } catch (RuntimeException e) {
-                outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Existing copy could not be read"));
+                outcomes.add(CopyUpdateReceipt.failed(copy.copyId(), e, "Existing copy could not be read"));
             }
         }
         return List.copyOf(outcomes);

@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -160,22 +157,16 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(first.getId());
         String copy = "fixture/" + unique;
-        var handler = mock(ProviderEventHandler.class);
-        when(handler.key()).thenReturn(new EventTypeKey(kind, "message"));
-        doAnswer(invocation -> {
-                    Long workspaceId =
-                            IntegrationDispatchScope.current().orElseThrow().workspaceId();
-                    Workspace target = Objects.equals(workspaceId, first.getId()) ? first : other;
-                    if (realCapture) captureCopy(target, copy, unique.replace("-", "") + "a".repeat(8));
-                    else
-                        transactions.executeWithoutResult(status -> {
-                            if (namedStep && !DeliveryInbox.current().claim("persist")) return;
-                            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
-                        });
-                    return null;
-                })
-                .when(handler)
-                .onMessage(any(ProviderEvent.class));
+        var handler = StoredEventHandling.handler(new EventTypeKey(kind, "message"), attempt -> {
+            Long workspaceId = IntegrationDispatchScope.current().orElseThrow().workspaceId();
+            Workspace target = Objects.equals(workspaceId, first.getId()) ? first : other;
+            if (realCapture) captureCopy(attempt, target, copy, unique.replace("-", "") + "a".repeat(8));
+            else
+                transactions.executeWithoutResult(status -> {
+                    if (namedStep && !attempt.claim("persist")) return;
+                    monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
+                });
+        });
         var registry = new SimpleMeterRegistry();
         try (var logs = new LogCapture(ProviderEventConsumer.class);
                 var captureLogs = new LogCapture(CommitDetailsPersister.class)) {
@@ -300,6 +291,44 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** A handler that looks for the connection first finds none in a suspended workspace, and has nothing to write. */
+    @Test
+    void shouldHandleTheEventAfterTheResumeWhenItsHandlerEndedWithoutAWriteBecauseOfAPause() throws Exception {
+        String unique = UUID.randomUUID().toString();
+        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-lookup-" + unique));
+        String subject = "github.fixture." + unique + ".issues";
+        var claimed = claimedFirst(target, subject);
+        target.suspend();
+        workspaces.save(target);
+        var handler = StoredEventHandling.handler(new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> {
+            if (workspaces.findById(target.getId()).orElseThrow().getStatus() == Workspace.WorkspaceStatus.ACTIVE) {
+                copy(attempt, target, unique);
+            }
+        });
+        var registry = new SimpleMeterRegistry();
+        var consumer = consumer(handler, subject, registry);
+        try (var logs = new LogCapture(ProviderEventConsumer.class)) {
+            consumer.handle(claimed);
+
+            assertThat(jdbc.queryForMap("SELECT state, attempt, failures FROM provider_event WHERE id=?", claimed.id()))
+                    .containsEntry("state", "QUEUED")
+                    .containsEntry("attempt", 0)
+                    .containsEntry("failures", 0);
+            assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
+
+            var paused = workspaces.findById(target.getId()).orElseThrow();
+            paused.resume();
+            workspaces.save(paused);
+            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(copies(target, unique)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id=?", String.class, claimed.id()))
+                    .isEqualTo("DONE");
+        } finally {
+            consumer.close();
+            registry.close();
+        }
+    }
+
     @Test
     void shouldRunAStepBesideAnUncommittedUpdateOfTheWorkspace() throws Exception {
         String unique = UUID.randomUUID().toString();
@@ -335,22 +364,20 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         return claimed;
     }
 
-    private ProviderEventHandler copyingHandler(Workspace target, String copy) {
-        var handler = mock(ProviderEventHandler.class);
-        when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
-        doAnswer(call -> {
-                    transactions.executeWithoutResult(status -> {
-                        if (DeliveryInbox.current().claim("persist"))
-                            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
-                    });
-                    return null;
-                })
-                .when(handler)
-                .onMessage(any(ProviderEvent.class));
-        return handler;
+    private ProviderEventHandler<?> copyingHandler(Workspace target, String copy) {
+        return StoredEventHandling.handler(
+                new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> copy(attempt, target, copy));
     }
 
-    private void captureCopy(Workspace target, String copy, String sha) {
+    private void copy(EventAttempt attempt, Workspace target, String copy) {
+        transactions.executeWithoutResult(status -> {
+            if (attempt.claim("persist")) {
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
+            }
+        });
+    }
+
+    private void captureCopy(EventAttempt attempt, Workspace target, String copy, String sha) {
         var commits = mock(CommitRepository.class);
         when(commits.findByShaAndRepositoryId(sha, 42L)).thenReturn(Optional.of(TestEntities.commit(42L, sha)));
         var persister = new CommitDetailsPersister(
@@ -383,7 +410,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 (commit, captured, author, committer) ->
                         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42)),
                 null);
-        persister.persist(details, TestEntities.repository(42L, "fixture/repo", "main"), origin);
+        persister.persist(details, TestEntities.repository(42L, "fixture/repo", "main"), origin, attempt);
     }
 
     @ParameterizedTest
@@ -398,17 +425,12 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
                 .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
-        var handler = mock(ProviderEventHandler.class);
-        when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
-        doAnswer(call -> {
-                    transactions.executeWithoutResult(status -> {
-                        if (namedStep) DeliveryInbox.current().claim("persist");
-                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, unique, 42));
-                    });
-                    return null;
-                })
-                .when(handler)
-                .onMessage(any(ProviderEvent.class));
+        var handler = StoredEventHandling.handler(new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> {
+            transactions.executeWithoutResult(status -> {
+                if (namedStep) attempt.claim("persist");
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, unique, 42));
+            });
+        });
         var registry = new SimpleMeterRegistry();
         var consumer = consumer(handler, subject, registry);
         try (var logs = new LogCapture(ProviderEventConsumer.class)) {
@@ -446,13 +468,13 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
                 .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
-        var handler = mock(ProviderEventHandler.class);
-        when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
         RuntimeException lockTimeout = translated
                 ? new CannotAcquireLockException("canceling statement due to lock timeout")
                 : new IllegalStateException(
                         "untranslated", new SQLException("canceling statement due to lock timeout", "55P03"));
-        doThrow(lockTimeout).when(handler).onMessage(any(ProviderEvent.class));
+        var handler = StoredEventHandling.handler(new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> {
+            throw lockTimeout;
+        });
         var registry = new SimpleMeterRegistry();
         var consumer = consumer(handler, subject, registry);
         try (var logs = new LogCapture(ProviderEventConsumer.class)) {
@@ -480,7 +502,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 name));
     }
 
-    private ProviderEventConsumer consumer(ProviderEventHandler handler, String subject, SimpleMeterRegistry registry) {
+    private ProviderEventConsumer consumer(
+            ProviderEventHandler<?> handler, String subject, SimpleMeterRegistry registry) {
         var resolver = mock(ProviderEventHandlerResolver.class);
         when(resolver.dispatch(subject)).thenReturn(Optional.of(handler));
         when(resolver.claimableKeys()).thenAnswer(call -> this.resolver.claimableKeys());

@@ -26,7 +26,7 @@ public final class ProviderResourceCleanupMetrics {
         this.meters = meters;
         var read = gauges.read(ProviderResourceCleanupMetricNames.OPEN, operations::countOpenByKindAndState);
         for (IntegrationKind kind : IntegrationKind.values()) {
-            for (ProviderResourceOperation.State state : ProviderResourceOperation.State.values()) {
+            for (ProviderResourceOperationState state : ProviderResourceOperationState.values()) {
                 read.gauge(
                         ProviderResourceCleanupMetricNames.OPEN,
                         "Provider resources whose removal or registration is unresolved",

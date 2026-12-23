@@ -10,11 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
@@ -41,9 +39,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 /** A connection without an App ID gets one only when GitHub lists its installation for the configured App. */
@@ -63,9 +60,6 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallations gitHubInstallations;
 
     @Autowired
-    private InstallationConnections installations;
-
-    @Autowired
     private WorkspaceSummaryQuery workspaces;
 
     @Autowired
@@ -75,7 +69,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private WorkspaceScopeFilter scopeFilter;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private StoredConnectionQuery storedConnections;
 
     @Autowired
     private ProviderUninstalls uninstalls;
@@ -84,16 +78,10 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private ConnectionProblemRecorder recorder;
 
     @Autowired
-    private InstallationListener installationListener;
+    private WorkspaceSetup workspaceSetup;
 
     @Autowired
     private WorkspaceService workspaceService;
-
-    @Autowired
-    private EventPayloadDeserializer deserializer;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private IdentityProviderRepository identityProviders;
@@ -117,14 +105,13 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
                 appTokens,
                 copies,
                 gitHubInstallations,
-                installations,
                 workspaces,
                 connector,
                 scopeFilter,
-                connectionQueries,
+                storedConnections,
                 uninstalls,
                 recorder,
-                installationListener);
+                workspaceSetup);
         doReturn(false).when(appTokens).isInstallationSuspended(INSTALLATION);
         receiveCreated("acme");
         assertThat(storedApp()).isEqualTo(APP);
@@ -200,8 +187,9 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
         var account = new GitHubAccountDTO(99L, login, "Organization", "https://avatars.test/99");
         var installation =
                 new GitHubInstallationDTO(INSTALLATION, APP, "Organization", "all", Map.of(), List.of(), account);
-        new GitHubInstallationEventHandler(binding, installationListener, appTokens, deserializer, transactions)
-                .handleEvent(new GitHubInstallationEventDTO("created", installation, List.of()));
+        handle(
+                new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens),
+                new GitHubInstallationEventDTO("created", installation, List.of()));
     }
 
     private void storeApp(@Nullable Long app) {
@@ -223,10 +211,9 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     }
 
     private void startWhileGitHubAnswers(HttpStatus status, String installations) {
-        var github = WebClient.builder()
-                .exchangeFunction(request -> request.url().getPath().endsWith("/installations")
-                        ? answer(status, installations)
-                        : answer(HttpStatus.OK, "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}"));
+        ExchangeFilterFunction github = (request, _) -> request.url().getPath().endsWith("/installations")
+                ? answer(status, installations)
+                : answer(HttpStatus.OK, "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}");
         new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
                 .reconcile();
     }

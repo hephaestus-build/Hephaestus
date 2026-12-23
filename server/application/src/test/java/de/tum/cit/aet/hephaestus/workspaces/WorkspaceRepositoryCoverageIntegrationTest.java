@@ -4,6 +4,8 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -22,8 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -92,6 +93,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
@@ -190,10 +192,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         // Clear any suspended installation state from previous tests
         // This prevents test pollution when async syncs mark installations as suspended
         gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
-        // GitHub confirms the shared repository, at its mirror's id, to the token a token workspace stores.
-        when(gitHubClients.withToken(PAT))
+        // GitHub confirms the shared repository, at its mirror's id, to a token workspace.
+        when(gitHubClients.forConnection(anyLong(), any(), any()))
                 .thenReturn(HttpGraphQlClient.builder(WebClient.builder()
-                                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                                .filter((_, _) -> Mono.just(ClientResponse.create(HttpStatus.OK)
                                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                                         .body("""
                                         {"data":{"repository":{"databaseId":9001,"nameWithOwner":"%s"}}}
@@ -290,8 +292,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repositoryEnumerator.answers(id -> {
             workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                     INSTALLATION_ID,
-                    new InstallationListener.RepositorySnapshot(
-                            100L, "HephaestusTest/added-during-read", "added-during-read", true, databaseTime()));
+                    snapshot(100L, "HephaestusTest/added-during-read", "added-during-read", true),
+                    databaseTime());
             return List.of(snapshot(99L, retained.getNameWithOwner(), retained.getName(), true));
         });
         assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
@@ -435,10 +437,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> answerInstallationRepositoryPages(String firstPage, @Nullable String secondPage) {
-        var tokens = mock(GitHubInstallationTokens.class);
+        var tokens = mock(GitHubApp.class);
         when(tokens.isAppConfigured()).thenReturn(true);
         var requests = new ArrayList<String>();
-        var webClients = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             String url = request.url().toString();
             requests.add(url);
             var response = ClientResponse.create(HttpStatus.OK)
@@ -456,10 +458,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                 : response.body(secondPage).build());
             }
             throw new AssertionError("Unexpected installation repository request " + url);
-        });
+        };
         var enumerator = new InstallationRepositoryListing(
                 tokens,
-                GitHubCallsFixture.over(webClients, "synthetic-installation-token"),
+                GitHubCallsFixture.over(github, "synthetic-installation-token"),
                 new GitHubExceptionClassifier(new SimpleMeterRegistry()));
         repositoryEnumerator.answers(enumerator::enumerate);
         return requests;
@@ -676,15 +678,15 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         var captured = workspaceSyncTargetProvider
                 .beginRepositoryReads(workspace.getId(), mirror.getProviderId())
                 .forRepository(mirror.getNativeId());
-        var queued = new InstallationListener.RepositorySnapshot(
-                mirror.getNativeId(), "HephaestusTest/old-path", "old-path", true, captured.requestedAt());
+        var queued = snapshot(mirror.getNativeId(), "HephaestusTest/old-path", "old-path", true);
 
         workspaceSyncTargetProvider.recordRepositoryLoss(captured);
         var loss = repositoryToMonitorRepository.findById(monitor.getId()).orElseThrow();
-        assertThat(loss.getUnavailableSince()).isAfter(queued.observedAt());
+        assertThat(loss.getUnavailableSince()).isAfter(captured.requestedAt());
         assertThat(loss.getUnavailableRetryAt()).isNotNull();
 
-        workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(INSTALLATION_ID, queued);
+        workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+                INSTALLATION_ID, queued, captured.requestedAt());
 
         var retained = repositoryToMonitorRepository.findById(monitor.getId()).orElseThrow();
         assertThat(retained.getUnavailableSince()).isEqualTo(loss.getUnavailableSince());
@@ -857,11 +859,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         holder = repositoryToMonitorRepository.saveAndFlush(holder);
 
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
-                INSTALLATION_ID,
-                new InstallationListener.RepositorySnapshot(9001L, SHARED_NAME, "shared", true, databaseTime()));
+                INSTALLATION_ID, snapshot(9001L, SHARED_NAME, "shared", true), databaseTime());
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
-                INSTALLATION_ID,
-                new InstallationListener.RepositorySnapshot(9002L, "shared-org/other", "other", true, databaseTime()));
+                INSTALLATION_ID, snapshot(9002L, "shared-org/other", "other", true), databaseTime());
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNativeId)
@@ -879,9 +879,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepository.saveAndFlush(workspace);
 
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
-                INSTALLATION_ID,
-                new InstallationListener.RepositorySnapshot(
-                        4L, "HephaestusTest/replayed", "replayed", true, databaseTime()));
+                INSTALLATION_ID, snapshot(4L, "HephaestusTest/replayed", "replayed", true), databaseTime());
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();

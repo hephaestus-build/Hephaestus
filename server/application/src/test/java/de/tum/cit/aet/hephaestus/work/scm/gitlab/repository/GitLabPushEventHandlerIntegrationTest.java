@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -166,7 +168,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         GitLabPushEventDTO push = event;
         new GitLabRouteTestFixtures.Deliveries(
                         connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
-                .handle(workspace, repository, push, () -> handler.handleEvent(push));
+                .handle(workspace, repository, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
             var initial = commits.findByShaAndRepositoryId("9c5dedd52046bb5213189afc25f75e608a98d462", repositoryId)
@@ -205,7 +207,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         new GitLabRouteTestFixtures.Deliveries(
                         connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
-                .handle(workspace, repository, push, () -> handler.handleEvent(push));
+                .handle(workspace, repository, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
             var captured = commits.findByShaAndRepositoryId(sha, repositoryId).orElseThrow();
@@ -245,10 +247,11 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 StoredEventHandling.leased(eventStore, eventJdbc, workspace.getId(), "gitlab.?connection.1.push");
         Workspace target = workspace;
         Repository project = repository;
-        Runnable handling = () -> deliveries.handle(target, project, push, () -> handler.handleEvent(push));
+        Consumer<EventAttempt> handling =
+                attempt -> deliveries.handle(target, project, push, () -> handler.handle(push, attempt));
         ReflectionTestUtils.setField(pushCommits, "commitRepository", interrupted);
         try {
-            assertThatThrownBy(() -> inbox.dispatch(delivery, 1, Instant.now(), handling))
+            assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), handling))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(commits.findByShaAndRepositoryId(first.id(), repository.getId()))
                     .isPresent();
@@ -256,7 +259,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
             assertThat(commits.findByShaAndRepositoryId(thirdSha, repository.getId()))
                     .isPresent();
-            inbox.dispatch(delivery, 1, Instant.now(), handling);
+            StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), handling);
             for (var commit : commitsInPush) {
                 assertThat(commits.findByShaAndRepositoryId(commit.id(), repository.getId()))
                         .isPresent();

@@ -46,6 +46,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -411,6 +412,33 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.FAILED);
 
         assertPosted(read(page), AT, summary);
+    }
+
+    /**
+     * Until an edit of the same review is on each comment, the card reads the copy that it edits: the links to all
+     * comments, and the withdrawal, also while the edit waits. An edit by a later review has a row of its own.
+     */
+    @ParameterizedTest
+    @CsvSource({"UNCONFIRMED, PLANNED", "FAILED, FAILED", "DELIVERED, WITHHELD"})
+    void shouldReadTheEditedCopyWhenOnlyAPartOfTheEditIsOnTheWork(FeedbackState state, FeedbackCopyState other) {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        var note = copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.POSTED);
+        var edit = edit(onWork, state, AT.plus(Duration.ofHours(1)));
+        copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        copy(edit, FeedbackCopyKind.LINE_NOTE, 1, other);
+        if (other == FeedbackCopyState.PLANNED)
+            sendQueue.queue(edit, FeedbackSendAction.EDIT, FeedbackSendState.PENDING);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(card.path("copies"))
+                .extracting(ref -> ref.path("id").asString())
+                .containsExactlyInAnyOrder(
+                        summary.getId().toString(), note.getId().toString());
+        assertThat(allowed(card)).containsExactly("WITHDRAW");
     }
 
     @Test

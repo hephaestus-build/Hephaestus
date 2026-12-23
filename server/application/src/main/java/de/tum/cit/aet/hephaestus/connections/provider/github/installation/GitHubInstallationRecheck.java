@@ -1,17 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.ActivationCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Reads an installation from GitHub again after its connection committed. The connection was decided on an earlier read.
@@ -21,21 +18,24 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class GitHubInstallationRecheck {
+class GitHubInstallationRecheck implements ActivationCheck {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationRecheck.class);
 
     private final GitHubAppTokenService appTokens;
     private final InstallationConnector connector;
     private final GitHubInstallationBinding binding;
-    private final TransactionTemplate transactions;
 
-    /** If GitHub does not answer, the event publication registry delivers the event again. */
-    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void onActivated(ConnectionLifecycleEvent.Activated event) {
-        if (event.kind() != IntegrationKind.GITHUB || !appTokens.isAppConfigured()) return;
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITHUB;
+    }
+
+    @Override
+    public void check(long workspaceId, long connectionId) {
+        if (!appTokens.isAppConfigured()) return;
         connector
-                .installationOfApp(event.workspaceId(), event.connectionId(), appTokens.appId())
+                .installationOfApp(workspaceId, connectionId, appTokens.appId())
                 .ifPresent(this::recheck);
     }
 
@@ -48,10 +48,7 @@ class GitHubInstallationRecheck {
             // The event that ended the suspension can have run between the read and the pause.
             if (appTokens.isInstallationSuspended(installationId)) return;
             appTokens.markInstallationActive(installationId);
-            transactions.executeWithoutResult(status -> {
-                binding.reportSuspension(installationId, false);
-                binding.requestSync(installationId);
-            });
+            binding.reportSuspension(installationId, false);
         } catch (InstallationNotFoundException removed) {
             binding.end(installationId);
         }

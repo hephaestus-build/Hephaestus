@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 class ProviderEventHandlerRegistryTest extends BaseUnitTest {
 
@@ -64,7 +65,7 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
         assertThat(registry.resolve((EventTypeKey) null)).isEmpty();
     }
 
-    private static class StubHandler implements ProviderEventHandler {
+    private static class StubHandler implements ProviderEventHandler<JsonNode> {
 
         private final EventTypeKey key;
 
@@ -78,13 +79,18 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
         }
 
         @Override
-        public void onMessage(ProviderEvent msg) {
+        public Class<JsonNode> payloadType() {
+            return JsonNode.class;
+        }
+
+        @Override
+        public void handle(JsonNode payload, EventAttempt attempt) {
             // no-op — only key() is exercised in this suite
         }
     }
 
     /** A distinct class so the duplicate-key message names BOTH offending types. */
-    private static class SecondStubHandler implements ProviderEventHandler {
+    private static class SecondStubHandler implements ProviderEventHandler<JsonNode> {
 
         private final EventTypeKey key;
 
@@ -98,7 +104,12 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
         }
 
         @Override
-        public void onMessage(ProviderEvent msg) {
+        public Class<JsonNode> payloadType() {
+            return JsonNode.class;
+        }
+
+        @Override
+        public void handle(JsonNode payload, EventAttempt attempt) {
             // no-op
         }
     }

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.subissue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -160,7 +163,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 "target", page(targetPath, nativeId + 1, nativeId + 5, 42),
                 "sibling", page(siblingPath, nativeId + 3, nativeId + 4, 99)));
         var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(workspace.getId())).thenReturn(client);
+        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client);
         var service = new GitHubSubIssueSyncService(
                 issues,
                 repositories,
@@ -257,7 +260,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         Map<String, String> pages = new HashMap<>();
         pages.put("target", page(path, nativeId + 1, nativeId + 2, 2));
         var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(workspace.getId())).thenReturn(client(pages));
+        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client(pages));
         var service = new GitHubSubIssueSyncService(
                 issues,
                 repositories,
@@ -336,14 +339,15 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 return chain.next(request);
             }
         };
-        return ScriptedGitHub.answering(gitHub.ofToken("test").graphQl(Duration.ofSeconds(30)), request -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                            .isFalse();
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                            .body(response.get())
-                            .build());
-                })
+        return ScriptedGitHub.answering(
+                        GitHubCallsFixture.ofToken(gitHub, "test").graphQl(Duration.ofSeconds(30)), request -> {
+                            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                                    .isFalse();
+                            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                                    .body(response.get())
+                                    .build());
+                        })
                 .mutate()
                 .interceptor(route)
                 .build();

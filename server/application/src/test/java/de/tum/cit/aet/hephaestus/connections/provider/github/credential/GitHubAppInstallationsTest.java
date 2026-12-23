@@ -18,7 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
@@ -79,10 +79,10 @@ class GitHubAppInstallationsTest extends BaseUnitTest {
     }
 
     private GitHubAppInstallations answering(ClientResponse... answers) {
-        var github = WebClient.builder().exchangeFunction(request -> {
+        ExchangeFilterFunction github = (request, _) -> {
             requests.add(request);
             return Mono.just(answers[requests.size() - 1]);
-        });
+        };
         return new GitHubAppInstallations(app, GitHubAppCallsFixture.over(github));
     }
 

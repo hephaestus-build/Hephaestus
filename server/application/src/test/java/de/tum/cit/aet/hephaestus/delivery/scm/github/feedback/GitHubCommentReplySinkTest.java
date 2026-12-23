@@ -54,7 +54,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
         when(pullRequestNodes.resolve(1L, "acme", "widgets", 7)).thenReturn("PR_node");
-        when(provider.forScope(1L)).thenReturn(client);
+        when(provider.forScope(eq(1L), any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));
@@ -103,7 +103,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
         when(pullRequestNodes.resolve(1L, "acme", "widgets", 7)).thenReturn("PR_node");
-        when(provider.forScope(1L)).thenReturn(client);
+        when(provider.forScope(eq(1L), any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));
@@ -132,7 +132,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
-        when(provider.forWrites(eq(1L), any())).thenReturn(client);
+        when(provider.forWrites(eq(1L), any(), any())).thenReturn(client);
         when(client.documentName("AddPullRequestComment")).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));

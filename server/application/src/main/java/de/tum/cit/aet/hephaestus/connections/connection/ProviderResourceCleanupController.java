@@ -5,8 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDTO;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ReleaseProviderResourceCleanupRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -90,7 +88,8 @@ public class ProviderResourceCleanupController {
             @PathVariable long connectionId,
             @PathVariable UUID cleanupId,
             @Valid @RequestBody ReleaseProviderResourceCleanupRequestDTO confirmation) {
-        operations.release(workspace.id(), connectionId, cleanupId, confirmation);
+        operations.release(
+                workspace.id(), connectionId, cleanupId, confirmation.confirmedGone(), confirmation.identityHash());
         return ResponseEntity.noContent().build();
     }
 }

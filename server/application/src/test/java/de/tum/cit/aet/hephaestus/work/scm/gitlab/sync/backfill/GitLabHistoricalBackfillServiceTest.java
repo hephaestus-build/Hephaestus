@@ -452,7 +452,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(SYNC_TARGET_ID)
                 .scopeId(SCOPE_ID)
-                .accessToken("glpat-token")
                 .authMode(AuthMode.ACCESS_TOKEN)
                 .repositoryNameWithOwner(REPO)
                 .lastIssuesSyncedAt(Instant.now()) // initial sync done, so backfill is allowed

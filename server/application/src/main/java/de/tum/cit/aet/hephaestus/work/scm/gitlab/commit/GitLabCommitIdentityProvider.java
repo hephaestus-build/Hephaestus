@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
@@ -42,7 +42,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     private final GitLabSyncProperties properties;
     private final GitLabUserService users;
     private final PersonProcessingSuppression suppression;
-    private final SourceCredentials connections;
+    private final SourceConnections connections;
     private final ProviderCredentialPauseRepository pauses;
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -67,13 +67,9 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
 
     @Override
     public Batch answer(
-            String nameWithOwner,
-            long providerId,
-            long scopeId,
-            SourceAccess initialCredential,
-            Set<Question> questions) {
+            String nameWithOwner, long providerId, long scopeId, SourceConnection asked, Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();
-        String serverUrl = initialCredential.source().serverUrl();
+        String serverUrl = asked.serverUrl();
         Pause outage = null;
         HttpGraphQlClient client;
         try {
@@ -87,8 +83,8 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
             if (current.isEmpty()) {
                 return new Batch(answers, new CredentialLost());
             }
-            var credential = current.get();
-            var generation = CredentialGeneration.of(credential.source().fencingToken());
+            var connection = current.get().fencingToken();
+            var generation = CredentialGeneration.of(connection);
             var paused = pauses.pausedUntil(scopeId, generation.connectionId(), generation.generation());
             if (paused.isPresent()) {
                 return new Batch(answers, Pause.alreadyStored(paused.get(), generation));
@@ -153,7 +149,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                 if (refusal != null
                         && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
                                 instanceof ProviderReply.AuthLost
-                        && !connections.isCurrent(scopeId, credential.source().fencingToken())) {
+                        && !connections.isCurrent(scopeId, connection)) {
                     return new Batch(answers, new CredentialLost());
                 }
                 if (!answered && TransientFailures.isTransient(exception)) {
@@ -170,13 +166,14 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
         return new Batch(answers, outage);
     }
 
-    /** The scope's credential for this server, if it still has one that reads. */
-    private Optional<SourceAccess> current(long scopeId, String serverUrl) {
+    /** The scope's connection to this server, if it still has one with a token that reads. */
+    private Optional<SourceConnection> current(long scopeId, String serverUrl) {
         try {
             return connections
-                    .withToken(scopeId)
-                    .filter(credential -> credential.source().kind() == IntegrationKind.GITLAB
-                            && serverUrl.equals(credential.source().serverUrl()));
+                    .findForRequests(scopeId)
+                    .filter(source -> source.kind() == IntegrationKind.GITLAB
+                            && serverUrl.equals(source.serverUrl())
+                            && connections.hasToken(scopeId, IntegrationKind.GITLAB));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. The answers so far stay.
             return Optional.empty();

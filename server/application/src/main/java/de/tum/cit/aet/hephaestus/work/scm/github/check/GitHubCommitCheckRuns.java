@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
@@ -58,28 +58,30 @@ public class GitHubCommitCheckRuns {
 
     private final GitHubGraphQlClientProvider clients;
     private final GitHubSyncProperties syncProperties;
-    private final GitHubInstallationTokens installationTokens;
+    private final GitHubApp app;
     private final SourceWrites sourceWrites;
 
     /**
      * Gives the runs to {@code store}, in one transaction that holds the connection that the read used. A read that gives
-     * nothing, or whose connection ended, stores nothing. A failure of {@code store} reaches the caller.
+     * nothing stores nothing. A failure of {@code store} reaches the caller.
+     *
+     * @throws ConnectionEndedException when the connection ended during the read; nothing is stored
      */
     public void read(long scopeId, String nameWithOwner, String sha, Consumer<HeadCheckRuns> store) {
-        try {
-            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-            HeadCheckRuns runs = fetch(scopeId, nameWithOwner, sha).orElse(null);
-            if (runs == null) return;
-            sourceWrites.write(grant, () -> {
-                store.accept(runs);
-                return runs;
-            });
-        } catch (ConnectionEndedException e) {
+        SourceGrant grant = sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
+        if (grant == null) {
             log.info(
-                    "Check runs not stored: repoName={}, sha={}, reason=connectionEnded",
+                    "Check runs not read: repoName={}, sha={}, reason=noActiveConnection",
                     sanitizeForLog(nameWithOwner),
                     sha);
+            return;
         }
+        HeadCheckRuns runs = fetch(scopeId, nameWithOwner, sha).orElse(null);
+        if (runs == null) return;
+        sourceWrites.write(grant, () -> {
+            store.accept(runs);
+            return runs;
+        });
     }
 
     private Optional<HeadCheckRuns> fetch(long scopeId, String nameWithOwner, String sha) {
@@ -87,13 +89,12 @@ public class GitHubCommitCheckRuns {
         if (name == null) return Optional.empty();
         try {
             Instant observedAt = Instant.now();
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    clients.forScope(scopeId)
+            ClientGraphQlResponse response =
+                    ScmGraphQlRead.execute(clients.forScope(scopeId, syncProperties.graphqlTimeout())
                             .documentName(QUERY_DOCUMENT)
                             .variable("owner", name.owner())
                             .variable("name", name.name())
-                            .variable("oid", sha),
-                    syncProperties.graphqlTimeout());
+                            .variable("oid", sha));
             if (response == null || !response.isValid() || !response.getErrors().isEmpty()) {
                 log.warn("Check run read got no whole answer: repoName={}, sha={}", sanitizeForLog(nameWithOwner), sha);
                 return Optional.empty();
@@ -102,7 +103,7 @@ public class GitHubCommitCheckRuns {
                     response.field("repository.object.statusCheckRollup").toEntity(GHStatusCheckRollup.class);
             GHCheckSuiteConnection suites =
                     response.field("repository.object.checkSuites").toEntity(GHCheckSuiteConnection.class);
-            var runs = toRuns(sha, rollup, suites, installationTokens.appId(), observedAt);
+            var runs = toRuns(sha, rollup, suites, app.appId(), observedAt);
             if (runs.isEmpty())
                 log.info(
                         "Check runs not stored: repoName={}, sha={}, reason=noRollup",

@@ -17,11 +17,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
+import jakarta.persistence.Entity;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -35,6 +34,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.repository.Repository;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -60,12 +60,12 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             "provider.calls",
             "webhook");
 
-    /** The published types outside {@code provider} that carry a credential. */
-    private static final Set<Class<?>> WITH_CREDENTIALS = Set.of(SourceAccess.class, SourceCredentials.class);
-
     private static final Pattern PROVIDER_NAME = Pattern.compile(
             Arrays.stream(IntegrationKind.values()).map(Enum::name).collect(Collectors.joining("|")),
             Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern SECRET_NAME =
+            Pattern.compile("(?:token|secret|password|(?:api|private)Key)(?!Fingerprint)", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern PROVIDER_BEFORE_WORKSPACE =
             Pattern.compile("(?:GitHub|GitLab|Slack|Outline|Figma)Workspace");
@@ -131,8 +131,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 boolean lower =
                         folder(used).equals(folder(type)) || folder(used).equals("provider");
                 boolean credential = outermost(used).isEquivalentTo(CredentialBundle.class)
-                        && !folder(type).equals("provider")
-                        && WITH_CREDENTIALS.stream().noneMatch(outermost(type)::isEquivalentTo);
+                        && !folder(type).equals("provider");
                 boolean hidden = !isPublished(used) && !outermost(used).equals(outermost(type));
                 if (!lower || credential || hidden) {
                     found.add(LegacyBoundaryBaseline.counted(type, used));
@@ -143,7 +142,31 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 "connection-published-uses",
                 found,
                 "A published type of Connections uses published types of its own folder and of connections.provider."
-                        + " It shows no credential, except where the test names it");
+                        + " Outside connections.provider it shows no credential");
+    }
+
+    /** Another module asks through the client of a provider, which signs the request. */
+    @Test
+    void shouldOfferNoTokenToAnotherModule() {
+        var found = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            if (!inConnections(type)) {
+                if (used(type).stream().anyMatch(used -> outermost(used).isEquivalentTo(CredentialBundle.class))) {
+                    found.add(type.getName() + " uses a stored credential");
+                }
+            } else if ((isPublished(type) || isPublishedByAProvider(type))
+                    && !outermost(type).isEquivalentTo(CredentialBundle.class)) {
+                type.getMethods().stream()
+                        .filter(method -> !method.getModifiers().contains(JavaModifier.PRIVATE))
+                        .filter(method -> SECRET_NAME.matcher(method.getName()).find())
+                        .filter(method -> method.getReturnType().getAllInvolvedRawTypes().stream()
+                                .anyMatch(shown -> shown.isEquivalentTo(String.class)))
+                        .forEach(method -> found.add(type.getName() + " offers " + method.getName()));
+            }
+        }
+        assertThat(found)
+                .as("only Connections holds what signs a request to a provider. Ask the client of the provider")
+                .isEmpty();
     }
 
     @Test
@@ -246,6 +269,23 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage(CONNECTIONS + ".connection..")
+                .check(classes);
+    }
+
+    /** The other owners get a view. A row that they could load, they could also change without the rules of a removal. */
+    @Test
+    void shouldKeepTheRowsOfTheCleanupInItsOwnFolder() {
+        var rows = resideInAPackage(CONNECTIONS + ".cleanup..")
+                .and(DescribedPredicate.describe(
+                        "are an entity or a repository",
+                        (JavaClass type) ->
+                                type.isAnnotatedWith(Entity.class) || type.isAssignableTo(Repository.class)));
+        assertThat(connections().stream().filter(rows).toList()).isNotEmpty();
+        noClasses()
+                .that()
+                .resideOutsideOfPackage(CONNECTIONS + ".cleanup..")
+                .should()
+                .dependOnClassesThat(rows)
                 .check(classes);
     }
 
@@ -373,6 +413,14 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         return !type.getSimpleName().equals("package-info")
                 && providerFolder(type).isEmpty()
                 && !marks(type).isEmpty();
+    }
+
+    /** What {@code provider.<name>} itself holds is for the code of that provider in other modules. */
+    private static boolean isPublishedByAProvider(JavaClass type) {
+        String name = providerFolder(type);
+        return !name.isEmpty()
+                && type.getPackageName().equals(PROVIDER + "." + name)
+                && type.getModifiers().contains(JavaModifier.PUBLIC);
     }
 
     private static Set<String> marks(JavaClass type) {

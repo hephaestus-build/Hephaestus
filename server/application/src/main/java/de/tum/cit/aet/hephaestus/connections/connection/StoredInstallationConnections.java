@@ -15,12 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class StoredInstallationConnections implements InstallationConnections {
     private final InstallationConnectionRepository connections;
+    private final StoredConnectionQuery stored;
     private final WorkspaceSummaryQuery workspaces;
 
     @Override
     @Transactional(readOnly = true)
     public Optional<Long> findWorkspaceId(long installationId) {
-        return connections.findWorkspaceId(installationId);
+        return stored.findInstallationWorkspaceId(installationId);
     }
 
     @Override

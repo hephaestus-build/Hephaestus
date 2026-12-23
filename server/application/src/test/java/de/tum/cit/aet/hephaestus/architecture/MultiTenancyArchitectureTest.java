@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.support.OwnSupportShareController;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
-import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityController;
 import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
@@ -327,9 +326,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // signed state, never from the request.
             WebhookController.class,
             OAuthCallbackController.class,
-            // The Slack request signature: the workspace is the one active connection of the signed team. An unbound
-            // team resolves to none (SlackConnectionResolverIntegrationTest), and the database refuses a second one.
-            SlackInteractivityController.class,
             // GitHub's own authorization: the caller's linked GitHub user must reach the installation in the path.
             GitHubInstallationClaimController.class,
             // The sandbox token: the sandbox's own row names the workspace, and a run in the path resolves only

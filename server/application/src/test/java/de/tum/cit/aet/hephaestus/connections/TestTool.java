@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -75,26 +75,26 @@ public final class TestTool {
 
                 // One installation for the team that the connection is bound to.
                 @Override
-                public List<Resource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
+                public List<ProviderResource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
                     var team = config.providerAccountId();
                     return team == null
                             ? List.of()
-                            : List.of(new Resource(KIND, SERVER, ResourceType.INSTALLATION, "", team, null));
+                            : List.of(new ProviderResource(KIND, SERVER, ResourceType.INSTALLATION, "", team, null));
                 }
 
                 @Override
-                public List<Resource> lessExact(Resource resource) {
+                public List<ProviderResource> lessExact(ProviderResource resource) {
                     return List.of();
                 }
 
                 @Override
-                public boolean overlaps(Resource owned, Resource target) {
+                public boolean overlaps(ProviderResource owned, ProviderResource target) {
                     return false;
                 }
 
                 @Override
                 public Optional<CredentialBundle> removalCredential(
-                        Resource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
+                        ProviderResource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
                     return stored.get();
                 }
             };

@@ -61,7 +61,7 @@ class GitLabRestCallsTest extends BaseUnitTest {
     private final Queue<ClientResponse> answers = new ArrayDeque<>();
     private Duration answerTakes = Duration.ZERO;
 
-    private final GitLabCalls calls = GitLabCallsFixture.calls(
+    private final GitLabClient calls = GitLabCallsFixture.calls(
             connections,
             problems,
             clock,
@@ -332,6 +332,31 @@ class GitLabRestCallsTest extends BaseUnitTest {
 
         verifyNoInteractions(problems);
         assertThat(asked).hasSize(1);
+    }
+
+    @Test
+    void shouldRecordNothingAboutTheStoredTokenAfterARestore() {
+        var stored = token(10L, 0L, GITLAB, "restored");
+        when(connections.withReadOnlyToken(1L)).thenReturn(Optional.of(stored));
+        answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
+
+        assertThatThrownBy(() -> read(calls.afterRestore(1L, stored.source())))
+                .isInstanceOf(WebClientResponseException.Unauthorized.class);
+
+        assertThat(asked).hasSize(1).first().asString().contains("restored");
+        verify(connections, never()).withToken(anyLong());
+        verifyNoInteractions(problems);
+    }
+
+    @Test
+    void shouldSendNothingAfterARestoreWhenTheConnectionThatWasReadHasEnded() {
+        when(connections.withReadOnlyToken(1L)).thenReturn(Optional.of(token(10L, 1L, GITLAB, "reconnected")));
+
+        assertThatThrownBy(() -> read(calls.afterRestore(
+                        1L, token(10L, 0L, GITLAB, "restored").source())))
+                .isInstanceOf(ConnectionEndedException.class);
+
+        assertThat(asked).isEmpty();
     }
 
     @Test

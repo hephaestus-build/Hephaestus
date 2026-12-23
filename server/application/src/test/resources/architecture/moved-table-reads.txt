@@ -147,13 +147,13 @@ practices de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange read
 # Reviews owns result_mark and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads result_mark of reviews x2
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads result_mark of reviews x3
-mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository reads result_mark of reviews x5
+mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository reads result_mark of reviews x4
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationRepository reads result_mark of reviews x1
 
 # Reviews owns review and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads review of reviews x1
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads review of reviews x3
-mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository reads review of reviews x10
+mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository reads review of reviews x8
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads review of reviews x8
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads review of reviews x22
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandRepository reads review of reviews x2

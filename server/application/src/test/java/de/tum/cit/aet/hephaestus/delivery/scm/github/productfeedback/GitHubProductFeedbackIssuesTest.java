@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
@@ -61,9 +60,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
             """;
 
     @Mock
-    private InstallationSuspensionTracker suspensions;
-
-    @Mock
     private GitHubAppTokenService app;
 
     private MockWebServer github;
@@ -78,7 +74,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         var standIn = GitHubCallsFixture.answeredBy(github.url("/").toString());
         installations = new GitHubAppInstallations(app, GitHubAppCallsFixture.over(standIn));
         calls = GitHubCallsFixture.over(standIn, "no workspace asks here", app);
-        adapter = new GitHubProductFeedbackIssues(calls, suspensions, installations, EgressGuards.open());
+        adapter = new GitHubProductFeedbackIssues(calls, app, installations, EgressGuards.open());
     }
 
     @AfterEach
@@ -99,7 +95,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("refusingGuards")
     void shouldHoldEveryWriteBeforeItReachesGitHubWhenTheGuardRefuses(OutboundEgressGuard guard) {
-        var held = new GitHubProductFeedbackIssues(calls, suspensions, installations, guard);
+        var held = new GitHubProductFeedbackIssues(calls, app, installations, guard);
         List<ThrowingCallable> writes = List.of(
                 () -> held.create(REPOSITORY, "title", "body", null),
                 () -> held.transfer(new ProductFeedbackIssues.Issue(7, "I_7", "https://example.test/7"), REPOSITORY),
@@ -217,6 +213,26 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         respond(404, "{}");
         assertThatThrownBy(() -> adapter.findByMarker(REPOSITORY, "<!-- marker -->", SINCE))
                 .isInstanceOf(ProductFeedbackIssues.Unknown.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://api.github.example/repositories/42/issues?page=2",
+                "https://api.github.com/issues?page= 2"
+            })
+    void shouldReturnUnknownWhenThePageLinkIsNoneOfGitHub(String next) {
+        installationToken();
+        respond(200, "{\"slug\":\"hephaestus\"}");
+        github.enqueue(new MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Link", "<" + next + ">; rel=\"next\"")
+                .body("[]")
+                .build());
+        assertThatThrownBy(() -> adapter.findByMarker(REPOSITORY, "<!-- marker -->", SINCE))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class);
+        assertThat(github.getRequestCount()).isEqualTo(2);
     }
 
     @Test
@@ -412,7 +428,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         moved("/repositories/99/issues/3");
         var silent = new ArrayDeque<>(List.of(false, false, true));
         var held = new GitHubProductFeedbackIssues(
-                calls, suspensions, installations, EgressGuards.of(silent::remove, () -> false));
+                calls, app, installations, EgressGuards.of(silent::remove, () -> false));
 
         assertThatThrownBy(() -> held.close(REPOSITORY, 7, "completed")).isInstanceOf(ProductFeedbackIssues.Held.class);
 
@@ -582,7 +598,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         installationToken();
         var answers = new ArrayDeque<>(List.of(false, true));
         var held = new GitHubProductFeedbackIssues(
-                calls, suspensions, installations, EgressGuards.of(answers::remove, () -> false));
+                calls, app, installations, EgressGuards.of(answers::remove, () -> false));
 
         assertThatThrownBy(() -> write.accept(held)).isInstanceOf(ProductFeedbackIssues.Held.class);
 

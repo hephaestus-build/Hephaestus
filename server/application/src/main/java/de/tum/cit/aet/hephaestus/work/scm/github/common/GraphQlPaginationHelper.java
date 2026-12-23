@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
-import java.time.Duration;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -24,7 +23,7 @@ import org.springframework.stereotype.Component;
  * handling of:
  * <ul>
  *   <li>Page counting with configurable maximum</li>
- *   <li>GraphQL request execution with timeout</li>
+ *   <li>GraphQL request execution</li>
  *   <li>Response validation</li>
  *   <li>Rate limit tracking and critical threshold detection</li>
  *   <li>Page info extraction and cursor management</li>
@@ -38,7 +37,6 @@ import org.springframework.stereotype.Component;
  *         .scopeId(scopeId)
  *         .documentName("GetRepositoryLabels")
  *         .variables(Map.of("owner", owner, "name", name, "first", PAGE_SIZE))
- *         .timeout(timeout)
  *         .connectionFieldPath("repository.labels")
  *         .connectionType(GHLabelConnection.class)
  *         .pageInfoExtractor(GHLabelConnection::getPageInfo)
@@ -131,7 +129,7 @@ public final class GraphQlPaginationHelper {
 
             ClientGraphQlResponse response;
             try {
-                response = ScmGraphQlRead.execute(finalRequestBuilder, request.timeout());
+                response = ScmGraphQlRead.execute(finalRequestBuilder);
             } catch (ProviderReply.ThrottleException throttle) {
                 return new PaginationResult(pageCount - 1, TerminationReason.RATE_LIMIT_CRITICAL);
             }
@@ -242,7 +240,6 @@ public final class GraphQlPaginationHelper {
             Long scopeId,
             String documentName,
             Map<String, Object> variables,
-            Duration timeout,
             String connectionFieldPath,
             Class<T> connectionType,
             Function<T, @Nullable GHPageInfo> pageInfoExtractor,
@@ -272,7 +269,6 @@ public final class GraphQlPaginationHelper {
             private @Nullable Long scopeId;
             private @Nullable String documentName;
             private @Nullable Map<String, Object> variables;
-            private @Nullable Duration timeout;
             private @Nullable String connectionFieldPath;
             private @Nullable Class<T> connectionType;
             private @Nullable Function<T, @Nullable GHPageInfo> pageInfoExtractor;
@@ -299,11 +295,6 @@ public final class GraphQlPaginationHelper {
 
             public Builder<T> variables(Map<String, Object> variables) {
                 this.variables = variables;
-                return this;
-            }
-
-            public Builder<T> timeout(Duration timeout) {
-                this.timeout = timeout;
                 return this;
             }
 
@@ -386,9 +377,6 @@ public final class GraphQlPaginationHelper {
                 if (variables == null) {
                     throw new IllegalStateException("variables is required");
                 }
-                if (timeout == null) {
-                    throw new IllegalStateException("timeout is required");
-                }
                 if (connectionFieldPath == null) {
                     throw new IllegalStateException("connectionFieldPath is required");
                 }
@@ -407,7 +395,6 @@ public final class GraphQlPaginationHelper {
                         scopeId,
                         documentName,
                         variables,
-                        timeout,
                         connectionFieldPath,
                         connectionType,
                         pageInfoExtractor,
