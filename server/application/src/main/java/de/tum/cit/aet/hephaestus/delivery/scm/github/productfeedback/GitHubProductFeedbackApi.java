@@ -250,7 +250,7 @@ final class GitHubProductFeedbackApi {
             if (cause != null) limit.initCause(cause);
             return limited(limit);
         }
-        // GitHub can end the App's token early. The next call takes a new one.
+        // GitHub can end the App's token early. A REST read then takes a new one, and a later attempt uses it.
         if (status >= 400 && status < 500 && status != 401) {
             var refused = new Refused("GitHub refused the request (HTTP " + status + ").");
             if (cause != null) refused.initCause(cause);
