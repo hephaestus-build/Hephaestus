@@ -14,7 +14,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -49,13 +48,14 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier.SelectedRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
@@ -126,6 +126,7 @@ import de.tum.cit.aet.hephaestus.work.sync.api.ConnectionHealth;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobProgressDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -145,7 +146,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -374,7 +374,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     /** Workspace creation reads selected projects through it; GitLab itself is not reachable here. */
     @MockitoSpyBean
-    private GitLabTokenValidationService tokenValidationService;
+    private GitLabTokenCheck tokenCheck;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -431,14 +431,19 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PublicApiUrls publicApiUrls;
 
+    private static Answer confirmed(TokenCheck.Repository... chosen) {
+        return new Answer.Confirmed(
+                new GitLabConfig(SERVER_URL, GROUP_ID, null),
+                new TokenCheck.Account(GROUP, AccountType.ORG),
+                List.of(chosen));
+    }
+
     @BeforeEach
     void setUp() throws Exception {
         databaseTestUtils.cleanDatabase();
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         startClaimers();
-        doAnswer(call -> new SelectedRepositoryVerifier.Account(GROUP_ID, call.getArgument(2)))
-                .when(tokenValidationService)
-                .account(anyString(), any(), anyString());
+        doReturn(confirmed()).when(tokenCheck).check(any());
 
         // The lifecycle sync after initialization runs the scope sync with discovery and issue types only.
         doAnswer(invocation -> scopeSyncWithoutRepositoryServices()
@@ -1405,11 +1410,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCommitTheSelectionWithTheActiveConnectionBeforeInitializationDiscoversProjects() throws Exception {
         Consumer<HttpHeaders> caller = gitLabCaller("selecting-owner");
-        doReturn(List.of(
-                        new SelectedRepository(NESTED_PROJECT_ID, NESTED_PROJECT),
-                        new SelectedRepository(REPOSITORY_NATIVE_ID, REPOSITORY)))
-                .when(tokenValidationService)
-                .verify(anyString(), any(), anyString(), anyCollection());
+        doReturn(confirmed(
+                        new TokenCheck.Repository(NESTED_PROJECT_ID, NESTED_PROJECT),
+                        new TokenCheck.Repository(REPOSITORY_NATIVE_ID, REPOSITORY)))
+                .when(tokenCheck)
+                .check(any());
         Repository sibling = foreignRepository(GROUP + "/unselected-at-creation", 2_216_006L);
         AtomicReference<@Nullable List<RepositoryToMonitor>> seededAtDiscovery = new AtomicReference<>();
         AtomicReference<@Nullable RepositorySelection> modeAtDiscovery = new AtomicReference<>();
@@ -1452,9 +1457,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         workspace = workspaceRepository.findById(created.id()).orElseThrow();
         awaitMonitoringIdle();
 
-        ArgumentCaptor<Collection<Long>> checked = ArgumentCaptor.captor();
-        verify(tokenValidationService).verify(eq("glpat-test"), eq(SERVER_URL), eq(GROUP), checked.capture());
-        assertThat(checked.getValue()).containsExactly(NESTED_PROJECT_ID, REPOSITORY_NATIVE_ID);
+        ArgumentCaptor<Question> asked = ArgumentCaptor.captor();
+        verify(tokenCheck).check(asked.capture());
+        assertThat(asked.getValue().serverUrl()).isEqualTo(SERVER_URL);
+        assertThat(asked.getValue().token()).isEqualTo("glpat-test");
+        assertThat(asked.getValue().accountName()).isEqualTo(GROUP);
+        assertThat(asked.getValue().chosen()).containsExactly(NESTED_PROJECT_ID, REPOSITORY_NATIVE_ID);
         // Initialization saw the committed selection, on an active connection, before it discovered anything.
         assertThat(modeAtDiscovery.get()).isEqualTo(RepositorySelection.SELECTED);
         assertThat(activeAtDiscovery.get()).isTrue();
@@ -1470,11 +1478,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCreateNothingWhenGitLabDoesNotConfirmASelectedProject() throws Exception {
         Consumer<HttpHeaders> caller = gitLabCaller("refused-owner");
-        for (HttpStatus refusal : List.of(HttpStatus.UNPROCESSABLE_CONTENT, HttpStatus.BAD_GATEWAY)) {
-            String slug = "refused-" + refusal.value();
-            doThrow(new ResponseStatusException(refusal, "GitLab did not confirm the selected projects."))
-                    .when(tokenValidationService)
-                    .verify(anyString(), any(), anyString(), anyCollection());
+        for (var refusal : Map.of(
+                        HttpStatus.UNPROCESSABLE_CONTENT, new Answer.Refused("Project 2216007 is not in group team."),
+                        HttpStatus.BAD_GATEWAY, new Answer.Unanswered("GitLab did not confirm this token"))
+                .entrySet()) {
+            String slug = "refused-" + refusal.getKey().value();
+            doReturn(refusal.getValue()).when(tokenCheck).check(any());
 
             webTestClient
                     .post()
@@ -1493,7 +1502,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                             List.of(2_216_007L)))
                     .exchange()
                     .expectStatus()
-                    .isEqualTo(refusal.value())
+                    .isEqualTo(refusal.getKey().value())
                     .expectBody(Void.class);
 
             assertThat(workspaceRepository.findByWorkspaceSlug(slug)).isEmpty();

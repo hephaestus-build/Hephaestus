@@ -13,6 +13,7 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -1216,12 +1216,12 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             return new BearerToken(fresh ? freshRemoteKey() : oldRemoteKey(), null);
         }
 
-        ConnectInitiation.Inline inline(Connection previous, String token) {
+        CheckedConnect inline(Connection previous, String token) {
             var credential = new BearerToken(token, null);
             return switch (previous.getKind()) {
-                case GITLAB -> new ConnectInitiation.ReconnectSource(credential, previous.getId(), "group");
+                case GITLAB -> new CheckedConnect.ReconnectSource(credential, previous.getId(), "group");
                 case OUTLINE ->
-                    new ConnectInitiation.Install(
+                    new CheckedConnect.Install(
                             credential, new OutlineConfig(origin(), previous.getProviderAccountId()));
                 default -> throw new IllegalArgumentException("Expected an inline connection");
             };

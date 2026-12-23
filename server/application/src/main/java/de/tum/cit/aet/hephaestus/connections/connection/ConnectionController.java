@@ -4,10 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -82,15 +85,18 @@ public class ConnectionController {
 
     private final ConnectionAdminService admin;
     private final ConnectionStrategies strategies;
+    private final TokenChecks tokenChecks;
     private final OAuthBrowserBinding browserBinding;
     private final PublicApiUrls publicApiUrls;
 
     public ConnectionController(
             ConnectionAdminService admin,
             ConnectionStrategies strategies,
+            TokenChecks tokenChecks,
             OAuthBrowserBinding browserBinding,
             PublicApiUrls publicApiUrls) {
         this.admin = admin;
+        this.tokenChecks = tokenChecks;
         this.browserBinding = browserBinding;
         this.publicApiUrls = publicApiUrls;
         this.strategies = strategies;
@@ -175,6 +181,10 @@ public class ConnectionController {
             responseCode = "502",
             description = "The provider gave no answer that confirms or refuses the token",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The provider limits requests; Retry-After says when to try again",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
     public ResponseEntity<CreateConnectionResultDTO> createConnection(
             WorkspaceContext workspace,
@@ -194,18 +204,35 @@ public class ConnectionController {
                 yield ResponseEntity.ok(
                         new CreateConnectionResultDTO(null, ConnectionNextActionDTO.redirect(redirect)));
             }
-            case ConnectInitiation.Inline inline -> {
-                var result = admin.createInlineConnection(workspace.id(), body.integration(), inline, accountId);
-                var connected = new CreateConnectionResultDTO(ConnectionSummaryDTO.from(result.connection()), null);
-                yield result.created()
-                        ? ResponseEntity.created(publicApiUrls.uri(
-                                        "/workspaces/{workspaceSlug}/connections/{id}",
-                                        workspace.slug(),
-                                        result.connection().getId()))
-                                .body(connected)
-                        : ResponseEntity.ok(connected);
+            case ConnectInitiation.CheckToken(Question question) -> {
+                var confirmed = tokenChecks.requireConfirmed(body.integration(), question, "connected nothing");
+                var token = new BearerToken(question.token(), null);
+                yield connected(
+                        workspace,
+                        body.integration(),
+                        new CheckedConnect.Install(token, confirmed.config()),
+                        accountId);
             }
+            case ConnectInitiation.CheckDisconnected(var candidates) ->
+                connected(
+                        workspace,
+                        body.integration(),
+                        tokenChecks.requireOneConfirmed(body.integration(), candidates),
+                        accountId);
         };
+    }
+
+    private ResponseEntity<CreateConnectionResultDTO> connected(
+            WorkspaceContext workspace, IntegrationKind kind, CheckedConnect checked, long accountId) {
+        var result = admin.createInlineConnection(workspace.id(), kind, checked, accountId);
+        var connected = new CreateConnectionResultDTO(ConnectionSummaryDTO.from(result.connection()), null);
+        return result.created()
+                ? ResponseEntity.created(publicApiUrls.uri(
+                                "/workspaces/{workspaceSlug}/connections/{id}",
+                                workspace.slug(),
+                                result.connection().getId()))
+                        .body(connected)
+                : ResponseEntity.ok(connected);
     }
 
     /** The row stays, as DISCONNECTED: the provider cleanup and a later reconnect need it. */

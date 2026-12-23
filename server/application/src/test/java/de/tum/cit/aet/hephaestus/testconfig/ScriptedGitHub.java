@@ -48,7 +48,7 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private final Map<String, Long> personComments = new ConcurrentHashMap<>();
     private final Map<String, String> lostAnswers = new ConcurrentHashMap<>();
     private final Set<String> refusedTokens = ConcurrentHashMap.newKeySet();
-    private final Map<String, Long> readableRepositories = new ConcurrentHashMap<>();
+    private final Set<Long> readableRepositories = ConcurrentHashMap.newKeySet();
     private final Set<String> people = ConcurrentHashMap.newKeySet();
     private final Set<String> unknownAccounts = ConcurrentHashMap.newKeySet();
 
@@ -111,9 +111,9 @@ public final class ScriptedGitHub implements ExchangeFunction {
         refusedTokens.add("Bearer " + token);
     }
 
-    /** Every accepted token reads this repository. GitHub names any other one as missing to a replacement token. */
-    public void readableRepository(String nameWithOwner, long repositoryId) {
-        readableRepositories.put(nameWithOwner, repositoryId);
+    /** Every accepted token reads this repository. GitHub names every other one as missing. */
+    public void readableRepository(long repositoryId) {
+        readableRepositories.add(repositoryId);
     }
 
     public void restoreRepository(String nameWithOwner, long repositoryId) {
@@ -137,23 +137,31 @@ public final class ScriptedGitHub implements ExchangeFunction {
 
     /**
      * The REST reads that the application makes on its way to the GraphQL endpoint: the budget, which the provider asks
-     * once per scope before its first call, and the account of a new workspace, read with its token. Every other
-     * request passes on.
+     * once per scope before its first call, and the reads that check a token: its account, the account of a new
+     * workspace, and a monitored repository. Every other request passes on.
      */
     public ExchangeFilterFunction rest() {
         return (request, next) -> {
-            if (!request.url().getHost().equals("api.github.com")) return next.exchange(request);
+            // A client that names its server later gives an address without a host here.
+            if (!"api.github.com".equals(request.url().getHost())) return next.exchange(request);
             String path = request.url().getPath();
             if (path.equals("/rate_limit"))
                 return ok(Map.of("resources", Map.of("graphql", Map.of("limit", 5000, "remaining", 5000, "reset", 0))));
             String authorization = request.headers().getFirst(HttpHeaders.AUTHORIZATION);
-            if (path.startsWith("/users/") && authorization != null) {
+            boolean checksToken =
+                    path.equals("/user") || path.startsWith("/users/") || path.matches("/repositories/\\d+");
+            if (!checksToken || authorization == null) return next.exchange(request);
+            if (refusedTokens.contains(authorization)) return empty(HttpStatus.UNAUTHORIZED);
+            if (path.equals("/user")) return ok(Map.of("id", 1, "type", "User"));
+            if (path.startsWith("/users/")) {
                 String login = path.substring("/users/".length());
-                if (refusedTokens.contains(authorization)) return empty(HttpStatus.UNAUTHORIZED);
                 if (unknownAccounts.contains(login)) return empty(HttpStatus.NOT_FOUND);
                 return ok(Map.of("id", 9_000, "type", people.contains(login) ? "User" : "Organization"));
             }
-            return next.exchange(request);
+            long repositoryId = Long.parseLong(path.substring("/repositories/".length()));
+            return readableRepositories.contains(repositoryId)
+                    ? ok(Map.of("id", repositoryId))
+                    : empty(HttpStatus.NOT_FOUND);
         };
     }
 
@@ -191,17 +199,6 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private Object answer(String operation, JsonNode variables) {
         return switch (operation) {
             case "WorkDeliveryMarkerPage" -> restorePage(variables);
-            case "CheckReplacementToken" -> {
-                var fields = new LinkedHashMap<String, Object>();
-                fields.put("viewer", Map.of("databaseId", 1));
-                for (int index = 0; variables.has("owner" + index); index++) {
-                    String path = variables.path("owner" + index).asString() + "/"
-                            + variables.path("name" + index).asString();
-                    Long repositoryId = readableRepositories.get(path);
-                    if (repositoryId != null) fields.put("r" + index, Map.of("databaseId", repositoryId));
-                }
-                yield data(fields);
-            }
             case "GetPullRequestNodeId" ->
                 data(Map.of(
                         "repository",

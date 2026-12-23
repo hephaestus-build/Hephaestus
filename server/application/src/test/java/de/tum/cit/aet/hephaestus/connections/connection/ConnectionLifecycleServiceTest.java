@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -183,7 +182,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         Connection result = connectionLifecycle.connect(
                 connection,
-                new ConnectInitiation.ReconnectSource(new BearerToken("new", null), connection.getId(), "group"),
+                new CheckedConnect.ReconnectSource(new BearerToken("new", null), connection.getId(), "group"),
                 42L);
 
         assertThat(result.getState()).isEqualTo(ConnectionState.ACTIVE);

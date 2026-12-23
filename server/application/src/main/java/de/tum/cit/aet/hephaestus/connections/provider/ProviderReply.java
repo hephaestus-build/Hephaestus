@@ -36,7 +36,22 @@ public sealed interface ProviderReply {
 
     /** The provider limits further reads with this credential until {@code until}. */
     @NamedInterface(name = "provider", propagate = false)
-    record Throttled(Instant until) implements ProviderReply {}
+    record Throttled(Instant until) implements ProviderReply {
+        /** Whole seconds, rounded up, so nobody comes back too early. */
+        public long waitSeconds(Instant now) {
+            Duration wait = Duration.between(now, until);
+            return wait.toSeconds() + (wait.toNanosPart() > 0 ? 1 : 0);
+        }
+
+        /** The wait as the end of the sentence "Try again …". It is rounded up. */
+        public String waitInWords(Instant now) {
+            long minutes = Math.ceilDiv(waitSeconds(now), 60);
+            if (minutes == 1) return "in 1 minute";
+            if (minutes <= 60) return "in " + minutes + " minutes";
+            long hours = Math.ceilDiv(minutes, 60);
+            return hours <= 24 ? "in " + hours + " hours" : "later";
+        }
+    }
 
     /** The provider refuses the credential itself. This says nothing about the resource that the call names. */
     @NamedInterface(name = "provider", propagate = false)

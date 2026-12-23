@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRep
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
@@ -83,11 +82,11 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      * connection again that ended, so it must be about the account of {@code connection}.
      */
     @Transactional
-    public Connection connect(Connection connection, ConnectInitiation.Inline checked, @Nullable Long accountId) {
+    public Connection connect(Connection connection, CheckedConnect checked, @Nullable Long accountId) {
         boolean same = switch (checked) {
-            case ConnectInitiation.Install install ->
+            case CheckedConnect.Install install ->
                 isAccountOf(connection, install.config().providerAccountId());
-            case ConnectInitiation.ReconnectSource reconnect -> reconnect.connectionId() == connection.getId();
+            case CheckedConnect.ReconnectSource reconnect -> reconnect.connectionId() == connection.getId();
         };
         if (!same) throw anotherAccount(connection);
         return activate(
@@ -101,7 +100,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
                 ConnectAuthority.CHECKED_AT_PROVIDER);
     }
 
-    /** As {@link #connect(Connection, ConnectInitiation.Inline, Long)}, after the person came back from the provider. */
+    /** As {@link #connect(Connection, CheckedConnect, Long)}, after the person came back from the provider. */
     @Transactional
     public Connection connect(
             Connection connection, ConnectFinalization.Completed confirmed, @Nullable Long accountId) {

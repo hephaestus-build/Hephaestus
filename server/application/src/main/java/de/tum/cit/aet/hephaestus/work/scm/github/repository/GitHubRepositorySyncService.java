@@ -155,10 +155,7 @@ public class GitHubRepositorySyncService {
 
     /** Resolves a renamed repository through its stable REST id using this scope's credential. */
     public String resolveRepositoryNameById(Long scopeId, long nativeId) {
-        return resolveRepositoryNameById(graphQlClientProvider.getToken(scopeId), nativeId);
-    }
-
-    String resolveRepositoryNameById(String token, long nativeId) {
+        String token = graphQlClientProvider.getToken(scopeId);
         try {
             var identity = restClient
                     .get()

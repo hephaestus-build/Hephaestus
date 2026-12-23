@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Sum
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
@@ -215,7 +214,7 @@ public class ConnectionAdminService {
      */
     @Transactional
     public InlineConnection createInlineConnection(
-            long workspaceId, IntegrationKind kind, ConnectInitiation.Inline inline, long actorAccountId) {
+            long workspaceId, IntegrationKind kind, CheckedConnect inline, long actorAccountId) {
         try {
             InlineConnection connected = connectInline(workspaceId, kind, inline, actorAccountId);
             // A reconnected row changes only at a flush, and the index has to answer inside this method.
@@ -241,10 +240,10 @@ public class ConnectionAdminService {
     }
 
     private InlineConnection connectInline(
-            long workspaceId, IntegrationKind kind, ConnectInitiation.Inline inline, long actorAccountId) {
+            long workspaceId, IntegrationKind kind, CheckedConnect inline, long actorAccountId) {
         // The activation below waits for the copy fence, which comes before the workspace and connection rows.
         sourceNamespaces.holdBeforeConnection();
-        boolean reconnectSource = inline instanceof ConnectInitiation.ReconnectSource;
+        boolean reconnectSource = inline instanceof CheckedConnect.ReconnectSource;
         // Two connects of one workspace wait for each other, and for the erasure of a connection that ended. This also
         // holds the workspace status steady.
         var workspace = workspaces
@@ -258,18 +257,18 @@ public class ConnectionAdminService {
         }
         CredentialBundle credentials = inline.credentials();
         ConnectionConfig config = switch (inline) {
-            case ConnectInitiation.Install install -> install.config();
-            case ConnectInitiation.ReconnectSource reconnect ->
+            case CheckedConnect.Install install -> install.config();
+            case CheckedConnect.ReconnectSource reconnect ->
                 reconnectSource(workspaceId, workspace.active(), kind, reconnect);
         };
         operations.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, credentials);
         // A workspace has one row for each account, so a disconnected one is connected again with the fresh config and
         // credentials. The check that made `inline` allows the lifecycle to do so.
         var previous = switch (inline) {
-            case ConnectInitiation.Install install ->
+            case CheckedConnect.Install install ->
                 connectionRepository.findByProviderAccount(
                         workspaceId, kind, Objects.requireNonNull(config.providerAccountId()));
-            case ConnectInitiation.ReconnectSource reconnect ->
+            case CheckedConnect.ReconnectSource reconnect ->
                 connectionRepository.findByIdAndWorkspaceId(reconnect.connectionId(), workspaceId);
         };
         Connection connection = previous.map(existing -> {
@@ -293,8 +292,8 @@ public class ConnectionAdminService {
         storedCredentials.store(connection, credentials, Cause.credentialReplaced(connection.getId(), actorAccountId));
 
         connection = connectionLifecycle.connect(connection, inline, actorAccountId);
-        if (inline instanceof ConnectInitiation.ReconnectSource source) {
-            connectable.reconnected(kind, workspaceId, source);
+        if (inline instanceof CheckedConnect.ReconnectSource source) {
+            connectable.reconnected(kind, workspaceId, source.account());
         }
         log.info("Initiated inline Connection id={} workspace={} kind={}", connection.getId(), workspaceId, kind);
         return new InlineConnection(connection, previous.isEmpty());
@@ -323,7 +322,7 @@ public class ConnectionAdminService {
     public record InlineConnection(Connection connection, boolean created) {}
 
     private ConnectionConfig reconnectSource(
-            long workspaceId, boolean active, IntegrationKind kind, ConnectInitiation.ReconnectSource reconnect) {
+            long workspaceId, boolean active, IntegrationKind kind, CheckedConnect.ReconnectSource reconnect) {
         String provider = kind.displayName();
         if (!active) {
             throw new InvalidInputException("Resume this workspace before reconnecting " + provider + ".");
