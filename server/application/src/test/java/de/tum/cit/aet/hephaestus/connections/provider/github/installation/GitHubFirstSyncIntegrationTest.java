@@ -366,17 +366,19 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void event(String action, boolean suspended) {
         doReturn(suspended).when(appTokens).isInstallationSuspended(installationId);
-        handler.handleEvent(new GitHubInstallationEventDTO(
-                action,
-                new GitHubInstallationDTO(
-                        installationId,
-                        7L,
-                        "Organization",
-                        "all",
-                        List.of(),
-                        List.of(),
-                        new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png")),
-                List.of()));
+        handle(
+                handler,
+                new GitHubInstallationEventDTO(
+                        action,
+                        new GitHubInstallationDTO(
+                                installationId,
+                                7L,
+                                "Organization",
+                                "all",
+                                List.of(),
+                                List.of(),
+                                new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png")),
+                        List.of()));
     }
 
     private void gitHubHasTheInstallation() {

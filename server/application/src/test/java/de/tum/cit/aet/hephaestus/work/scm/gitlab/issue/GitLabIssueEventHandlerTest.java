@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.issue;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -62,7 +63,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
 
-        handler = new GitLabIssueEventHandler(issueProcessor, contextResolver, deserializer, transactionTemplate);
+        handler = new GitLabIssueEventHandler(issueProcessor, contextResolver);
 
         lenient()
                 .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))
@@ -83,7 +84,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
             setupRepository();
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor).process(eq(event), any(ProcessingContext.class));
             verify(issueProcessor, never()).processClosed(any(), any());
@@ -100,7 +101,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
             setupRepository();
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor).processUpdated(eq(event), any(ProcessingContext.class));
             verify(issueProcessor, never()).process(any(), any());
@@ -112,7 +113,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
             setupRepository();
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor).processClosed(eq(event), any(ProcessingContext.class));
             verify(issueProcessor, never()).process(any(), any());
@@ -124,7 +125,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
             setupRepository();
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor).processReopened(eq(event), any(ProcessingContext.class));
             verify(issueProcessor, never()).process(any(), any());
@@ -136,7 +137,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
             setupRepository();
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor, never()).process(any(), any());
             verify(issueProcessor, never()).processClosed(any(), any());
@@ -177,7 +178,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
                     null);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor, never()).process(any(), any());
             verify(issueProcessor, never()).processUpdated(any(), any());
@@ -194,7 +195,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
             GitLabIssueEventDTO event = createEvent("update", "opened", true);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor).purgeConfidential(eq(event), any(ProcessingContext.class));
             verify(issueProcessor, never()).process(any(), any());
@@ -224,7 +225,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
                     "issue", "confidential_issue", createUser(), createProject(), attrs, null, null, null);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor).purgeConfidential(eq(event), any(ProcessingContext.class));
             verify(issueProcessor, never()).process(any(), any());
@@ -237,7 +238,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
             GitLabIssueEventDTO event = createEvent("update", "opened", true);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor, never()).purgeConfidential(any(), any());
             verify(issueProcessor, never()).process(any(), any());
@@ -253,7 +254,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
                     new GitLabIssueEventDTO("issue", "issue", createUser(), createProject(), null, null, null, null);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor, never()).process(any(), any());
         }
@@ -281,7 +282,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
                     new GitLabIssueEventDTO("issue", "issue", createUser(), null, attrs, null, null, null);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor, never()).process(any(), any());
         }
@@ -291,7 +292,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
             ProviderEvent msg = mock(ProviderEvent.class);
             when(msg.subject()).thenReturn("gitlab.org.proj.merge_request");
 
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(deserializer, never()).deserialize(any(), any());
             verify(issueProcessor, never()).process(any(), any());
@@ -307,7 +308,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
             GitLabIssueEventDTO event = createEvent("open", "opened", false);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueProcessor, never()).process(any(), any());
         }

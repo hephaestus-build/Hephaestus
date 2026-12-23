@@ -175,8 +175,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 .isEmpty()) {
             identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
-        installations = new GitHubInstallationEventHandler(
-                binding, workspaceSetup, appTokens, deserializer, transactionTemplate);
+        installations = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
         when(outlineWebhookClient.listWebhookSubscriptions(anyString(), anyString()))
                 .thenAnswer(call -> outline.entrySet().stream()
                         .map(subscription -> new OutlineWebhookSubscription()
@@ -203,7 +202,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         String subscription = "subscription-" + UUID.randomUUID();
         Connection outlineConnection = outlineConnection(workspace, subscription);
 
-        installations.handleEvent(installationEvent("installation.deleted", installationId));
+        handle(installations, installationEvent("installation.deleted", installationId));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
         assertThat(jdbc.queryForObject(
@@ -219,7 +218,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     void shouldOnlyCloseTheWorkspaceWhenASuspensionIsAppliedAfterTheUninstall() throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
-        installations.handleEvent(installationEvent("installation.deleted", installationId));
+        handle(installations, installationEvent("installation.deleted", installationId));
 
         binding.reportSuspension(installationId, true);
 
@@ -236,9 +235,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         Workspace workspace = installedWorkspace(installationId);
         long accountId = accountId(workspace);
         binding.reportSuspension(installationId, true);
-        installations.handleEvent(installationEvent("installation.deleted", installationId));
+        handle(installations, installationEvent("installation.deleted", installationId));
 
-        installations.handleEvent(installationEvent("installation.created", newInstallationId(), accountId));
+        handle(installations, installationEvent("installation.created", newInstallationId(), accountId));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
     }
@@ -349,7 +348,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         Workspace workspace = installedWorkspace(installationId);
         String subscription = "subscription-" + UUID.randomUUID();
         Connection outlineConnection = outlineConnection(workspace, subscription);
-        installations.handleEvent(installationEvent("installation.deleted", installationId));
+        handle(installations, installationEvent("installation.deleted", installationId));
 
         lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(
                 workspaceRepository.findById(workspace.getId()).orElseThrow(), Set.of(), null));
@@ -379,8 +378,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         disconnectGitHub(workspace, installationId);
 
         var deleted = installationEvent("installation.deleted", installationId);
-        installations.handleEvent(deleted);
-        installations.handleEvent(deleted);
+        handle(installations, deleted);
+        handle(installations, deleted);
 
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
         assertThat(stateOf(outlineConnection)).isEqualTo("ACTIVE");
@@ -395,7 +394,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         Connection outlineConnection = outlineConnection(workspace, "subscription-" + UUID.randomUUID());
         bindInstallation(workspace, currentId);
 
-        installations.handleEvent(installationEvent("installation.deleted", replacedId));
+        handle(installations, installationEvent("installation.deleted", replacedId));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
         assertThat(stateOf(outlineConnection)).isEqualTo("ACTIVE");
@@ -415,7 +414,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         });
         Connection gitlab = gitLabConnection(workspace);
 
-        installations.handleEvent(installationEvent("installation.deleted", installationId));
+        handle(installations, installationEvent("installation.deleted", installationId));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
         assertThat(stateOf(gitlab)).isEqualTo("ACTIVE");
@@ -428,7 +427,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 .isTrue();
 
         ConnectionFixtures.end(connectionLifecycle, gitlab);
-        installations.handleEvent(installationEvent("installation.deleted", installationId));
+        handle(installations, installationEvent("installation.deleted", installationId));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
     }
@@ -438,16 +437,16 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         long originalId = newInstallationId();
         Workspace workspace = installedWorkspace(originalId);
         var deleted = installationEvent("installation.deleted", originalId);
-        installations.handleEvent(deleted);
+        handle(installations, deleted);
         long replacementId = newInstallationId();
         when(appTokens.isInstallationSuspended(replacementId)).thenReturn(false);
-        installations.handleEvent(installationEvent("installation.created", replacementId, originalId));
+        handle(installations, installationEvent("installation.created", replacementId, originalId));
         assertThat(installationConnections.findWorkspaceId(replacementId).flatMap(workspaceRepository::findById))
                 .hasValueSatisfying(reopened -> assertThat(reopened.getId()).isEqualTo(workspace.getId()));
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
         disconnectGitHub(workspace, replacementId);
 
-        installations.handleEvent(deleted);
+        handle(installations, deleted);
 
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject(
@@ -461,7 +460,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         Workspace workspace = installedWorkspace(installationId);
         String subscription = "subscription-" + UUID.randomUUID();
         outlineConnection(workspace, subscription);
-        installations.handleEvent(installationEvent("installation.deleted", installationId));
+        handle(installations, installationEvent("installation.deleted", installationId));
         Instant eraseAfter = scheduleErasure(workspace);
         appIsGone(workspace, installationId);
 
@@ -480,7 +479,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     void shouldKeepTheClosedWorkspaceWhenGitHubDoesNotConfirmTheAppIsGone() throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
-        installations.handleEvent(installationEvent("installation.deleted", installationId));
+        handle(installations, installationEvent("installation.deleted", installationId));
         Instant eraseAfter = scheduleErasure(workspace);
         appIsGone(workspace, installationId);
         long accountId = accountId(workspace);
@@ -514,7 +513,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     void shouldKeepTheClosedWorkspaceWhenTheOwnerCancelsTheErasure() throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
-        installations.handleEvent(installationEvent("installation.deleted", installationId));
+        handle(installations, installationEvent("installation.deleted", installationId));
         Instant eraseAfter = scheduleErasure(workspace);
         appIsGone(workspace, installationId);
 
@@ -532,12 +531,12 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     void shouldClearTheErasureDateWhenTheOrganizationInstallsTheAppAgain() throws Exception {
         long originalId = newInstallationId();
         Workspace workspace = installedWorkspace(originalId);
-        installations.handleEvent(installationEvent("installation.deleted", originalId));
+        handle(installations, installationEvent("installation.deleted", originalId));
         Instant eraseAfter = scheduleErasure(workspace);
         long replacementId = newInstallationId();
         when(appTokens.isInstallationSuspended(replacementId)).thenReturn(false);
 
-        installations.handleEvent(installationEvent("installation.created", replacementId, originalId));
+        handle(installations, installationEvent("installation.created", replacementId, originalId));
         appIsGone(workspace, originalId);
         erasure().eraseDue(eraseAfter.plusSeconds(1));
 
@@ -606,7 +605,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     private Workspace installedWorkspace(long installationId) throws Exception {
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
-        installations.handleEvent(installationEvent("installation.created", installationId));
+        handle(installations, installationEvent("installation.created", installationId));
         return installationConnections
                 .findWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)

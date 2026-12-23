@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -319,7 +320,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     void shouldFailWithoutTheWorkspaceOfTheEvent() {
         var service = service();
 
-        assertThatThrownBy(() -> service.onUninstall(TEAM, "app_uninstalled", "EvNoWorkspace"))
+        assertThatThrownBy(() -> service.onUninstall(TEAM, "app_uninstalled", "EvNoWorkspace", EventAttempt.none()))
                 .isInstanceOf(IllegalStateException.class);
 
         verifyNoInteractions(tokens);
@@ -449,7 +450,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     /** The consumer runs each event in the scope of its workspace. */
     private static void uninstall(SlackBotTokenRevocationService service, String eventType, String eventId) {
         new IntegrationDispatchScope(WORKSPACE).call(() -> {
-            service.onUninstall(TEAM, eventType, eventId);
+            service.onUninstall(TEAM, eventType, eventId, EventAttempt.none());
             return null;
         });
     }

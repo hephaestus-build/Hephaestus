@@ -190,7 +190,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         });
         List<String> after = new ArrayList<>();
 
-        assertThatThrownBy(() -> RejectedInboxWrite.during(refused, () -> {
+        assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> {
                     reader().read(1L, "acme/web", SHA, runs -> {});
                     after.add("the handler went on");
                 }))

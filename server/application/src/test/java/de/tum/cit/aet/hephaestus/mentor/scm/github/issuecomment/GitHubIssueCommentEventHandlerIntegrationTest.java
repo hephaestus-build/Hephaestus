@@ -141,7 +141,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
                         required(event.comment().id()), gitProviderId()))
                 .isEmpty();
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(event.comment().id()), gitProviderId()))
@@ -162,12 +162,12 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         createTestIssue(
                 required(createEvent.issue().getDatabaseId()),
                 createEvent.issue().number());
-        handler.handleEvent(createEvent);
+        handle(handler, createEvent);
 
         // Load edited event
         GitHubIssueCommentEventDTO editEvent = loadPayload("issue_comment.edited");
 
-        handler.handleEvent(editEvent);
+        handle(handler, editEvent);
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(editEvent.comment().id()), gitProviderId()))
@@ -184,11 +184,11 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         createTestIssue(
                 required(createEvent.issue().getDatabaseId()),
                 createEvent.issue().number());
-        handler.handleEvent(createEvent);
+        handle(handler, createEvent);
         GitHubIssueCommentEventDTO editEvent = loadPayload("issue_comment.edited");
-        handler.handleEvent(editEvent);
+        handle(handler, editEvent);
 
-        handler.handleEvent(loadPayload("issue_comment.created"));
+        handle(handler, loadPayload("issue_comment.created"));
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(editEvent.comment().id()), gitProviderId()))
@@ -207,7 +207,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         createTestIssue(
                 required(createEvent.issue().getDatabaseId()),
                 createEvent.issue().number());
-        handler.handleEvent(createEvent);
+        handle(handler, createEvent);
 
         // Verify it exists
         assertThat(commentRepository.findByNativeIdAndProviderId(
@@ -217,7 +217,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         // Load deleted event
         GitHubIssueCommentEventDTO deleteEvent = loadPayload("issue_comment.deleted");
 
-        handler.handleEvent(deleteEvent);
+        handle(handler, deleteEvent);
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(deleteEvent.comment().id()), gitProviderId()))

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -22,7 +23,7 @@ public class SlackGroupRenameEventHandler extends SlackChannelLifecycleEventHand
     }
 
     @Override
-    protected void handleEnvelope(JsonNode root) {
-        lifecycleService.onRenamed(teamId(root), root.path("event"));
+    protected void handleEnvelope(JsonNode root, EventAttempt attempt) {
+        lifecycleService.onRenamed(teamId(root), root.path("event"), attempt);
     }
 }

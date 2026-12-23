@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -113,8 +114,6 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 contextResolver,
                 userService,
                 reviewReconciler,
-                deserializer,
-                transactionTemplate,
                 eventPublisher,
                 pullRequestItems);
 
@@ -138,7 +137,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             var parent = new Issue();
             when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(parent);
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueCommentProcessor).processNote(eq(event), eq(parent), any(ProcessingContext.class));
         }
@@ -150,7 +149,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             var parent = new PullRequest();
             when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(parent);
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueCommentProcessor).processNote(eq(event), eq(parent), any(ProcessingContext.class));
         }
@@ -162,7 +161,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                     1L, null, null, null, Instant.now(), "test", "create", DataSource.WEBHOOK, null);
             when(contextResolver.resolve(eq(PROJECT_PATH), any(), any())).thenReturn(context);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
@@ -173,7 +172,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
 
             when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(new PullRequest());
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(diffNoteProcessor).processDiffNote(eq(event), any());
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
@@ -184,7 +183,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             GitLabNoteEventDTO event = createCommitNoteEvent();
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
@@ -198,7 +197,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             GitLabNoteEventDTO event = createIssueNoteEvent("create", true, false, false);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
             verify(contextResolver, never()).resolve(any(), any(), any());
@@ -219,7 +218,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                     .thenReturn(author);
             when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(mergeRequest);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(reviewReconciler)
                     .recordSystemNote(
@@ -235,7 +234,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
         void shouldStillSkipASystemNoteThatIsNotAReviewDecision() throws IOException {
             GitLabNoteEventDTO event = createMergeRequestNoteEvent("create", true, false, null);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(reviewReconciler, never()).recordSystemNote(any(), any(), any(), any());
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
@@ -247,7 +246,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(new Issue());
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
             verify(issueCommentProcessor).recordInternalNote(any(), any());
@@ -258,7 +257,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             GitLabNoteEventDTO event = createIssueNoteEvent("create", false, false, true);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
             verify(contextResolver, never()).resolve(any(), any(), any());
@@ -274,7 +273,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                     new GitLabNoteEventDTO("note", "note", createUser(), createProject(), null, null, null);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
@@ -286,7 +285,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                     new GitLabNoteEventDTO("note", "note", createUser(), null, attrs, createEmbeddedIssue(false), null);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
@@ -296,7 +295,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             ProviderEvent msg = mock(ProviderEvent.class);
             when(msg.subject()).thenReturn("gitlab.org.proj.issue");
 
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(deserializer, never()).deserialize(any(), any());
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
@@ -312,7 +311,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             GitLabNoteEventDTO event = createIssueNoteEvent("create", false, false, false);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
@@ -339,7 +338,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             var comment = new IssueComment();
             comment.setBody("/hephaestus review");
             when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
-            handler.onMessage(mockMessage(createMergeRequestNote(" /Hephaestus Review \n")));
+            handle(handler, mockMessage(createMergeRequestNote(" /Hephaestus Review \n")));
 
             var published = ArgumentCaptor.forClass(BotCommandReceivedEvent.class);
             verify(eventPublisher).publishEvent(published.capture());
@@ -362,7 +361,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
             when(userService.erased(1L, 90001L)).thenReturn(true);
 
-            handler.onMessage(mockMessage(createMergeRequestNote("/hephaestus review")));
+            handle(handler, mockMessage(createMergeRequestNote("/hephaestus review")));
 
             verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
         }
@@ -373,7 +372,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             var comment = new IssueComment();
             comment.setBody(body);
             when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
-            handler.onMessage(mockMessage(createMergeRequestNote(body)));
+            handle(handler, mockMessage(createMergeRequestNote(body)));
 
             verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
             verify(issueCommentProcessor).processNote(any(), any(), any());

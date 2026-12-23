@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPul
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub pull_request_review webhook events.
@@ -30,7 +30,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * @see GitHubPullRequestReviewProcessor#processWithParentCreation
  */
 @Component
-public class GitHubPullRequestReviewEventHandler extends AbstractProviderEventHandler<GitHubPullRequestReviewEventDTO> {
+public class GitHubPullRequestReviewEventHandler implements ProviderEventHandler<GitHubPullRequestReviewEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.PULL_REQUEST_REVIEW.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestReviewEventHandler.class);
 
@@ -38,22 +40,27 @@ public class GitHubPullRequestReviewEventHandler extends AbstractProviderEventHa
     private final GitHubPullRequestReviewProcessor reviewProcessor;
 
     GitHubPullRequestReviewEventHandler(
-            ProcessingContextFactory contextFactory,
-            GitHubPullRequestReviewProcessor reviewProcessor,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.PULL_REQUEST_REVIEW.getValue(),
-                GitHubPullRequestReviewEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            ProcessingContextFactory contextFactory, GitHubPullRequestReviewProcessor reviewProcessor) {
         this.contextFactory = contextFactory;
         this.reviewProcessor = reviewProcessor;
     }
 
     @Override
-    protected void handleEvent(GitHubPullRequestReviewEventDTO event) {
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubPullRequestReviewEventDTO> payloadType() {
+        return GitHubPullRequestReviewEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubPullRequestReviewEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event));
+    }
+
+    private void handleEvent(GitHubPullRequestReviewEventDTO event) {
         var reviewDto = event.review();
         var prDto = event.pullRequest();
 

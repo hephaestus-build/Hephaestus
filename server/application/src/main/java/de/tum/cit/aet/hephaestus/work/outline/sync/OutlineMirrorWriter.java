@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -55,8 +55,13 @@ public class OutlineMirrorWriter {
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice, or could not take the lock twice
      */
     public @Nullable OutlineDocumentSnapshot upsertDocument(
-            Grant grant, String documentId, @Nullable Instant sourceUpdatedAt, Consumer<OutlineDocument> mutator) {
-        return retryOnce(() -> transactions.upsertDocument(grant, documentId, sourceUpdatedAt, mutator), documentId);
+            Grant grant,
+            String documentId,
+            @Nullable Instant sourceUpdatedAt,
+            Consumer<OutlineDocument> mutator,
+            EventAttempt attempt) {
+        return retryOnce(
+                () -> transactions.upsertDocument(grant, documentId, sourceUpdatedAt, mutator, attempt), documentId);
     }
 
     /**
@@ -67,22 +72,31 @@ public class OutlineMirrorWriter {
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
     public @Nullable OutlineDocumentSnapshot updateDocument(
-            Grant grant, String documentId, @Nullable Instant sourceUpdatedAt, Consumer<OutlineDocument> mutator) {
-        return retryOnce(() -> transactions.updateDocument(grant, documentId, sourceUpdatedAt, mutator), documentId);
+            Grant grant,
+            String documentId,
+            @Nullable Instant sourceUpdatedAt,
+            Consumer<OutlineDocument> mutator,
+            EventAttempt attempt) {
+        return retryOnce(
+                () -> transactions.updateDocument(grant, documentId, sourceUpdatedAt, mutator, attempt), documentId);
     }
 
     /** Update a registered collection's bookkeeping. See {@link OutlineMirrorTransactions#updateCollection}. */
     public void updateCollection(
-            Grant grant, String collectionId, String purpose, Consumer<OutlineCollection> mutator) {
+            Grant grant,
+            String collectionId,
+            String purpose,
+            Consumer<OutlineCollection> mutator,
+            EventAttempt attempt) {
         try {
             retryOnce(
                     () -> {
-                        transactions.updateCollection(grant, collectionId, purpose, mutator);
+                        transactions.updateCollection(grant, collectionId, purpose, mutator, attempt);
                         return null;
                     },
                     collectionId);
         } catch (ObjectOptimisticLockingFailureException stillContended) {
-            if (DeliveryInbox.current().isDispatching()) throw stillContended;
+            if (attempt.isEvent()) throw stillContended;
             log.warn("outline.sync: collection {} lost the optimistic-lock retry too — skipping", collectionId);
         }
     }
@@ -92,8 +106,8 @@ public class OutlineMirrorWriter {
     }
 
     /** The staleness drop. See {@link OutlineMirrorTransactions#dropStaleTombstones}. */
-    public long dropStaleTombstones(Grant grant, Instant cutoff) {
-        return transactions.dropStaleTombstones(grant, cutoff);
+    public long dropStaleTombstones(Grant grant, Instant cutoff, EventAttempt attempt) {
+        return transactions.dropStaleTombstones(grant, cutoff, attempt);
     }
 
     /**

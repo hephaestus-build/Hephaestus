@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -39,7 +39,8 @@ public class OutlineDocumentEventRecorder {
             @Nullable OutlineDocumentSnapshot document,
             @Nullable String outlineEventName,
             Instant occurredAt,
-            FoundBy foundBy) {
+            FoundBy foundBy,
+            EventAttempt attempt) {
         if (foundBy != FoundBy.WEBHOOK && foundBy != FoundBy.SYNC)
             throw new IllegalArgumentException("Provider events require webhook or sync discovery");
         if (document == null || document.isDeleted()) return Optional.empty();
@@ -53,7 +54,7 @@ public class OutlineDocumentEventRecorder {
         };
         if (event == null || !locks.share(grant.workspaceId(), grant.connection())) return Optional.empty();
         long workspaceId = grant.workspaceId();
-        if (!DeliveryInbox.current().claim("outline.document.event." + document.id())) return Optional.empty();
+        if (!attempt.claim("outline.document.event." + document.id())) return Optional.empty();
         var item = items.upsert(new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null, null));
         var version = DocumentEvents.version(
                 document.title(), hash, document.archivedAt() != null, document.createdBySubject());

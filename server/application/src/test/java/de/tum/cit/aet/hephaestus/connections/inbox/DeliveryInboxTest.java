@@ -18,9 +18,9 @@ class DeliveryInboxTest extends BaseUnitTest {
     void shouldPassARefusedWriteThroughTheCatchOfAHandlersOwnFailedWrite(RuntimeException refused) {
         List<String> after = new ArrayList<>();
 
-        assertThatThrownBy(() -> RejectedInboxWrite.during(refused, () -> {
+        assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> {
                     try {
-                        DeliveryInbox.current().claim("step");
+                        attempt.claim("step");
                     } catch (DataAccessException | TransactionException | IllegalStateException contained) {
                         after.add("contained");
                     }
@@ -34,9 +34,9 @@ class DeliveryInboxTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource(RejectedInboxWrite.REFUSALS)
     void shouldFailTheDispatchWithTheOriginalFailureWhenAHandlerContainsTheRefusal(RuntimeException refused) {
-        assertThatThrownBy(() -> RejectedInboxWrite.during(refused, () -> {
+        assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> {
                     try {
-                        DeliveryInbox.current().claim("step");
+                        attempt.claim("step");
                     } catch (RuntimeException contained) {
                         assertThat(contained).cause().isSameAs(refused);
                     }

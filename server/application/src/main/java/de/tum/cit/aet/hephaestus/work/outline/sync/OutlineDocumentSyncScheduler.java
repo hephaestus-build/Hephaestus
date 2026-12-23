@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
@@ -110,7 +111,7 @@ public class OutlineDocumentSyncScheduler {
         for (Long workspaceId : workspaceIds) {
             try {
                 runReconcileJob(workspaceId, SyncJobTrigger.SCHEDULED, (grant, handle) -> {
-                    syncService.syncWorkspace(grant, handle, SyncJobType.RECONCILIATION);
+                    syncService.syncWorkspace(grant, handle, SyncJobType.RECONCILIATION, EventAttempt.none());
                     if (handle != null && handle.isCancellationRequested()) {
                         handle.reportCancelled();
                     }
@@ -161,8 +162,8 @@ public class OutlineDocumentSyncScheduler {
      * tenancy bypass, so {@code WorkspaceStatementInspector} stays armed for the whole call (see the class
      * javadoc — these are the paths fed by vendor-supplied ids).
      */
-    public void syncWorkspaceNow(Grant grant) {
-        syncService.syncWorkspace(grant);
+    public void syncWorkspaceNow(Grant grant, EventAttempt attempt) {
+        syncService.syncWorkspace(grant, attempt);
     }
 
     /**
@@ -179,7 +180,7 @@ public class OutlineDocumentSyncScheduler {
         // A job names the row it was requested for. Admit it against that exact row when it reaches Outline.
         access.find(ref)
                 .ifPresentOrElse(
-                        grant -> syncService.syncWorkspace(grant, handle, type),
+                        grant -> syncService.syncWorkspace(grant, handle, type, EventAttempt.none()),
                         () -> handle.reportWarnings(SyncProgress.ofResource(
                                 SyncPhase.CONNECTION, "Connection context is unavailable.", null, null, null)));
     }
@@ -190,8 +191,8 @@ public class OutlineDocumentSyncScheduler {
     }
 
     /** Webhook targeted document refresh; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
-    public void refreshDocumentNow(Grant grant, String eventName, String documentId) {
-        syncService.refreshDocument(grant, eventName, documentId);
+    public void refreshDocumentNow(Grant grant, String eventName, String documentId, EventAttempt attempt) {
+        syncService.refreshDocument(grant, eventName, documentId, attempt);
     }
 
     /**
@@ -200,12 +201,17 @@ public class OutlineDocumentSyncScheduler {
      * round-trip when the model is usable. Workspace-scoped, no bypass — see {@link #syncWorkspaceNow}.
      */
     public void refreshDocumentNow(
-            Grant grant, String eventName, String documentId, @Nullable OutlineDocumentModel prefetchedMeta) {
-        syncService.refreshDocument(grant, eventName, documentId, prefetchedMeta);
+            Grant grant,
+            String eventName,
+            String documentId,
+            @Nullable OutlineDocumentModel prefetchedMeta,
+            EventAttempt attempt) {
+        syncService.refreshDocument(grant, eventName, documentId, prefetchedMeta, attempt);
     }
 
     /** Webhook collection-event catalog refresh; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
-    public void refreshCollectionCatalogNow(Grant grant, String eventName, @Nullable String collectionId) {
-        syncService.refreshCollectionCatalog(grant, eventName, collectionId);
+    public void refreshCollectionCatalogNow(
+            Grant grant, String eventName, @Nullable String collectionId, EventAttempt attempt) {
+        syncService.refreshCollectionCatalog(grant, eventName, collectionId, attempt);
     }
 }

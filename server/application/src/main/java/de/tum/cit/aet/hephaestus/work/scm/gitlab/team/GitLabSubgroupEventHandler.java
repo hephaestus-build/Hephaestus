@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.team;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
@@ -17,7 +18,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitLab subgroup webhook events for real-time team structure updates.
@@ -28,7 +28,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabSubgroupEventHandler extends AbstractProviderEventHandler<GitLabSubgroupEventDTO> {
+public class GitLabSubgroupEventHandler implements ProviderEventHandler<GitLabSubgroupEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.SUBGROUP.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitLabSubgroupEventHandler.class);
 
@@ -37,24 +39,28 @@ public class GitLabSubgroupEventHandler extends AbstractProviderEventHandler<Git
     private final TeamRepository teamRepository;
 
     GitLabSubgroupEventHandler(
-            GitLabTeamProcessor teamProcessor,
-            GitLabRouteWrites routeWrites,
-            TeamRepository teamRepository,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITLAB,
-                GitLabEventType.SUBGROUP.getValue(),
-                GitLabSubgroupEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            GitLabTeamProcessor teamProcessor, GitLabRouteWrites routeWrites, TeamRepository teamRepository) {
         this.teamProcessor = teamProcessor;
         this.routeWrites = routeWrites;
         this.teamRepository = teamRepository;
     }
 
     @Override
-    protected void handleEvent(GitLabSubgroupEventDTO event) {
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitLabSubgroupEventDTO> payloadType() {
+        return GitLabSubgroupEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitLabSubgroupEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event));
+    }
+
+    private void handleEvent(GitLabSubgroupEventDTO event) {
         String safeFullPath = sanitizeForLog(event.fullPath());
         log.debug(
                 "Received subgroup event: eventName={}, fullPath={}, groupId={}, parentGroupId={}",

@@ -2284,7 +2284,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                             gitLabProperties,
                             projectAdmission,
                             mock(PullRequestRepository.class)),
-                    inboxMessageDeserializer,
                     transactionTemplate);
         }
 
@@ -2322,7 +2321,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                     closingIssues,
                     readinessReader,
                     discussions,
-                    inboxMessageDeserializer,
                     transactionTemplate);
 
             dispatchOnRoute(receiver, aboutAnotherMergeRequest(fixture), Instant.now());
@@ -2696,7 +2694,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
     private void dispatchOnRoute(
             GitLabMergeRequestEventHandler receiver, GitLabMergeRequestEventDTO event, Instant arrivedAt) {
         onRoute(event, () -> {
-            receiver.dispatchEvent(event, arrivedAt);
+            handle(receiver, event, arrivedAt);
             return null;
         });
     }

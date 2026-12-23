@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -31,34 +32,28 @@ class SlackChannelLifecycleEventHandlerTest {
 
     private static Stream<Arguments> routing() {
         return Stream.of(
-                Arguments.of(
-                        "channel_left", (Builder) (svc, de) -> new SlackChannelLeftEventHandler(svc, de), (Verifier)
-                                svc -> verify(svc).onBotRemoved(eq("T1"), any(JsonNode.class))),
-                Arguments.of("group_left", (Builder) (svc, de) -> new SlackGroupLeftEventHandler(svc, de), (Verifier)
+                Arguments.of("channel_left", (Builder) (svc, de) -> new SlackChannelLeftEventHandler(svc), (Verifier)
+                        svc -> verify(svc).onBotRemoved(eq("T1"), any(JsonNode.class))),
+                Arguments.of("group_left", (Builder) (svc, de) -> new SlackGroupLeftEventHandler(svc), (Verifier)
                         svc -> verify(svc).onBotRemoved(eq("T1"), any(JsonNode.class))),
                 Arguments.of(
-                        "channel_archive",
-                        (Builder) (svc, de) -> new SlackChannelArchiveEventHandler(svc, de),
-                        (Verifier) svc -> verify(svc).onArchived(eq("T1"), any(JsonNode.class))),
-                Arguments.of(
-                        "group_archive", (Builder) (svc, de) -> new SlackGroupArchiveEventHandler(svc, de), (Verifier)
+                        "channel_archive", (Builder) (svc, de) -> new SlackChannelArchiveEventHandler(svc), (Verifier)
                                 svc -> verify(svc).onArchived(eq("T1"), any(JsonNode.class))),
+                Arguments.of("group_archive", (Builder) (svc, de) -> new SlackGroupArchiveEventHandler(svc), (Verifier)
+                        svc -> verify(svc).onArchived(eq("T1"), any(JsonNode.class))),
                 Arguments.of(
                         "channel_deleted",
-                        (Builder) (svc, de) -> new SlackChannelDeletedEventHandler(svc, de),
+                        (Builder) (svc, de) -> new SlackChannelDeletedEventHandler(svc),
                         (Verifier) svc -> verify(svc)
                                 .onDeleted(eq("T1"), any(JsonNode.class), eq(Instant.ofEpochSecond(1_700_000_000L)))),
-                Arguments.of(
-                        "group_deleted",
-                        (Builder) (svc, de) -> new SlackGroupDeletedEventHandler(svc, de),
-                        (Verifier) svc -> verify(svc)
+                Arguments.of("group_deleted", (Builder) (svc, de) -> new SlackGroupDeletedEventHandler(svc), (Verifier)
+                        svc -> verify(svc)
                                 .onDeleted(eq("T1"), any(JsonNode.class), eq(Instant.ofEpochSecond(1_700_000_000L)))),
                 Arguments.of(
-                        "channel_rename", (Builder) (svc, de) -> new SlackChannelRenameEventHandler(svc, de), (Verifier)
+                        "channel_rename", (Builder) (svc, de) -> new SlackChannelRenameEventHandler(svc), (Verifier)
                                 svc -> verify(svc).onRenamed(eq("T1"), any(JsonNode.class))),
-                Arguments.of(
-                        "group_rename", (Builder) (svc, de) -> new SlackGroupRenameEventHandler(svc, de), (Verifier)
-                                svc -> verify(svc).onRenamed(eq("T1"), any(JsonNode.class))));
+                Arguments.of("group_rename", (Builder) (svc, de) -> new SlackGroupRenameEventHandler(svc), (Verifier)
+                        svc -> verify(svc).onRenamed(eq("T1"), any(JsonNode.class))));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -67,7 +62,7 @@ class SlackChannelLifecycleEventHandlerTest {
         AbstractSlackEnvelopeHandler handler = build.apply(lifecycleService, deserializer);
 
         assertThat(handler.key().eventType()).isEqualTo(eventType);
-        handler.onMessage(inbox("""
+        handle(handler, inbox("""
                 {"team_id":"T1","event_time":1700000000,"event":{"type":"%s","channel":"C1"}}
                 """.formatted(eventType)));
 

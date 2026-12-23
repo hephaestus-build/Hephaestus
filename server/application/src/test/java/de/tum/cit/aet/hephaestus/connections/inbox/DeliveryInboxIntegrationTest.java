@@ -60,7 +60,7 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldKeepCommittedItemsAndRetryOnlyTheRolledBackItemAfterPartialFailure() {
         long event = event(workspace.getId());
-        assertThatThrownBy(() -> inbox.dispatch(event, 1, NOW, () -> {
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, event, 1, NOW, attempt -> {
                     append(workspace, "item.41", "1");
                     transactions.executeWithoutResult(status -> {
                         append(workspace, "item.82", "2");
@@ -73,7 +73,7 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(store.hasStep(event, "item.82")).isFalse();
 
         // Enumeration order can change: the stable item identity, rather than its position, is the key.
-        inbox.dispatch(event, 1, NOW, () -> {
+        StoredEventHandling.dispatch(inbox, event, 1, NOW, attempt -> {
             append(workspace, "item.82", "2");
             append(workspace, "item.41", "1");
         });
@@ -89,7 +89,7 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
             Runnable work = () -> {
                 ready.countDown();
                 await(start);
-                inbox.dispatch(event, 1, NOW, () -> append(workspace, "persist", "!"));
+                StoredEventHandling.dispatch(inbox, event, 1, NOW, attempt -> append(workspace, "persist", "!"));
             };
             var first = workers.submit(work);
             var second = workers.submit(work);
@@ -105,8 +105,8 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldKeepTheStepsOfEachEventApart() {
         long first = event(workspace.getId());
         long second = event(workspace.getId());
-        inbox.dispatch(first, 1, NOW, () -> append(workspace, "persist", "!"));
-        inbox.dispatch(second, 1, NOW, () -> append(workspace, "persist", "?"));
+        StoredEventHandling.dispatch(inbox, first, 1, NOW, attempt -> append(workspace, "persist", "!"));
+        StoredEventHandling.dispatch(inbox, second, 1, NOW, attempt -> append(workspace, "persist", "?"));
         assertThat(name(workspace)).isEqualTo("A!?");
     }
 
@@ -115,7 +115,7 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long purged = event(workspace.getId());
         long kept = event(other.getId());
         long installation = event(null);
-        inbox.dispatch(purged, 1, NOW, () -> append(workspace, "persist", "!"));
+        StoredEventHandling.dispatch(inbox, purged, 1, NOW, attempt -> append(workspace, "persist", "!"));
 
         purge.deleteWorkspaceData(workspace.getId());
 
@@ -130,8 +130,8 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRefuseClaimsOutsideTheBusinessTransactionAndClearTheScopeAfterFailure() {
         long event = event(workspace.getId());
-        assertThatThrownBy(() -> inbox.dispatch(
-                        event, 1, NOW, () -> DeliveryInbox.current().claim("persist")))
+        assertThatThrownBy(
+                        () -> StoredEventHandling.dispatch(inbox, event, 1, NOW, attempt -> attempt.claim("persist")))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(DeliveryInbox.current().claim("ordinary-sync")).isTrue();
         assertThat(store.hasStep(event, "persist")).isFalse();
@@ -142,15 +142,15 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long outer = event(workspace.getId());
         long inner = event(workspace.getId());
         var saved = new ArrayList<DeliveryInbox>();
-        inbox.dispatch(outer, 1, NOW, () -> {
-            DeliveryInbox active = DeliveryInbox.current();
+        StoredEventHandling.dispatch(inbox, outer, 1, NOW, attempt -> {
+            DeliveryInbox active = attempt;
             saved.add(active);
             assertThat(active.isDispatching()).isTrue();
-            inbox.dispatch(inner, 1, NOW.plusSeconds(5), () -> {
-                assertThat(DeliveryInbox.current().receivedAtOr(Instant.EPOCH)).isEqualTo(NOW.plusSeconds(5));
+            StoredEventHandling.dispatch(inbox, inner, 1, NOW.plusSeconds(5), attempt -> {
+                assertThat(attempt.receivedAtOr(Instant.EPOCH)).isEqualTo(NOW.plusSeconds(5));
                 assertThatThrownBy(() -> active.completed("step")).isInstanceOf(IllegalStateException.class);
             });
-            assertThat(DeliveryInbox.current()).isSameAs(active);
+            assertThat(attempt).isSameAs(active);
         });
         assertThat(DeliveryInbox.current().isDispatching()).isFalse();
         assertThatThrownBy(() -> saved.getFirst().completed("step")).isInstanceOf(IllegalStateException.class);

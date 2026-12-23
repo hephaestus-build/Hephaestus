@@ -30,7 +30,7 @@ public final class RejectedInboxWrite {
         when(store.claimStep(anyLong(), anyInt(), anyString())).thenThrow(rejected);
         var inbox = new ProviderEventDispatch(
                 store, new PassThroughTransactionTemplate(), mock(ProviderEventConsumerProperties.class));
-        inbox.dispatch(1, 1, Instant.EPOCH, () -> {
+        StoredEventHandling.dispatch(inbox, 1, 1, Instant.EPOCH, attempt -> {
             boolean previous = TransactionSynchronizationManager.isActualTransactionActive();
             TransactionSynchronizationManager.setActualTransactionActive(true);
             try {

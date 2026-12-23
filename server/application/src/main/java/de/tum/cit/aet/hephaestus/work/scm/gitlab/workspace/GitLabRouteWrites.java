@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInt
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -184,13 +184,14 @@ public class GitLabRouteWrites {
             AdmittedRoute route,
             JsonNode payload,
             GitLabProjectAdmission.ConnectionRead read,
-            Supplier<Optional<String>> presentGroupPath) {
+            Supplier<Optional<String>> presentGroupPath,
+            EventAttempt attempt) {
         String eventName = text(payload, "event_name");
         if (eventName != null && eventName.startsWith("project_")) {
             Long nativeId = number(payload, "project_id");
             return nativeId != null
                     && admitProjectEvent(
-                            route, nativeId, read, EVENT_PROJECT_DESTROY.equals(eventName), presentGroupPath);
+                            route, nativeId, read, EVENT_PROJECT_DESTROY.equals(eventName), presentGroupPath, attempt);
         }
         JsonNode project = payload.path("project");
         String path = text(project, "path_with_namespace");
@@ -233,8 +234,7 @@ public class GitLabRouteWrites {
                                 Objects.requireNonNull(reported.fullPath()),
                                 gitLabInstance.defaultServerUrl(),
                                 () -> {
-                                    if (!DeliveryInbox.current()
-                                            .claim("gitlab.route.discover." + extractId(reported))) {
+                                    if (!attempt.claim("gitlab.route.discover." + extractId(reported))) {
                                         return repositoryRepository
                                                 .findByNativeIdAndProviderId(extractId(reported), route.providerId())
                                                 .isPresent();
@@ -253,7 +253,8 @@ public class GitLabRouteWrites {
             long nativeId,
             GitLabProjectAdmission.ConnectionRead read,
             boolean destroy,
-            Supplier<Optional<String>> presentGroupPath) {
+            Supplier<Optional<String>> presentGroupPath,
+            EventAttempt attempt) {
         var metadata = projectAdmission.beginRepositoryReads(read).forRepository(nativeId);
         final GitLabProjectResponse reported;
         try {
@@ -261,12 +262,12 @@ public class GitLabRouteWrites {
                     .fetchProjectById(route.workspaceId(), nativeId)
                     .orElse(null);
         } catch (RepositoryNotFoundOnGitProviderException | WebClientResponseException.NotFound e) {
-            handleMissingProject(route, read, metadata, destroy, true);
+            handleMissingProject(route, read, metadata, destroy, true, attempt);
             return false;
         }
         if (reported == null) {
             // GitLab lists no project that the token cannot read, so only its report of a deletion tells the two apart.
-            handleMissingProject(route, read, metadata, destroy, !destroy);
+            handleMissingProject(route, read, metadata, destroy, !destroy, attempt);
             return false;
         }
         boolean inside = route.contains(reported.fullPath());
@@ -275,7 +276,7 @@ public class GitLabRouteWrites {
             if (!holdActive(route, read)) {
                 return false;
             }
-            if (!DeliveryInbox.current().claim("gitlab.route.project." + nativeId)) {
+            if (!attempt.claim("gitlab.route.project." + nativeId)) {
                 return repositoryRepository
                         .findByNativeIdAndProviderId(nativeId, route.providerId())
                         .filter(repository -> route.contains(repository.getNameWithOwner()))
@@ -340,7 +341,8 @@ public class GitLabRouteWrites {
             GitLabProjectAdmission.ConnectionRead read,
             ReadersRead metadata,
             boolean destroy,
-            boolean unavailable) {
+            boolean unavailable,
+            EventAttempt attempt) {
         long nativeId = metadata.repositoryNativeId();
         var project = destroy && metadata.syncTargetId() != null && metadata.credential() != null
                 ? repositoryRepository
@@ -355,8 +357,7 @@ public class GitLabRouteWrites {
             missing = checkedAt != null && projectSyncService.isPublicProjectMissing(nativeId);
         } catch (RuntimeException e) {
             transaction.executeWithoutResult(status -> {
-                if (holdActive(route, read)
-                        && DeliveryInbox.current().claim("gitlab.route.public-check-retry." + nativeId)) {
+                if (holdActive(route, read) && attempt.claim("gitlab.route.public-check-retry." + nativeId)) {
                     syncTargetProvider.recordRepositoryLoss(metadata);
                 }
             });
@@ -368,7 +369,7 @@ public class GitLabRouteWrites {
         }
         transaction.executeWithoutResult(status -> {
             String step = unavailable ? "gitlab.route.unavailable." : "gitlab.route.project.";
-            if (!holdActive(route, read) || !DeliveryInbox.current().claim(step + nativeId)) return;
+            if (!holdActive(route, read) || !attempt.claim(step + nativeId)) return;
 
             // The removal below needs its lock before the restriction writes the repository row.
             Optional<Long> removable = unavailable ? Optional.empty() : lockForRemoval(route, nativeId);

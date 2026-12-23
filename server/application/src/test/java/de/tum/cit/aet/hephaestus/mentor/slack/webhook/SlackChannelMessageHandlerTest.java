@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -126,7 +127,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 })
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
-        handler = new SlackChannelMessageHandler(ingestService, deserializer, transactionTemplate);
+        handler = new SlackChannelMessageHandler(ingestService);
     }
 
     /** A handler whose ingest service has the conversation-ingest kill switch OFF (fail-closed layer 1). */
@@ -166,7 +167,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 })
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
-        return new SlackChannelMessageHandler(ingestService, deserializer, transactionTemplate);
+        return new SlackChannelMessageHandler(ingestService);
     }
 
     private static ProviderEvent inboxMessage(String body) {
@@ -198,7 +199,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         when(messageRepository.insertIfAbsent(eq(WORKSPACE), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(1);
 
-        handler.onMessage(inboxMessage(PLAIN_MESSAGE));
+        handle(handler, inboxMessage(PLAIN_MESSAGE));
 
         // Tenant isolation: the write carries the resolved workspace id, and the thread projection fires once.
         verify(messageRepository).insertIfAbsent(WORKSPACE, "T1", "C1", "100.1", "100.0", "U1", 7L, "hello");
@@ -213,8 +214,8 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 .thenReturn(1)
                 .thenReturn(0);
 
-        handler.onMessage(inboxMessage(PLAIN_MESSAGE));
-        handler.onMessage(inboxMessage(PLAIN_MESSAGE));
+        handle(handler, inboxMessage(PLAIN_MESSAGE));
+        handle(handler, inboxMessage(PLAIN_MESSAGE));
 
         // Both deliveries attempt the insert, but the committed effect (thread projection) runs EXACTLY once.
         verify(messageRepository, times(2))
@@ -232,14 +233,14 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 .thenThrow(new RuntimeException("transient db error"))
                 .thenReturn(1);
 
-        assertThatThrownBy(() -> handler.onMessage(inboxMessage(PLAIN_MESSAGE)))
+        assertThatThrownBy(() -> handle(handler, inboxMessage(PLAIN_MESSAGE)))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("transient");
         // No projection on the failed attempt.
         verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any());
 
         // Redelivery succeeds; the effect applies exactly once.
-        handler.onMessage(inboxMessage(PLAIN_MESSAGE));
+        handle(handler, inboxMessage(PLAIN_MESSAGE));
         verify(threadRepository, times(1)).upsertOnMessage(WORKSPACE, "C1", "100.0", "100.1", 7L);
     }
 
@@ -248,14 +249,14 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
         when(consentGate.ingestAllowed(WORKSPACE, "T1", "C1")).thenReturn(false); // PENDING/PAUSED/REVOKED
 
-        handler.onMessage(inboxMessage(PLAIN_MESSAGE));
+        handle(handler, inboxMessage(PLAIN_MESSAGE));
 
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void botMessage_isIgnored() {
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","channel_type":"channel","channel":"C1","bot_id":"B1","ts":"100.1","text":"beep"}}
             """));
@@ -271,7 +272,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
         // A thread reply also broadcast to the channel arrives with subtype "thread_broadcast" but carries a real
         // author + ts + text, so it must ingest — not be dropped by the non-content subtype no-op.
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"thread_broadcast","channel_type":"channel","channel":"C1",
               "user":"U1","ts":"100.1","thread_ts":"100.0","text":"broadcast reply"}}
@@ -288,7 +289,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         when(messageRepository.applyEdit(eq(WORKSPACE), eq("C1"), eq("100.1"), eq("edited body"), any(Instant.class)))
                 .thenReturn(1);
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_changed","channel":"C1","ts":"200.9",
               "message":{"ts":"100.1","user":"U1","text":"edited body","edited":{"user":"U1","ts":"300.5"}}}}
@@ -303,7 +304,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     @Test
     void messageChanged_withoutAnEdit_changesNothing() {
         // Slack also sends message_changed when a reply or an unfurl changes the message; its author edited nothing.
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_changed","channel":"C1","ts":"200.9",
               "message":{"ts":"100.1","user":"U1","text":"original body","reply_count":2}}}
@@ -325,7 +326,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         when(messageRepository.insertIfAbsent(eq(WORKSPACE), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(1);
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_changed","channel":"C1","ts":"200.9",
               "message":{"ts":"100.1","user":"U1","thread_ts":"100.0","text":"edited body","edited":{"user":"U1","ts":"300.5"}}}}
@@ -345,7 +346,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         when(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(WORKSPACE, "C1", "100.1"))
                 .thenReturn(true);
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_changed","channel":"C1","ts":"200.9",
               "message":{"ts":"100.1","user":"U1","text":"edited body","edited":{"user":"U1","ts":"300.5"}}}}
@@ -358,7 +359,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     void flagOff_editMessage_doesNothing() {
         handler = handlerWithIngestDisabled();
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_changed","channel":"C1","ts":"200.9",
               "message":{"ts":"100.1","user":"U1","text":"edited body","edited":{"user":"U1","ts":"300.5"}}}}
@@ -374,7 +375,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     void flagOff_tombstone_doesNothing() {
         handler = handlerWithIngestDisabled();
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_deleted","channel":"C1","ts":"200.9","deleted_ts":"100.1"}}
             """));
@@ -397,7 +398,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     void messageDeleted_tombstonesOnDeletedTs_notEventTs() {
         stubAnnouncedChannelForTombstone();
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_deleted","channel":"C1","ts":"200.9","deleted_ts":"100.1"}}
             """));
@@ -410,7 +411,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     void messageDeleted_fallsBackToPreviousMessageTs() {
         stubAnnouncedChannelForTombstone();
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_deleted","channel":"C1","ts":"200.9","previous_message":{"ts":"150.2"}}}
             """));
@@ -424,7 +425,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         // so the tombstone deliberately ignores the consent state (the gate mock is never consulted).
         stubAnnouncedChannelForTombstone();
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_deleted","channel":"C1","ts":"200.9","deleted_ts":"100.1"}}
             """));
@@ -438,7 +439,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "C1"))
                 .thenReturn(Optional.of(Instant.ofEpochSecond(1_000L)));
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_deleted","channel":"C1","ts":"2000.9","deleted_ts":"100.1"}}
             """));
@@ -451,7 +452,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
         when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "C1")).thenReturn(Optional.empty());
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_deleted","channel":"C1","ts":"200.9","deleted_ts":"100.1"}}
             """));
@@ -466,7 +467,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         // text column exists).
         stubActiveConsentedChannel();
 
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"file_share","channel_type":"channel","channel":"C1","user":"U1","ts":"100.1",
               "text":"here is the failing trace - race?","files":[{"id":"F1"}]}}
@@ -486,7 +487,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void fileShareWithoutComment_storesNothing() {
-        handler.onMessage(inboxMessage("""
+        handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"file_share","channel_type":"channel","channel":"C1","user":"U1","ts":"100.1",
               "text":"","files":[{"id":"F1"}]}}

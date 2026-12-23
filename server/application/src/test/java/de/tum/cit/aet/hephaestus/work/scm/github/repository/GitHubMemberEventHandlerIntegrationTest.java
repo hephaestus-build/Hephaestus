@@ -172,9 +172,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
                 scopes,
                 accessReader,
                 new GitHubReaderRemovals(readers, repositoryRepository, providerLookup, observations),
-                sourceWrites,
-                deserializer,
-                transactionTemplate);
+                sourceWrites);
     }
 
     private void setupTestData() {
@@ -236,7 +234,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldHandleMemberAddedEvent() throws Exception {
         GitHubMemberEventDTO event = loadPayload("member.added");
 
-        handler.dispatchEvent(event);
+        handle(handler, event);
 
         // Then - handler processes without error
         assertThat(event.action()).isEqualTo("added");
@@ -267,7 +265,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         GitHubMemberEventDTO removeEvent = loadPayload("member.removed");
         githubReportsCollaborator(null);
 
-        handler.dispatchEvent(removeEvent);
+        handle(handler, removeEvent);
 
         // Then - the removal reaches the monitors' readers, though the mirror held no collaborator row for the person
         assertThat(removeEvent.action()).isEqualTo("removed");
@@ -280,11 +278,11 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepARemovedCollaboratorRemovedWhenTheirOldAdditionIsDeliveredAgain() throws Exception {
-        handler.dispatchEvent(loadPayload("member.added"));
+        handle(handler, loadPayload("member.added"));
         githubReportsCollaborator(null);
-        handler.dispatchEvent(loadPayload("member.removed"));
+        handle(handler, loadPayload("member.removed"));
 
-        handler.dispatchEvent(loadPayload("member.added"));
+        handle(handler, loadPayload("member.added"));
 
         assertThat(storedCollaborator()).isEmpty();
     }
@@ -295,7 +293,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         var added = loadPayload("member.added");
 
         // The inbox delivers the event again, to the connection of then.
-        assertThatThrownBy(() -> ended.dispatchEvent(added)).isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> handle(ended, added)).isInstanceOf(ConnectionEndedException.class);
 
         assertThat(storedCollaborator()).isEmpty();
         assertThat(userRepository.findByNativeIdAndProviderId(231_938_035L, gitProviderId()))
@@ -307,7 +305,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldStoreTheLowerPermissionAfterTheResumeWhenTheWorkspaceIsSuspendedMeanwhile(boolean inStep)
             throws Exception {
-        handler.dispatchEvent(loadPayload("member.added"));
+        handle(handler, loadPayload("member.added"));
         Workspace workspace =
                 workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
@@ -336,7 +334,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreTheLowerPermissionWithTheNewTokenWhenTheTokenIsReplacedDuringTheRead() throws Exception {
-        handler.dispatchEvent(loadPayload("member.added"));
+        handle(handler, loadPayload("member.added"));
         Workspace workspace =
                 workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
@@ -364,7 +362,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldStoreNobodyWhenAnUnknownPersonLosesAccess() throws Exception {
         githubReportsCollaborator(null);
 
-        handler.dispatchEvent(loadPayload("member.removed"));
+        handle(handler, loadPayload("member.removed"));
 
         assertThat(userRepository.findByNativeIdAndProviderId(231_938_035L, gitProviderId()))
                 .isEmpty();
@@ -374,7 +372,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldStoreThePermissionGitHubReportsRatherThanTheOneInTheDelivery() throws Exception {
         githubReportsCollaborator("admin");
 
-        handler.dispatchEvent(loadPayload("member.added"));
+        handle(handler, loadPayload("member.added"));
 
         assertThat(storedCollaborator())
                 .get()
@@ -384,9 +382,9 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheCollaboratorWhenTheirOldRemovalIsDeliveredAgain() throws Exception {
-        handler.dispatchEvent(loadPayload("member.added"));
+        handle(handler, loadPayload("member.added"));
 
-        handler.dispatchEvent(loadPayload("member.removed"));
+        handle(handler, loadPayload("member.removed"));
 
         assertThat(storedCollaborator()).isPresent();
     }
@@ -398,13 +396,13 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStopProvingTheReadersWhenAGrantArrivesButNotWhenOneIsRemoved() throws Exception {
         listedNow();
-        handler.dispatchEvent(loadPayload("member.added"));
+        handle(handler, loadPayload("member.added"));
         assertThat(storedCollaborator()).isPresent();
         assertThat(readersListed()).as("after a grant").isFalse();
 
         listedNow();
         githubReportsCollaborator(null);
-        handler.dispatchEvent(loadPayload("member.removed"));
+        handle(handler, loadPayload("member.removed"));
         assertThat(storedCollaborator()).isEmpty();
         assertThat(readersListed()).as("after a removal").isTrue();
     }
@@ -439,7 +437,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
             try {
                 assertThat(stamped.await(30, TimeUnit.SECONDS)).isTrue();
                 GitHubMemberEventDTO added = loadPayload("member.added");
-                grant = executor.submit(() -> handler.dispatchEvent(added));
+                grant = executor.submit(() -> handle(handler, added));
                 awaitBlockedBy(listingBackend.get(), grant);
             } finally {
                 release.countDown();
@@ -478,10 +476,10 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreAChangedPermissionWhenGitHubReportsTheChange() throws Exception {
-        handler.dispatchEvent(loadPayload("member.added"));
+        handle(handler, loadPayload("member.added"));
         githubReportsCollaborator("maintain");
 
-        handler.dispatchEvent(loadPayload("member.edited"));
+        handle(handler, loadPayload("member.edited"));
 
         assertThat(storedCollaborator())
                 .get()
@@ -491,11 +489,11 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveTheCollaboratorWhenGitHubCannotBeReadForARemoval() throws Exception {
-        handler.dispatchEvent(loadPayload("member.added"));
+        handle(handler, loadPayload("member.added"));
         when(accessReader.collaboratorRole(anyLong(), anyString(), anyString(), anyLong()))
                 .thenThrow(new IllegalStateException("GitHub unavailable"));
 
-        handler.dispatchEvent(loadPayload("member.removed"));
+        handle(handler, loadPayload("member.removed"));
 
         assertThat(storedCollaborator()).isEmpty();
     }

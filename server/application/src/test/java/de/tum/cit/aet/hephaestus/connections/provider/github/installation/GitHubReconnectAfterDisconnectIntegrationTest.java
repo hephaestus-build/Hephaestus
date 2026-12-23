@@ -631,9 +631,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     /** The webhook as the inbox delivers it. GitHub reports the installation as active. */
     private void deliver(GitHubInstallationEventDTO event) {
-        new GitHubInstallationEventHandler(
-                        binding, workspaceSetup, mock(GitHubAppTokenService.class), deserializer, transactions)
-                .dispatchEvent(event, Instant.now());
+        handle(
+                new GitHubInstallationEventHandler(binding, workspaceSetup, mock(GitHubAppTokenService.class)),
+                event,
+                Instant.now());
     }
 
     /** Stores the {@code installation.created} webhook in the inbox, and returns its delivery key. */

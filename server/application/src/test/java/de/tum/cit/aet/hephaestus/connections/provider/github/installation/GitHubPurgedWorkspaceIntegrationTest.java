@@ -98,8 +98,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()) {
             identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
-        installations = new GitHubInstallationEventHandler(
-                binding, workspaceSetup, appTokens, deserializer, transactionTemplate);
+        installations = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
     }
 
     @Test
@@ -107,7 +106,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = installationEvent("installation.created");
         var purged = purgedWorkspace(installationId(event));
 
-        installations.handleEvent(event);
+        handle(installations, event);
 
         assertUnchanged(purged);
     }
@@ -118,7 +117,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var purged = purgedWorkspace(installationId(event));
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 
-        installations.handleEvent(event);
+        handle(installations, event);
 
         assertUnchanged(purged);
     }
@@ -129,7 +128,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var purged = purgedWorkspace(installationId(event));
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(true);
 
-        installations.handleEvent(event);
+        handle(installations, event);
 
         assertUnchanged(purged);
     }
@@ -139,7 +138,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = installationEvent("installation.deleted");
         var purged = purgedWorkspace(installationId(event));
 
-        installations.handleEvent(event);
+        handle(installations, event);
 
         assertUnchanged(purged);
     }
@@ -149,7 +148,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = resource("installation_repositories.added");
         var purged = purgedWorkspace(installationOf(event));
 
-        repositories.onMessage(ProviderEvents.event("github.?.?.installation_repositories", event));
+        handle(repositories, ProviderEvents.event("github.?.?.installation_repositories", event));
 
         assertUnchanged(purged);
     }
@@ -159,7 +158,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = resource("installation_repositories.removed");
         var purged = purgedWorkspace(installationOf(event));
 
-        repositories.onMessage(ProviderEvents.event("github.?.?.installation_repositories", event));
+        handle(repositories, ProviderEvents.event("github.?.?.installation_repositories", event));
 
         assertUnchanged(purged);
     }
@@ -169,7 +168,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = resource("installation_target");
         var purged = purgedWorkspace(installationOf(event));
 
-        targets.onMessage(ProviderEvents.event("github.?.?.installation_target", event));
+        handle(targets, ProviderEvents.event("github.?.?.installation_target", event));
 
         assertUnchanged(purged);
     }
@@ -179,7 +178,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         var event = installationEvent("installation.created");
         long installationId = installationId(event);
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
-        installations.handleEvent(event);
+        handle(installations, event);
         var workspace = installationConnections
                 .findWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
@@ -197,7 +196,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         assertThat(both.getSuspendedByAdminAt()).isNotNull();
 
         reconciler(installationId, false).ensureGitHubAppInstallations();
-        installations.handleEvent(event);
+        handle(installations, event);
 
         var paused = installationConnections
                 .findWorkspaceId(installationId)
@@ -234,7 +233,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
      */
     private Purged purgedWorkspace(long installationId) throws Exception {
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
-        installations.handleEvent(withInstallation("installation.created", installationId));
+        handle(installations, withInstallation("installation.created", installationId));
         var created = installationConnections
                 .findWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)

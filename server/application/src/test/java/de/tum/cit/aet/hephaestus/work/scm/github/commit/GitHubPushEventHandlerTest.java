@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -126,7 +127,6 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
                 eventPublisher,
                 scopeIdResolver,
                 sourceWrites,
-                deserializer,
                 new PassThroughTransactionTemplate());
     }
 
@@ -247,7 +247,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
         void shouldSkipBranchDeletionEvents() {
             var event = createBasicPushEvent("refs/heads/feature", true, List.of());
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
             verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
@@ -270,7 +270,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
                     null,
                     null);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
         }
@@ -279,7 +279,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
         void shouldSkipEventsWithEmptyCommitsList() {
             var event = createBasicPushEvent("refs/heads/main", false, List.of());
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
         }
@@ -291,7 +291,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             when(identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                     .thenReturn(Optional.empty());
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verifyNoInteractions(repositoryRepository, commitRepository, gitRepositoryManager, credentials);
         }
@@ -303,7 +303,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
             stubRepositoryLookup(Optional.empty());
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
         }
@@ -326,7 +326,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
                     null,
                     null);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
         }
@@ -339,7 +339,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             Repository repo = createMockRepository(100L, "owner/repo", "main");
             stubRepositoryLookup(Optional.of(repo));
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
         }
@@ -362,7 +362,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             when(gitRepositoryManager.isEnabled()).thenReturn(false);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository)
                     .upsertPushedCommit(
@@ -388,7 +388,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             when(gitRepositoryManager.isEnabled()).thenReturn(false);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository, times(2))
                     .upsertPushedCommit(
@@ -408,7 +408,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             when(authorResolver.resolveByLogin(eq("authoruser"), any())).thenReturn(42L);
             when(authorResolver.resolveByLogin(eq("committeruser"), any())).thenReturn(43L);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository)
                     .upsertPushedCommit(
@@ -440,7 +440,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             when(gitRepositoryManager.isEnabled()).thenReturn(false);
             when(authorResolver.resolveByLogin(eq(null), any())).thenReturn(null);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository)
                     .upsertPushedCommit(
@@ -466,7 +466,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             when(gitRepositoryManager.isEnabled()).thenReturn(false);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository)
                     .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)), eq(6), any());
@@ -486,7 +486,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             when(gitRepositoryManager.isEnabled()).thenReturn(false);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository)
                     .upsertPushedCommit(
@@ -513,7 +513,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
             mockWorkspaceAccess();
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             var key = new RepositoryKey(1, 100);
             verify(gitRepositoryManager).ensureRepository(key, CLONE_URL, CREDENTIAL);
@@ -556,7 +556,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
 
-            handler.handleEvent(createBasicPushEvent("refs/heads/main", false, List.of(commit)));
+            handle(handler, createBasicPushEvent("refs/heads/main", false, List.of(commit)));
         }
 
         private void assertPayloadStoredWithoutAFetch() {
@@ -585,7 +585,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
                     .when(gitRepositoryManager)
                     .ensureRepository(any(RepositoryKey.class), any(), any());
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             // Should fall back to webhook processing without a file count (keeps the stored one)
             verify(commitRepository)
@@ -596,7 +596,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
         void shouldFallBackToWebhookWhenTheWalkCannotReadACommit() {
             var commit = createPushCommit("corrupt", "msg", List.of("file.txt"), List.of(), List.of());
             stubLocalGitPush();
-            when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
+            when(persister.persist(any(), any(), any(), any())).thenReturn(Outcome.CAPTURED);
             doAnswer(invocation -> {
                         invocation.<Consumer<CommitDetails>>getArgument(4).accept(createCommitInfo("fine"));
                         throw new GitOperationException("Cannot read commit corrupt", new IOException());
@@ -604,9 +604,9 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
                     .when(gitRepositoryManager)
                     .forEachCommitInRange(any(), any(), any(), any(), any());
 
-            handler.handleEvent(createBasicPushEvent("refs/heads/main", false, List.of(commit)));
+            handle(handler, createBasicPushEvent("refs/heads/main", false, List.of(commit)));
 
-            verify(persister).persist(eq(createCommitInfo("fine")), any(), any());
+            verify(persister).persist(eq(createCommitInfo("fine")), any(), any(), any());
             verify(commitRepository)
                     .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.sha(), "corrupt")), eq(0), any());
         }
@@ -618,15 +618,15 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             var event = createBasicPushEvent("refs/heads/main", false, List.of(commit));
             stubLocalGitPush();
             stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
-            when(persister.persist(any(), any(), any())).thenAnswer(call -> {
+            when(persister.persist(any(), any(), any(), any())).thenAnswer(call -> {
                 DeliveryInbox.current().claim("capture");
                 return Outcome.CAPTURED;
             });
 
-            assertThatThrownBy(() -> RejectedInboxWrite.during(refused, () -> handler.handleEvent(event)))
+            assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> handle(handler, event)))
                     .isSameAs(refused);
 
-            verify(persister).persist(any(), any(), any());
+            verify(persister).persist(any(), any(), any(), any());
             verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
         }
 
@@ -648,13 +648,13 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
             mockWorkspaceAccess();
-            when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
+            when(persister.persist(any(), any(), any(), any())).thenReturn(Outcome.CAPTURED);
             CommitDetails commitInfo = createCommitInfo("sha1aabbccdd112233445566778899aabbccddeeff");
             stubCommitRange(List.of(commitInfo));
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
-            verify(persister).persist(eq(commitInfo), eq(repo), any());
+            verify(persister).persist(eq(commitInfo), eq(repo), any(), any());
             verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
             verify(eventPublisher, never()).publishEvent(any(Object.class));
         }
@@ -670,17 +670,17 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
             mockWorkspaceAccess();
-            when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
+            when(persister.persist(any(), any(), any(), any())).thenReturn(Outcome.CAPTURED);
             stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository).findGitDetailsCapturedShas(100L, List.of("first", "second"));
         }
 
         @Test
         void shouldHandAWebhookOriginToThePersisterWhenWalking() {
-            when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
+            when(persister.persist(any(), any(), any(), any())).thenReturn(Outcome.CAPTURED);
             var commit = createPushCommit(
                     "sha1aabbccdd112233445566778899aabbccddeeff", "msg", List.of(), List.of(), List.of());
             var event = createBasicPushEvent("refs/heads/main", false, List.of(commit));
@@ -695,11 +695,11 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             CommitDetails commitInfo = createCommitInfo("sha1aabbccdd112233445566778899aabbccddeeff");
             stubCommitRange(List.of(commitInfo));
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             ArgumentCaptor<CommitDetailsPersister.Origin> origin =
                     ArgumentCaptor.forClass(CommitDetailsPersister.Origin.class);
-            verify(persister).persist(eq(commitInfo), eq(repo), origin.capture());
+            verify(persister).persist(eq(commitInfo), eq(repo), origin.capture(), any());
             assertThat(origin.getValue().scopeId()).isEqualTo(1L);
             assertThat(origin.getValue().grant()).isEqualTo(GRANT);
             assertThat(origin.getValue().dataSource()).isEqualTo(DataSource.WEBHOOK);
@@ -712,7 +712,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
         @Test
         void shouldFallBackToWebhookWithNullStatsWhenOneCommitCaptureFails() {
-            when(persister.persist(any(), any(), any()))
+            when(persister.persist(any(), any(), any(), any()))
                     .thenAnswer(invocation -> "broken"
                                     .equals(invocation
                                             .<CommitDetails>getArgument(0)
@@ -729,7 +729,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             mockWorkspaceAccess();
             stubCommitRange(List.of(createCommitInfo("fine"), createCommitInfo("broken")));
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository)
                     .upsertPushedCommit(
@@ -748,13 +748,13 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
             mockWorkspaceAccess();
-            when(persister.persist(any(), any(), any())).thenThrow(new ConnectionEndedException(1L));
+            when(persister.persist(any(), any(), any(), any())).thenThrow(new ConnectionEndedException(1L));
             stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
 
             // The inbox delivers the push again, to the connection of then.
-            assertThatThrownBy(() -> handler.handleEvent(event)).isInstanceOf(ConnectionEndedException.class);
+            assertThatThrownBy(() -> handle(handler, event)).isInstanceOf(ConnectionEndedException.class);
 
-            verify(persister).persist(any(), any(), any());
+            verify(persister).persist(any(), any(), any(), any());
             verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
         }
 
@@ -771,7 +771,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             when(scopeIdResolver.findScopeIdByRepositoryName("owner/repo")).thenReturn(Optional.of(99L));
             when(sourceWrites.find(99L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             // Should NOT use local git
             verify(gitRepositoryManager, never()).ensureRepository(any(RepositoryKey.class), anyString(), any());
@@ -797,7 +797,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             when(gitRepositoryManager.isEnabled()).thenReturn(false);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository)
                     .upsertPushedCommit(
@@ -815,7 +815,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             when(gitRepositoryManager.isEnabled()).thenReturn(false);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             verify(commitRepository)
                     .upsertPushedCommit(
@@ -864,7 +864,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             when(commitRepository.findByShaAndRepositoryId("abc123def456789012345678901234567890abcd", 100L))
                     .thenReturn(Optional.of(persistedCommit));
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             // Verify event was published
             ArgumentCaptor<ScmDomainEvent.CommitCreated> captor =
@@ -891,7 +891,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             when(commitRepository.findByShaAndRepositoryId("abc123def456789012345678901234567890abcd", 100L))
                     .thenReturn(Optional.empty());
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             // Verify event was NOT published
             verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.CommitCreated.class));

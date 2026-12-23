@@ -128,14 +128,16 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheNewerIssueStateWhenAnOlderEnvelopeIsReplayed() throws Exception {
         var edited = Objects.requireNonNull(loadPayload("issues.edited").issue());
-        handler.onMessage(ProviderEvents.event(
-                "github.HephaestusTest.TestRepository.issues",
-                new ClassPathResource("github/issues.edited.json").getContentAsByteArray()));
+        handle(
+                handler,
+                ProviderEvents.event(
+                        "github.HephaestusTest.TestRepository.issues",
+                        new ClassPathResource("github/issues.edited.json").getContentAsByteArray()));
         var older = ProviderEvents.event(
                 "github.HephaestusTest.TestRepository.issues",
                 new ClassPathResource("github/issues.opened.json").getContentAsByteArray());
-        handler.onMessage(older);
-        handler.onMessage(older);
+        handle(handler, older);
+        handle(handler, older);
         var issue = issueRepository
                 .findByRepositoryIdAndNumber(testRepository.getId(), 20)
                 .orElseThrow();
@@ -163,7 +165,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldPersistIssueOnOpenedEvent() throws Exception {
             GitHubIssueEventDTO event = loadPayload("issues.opened");
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             // Use TransactionTemplate for lazy-loading assertions
             transactionTemplate.executeWithoutResult(status -> {
@@ -225,12 +227,12 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldUpdateIssueOnEditedEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
             eventListener.clear();
 
             GitHubIssueEventDTO editedEvent = loadPayload("issues.edited");
 
-            handler.handleEvent(editedEvent);
+            handle(handler, editedEvent);
 
             Issue issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
@@ -242,12 +244,12 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldKeepTheEditedIssueWhenTheOpenedDeliveryIsReplayed() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
             GitHubIssueEventDTO editedEvent = loadPayload("issues.edited");
-            handler.handleEvent(editedEvent);
+            handle(handler, editedEvent);
             eventListener.clear();
 
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
 
             Issue issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
@@ -260,19 +262,21 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldPreserveAnEditorWhoIsNotTheIssueAuthor() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
             eventListener.clear();
             GitHubIssueEventDTO edit = loadPayload("issues.edited");
             var editor = new GitHubUserDTO(987654321L, null, "different-editor", null, null, null, null);
-            handler.handleEvent(new GitHubIssueEventDTO(
-                    edit.action(),
-                    edit.issue(),
-                    edit.repository(),
-                    edit.organization(),
-                    editor,
-                    edit.label(),
-                    edit.issueType(),
-                    edit.changes()));
+            handle(
+                    handler,
+                    new GitHubIssueEventDTO(
+                            edit.action(),
+                            edit.issue(),
+                            edit.repository(),
+                            edit.organization(),
+                            editor,
+                            edit.label(),
+                            edit.issueType(),
+                            edit.changes()));
 
             Issue issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
@@ -291,19 +295,21 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldPreserveTheActorOnReassignmentAndReopen() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
             var editor = new GitHubUserDTO(987654321L, null, "different-editor", null, null, null, null);
             GitHubIssueEventDTO assigned = loadPayload("issues.assigned");
             eventListener.clear();
-            handler.handleEvent(new GitHubIssueEventDTO(
-                    assigned.action(),
-                    assigned.issue(),
-                    assigned.repository(),
-                    assigned.organization(),
-                    editor,
-                    assigned.label(),
-                    assigned.issueType(),
-                    assigned.changes()));
+            handle(
+                    handler,
+                    new GitHubIssueEventDTO(
+                            assigned.action(),
+                            assigned.issue(),
+                            assigned.repository(),
+                            assigned.organization(),
+                            editor,
+                            assigned.label(),
+                            assigned.issueType(),
+                            assigned.changes()));
             Long actorId = userRepository
                     .findByNativeIdAndProviderId(987654321L, testRepository.getProviderId())
                     .orElseThrow()
@@ -315,18 +321,20 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                             .actorUserId())
                     .isEqualTo(actorId);
 
-            handler.handleEvent(loadPayload("issues.closed"));
+            handle(handler, loadPayload("issues.closed"));
             GitHubIssueEventDTO reopened = loadPayload("issues.reopened");
             eventListener.clear();
-            handler.handleEvent(new GitHubIssueEventDTO(
-                    reopened.action(),
-                    reopened.issue(),
-                    reopened.repository(),
-                    reopened.organization(),
-                    editor,
-                    reopened.label(),
-                    reopened.issueType(),
-                    reopened.changes()));
+            handle(
+                    handler,
+                    new GitHubIssueEventDTO(
+                            reopened.action(),
+                            reopened.issue(),
+                            reopened.repository(),
+                            reopened.organization(),
+                            editor,
+                            reopened.label(),
+                            reopened.issueType(),
+                            reopened.changes()));
             assertThat(Objects.requireNonNull(eventListener
                                     .inRepository(ScmDomainEvent.IssueUpdated.class, testRepository.getId())
                                     .getFirst()
@@ -337,12 +345,12 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleClosedEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
             eventListener.clear();
 
             GitHubIssueEventDTO closedEvent = loadPayload("issues.closed");
 
-            handler.handleEvent(closedEvent);
+            handle(handler, closedEvent);
 
             Issue issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
@@ -358,7 +366,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldKeepParentCompletionUnknownWhenAChildClosesAndReopens() throws Exception {
             // A child payload cannot certify its parent's full inventory. Stored children remain a lower bound.
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
             Issue child = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
                     .orElseThrow();
@@ -376,7 +384,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             child.setParentIssue(parent);
             issueRepository.save(child);
 
-            handler.handleEvent(loadPayload("issues.closed"));
+            handle(handler, loadPayload("issues.closed"));
             Issue afterClose = issueRepository.findById(parent.getId()).orElseThrow();
             assertThat(afterClose.getSubIssuesTotal()).isEqualTo(3);
             assertThat(afterClose.getSubIssuesCompleted()).isNull();
@@ -385,7 +393,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(closedChildren.getTotal()).isEqualTo(1);
             assertThat(closedChildren.getCompleted()).isEqualTo(1);
 
-            handler.handleEvent(loadPayload("issues.reopened"));
+            handle(handler, loadPayload("issues.reopened"));
             Issue afterReopen = issueRepository.findById(parent.getId()).orElseThrow();
             assertThat(afterReopen.getSubIssuesTotal()).isEqualTo(3);
             assertThat(afterReopen.getSubIssuesCompleted()).isNull();
@@ -396,13 +404,13 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleReopenedEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
-            handler.handleEvent(loadPayload("issues.closed"));
+            handle(handler, loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.closed"));
             eventListener.clear();
 
             GitHubIssueEventDTO reopenedEvent = loadPayload("issues.reopened");
 
-            handler.handleEvent(reopenedEvent);
+            handle(handler, reopenedEvent);
 
             Issue issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
@@ -430,7 +438,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             GitHubIssueEventDTO deletedEvent = loadPayload("issues.deleted");
 
             // Exercises processDeleted's natural key lookup.
-            handler.handleEvent(deletedEvent);
+            handle(handler, deletedEvent);
 
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 23))
                     .isEmpty();
@@ -444,12 +452,12 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleLabeledEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
             eventListener.clear();
 
             GitHubIssueEventDTO labeledEvent = loadPayload("issues.labeled", FIXTURE_ISSUE_UPDATED_AT.plusSeconds(1));
 
-            handler.handleEvent(labeledEvent);
+            handle(handler, labeledEvent);
 
             transactionTemplate.executeWithoutResult(status -> {
                 Issue issue = issueRepository
@@ -470,12 +478,12 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldKeepTheStoredLabelsWithoutPublishingAnEqualVersionLabelEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
             eventListener.clear();
             ObjectNode payload = (ObjectNode) objectMapper.valueToTree(loadPayload("issues.labeled"));
             payload.withObject("label").put("name", "unaccepted-label");
             ((ObjectNode) payload.path("issue").path("labels").path(0)).put("name", "unaccepted-label");
-            handler.handleEvent(objectMapper.treeToValue(payload, GitHubIssueEventDTO.class));
+            handle(handler, objectMapper.treeToValue(payload, GitHubIssueEventDTO.class));
             transactionTemplate.executeWithoutResult(status -> {
                 Issue issue = issueRepository
                         .findByRepositoryIdAndNumber(testRepository.getId(), 20)
@@ -489,13 +497,13 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleUnlabeledEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
-            handler.handleEvent(loadPayload("issues.labeled"));
+            handle(handler, loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.labeled"));
             eventListener.clear();
 
             GitHubIssueEventDTO unlabeledEvent = loadPayload("issues.unlabeled");
 
-            handler.handleEvent(unlabeledEvent);
+            handle(handler, unlabeledEvent);
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUnlabeled.class, testRepository.getId()))
                     .hasSize(1);
@@ -514,7 +522,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             // we verify the issue is persisted with assignees when created fresh.
             GitHubIssueEventDTO assignedEvent = loadPayload("issues.assigned");
 
-            handler.handleEvent(assignedEvent);
+            handle(handler, assignedEvent);
 
             transactionTemplate.executeWithoutResult(status -> {
                 Issue issue = issueRepository
@@ -529,12 +537,12 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleUnassignedEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
-            handler.handleEvent(loadPayload("issues.assigned"));
+            handle(handler, loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.assigned"));
 
             GitHubIssueEventDTO unassignedEvent = loadPayload("issues.unassigned");
 
-            handler.handleEvent(unassignedEvent);
+            handle(handler, unassignedEvent);
 
             Issue issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
@@ -552,7 +560,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldHandleMilestonedEvent() throws Exception {
             GitHubIssueEventDTO milestonedEvent = loadPayload("issues.milestoned");
 
-            handler.handleEvent(milestonedEvent);
+            handle(handler, milestonedEvent);
 
             transactionTemplate.executeWithoutResult(status -> {
                 Issue issue = issueRepository
@@ -571,11 +579,11 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleDemilestonedEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.milestoned"));
+            handle(handler, loadPayload("issues.milestoned"));
 
             GitHubIssueEventDTO demilestonedEvent = loadPayload("issues.demilestoned");
 
-            handler.handleEvent(demilestonedEvent);
+            handle(handler, demilestonedEvent);
 
             transactionTemplate.executeWithoutResult(status -> {
                 Issue issue = issueRepository
@@ -596,7 +604,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldHandleTypedEvent() throws Exception {
             GitHubIssueEventDTO typedEvent = loadPayload("issues.typed");
 
-            handler.handleEvent(typedEvent);
+            handle(handler, typedEvent);
 
             transactionTemplate.executeWithoutResult(status -> {
                 Issue issue = issueRepository
@@ -615,12 +623,12 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleUntypedEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.typed"));
+            handle(handler, loadPayload("issues.typed"));
             eventListener.clear();
 
             GitHubIssueEventDTO untypedEvent = loadPayload("issues.untyped");
 
-            handler.handleEvent(untypedEvent);
+            handle(handler, untypedEvent);
 
             transactionTemplate.executeWithoutResult(status -> {
                 Issue issue = issueRepository
@@ -643,11 +651,11 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleLockedEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
 
             GitHubIssueEventDTO lockedEvent = loadPayload("issues.locked");
 
-            handler.handleEvent(lockedEvent);
+            handle(handler, lockedEvent);
 
             Issue issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
@@ -657,12 +665,12 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleUnlockedEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
-            handler.handleEvent(loadPayload("issues.locked"));
+            handle(handler, loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.locked"));
 
             GitHubIssueEventDTO unlockedEvent = loadPayload("issues.unlocked");
 
-            handler.handleEvent(unlockedEvent);
+            handle(handler, unlockedEvent);
 
             Issue issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
@@ -678,11 +686,11 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandlePinnedEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
 
             GitHubIssueEventDTO pinnedEvent = loadPayload("issues.pinned");
 
-            handler.handleEvent(pinnedEvent);
+            handle(handler, pinnedEvent);
 
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 20))
                     .isPresent();
@@ -690,12 +698,12 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleUnpinnedEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
-            handler.handleEvent(loadPayload("issues.pinned"));
+            handle(handler, loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.pinned"));
 
             GitHubIssueEventDTO unpinnedEvent = loadPayload("issues.unpinned");
 
-            handler.handleEvent(unpinnedEvent);
+            handle(handler, unpinnedEvent);
 
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 20))
                     .isPresent();
@@ -709,11 +717,11 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleTransferredEvent() throws Exception {
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
 
             GitHubIssueEventDTO transferredEvent = loadPayload("issues.transferred");
 
-            handler.handleEvent(transferredEvent);
+            handle(handler, transferredEvent);
 
             Issue issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
@@ -733,7 +741,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             // with a known action that goes to default
             GitHubIssueEventDTO event = loadPayload("issues.opened");
 
-            assertThatCode(() -> handler.handleEvent(event)).doesNotThrowAnyException();
+            assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
         }
 
         @Test
@@ -742,7 +750,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             GitHubIssueEventDTO event = loadPayload("issues.opened");
 
-            assertThatCode(() -> handler.handleEvent(event)).doesNotThrowAnyException();
+            assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
 
             // Issue should not be persisted since context is null
             assertThat(issueRepository.count()).isZero();
@@ -753,10 +761,10 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldBeIdempotent() throws Exception {
             GitHubIssueEventDTO event = loadPayload("issues.opened");
 
-            handler.handleEvent(event);
+            handle(handler, event);
             long countAfterFirst = issueRepository.count();
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             assertThat(issueRepository.count()).isEqualTo(countAfterFirst);
         }
@@ -770,7 +778,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             // In webhook payloads, databaseId will be null and id will have the value
             assertThat(event.issue().getDatabaseId()).isEqualTo(ISSUE_20_ID);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 20))
                     .isPresent();
@@ -782,7 +790,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(userRepository.count()).isZero();
             assertThat(labelRepository.count()).isZero();
 
-            handler.handleEvent(loadPayload("issues.opened"));
+            handle(handler, loadPayload("issues.opened"));
 
             var author = userRepository
                     .findByNativeIdAndProviderId(FIXTURE_AUTHOR_ID, gitProviderId())

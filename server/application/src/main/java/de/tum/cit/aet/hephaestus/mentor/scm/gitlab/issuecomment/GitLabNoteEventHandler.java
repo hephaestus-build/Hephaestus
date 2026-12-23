@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -29,12 +30,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** Handles GitLab note webhook events, routing to the appropriate processor by noteable type. */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabNoteEventHandler extends AbstractProviderEventHandler<GitLabNoteEventDTO> {
+public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEventDTO> {
+    private static final EventTypeKey KEY = new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.NOTE.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitLabNoteEventHandler.class);
 
@@ -54,16 +55,8 @@ public class GitLabNoteEventHandler extends AbstractProviderEventHandler<GitLabN
             GitLabWebhookContextResolver contextResolver,
             GitLabUserService userService,
             GitLabReviewReconciler reviewReconciler,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate,
             ApplicationEventPublisher eventPublisher,
             ScmPullRequestItems pullRequestItems) {
-        super(
-                IntegrationKind.GITLAB,
-                GitLabEventType.NOTE.getValue(),
-                GitLabNoteEventDTO.class,
-                deserializer,
-                transactionTemplate);
         this.issueCommentProcessor = issueCommentProcessor;
         this.diffNoteProcessor = diffNoteProcessor;
         this.mergeRequestReadiness = mergeRequestReadiness;
@@ -75,7 +68,21 @@ public class GitLabNoteEventHandler extends AbstractProviderEventHandler<GitLabN
     }
 
     @Override
-    protected void handleEvent(GitLabNoteEventDTO event) {
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitLabNoteEventDTO> payloadType() {
+        return GitLabNoteEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitLabNoteEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event));
+    }
+
+    private void handleEvent(GitLabNoteEventDTO event) {
         if (event.objectAttributes() == null) {
             log.warn("Received note event with missing object_attributes");
             return;

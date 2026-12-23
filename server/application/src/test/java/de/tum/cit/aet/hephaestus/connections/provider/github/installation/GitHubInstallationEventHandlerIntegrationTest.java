@@ -95,8 +95,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
         // A local provider boundary keeps the shared Spring context and all transactional
         // provisioning collaborators real, without requiring an App private key or network.
-        handler = new GitHubInstallationEventHandler(
-                binding, workspaceSetup, appTokens, deserializer, transactionTemplate);
+        handler = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
     }
 
     @Test
@@ -109,7 +108,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         GitHubInstallationEventDTO event = loadPayload("installation.created");
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         Workspace workspace = persistedWorkspace(event);
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
@@ -124,7 +123,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         GitHubInstallationEventDTO event = loadPayload("installation.deleted");
         Workspace workspace = createWorkspaceFor(event);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(workspaceRepository.findById(Objects.requireNonNull(workspace.getId())))
                 .hasValueSatisfying(persisted -> {
@@ -137,13 +136,13 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     void shouldReopenTheClosedWorkspaceWhenTheOrganizationInstallsTheAppAgain() throws IOException {
         GitHubInstallationEventDTO deleted = loadPayload("installation.deleted");
         Workspace workspace = createWorkspaceFor(deleted);
-        handler.handleEvent(deleted);
+        handle(handler, deleted);
         var old = Objects.requireNonNull(deleted.installation());
         var reinstalled = new GitHubInstallationDTO(
                 old.id() + 1, old.appId(), old.targetType(), "all", old.permissions(), old.events(), old.account());
         when(appTokens.isInstallationSuspended(reinstalled.id())).thenReturn(false);
 
-        handler.handleEvent(new GitHubInstallationEventDTO("created", reinstalled, List.of()));
+        handle(handler, new GitHubInstallationEventDTO("created", reinstalled, List.of()));
 
         assertThat(installationConnections.findWorkspaceId(reinstalled.id()).flatMap(workspaceRepository::findById))
                 .hasValueSatisfying(persisted -> {
@@ -157,12 +156,11 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     void shouldKeepTheClosedWorkspaceUnboundWhenALateEventOfTheUninstalledInstallationArrives() throws IOException {
         GitHubInstallationEventDTO deleted = loadPayload("installation.deleted");
         Workspace workspace = createWorkspaceFor(deleted);
-        handler.handleEvent(deleted);
+        handle(handler, deleted);
         when(appTokens.isInstallationSuspended(installationId(deleted)))
                 .thenThrow(new InstallationNotFoundException(installationId(deleted)));
 
-        handler.handleEvent(
-                new GitHubInstallationEventDTO("new_permissions_accepted", deleted.installation(), List.of()));
+        handle(handler, new GitHubInstallationEventDTO("new_permissions_accepted", deleted.installation(), List.of()));
 
         long workspaceId = Objects.requireNonNull(workspace.getId());
         assertThat(workspaceRepository.findById(workspaceId))
@@ -180,7 +178,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         createWorkspaceFor(event);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(true);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
@@ -193,7 +191,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         workspaceRepository.saveAndFlush(workspace);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
@@ -206,7 +204,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         workspace.suspend();
         workspaceRepository.saveAndFlush(workspace);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         Workspace paused = persistedWorkspace(event);
         assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
@@ -224,7 +222,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         workspaceRepository.saveAndFlush(workspace);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
@@ -235,7 +233,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         createWorkspaceFor(event);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(true);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
@@ -250,7 +248,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
             return true;
         });
 
-        handler.dispatchEvent(event);
+        handle(handler, event);
 
         assertThat(readInTransaction.get()).isFalse();
         assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
@@ -263,7 +261,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         when(appTokens.isInstallationSuspended(installationId(event)))
                 .thenThrow(new UncheckedIOException(new IOException("fixture provider unavailable")));
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
         // The failure is named by class; the provider's message is not repeated in the shared log.
@@ -282,7 +280,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         when(appTokens.isInstallationSuspended(installationId(event)))
                 .thenThrow(new UncheckedIOException(new IOException("fixture provider unavailable")));
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         var paused = persistedWorkspace(event);
         assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
@@ -296,7 +294,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         when(appTokens.isInstallationSuspended(installationId(event)))
                 .thenThrow(new IllegalStateException("fixture defect"));
 
-        assertThatIllegalStateException().isThrownBy(() -> handler.handleEvent(event));
+        assertThatIllegalStateException().isThrownBy(() -> handle(handler, event));
 
         assertThat(installationConnections.findWorkspaceId(installationId(event)))
                 .isEmpty();
@@ -308,7 +306,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         when(appTokens.isInstallationSuspended(installationId(event)))
                 .thenThrow(new InstallationNotFoundException(installationId(event)));
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(installationConnections.findWorkspaceId(installationId(event)))
                 .isEmpty();
@@ -325,7 +323,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
                 "UPDATE github_installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
                 installation.id());
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         assertThat(installationConnections.findWorkspaceId(installation.id())).isEmpty();
         long providerId = Objects.requireNonNull(gitProviderRepository
@@ -337,7 +335,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldExplainAnInstallationWithoutAnId(CapturedOutput output) {
-        handler.handleEvent(objectMapper.readValue("""
+        handle(handler, objectMapper.readValue("""
                 {"action": "created", "installation": {}}""", GitHubInstallationEventDTO.class));
 
         assertThat(output).contains("Received installation event with missing data: action=created");
@@ -348,7 +346,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         GitHubInstallationEventDTO existing = loadPayload("installation.created");
         Workspace workspace = createWorkspaceFor(existing);
 
-        handler.handleEvent(new GitHubInstallationEventDTO("created", null, null));
+        handle(handler, new GitHubInstallationEventDTO("created", null, null));
 
         assertThat(persistedWorkspace(existing).getId()).isEqualTo(workspace.getId());
         assertThat(persistedWorkspace(existing).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
@@ -357,7 +355,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     private Workspace createWorkspaceFor(GitHubInstallationEventDTO event) {
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
-        handler.handleEvent(new GitHubInstallationEventDTO("created", event.installation(), event.repositories()));
+        handle(handler, new GitHubInstallationEventDTO("created", event.installation(), event.repositories()));
         return persistedWorkspace(event);
     }
 

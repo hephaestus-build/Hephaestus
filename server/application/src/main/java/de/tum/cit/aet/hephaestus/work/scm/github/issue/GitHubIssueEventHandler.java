@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -18,13 +19,14 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles all GitHub issue webhook events.
  */
 @Component
-public class GitHubIssueEventHandler extends AbstractProviderEventHandler<GitHubIssueEventDTO> {
+public class GitHubIssueEventHandler implements ProviderEventHandler<GitHubIssueEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.ISSUES.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueEventHandler.class);
 
@@ -37,15 +39,7 @@ public class GitHubIssueEventHandler extends AbstractProviderEventHandler<GitHub
             ProcessingContextFactory contextFactory,
             GitHubIssueProcessor issueProcessor,
             GitHubSubIssueSyncService subIssueSyncService,
-            GitHubUserProcessor userProcessor,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.ISSUES.getValue(),
-                GitHubIssueEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            GitHubUserProcessor userProcessor) {
         this.contextFactory = contextFactory;
         this.issueProcessor = issueProcessor;
         this.subIssueSyncService = subIssueSyncService;
@@ -53,7 +47,21 @@ public class GitHubIssueEventHandler extends AbstractProviderEventHandler<GitHub
     }
 
     @Override
-    protected void handleEvent(GitHubIssueEventDTO event) {
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubIssueEventDTO> payloadType() {
+        return GitHubIssueEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubIssueEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event));
+    }
+
+    private void handleEvent(GitHubIssueEventDTO event) {
         GitHubIssueDTO issueDto = event.issue();
 
         if (issueDto == null) {

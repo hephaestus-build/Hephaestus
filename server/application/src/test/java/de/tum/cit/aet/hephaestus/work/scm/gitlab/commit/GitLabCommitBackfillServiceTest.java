@@ -164,7 +164,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
         var service = localBackfill(git, persister);
 
         assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.completed(0));
-        verify(persister, never()).persist(any(), any(), any());
+        verify(persister, never()).persist(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -191,7 +191,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var persister = mock(CommitDetailsPersister.class);
         List<CommitDetails> captured = new ArrayList<>();
-        when(persister.persist(any(), eq(repository), any())).thenAnswer(invocation -> {
+        when(persister.persist(any(), eq(repository), any(), any())).thenAnswer(invocation -> {
             captured.add(invocation.getArgument(0));
             return CommitDetailsPersister.Outcome.CAPTURED;
         });
@@ -215,7 +215,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.backfillCommits(100L, repository))
                 .isInstanceOf(GitRepositoryManager.RepositoryFetchException.class);
-        verify(persister, never()).persist(any(), any(), any());
+        verify(persister, never()).persist(any(), any(), any(), any());
     }
 
     private static void createEmptyRepository(Path directory) throws Exception {

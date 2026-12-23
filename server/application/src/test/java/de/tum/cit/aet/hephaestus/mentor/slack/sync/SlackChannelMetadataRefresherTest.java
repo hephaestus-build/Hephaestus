@@ -78,8 +78,8 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
 
         refresher.refreshWorkspace(WS, "T1", () -> false);
 
-        verify(consentService).renameChannel(WS, CHANNEL, "new-name");
-        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any());
+        verify(consentService).renameChannel(eq(WS), eq(CHANNEL), eq("new-name"), any());
+        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
     }
 
     @Test
@@ -90,7 +90,11 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
 
         verify(consentService)
                 .pauseForPlatformEvent(
-                        eq(WS), eq(CHANNEL), any(Instant.class), eq("The sync found that the channel is archived."));
+                        eq(WS),
+                        eq(CHANNEL),
+                        any(Instant.class),
+                        eq("The sync found that the channel is archived."),
+                        any());
     }
 
     @Test
@@ -104,7 +108,8 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
                         eq(WS),
                         eq(CHANNEL),
                         any(Instant.class),
-                        eq("The sync found that the bot was removed from the channel."));
+                        eq("The sync found that the bot was removed from the channel."),
+                        any());
     }
 
     @Test
@@ -118,7 +123,8 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
                         eq(WS),
                         eq(CHANNEL),
                         any(Instant.class),
-                        eq("The sync found that the channel no longer exists."));
+                        eq("The sync found that the channel no longer exists."),
+                        any());
     }
 
     @Test
@@ -127,8 +133,8 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
 
         refresher.refreshWorkspace(WS, "T1", () -> false);
 
-        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any());
-        verify(consentService, never()).renameChannel(anyLong(), any(), any());
+        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
+        verify(consentService, never()).renameChannel(anyLong(), any(), any(), any());
     }
 
     @Test
@@ -137,7 +143,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
 
         refresher.refreshWorkspace(WS, "T1", () -> false);
 
-        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any());
+        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
     }
 
     /**

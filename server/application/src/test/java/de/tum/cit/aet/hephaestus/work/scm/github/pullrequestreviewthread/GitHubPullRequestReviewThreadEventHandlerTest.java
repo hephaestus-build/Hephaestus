@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewthread;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -76,9 +77,10 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
 
-        new GitHubPullRequestReviewThreadEventHandler(
-                        contextFactory, prProcessor, threadProcessor, userProcessor, deserializer, transactionTemplate)
-                .onMessage(msg);
+        handle(
+                new GitHubPullRequestReviewThreadEventHandler(
+                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate),
+                msg);
 
         verify(prProcessor)
                 .process(
@@ -138,8 +140,9 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                 })
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
-        new GitHubPullRequestReviewThreadEventHandler(
-                        contextFactory, prProcessor, threadProcessor, userProcessor, deserializer, transactionTemplate)
-                .onMessage(msg);
+        handle(
+                new GitHubPullRequestReviewThreadEventHandler(
+                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate),
+                msg);
     }
 }

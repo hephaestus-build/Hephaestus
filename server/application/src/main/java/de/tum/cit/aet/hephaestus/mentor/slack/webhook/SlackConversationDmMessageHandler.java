@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -25,7 +26,7 @@ public class SlackConversationDmMessageHandler extends AbstractSlackEnvelopeHand
     }
 
     @Override
-    protected void handleEnvelope(JsonNode root) {
+    protected void handleEnvelope(JsonNode root, EventAttempt attempt) {
         JsonNode event = root.path("event");
         if (!"message".equals(event.path("type").asString(""))
                 || !"im".equals(event.path("channel_type").asString(""))) {
@@ -45,7 +46,8 @@ public class SlackConversationDmMessageHandler extends AbstractSlackEnvelopeHand
                         event.path("user").asString(""),
                         event.path("text").asString(""),
                         messageTs,
-                        event.path("thread_ts").asString(messageTs));
+                        event.path("thread_ts").asString(messageTs),
+                        attempt);
             }
             case "message_changed" -> {
                 JsonNode message = event.path("message");
@@ -59,13 +61,15 @@ public class SlackConversationDmMessageHandler extends AbstractSlackEnvelopeHand
                         channelId,
                         message.path("user").asString(""),
                         message.path("edited").path("ts").asString(""),
-                        message.path("text").asString(""));
+                        message.path("text").asString(""),
+                        attempt);
                 conversationService.handleEdit(
                         teamId,
                         channelId,
                         message.path("user").asString(""),
                         message.path("ts").asString(""),
-                        message.path("text").asString(""));
+                        message.path("text").asString(""),
+                        attempt);
             }
             case "message_deleted" -> {
                 JsonNode previous = event.path("previous_message");
@@ -79,7 +83,7 @@ public class SlackConversationDmMessageHandler extends AbstractSlackEnvelopeHand
                     return;
                 }
                 conversationService.handleDelete(
-                        teamId, channelId, previous.path("user").asString(""), deletedTs);
+                        teamId, channelId, previous.path("user").asString(""), deletedTs, attempt);
             }
             default -> {
                 // bot_message, file_share, channel notices: nothing Hephaestus answers or keeps.

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
@@ -212,7 +213,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_mapsTheRealParentDocument_slugTimestampsAndAuthor() {
-        service().syncWorkspace(REF);
+        service().syncWorkspace(REF, EventAttempt.none());
 
         OutlineDocument parent = savedDocument(PARENT_DOC_ID);
         assertThat(parent.getCollectionId()).isEqualTo(COLLECTION_ID);
@@ -232,7 +233,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_mapsTheRealNestedChildDocument_parentIdAndSlugFromTheRealTree() {
-        service().syncWorkspace(REF);
+        service().syncWorkspace(REF, EventAttempt.none());
 
         OutlineDocument child = savedDocument(CHILD_DOC_ID);
         assertThat(child.getTitle()).isEqualTo("Fixture Capture Child 2");
@@ -246,7 +247,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_refreshesTheCollectionCatalogFieldsFromTheRealCollectionsListFixture() {
-        service().syncWorkspace(REF);
+        service().syncWorkspace(REF, EventAttempt.none());
 
         assertThat(collection.getName()).isEqualTo("Engineering Docs");
         assertThat(collection.getUrlId()).isEqualTo("j4Gxqv1NCn");

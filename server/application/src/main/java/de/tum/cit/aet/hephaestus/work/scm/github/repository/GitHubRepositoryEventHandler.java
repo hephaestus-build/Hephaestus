@@ -5,8 +5,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -28,7 +29,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub repository webhook events: deletion, archive state, visibility, and
@@ -48,7 +48,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnServerRole
-public class GitHubRepositoryEventHandler extends AbstractProviderEventHandler<GitHubRepositoryEventDTO> {
+public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHubRepositoryEventDTO> {
+    private static final EventTypeKey KEY = new EventTypeKey(
+            IntegrationKind.GITHUB, // Org tier, not repository tier — see the class javadoc. Must stay in lockstep with
+            // GitHubSubjectKeyDeriver's org-scoping of the `repository` event: registering this
+            // on `repository.` again makes every repository lifecycle event resolve no handler
+            // and be ACK-dropped silently (WebhookFixtureHandlerResolutionTest guards exactly
+            // that).
+            "organization." + GitHubEventType.REPOSITORY.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubRepositoryEventHandler.class);
 
@@ -65,20 +72,7 @@ public class GitHubRepositoryEventHandler extends AbstractProviderEventHandler<G
             RepositoryRepository repositoryRepository,
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
-            SyncTargetProvider syncTargetProvider,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                // Org tier, not repository tier — see the class javadoc. Must stay in lockstep with
-                // GitHubSubjectKeyDeriver's org-scoping of the `repository` event: registering this
-                // on `repository.` again makes every repository lifecycle event resolve no handler
-                // and be ACK-dropped silently (WebhookFixtureHandlerResolutionTest guards exactly
-                // that).
-                "organization." + GitHubEventType.REPOSITORY.getValue(),
-                GitHubRepositoryEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            SyncTargetProvider syncTargetProvider) {
         this.provisioning = provisioning;
         this.repositoryRepository = repositoryRepository;
         this.observations = observations;
@@ -87,13 +81,18 @@ public class GitHubRepositoryEventHandler extends AbstractProviderEventHandler<G
     }
 
     @Override
-    protected void dispatchEvent(GitHubRepositoryEventDTO event, Instant arrivedAt) {
-        handleOnce(() -> handleEvent(event, arrivedAt));
+    public EventTypeKey key() {
+        return KEY;
     }
 
     @Override
-    protected void handleEvent(GitHubRepositoryEventDTO event) {
-        handleEvent(event, Instant.EPOCH);
+    public Class<GitHubRepositoryEventDTO> payloadType() {
+        return GitHubRepositoryEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubRepositoryEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event, attempt.stored().receivedAt()));
     }
 
     private void handleEvent(GitHubRepositoryEventDTO event, Instant arrivedAt) {

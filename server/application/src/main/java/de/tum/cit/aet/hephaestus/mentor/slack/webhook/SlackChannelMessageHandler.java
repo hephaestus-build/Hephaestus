@@ -1,21 +1,22 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** Durable consumer for monitored Slack channel/group message events. */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackChannelMessageHandler extends AbstractProviderEventHandler<JsonNode> {
+public class SlackChannelMessageHandler implements ProviderEventHandler<JsonNode> {
+    private static final EventTypeKey KEY = new EventTypeKey(IntegrationKind.SLACK, "message");
 
     /**
      * Message subtypes that still carry user-authored text. {@code file_share} is included because an upload's
@@ -27,12 +28,18 @@ public class SlackChannelMessageHandler extends AbstractProviderEventHandler<Jso
 
     private final SlackIngestService ingestService;
 
-    public SlackChannelMessageHandler(
-            SlackIngestService ingestService,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(IntegrationKind.SLACK, "message", JsonNode.class, deserializer, transactionTemplate);
+    public SlackChannelMessageHandler(SlackIngestService ingestService) {
         this.ingestService = ingestService;
+    }
+
+    @Override
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<JsonNode> payloadType() {
+        return JsonNode.class;
     }
 
     /**
@@ -40,12 +47,11 @@ public class SlackChannelMessageHandler extends AbstractProviderEventHandler<Jso
      * write, and the deletion and edit paths each run in their own transaction.
      */
     @Override
-    protected void dispatchEvent(JsonNode root) {
-        handleEvent(root);
+    public void handle(JsonNode root, EventAttempt attempt) {
+        handleEvent(root, attempt);
     }
 
-    @Override
-    protected void handleEvent(JsonNode root) {
+    private void handleEvent(JsonNode root, EventAttempt attempt) {
         String teamId = AbstractSlackEnvelopeHandler.teamId(root);
         JsonNode event = root.path("event");
         String subtype = event.path("subtype").asString("");
@@ -54,7 +60,7 @@ public class SlackChannelMessageHandler extends AbstractProviderEventHandler<Jso
         if ("message_deleted".equals(subtype)) {
             String deletedTs = event.path("deleted_ts")
                     .asString(event.path("previous_message").path("ts").asString(""));
-            ingestService.tombstoneMessage(teamId, channelId, deletedTs);
+            ingestService.tombstoneMessage(teamId, channelId, deletedTs, attempt);
             return;
         }
         if ("message_changed".equals(subtype)) {
@@ -70,7 +76,8 @@ public class SlackChannelMessageHandler extends AbstractProviderEventHandler<Jso
                             changed.path("thread_ts").asString(null),
                             changed.path("user").asString(""),
                             changed.path("text").asString(""),
-                            changed.path("edited").path("ts").asString(null)));
+                            changed.path("edited").path("ts").asString(null)),
+                    attempt);
             return;
         }
         if (event.has("bot_id")) {
@@ -88,6 +95,7 @@ public class SlackChannelMessageHandler extends AbstractProviderEventHandler<Jso
                 event.path("ts").asString(""),
                 event.path("thread_ts").asString(null),
                 event.path("user").asString(""),
-                event.path("text").asString(""));
+                event.path("text").asString(""),
+                attempt);
     }
 }

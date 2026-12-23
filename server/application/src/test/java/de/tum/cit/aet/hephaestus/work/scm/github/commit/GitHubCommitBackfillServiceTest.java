@@ -128,7 +128,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
                 expectedSha = "";
             }
         }
-        if (populated) when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
+        if (populated) when(persister.persist(any(), any(), any(), any())).thenReturn(Outcome.CAPTURED);
         var localGit = new GitRepositoryManager(
                 new GitRepositoryProperties(true, 2, 8L * 1024 * 1024 * 1024, 1L << 40),
                 new GitRepositoryLockManager(),
@@ -149,11 +149,11 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
                 .isEqualTo(populated ? 1 : 0);
         if (populated) {
             ArgumentCaptor<CommitDetails> captured = ArgumentCaptor.forClass(CommitDetails.class);
-            verify(persister).persist(captured.capture(), any(), any());
+            verify(persister).persist(captured.capture(), any(), any(), any());
             assertThat(captured.getValue().sha()).isEqualTo(expectedSha);
             assertThat(captured.getValue().message()).isEqualTo("Reachable feature history");
         } else {
-            verify(persister, never()).persist(any(), any(), any());
+            verify(persister, never()).persist(any(), any(), any(), any());
         }
     }
 
@@ -283,7 +283,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldCountOnlyCapturedCommitsAndContinueTheWalkWhenOneFailsToPersist() {
         stubWalkableRepository();
-        when(persister.persist(any(), any(), any())).thenAnswer(invocation -> switch (invocation
+        when(persister.persist(any(), any(), any(), any())).thenAnswer(invocation -> switch (invocation
                 .<CommitDetails>getArgument(0)
                 .sha()) {
             case "broken" -> Outcome.FAILED;
@@ -300,13 +300,13 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.backfillCommits(syncTarget(), repo, 100L))
                 .isInstanceOf(IllegalStateException.class);
-        for (CommitDetails commit : commits) verify(persister).persist(eq(commit), eq(repo), any());
+        for (CommitDetails commit : commits) verify(persister).persist(eq(commit), eq(repo), any(), any());
     }
 
     @Test
     void shouldAskTheRepositoryWhichShasAreCapturedWhenWalking() {
         stubWalkableRepository();
-        when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
+        when(persister.persist(any(), any(), any(), any())).thenReturn(Outcome.CAPTURED);
         stubCommits(List.of(createCommitInfo("first", "Commit"), createCommitInfo("second", "Commit")));
 
         service.backfillCommits(syncTarget(), createMockRepository(1L, "owner/repo", "main"), 100L);
@@ -319,7 +319,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         stubWalkableRepository();
         var grant = new SourceGrant(100L, new ConnectionFencingToken(5L, IntegrationKind.GITHUB, 2L, 3L));
         when(sourceWrites.begin(100L, IntegrationKind.GITHUB)).thenReturn(grant);
-        when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
+        when(persister.persist(any(), any(), any(), any())).thenReturn(Outcome.CAPTURED);
         when(authorResolver.resolveByEmail("author@test.com", 1L, IdentityProviderType.GITHUB))
                 .thenReturn(10L);
         when(authorResolver.resolveByEmail("nobody@test.com", 1L, IdentityProviderType.GITHUB))
@@ -333,7 +333,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         assertThat(result).isEqualTo(1);
         ArgumentCaptor<CommitDetailsPersister.Origin> origin =
                 ArgumentCaptor.forClass(CommitDetailsPersister.Origin.class);
-        verify(persister).persist(eq(commitInfo), eq(repo), origin.capture());
+        verify(persister).persist(eq(commitInfo), eq(repo), origin.capture(), any());
         assertThat(origin.getValue().scopeId()).isEqualTo(100L);
         assertThat(origin.getValue().grant()).isEqualTo(grant);
         assertThat(origin.getValue().dataSource()).isEqualTo(DataSource.GRAPHQL_SYNC);
@@ -352,7 +352,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         int result = service.backfillCommits(syncTarget(), createMockRepository(1L, "owner/repo", "main"), 100L);
 
         assertThat(result).isEqualTo(0);
-        verify(persister, never()).persist(any(), any(), any());
+        verify(persister, never()).persist(any(), any(), any(), any());
     }
 
     @Nested

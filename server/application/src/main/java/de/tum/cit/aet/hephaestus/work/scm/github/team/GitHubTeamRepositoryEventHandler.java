@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Routes the repository-tier slice of GitHub {@code team} events.
@@ -22,30 +22,28 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code organization.team}; added/removed deliveries always carry a repository and arrive here.
  */
 @Component
-public class GitHubTeamRepositoryEventHandler extends AbstractProviderEventHandler<GitHubTeamEventDTO> {
+public class GitHubTeamRepositoryEventHandler implements ProviderEventHandler<GitHubTeamEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.TEAM.getValue());
 
     private final GitHubTeamEventHandler delegate;
 
-    GitHubTeamRepositoryEventHandler(
-            GitHubTeamEventHandler delegate,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.TEAM.getValue(),
-                GitHubTeamEventDTO.class,
-                deserializer,
-                transactionTemplate);
+    GitHubTeamRepositoryEventHandler(GitHubTeamEventHandler delegate) {
         this.delegate = delegate;
     }
 
     @Override
-    protected void dispatchEvent(GitHubTeamEventDTO event) {
-        delegate.dispatchTeamEvent(event, this::handleOnce);
+    public EventTypeKey key() {
+        return KEY;
     }
 
     @Override
-    protected void handleEvent(GitHubTeamEventDTO event) {
-        throw new IllegalStateException("A team event reads GitHub before its write transaction; dispatch it");
+    public Class<GitHubTeamEventDTO> payloadType() {
+        return GitHubTeamEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubTeamEventDTO event, EventAttempt attempt) {
+        delegate.dispatchTeamEvent(event, attempt::once);
     }
 }

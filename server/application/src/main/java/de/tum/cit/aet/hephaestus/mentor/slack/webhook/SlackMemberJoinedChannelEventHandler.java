@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -28,13 +29,13 @@ public class SlackMemberJoinedChannelEventHandler extends AbstractSlackEnvelopeH
     }
 
     @Override
-    protected void handleEnvelope(JsonNode root) {
+    protected void handleEnvelope(JsonNode root, EventAttempt attempt) {
         String teamId = teamId(root);
         JsonNode event = root.path("event");
         // Staleness only suppresses the time-sensitive ephemeral notice. The bot-self-join registration (a durable
         // consent-surface write) must still apply on a late redelivery, or a poison-backoff replay would silently
         // lose the channel's PENDING allow-list row.
-        joinNoticeHandler.onMemberJoined(teamId, event, !isStaleReplay(root));
+        joinNoticeHandler.onMemberJoined(teamId, event, !isStaleReplay(root), attempt);
     }
 
     private boolean isStaleReplay(JsonNode root) {

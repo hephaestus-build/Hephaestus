@@ -5,8 +5,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -33,7 +34,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub team webhook events.
@@ -52,7 +52,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the next full team sync.
  */
 @Component
-public class GitHubTeamEventHandler extends AbstractProviderEventHandler<GitHubTeamEventDTO> {
+public class GitHubTeamEventHandler implements ProviderEventHandler<GitHubTeamEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "organization." + GitHubEventType.TEAM.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubTeamEventHandler.class);
 
@@ -75,15 +77,7 @@ public class GitHubTeamEventHandler extends AbstractProviderEventHandler<GitHubT
             TeamRepositoryPermissionRepository permissionRepository,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
-            SourceWrites sourceWrites,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "organization." + GitHubEventType.TEAM.getValue(),
-                GitHubTeamEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            SourceWrites sourceWrites) {
         this.teamProcessor = teamProcessor;
         this.scopeIdResolver = scopeIdResolver;
         this.providers = providers;
@@ -96,13 +90,18 @@ public class GitHubTeamEventHandler extends AbstractProviderEventHandler<GitHubT
     }
 
     @Override
-    protected void dispatchEvent(GitHubTeamEventDTO event) {
-        dispatchTeamEvent(event, this::handleOnce);
+    public EventTypeKey key() {
+        return KEY;
     }
 
     @Override
-    protected void handleEvent(GitHubTeamEventDTO event) {
-        throw new IllegalStateException("A team event reads GitHub before its write transaction; dispatch it");
+    public Class<GitHubTeamEventDTO> payloadType() {
+        return GitHubTeamEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubTeamEventDTO event, EventAttempt attempt) {
+        dispatchTeamEvent(event, attempt::once);
     }
 
     /**

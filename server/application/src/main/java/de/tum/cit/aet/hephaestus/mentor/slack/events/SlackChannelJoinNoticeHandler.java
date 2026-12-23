@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -67,7 +67,7 @@ public class SlackChannelJoinNoticeHandler {
      * @param noticeAllowed whether the time-sensitive ephemeral notice may still be posted (false on a stale
      *                      redelivery); the bot-self-join registration is durable and applies regardless
      */
-    public void onMemberJoined(String teamId, JsonNode event, boolean noticeAllowed) {
+    public void onMemberJoined(String teamId, JsonNode event, boolean noticeAllowed, EventAttempt attempt) {
         String channelId = event.path("channel").asString("");
         String joinerUserId = event.path("user").asString("");
         if (channelId.isBlank() || joinerUserId.isBlank()) {
@@ -78,7 +78,7 @@ public class SlackChannelJoinNoticeHandler {
             return;
         }
         long workspaceId = workspaceOpt.get();
-        if (DeliveryInbox.current().completed("slack.channel.register." + workspaceId + "." + channelId)) return;
+        if (attempt.completed("slack.channel.register." + workspaceId + "." + channelId)) return;
 
         // Adding the app to a channel is Slack-native discovery. Register PENDING only; an admin still has to
         // activate the channel before anything is read.
@@ -86,7 +86,7 @@ public class SlackChannelJoinNoticeHandler {
                 .findBotUserId(workspaceId)
                 .filter(joinerUserId::equals)
                 .isPresent()) {
-            consentService.register(workspaceId, channelId, null);
+            consentService.register(workspaceId, channelId, null, attempt);
             return;
         }
 

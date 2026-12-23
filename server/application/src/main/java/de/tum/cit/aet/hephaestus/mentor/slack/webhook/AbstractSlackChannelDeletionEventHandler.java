@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
@@ -16,7 +17,7 @@ abstract class AbstractSlackChannelDeletionEventHandler extends SlackChannelLife
     }
 
     @Override
-    protected void handleEnvelope(JsonNode root) {
+    protected void handleEnvelope(JsonNode root, EventAttempt attempt) {
         JsonNode event = root.path("event");
         Instant erasedAt = SlackTs.toInstant(event.path("event_ts").asString(""));
         if (erasedAt == null) {
@@ -25,6 +26,6 @@ abstract class AbstractSlackChannelDeletionEventHandler extends SlackChannelLife
                 throw new PayloadParsingException("Slack channel deletion has no valid event time");
             erasedAt = Instant.ofEpochSecond(seconds);
         }
-        lifecycleService.onDeleted(teamId(root), event, erasedAt);
+        lifecycleService.onDeleted(teamId(root), event, erasedAt, attempt);
     }
 }

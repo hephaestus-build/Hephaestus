@@ -195,8 +195,9 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
         var account = new GitHubAccountDTO(99L, login, "Organization", "https://avatars.test/99");
         var installation =
                 new GitHubInstallationDTO(INSTALLATION, APP, "Organization", "all", Map.of(), List.of(), account);
-        new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens, deserializer, transactions)
-                .handleEvent(new GitHubInstallationEventDTO("created", installation, List.of()));
+        handle(
+                new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens),
+                new GitHubInstallationEventDTO("created", installation, List.of()));
     }
 
     private void storeApp(@Nullable Long app) {

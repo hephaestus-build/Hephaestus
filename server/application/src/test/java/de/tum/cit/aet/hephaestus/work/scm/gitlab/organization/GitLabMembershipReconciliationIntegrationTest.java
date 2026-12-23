@@ -933,20 +933,22 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30)));
         memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
 
-        transactionTemplate.executeWithoutResult(status -> memberHandler.handleEvent(new GitLabMemberEventDTO(
-                GitLabMemberEventDTO.EVENT_USER_REMOVE,
-                "intro",
-                COURSE,
-                COURSE_ID,
-                "student",
-                "student",
-                null,
-                STUDENT,
-                null,
-                null,
-                null,
-                null,
-                null)));
+        transactionTemplate.executeWithoutResult(status -> handle(
+                memberHandler,
+                new GitLabMemberEventDTO(
+                        GitLabMemberEventDTO.EVENT_USER_REMOVE,
+                        "intro",
+                        COURSE,
+                        COURSE_ID,
+                        "student",
+                        "student",
+                        null,
+                        STUDENT,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null)));
 
         assertThat(groupRoleOf(STUDENT)).contains(OrganizationMemberRole.MEMBER);
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
@@ -1820,8 +1822,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                         .orElseThrow(),
                                 Map.of(STUDENT, profile),
                                 reported,
-                                () -> transactionTemplate.executeWithoutResult(
-                                        status -> memberHandler.handleEvent(new GitLabMemberEventDTO(
+                                () -> transactionTemplate.executeWithoutResult(status -> handle(
+                                        memberHandler,
+                                        new GitLabMemberEventDTO(
                                                 GitLabMemberEventDTO.EVENT_USER_UPDATE,
                                                 "intro",
                                                 COURSE,

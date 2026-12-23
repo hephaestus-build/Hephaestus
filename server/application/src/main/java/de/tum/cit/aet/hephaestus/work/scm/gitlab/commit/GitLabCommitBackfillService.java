@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -131,7 +132,7 @@ public class GitLabCommitBackfillService {
                     shas -> commitRepository.findGitDetailsCapturedShas(repoId, shas),
                     info -> outcomes.merge(
                             admission
-                                    .write(read, () -> persister.persist(info, repository, origin))
+                                    .write(read, () -> persister.persist(info, repository, origin, EventAttempt.none()))
                                     .orElse(Outcome.FAILED),
                             1,
                             Integer::sum));

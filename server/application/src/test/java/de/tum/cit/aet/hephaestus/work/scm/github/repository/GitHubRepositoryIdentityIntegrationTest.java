@@ -418,6 +418,6 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private void deliver(GitHubRepositoryEventDTO event) {
-        handler.dispatchEvent(event, observations.databaseTime());
+        handle(handler, event, observations.databaseTime());
     }
 }

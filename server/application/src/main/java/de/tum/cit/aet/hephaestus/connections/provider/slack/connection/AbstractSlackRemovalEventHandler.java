@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
@@ -32,7 +33,7 @@ abstract class AbstractSlackRemovalEventHandler implements ProviderEventHandler 
     }
 
     @Override
-    public void onMessage(ProviderEvent event) {
+    public void onMessage(ProviderEvent event, EventAttempt attempt) {
         JsonNode root;
         try {
             root = deserializer.deserialize(event, JsonNode.class);
@@ -42,7 +43,7 @@ abstract class AbstractSlackRemovalEventHandler implements ProviderEventHandler 
         }
         String teamId = SlackSubjectKeyDeriver.teamId(root);
         if (concernsTheBot(teamId, root)) {
-            removals.onUninstall(teamId, key.eventType(), root.path("event_id").asString(""));
+            removals.onUninstall(teamId, key.eventType(), root.path("event_id").asString(""), attempt);
         }
     }
 

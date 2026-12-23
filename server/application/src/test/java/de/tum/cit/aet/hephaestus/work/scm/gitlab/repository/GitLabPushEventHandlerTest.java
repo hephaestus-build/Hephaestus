@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -136,7 +137,6 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 commitMergeRequestLinker,
                 routeWrites,
                 pushCommits,
-                deserializer,
                 transactions,
                 projectAdmission);
     }
@@ -151,7 +151,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(projectInfo);
 
-        handler.onMessage(mockMessage("gitlab.?connection.1.push", createPushEvent(projectInfo)));
+        handle(handler, mockMessage("gitlab.?connection.1.push", createPushEvent(projectInfo)));
 
         verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId(anyString(), any());
         verify(commitMergeRequestLinker, never()).linkCommits(any(), eq(repo), any(), any());
@@ -253,7 +253,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 })
                 .when(gitRepositoryManager)
                 .forEachCommitInRange(eq(new RepositoryKey(7L, 42L)), eq("before"), eq("after"), any(), any());
-        when(persister.persist(any(), eq(repo), any()))
+        when(persister.persist(any(), eq(repo), any(), any()))
                 .thenAnswer(invocation ->
                         "broken".equals(invocation.<CommitDetails>getArgument(0).sha())
                                 ? Outcome.FAILED
@@ -308,7 +308,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         Repository repo = activeLocalGitRepository(projectInfo);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
         walkHandsOn("rolled back", "refused at the flush", "fine");
-        when(persister.persist(any(), eq(repo), any()))
+        when(persister.persist(any(), eq(repo), any(), any()))
                 .thenAnswer(call -> switch (call.<CommitDetails>getArgument(0).sha()) {
                     case "rolled back" -> throw new UnexpectedRollbackException("fixture commit failed");
                     case "refused at the flush" -> throw new DataIntegrityViolationException("fixture row refused");
@@ -318,7 +318,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
         onRoute(mockMessage("gitlab.?connection.1.push", pushEvent));
 
-        verify(persister).persist(eq(capturedCommit("fine")), eq(repo), any());
+        verify(persister).persist(eq(capturedCommit("fine")), eq(repo), any(), any());
         verify(commitRepository)
                 .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.sha(), "rolled back")), eq(0), any());
         verify(commitMergeRequestLinker).linkCommits(eq(7L), eq(repo), any(), any());
@@ -366,7 +366,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         ProviderEvent msg = mock(ProviderEvent.class);
         when(msg.subject()).thenReturn("gitlab.org.proj.merge_request");
 
-        handler.onMessage(msg);
+        handle(handler, msg);
 
         verify(deserializer, never()).deserialize(any(), any());
     }
@@ -378,19 +378,19 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         Repository repo = activeLocalGitRepository(project);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
         walkHandsOn("blocked", "next");
-        when(persister.persist(any(), eq(repo), any())).thenAnswer(call -> {
+        when(persister.persist(any(), eq(repo), any(), any())).thenAnswer(call -> {
             DeliveryInbox.current().claim("capture");
             return Outcome.CAPTURED;
         });
         var message = mockMessage("gitlab.?connection.1.push", createPushEvent(project, webhookCommit("blocked")));
         try (var logs = new LogCapture(GitLabPushEventHandler.class);
                 var commitLogs = new LogCapture(GitLabPushCommits.class)) {
-            assertThatThrownBy(() -> RejectedInboxWrite.during(rejected, () -> onRoute(message)))
+            assertThatThrownBy(() -> RejectedInboxWrite.during(rejected, attempt -> onRoute(message)))
                     .isSameAs(rejected);
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
             assertThat(commitLogs.messagesAtLeast(Level.WARN)).isEmpty();
         }
-        verify(persister).persist(any(), any(), any());
+        verify(persister).persist(any(), any(), any(), any());
         verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
         verify(commitMergeRequestLinker, never()).linkCommits(any(), any(), any(), any());
     }
@@ -405,7 +405,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         var message = mockMessage("gitlab.?connection.1.push", event);
         try (var logs = new LogCapture(GitLabPushEventHandler.class);
                 var commitLogs = new LogCapture(GitLabPushCommits.class)) {
-            assertThatThrownBy(() -> RejectedInboxWrite.during(rejected, () -> onRoute(message)))
+            assertThatThrownBy(() -> RejectedInboxWrite.during(rejected, attempt -> onRoute(message)))
                     .isSameAs(rejected);
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
             assertThat(commitLogs.messagesAtLeast(Level.WARN)).isEmpty();
@@ -473,7 +473,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
     /** Delivers {@code msg} as admission would, on the connection route of the group {@code org}. */
     private void onRoute(ProviderEvent msg) {
-        GitLabRouteTestFixtures.handle(ROUTE, Map.of(), null, () -> handler.onMessage(msg));
+        GitLabRouteTestFixtures.handle(ROUTE, Map.of(), null, () -> handle(handler, msg));
     }
 
     private static CommitDetails capturedCommit(String sha) {

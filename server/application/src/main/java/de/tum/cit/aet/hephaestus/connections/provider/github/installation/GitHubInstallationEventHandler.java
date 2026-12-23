@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -21,12 +22,13 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** Binds a GitHub App installation to its workspace, and follows its suspension and its end, as GitHub reports them. */
 @Component
 @ConditionalOnServerRole
-public class GitHubInstallationEventHandler extends AbstractProviderEventHandler<GitHubInstallationEventDTO> {
+public class GitHubInstallationEventHandler implements ProviderEventHandler<GitHubInstallationEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "installation." + GitHubEventType.INSTALLATION.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationEventHandler.class);
 
@@ -37,24 +39,20 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
     GitHubInstallationEventHandler(
             GitHubInstallationBinding binding,
             WorkspaceSetup workspaceSetup,
-            GitHubAppTokenService gitHubAppTokenService,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "installation." + GitHubEventType.INSTALLATION.getValue(),
-                GitHubInstallationEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            GitHubAppTokenService gitHubAppTokenService) {
         this.binding = binding;
         this.workspaceSetup = workspaceSetup;
         this.gitHubAppTokenService = gitHubAppTokenService;
     }
 
-    /** Every action handles here: the default dispatch would hold its transaction across the GitHub status read. */
     @Override
-    protected void dispatchEvent(GitHubInstallationEventDTO event) {
-        handleEvent(event);
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubInstallationEventDTO> payloadType() {
+        return GitHubInstallationEventDTO.class;
     }
 
     /**
@@ -62,13 +60,8 @@ public class GitHubInstallationEventHandler extends AbstractProviderEventHandler
      * workspace in one short transaction. A slow provider API therefore holds no database connection and no workspace row lock.
      */
     @Override
-    protected void dispatchEvent(GitHubInstallationEventDTO event, Instant arrivedAt) {
-        handleEvent(event, arrivedAt);
-    }
-
-    @Override
-    protected void handleEvent(GitHubInstallationEventDTO event) {
-        handleEvent(event, Instant.EPOCH);
+    public void handle(GitHubInstallationEventDTO event, EventAttempt attempt) {
+        handleEvent(event, attempt.stored().receivedAt());
     }
 
     private void handleEvent(GitHubInstallationEventDTO event, Instant arrivedAt) {

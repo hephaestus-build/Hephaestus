@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCommentReplySink;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -25,7 +26,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub issue_comment webhook events.
@@ -42,7 +42,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * @see GitHubIssueCommentProcessor#processWithParentCreation
  */
 @Component
-public class GitHubIssueCommentEventHandler extends AbstractProviderEventHandler<GitHubIssueCommentEventDTO> {
+public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitHubIssueCommentEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.ISSUE_COMMENT.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueCommentEventHandler.class);
 
@@ -59,15 +61,7 @@ public class GitHubIssueCommentEventHandler extends AbstractProviderEventHandler
             GitHubIssueCommentProcessor commentProcessor,
             PullRequestRepository pullRequests,
             ScmPullRequestItems pullRequestItems,
-            ApplicationEventPublisher eventPublisher,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.ISSUE_COMMENT.getValue(),
-                GitHubIssueCommentEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            ApplicationEventPublisher eventPublisher) {
         this.contextFactory = contextFactory;
         this.issueProcessor = issueProcessor;
         this.commentProcessor = commentProcessor;
@@ -77,7 +71,21 @@ public class GitHubIssueCommentEventHandler extends AbstractProviderEventHandler
     }
 
     @Override
-    protected void handleEvent(GitHubIssueCommentEventDTO event) {
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubIssueCommentEventDTO> payloadType() {
+        return GitHubIssueCommentEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubIssueCommentEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event));
+    }
+
+    private void handleEvent(GitHubIssueCommentEventDTO event) {
         var commentDto = event.comment();
         var issueDto = event.issue();
 

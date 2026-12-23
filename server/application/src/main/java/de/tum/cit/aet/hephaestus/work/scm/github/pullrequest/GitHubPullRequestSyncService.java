@@ -8,7 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -628,7 +628,7 @@ public class GitHubPullRequestSyncService {
      * @throws ConnectionEndedException when the connection ended during the read, so that the inbox delivers the event
      *     again; nothing is stored
      */
-    public boolean refreshPullRequest(@Nullable Long scopeId, Repository repository, int number) {
+    public boolean refreshPullRequest(@Nullable Long scopeId, Repository repository, int number, EventAttempt attempt) {
         String nameWithOwner = repository.getNameWithOwner();
         String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(nameWithOwner), "<unknown>");
         Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(nameWithOwner);
@@ -672,8 +672,7 @@ public class GitHubPullRequestSyncService {
             }
             Long repositoryId = repository.getId();
             return sourceWrites.write(grant, () -> {
-                if (!DeliveryInbox.current().claim("github.pull_request.refresh." + repositoryId + "." + number))
-                    return true;
+                if (!attempt.claim("github.pull_request.refresh." + repositoryId + "." + number)) return true;
                 Repository repo = repositoryRepository.findById(repositoryId).orElse(null);
                 if (repo == null) {
                     return false;

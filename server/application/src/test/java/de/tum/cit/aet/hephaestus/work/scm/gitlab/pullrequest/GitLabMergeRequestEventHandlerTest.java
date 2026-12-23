@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
@@ -109,7 +110,6 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                 closingIssueClient,
                 readinessReader,
                 discussionSyncService,
-                deserializer,
                 transactionTemplate);
 
         var originalRead = new GitLabProjectAdmission.ProjectRead(
@@ -149,7 +149,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             setupRepository();
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(mergeRequestProcessor).process(eq(event), any(ProcessingContext.class));
             verify(mergeRequestProcessor, never()).processClosed(any(), any());
@@ -167,7 +167,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             ProviderEvent msg = mockMessage(event);
             when(msg.receivedAt()).thenReturn(storedAt.toInstant());
 
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(mergeRequestProcessor)
                     .process(eq(event), argThat(context -> storedAt.toInstant().equals(context.observedAt())));
@@ -179,7 +179,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             setupRepository();
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(mergeRequestProcessor).process(eq(event), any(ProcessingContext.class));
         }
@@ -192,7 +192,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             setupRepository();
             when(closingIssueClient.closesIssues(1L, 278964L, 5)).thenReturn(List.of(41, 42));
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             var context = ArgumentCaptor.forClass(ProcessingContext.class);
             verify(mergeRequestProcessor)
@@ -206,7 +206,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             setupRepository();
             when(closingIssueClient.closesIssues(1L, 278964L, 5)).thenReturn(null);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(mergeRequestProcessor, never()).replaceClosingIssues(any(), anyInt(), any(), any(), any());
         }
@@ -216,7 +216,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             GitLabMergeRequestEventDTO event = createEvent("approved", "opened", false);
             setupRepository();
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(closingIssueClient, never()).closesIssues(any(), anyLong(), anyInt());
         }
@@ -228,7 +228,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             GitLabMergeRequestReadinessReader.Facts facts = facts();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(readiness).applyReadiness(any(), eq(5), eq(facts), any(), any());
         }
@@ -240,7 +240,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             GitLabMergeRequestReadinessReader.Facts facts = facts();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             InOrder order = inOrder(readinessReader, readiness, mergeRequestProcessor);
             order.verify(readinessReader).read(eq(1L), anyString(), eq(5));
@@ -256,7 +256,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             setupRepository();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(null);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(readiness, never()).applyTerminalFacts(any(), anyInt(), any());
             verify(mergeRequestProcessor).offerMerge(any(), eq(5), any());
@@ -269,7 +269,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts());
             when(contextResolver.mayStillWrite(any(), any())).thenReturn(false);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(readiness, never()).applyTerminalFacts(any(), anyInt(), any());
             verify(mergeRequestProcessor, never()).offerMerge(any(), anyInt(), any());
@@ -281,7 +281,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             setupRepository();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(null);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(readiness, never()).applyReadiness(any(), anyInt(), any(), any(), any());
         }
@@ -294,7 +294,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             when(closingIssueClient.closesIssues(1L, 278964L, 5)).thenReturn(List.of(41));
             when(contextResolver.mayStillWrite(any(), any())).thenReturn(false);
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(readiness, never()).applyReadiness(any(), anyInt(), any(), any(), any());
             verify(mergeRequestProcessor, never()).replaceClosingIssues(any(), anyInt(), any(), any(), any());
@@ -309,7 +309,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             setupRepository();
             when(mergeRequestProcessor.storedVersion(any(), eq(5), eq(999555L))).thenReturn(Optional.empty());
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verifyNoInteractions(readinessReader, closingIssueClient, discussionSyncService, readiness);
             verify(mergeRequestProcessor, never()).offerMerge(any(), anyInt(), any());
@@ -325,7 +325,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                     .thenReturn(Optional.empty());
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts());
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(readinessReader).read(eq(1L), anyString(), eq(5));
             verifyNoInteractions(readiness);
@@ -337,7 +337,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             GitLabMergeRequestEventDTO event = createEvent("close", "closed", false);
             setupRepository();
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             verify(readinessReader, never()).read(any(), anyString(), anyInt());
         }
@@ -390,7 +390,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             GitLabMergeRequestEventDTO event = createEvent(action, state, false);
             setupRepository();
 
-            handler.onMessage(mockMessage(event));
+            handle(handler, mockMessage(event));
 
             expectedStep.accept(verify(mergeRequestProcessor), event);
             verify(mergeRequestProcessor, never()).process(any(), any());
@@ -402,7 +402,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             setupRepository();
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(mergeRequestProcessor, never()).process(any(), any());
             verify(mergeRequestProcessor, never()).processClosed(any(), any());
@@ -452,7 +452,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                     null);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(mergeRequestProcessor, never()).process(any(), any());
             verify(mergeRequestProcessor, never()).processClosed(any(), any());
@@ -472,7 +472,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                     "merge_request", "merge_request", createUser(), createProject(), null, null, null, null);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(mergeRequestProcessor, never()).process(any(), any());
         }
@@ -506,7 +506,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                     "merge_request", "merge_request", createUser(), null, attrs, null, null, null);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(mergeRequestProcessor, never()).process(any(), any());
         }
@@ -516,7 +516,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             ProviderEvent msg = mock(ProviderEvent.class);
             when(msg.subject()).thenReturn("gitlab.org.proj.issue");
 
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(deserializer, never()).deserialize(any(), any());
             verify(mergeRequestProcessor, never()).process(any(), any());
@@ -532,7 +532,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             GitLabMergeRequestEventDTO event = createEvent("open", "opened", false);
 
             ProviderEvent msg = mockMessage(event);
-            handler.onMessage(msg);
+            handle(handler, msg);
 
             verify(mergeRequestProcessor, never()).process(any(), any());
         }

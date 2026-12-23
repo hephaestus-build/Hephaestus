@@ -159,7 +159,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldPersistPullRequestOnOpenedEvent() throws Exception {
             GitHubPullRequestEventDTO event = loadPayload("pull_request.opened");
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             // Use TransactionTemplate for lazy-loading assertions
             transactionTemplate.executeWithoutResult(status -> {
@@ -228,12 +228,12 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleClosedEvent() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.opened"));
+            handle(handler, loadPayload("pull_request.opened"));
             eventListener.clear();
 
             GitHubPullRequestEventDTO closedEvent = loadPayload("pull_request.closed");
 
-            handler.handleEvent(closedEvent);
+            handle(handler, closedEvent);
 
             PullRequest pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
@@ -249,13 +249,13 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleReopenedEvent() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.opened"));
-            handler.handleEvent(loadPayload("pull_request.closed"));
+            handle(handler, loadPayload("pull_request.opened"));
+            handle(handler, loadPayload("pull_request.closed"));
             eventListener.clear();
 
             GitHubPullRequestEventDTO reopenedEvent = loadPayload("pull_request.reopened");
 
-            handler.handleEvent(reopenedEvent);
+            handle(handler, reopenedEvent);
 
             PullRequest pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
@@ -272,12 +272,12 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleReadyForReviewEvent() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.converted_to_draft"));
+            handle(handler, loadPayload("pull_request.converted_to_draft"));
             eventListener.clear();
 
             GitHubPullRequestEventDTO readyEvent = loadPayload("pull_request.ready_for_review");
 
-            handler.handleEvent(readyEvent);
+            handle(handler, readyEvent);
 
             PullRequest pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
@@ -294,7 +294,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldHandleConvertedToDraftEvent() throws Exception {
             GitHubPullRequestEventDTO draftEvent = loadPayload("pull_request.converted_to_draft");
 
-            handler.handleEvent(draftEvent);
+            handle(handler, draftEvent);
 
             PullRequest pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
@@ -315,12 +315,12 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleSynchronizeEvent() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.opened"));
+            handle(handler, loadPayload("pull_request.opened"));
             eventListener.clear();
 
             GitHubPullRequestEventDTO syncEvent = loadPayload("pull_request.synchronize");
 
-            handler.handleEvent(syncEvent);
+            handle(handler, syncEvent);
 
             PullRequest pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
@@ -340,12 +340,12 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleLabeledEvent() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.opened"));
+            handle(handler, loadPayload("pull_request.opened"));
             eventListener.clear();
 
             GitHubPullRequestEventDTO labeledEvent = loadPayload("pull_request.labeled");
 
-            handler.handleEvent(labeledEvent);
+            handle(handler, labeledEvent);
 
             transactionTemplate.executeWithoutResult(status -> {
                 PullRequest pr = pullRequestRepository
@@ -366,13 +366,13 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleUnlabeledEvent() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.opened"));
-            handler.handleEvent(loadPayload("pull_request.labeled"));
+            handle(handler, loadPayload("pull_request.opened"));
+            handle(handler, loadPayload("pull_request.labeled"));
             eventListener.clear();
 
             GitHubPullRequestEventDTO unlabeledEvent = loadPayload("pull_request.unlabeled");
 
-            handler.handleEvent(unlabeledEvent);
+            handle(handler, unlabeledEvent);
 
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestUnlabeled.class, testRepository.getId()))
                     .hasSize(1);
@@ -388,7 +388,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldHandleAssignedEvent() throws Exception {
             GitHubPullRequestEventDTO assignedEvent = loadPayload("pull_request.assigned");
 
-            handler.handleEvent(assignedEvent);
+            handle(handler, assignedEvent);
 
             // Use TransactionTemplate for lazy-loading assertions
             transactionTemplate.executeWithoutResult(status -> {
@@ -403,11 +403,11 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleUnassignedEvent() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.assigned"));
+            handle(handler, loadPayload("pull_request.assigned"));
 
             GitHubPullRequestEventDTO unassignedEvent = loadPayload("pull_request.unassigned");
 
-            handler.handleEvent(unassignedEvent);
+            handle(handler, unassignedEvent);
 
             PullRequest pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
@@ -425,7 +425,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldHandleMilestonedEvent() throws Exception {
             GitHubPullRequestEventDTO milestonedEvent = loadPayload("pull_request.milestoned");
 
-            handler.handleEvent(milestonedEvent);
+            handle(handler, milestonedEvent);
 
             transactionTemplate.executeWithoutResult(status -> {
                 PullRequest pr = pullRequestRepository
@@ -448,7 +448,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             // not during update. This test verifies the handler routing works.
             GitHubPullRequestEventDTO demilestonedEvent = loadPayload("pull_request.demilestoned");
 
-            handler.handleEvent(demilestonedEvent);
+            handle(handler, demilestonedEvent);
 
             // Use TransactionTemplate for lazy-loading assertions
             transactionTemplate.executeWithoutResult(status -> {
@@ -474,7 +474,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldStoreTheRequestedTeamWhenATeamHephaestusKnowsIsAskedForAReview() throws Exception {
             Team team = team(FIXTURE_TEAM_ID, "hephaetus");
 
-            handler.handleEvent(loadPayload("pull_request.review_requested"));
+            handle(handler, loadPayload("pull_request.review_requested"));
 
             assertThat(requestedTeamIds()).containsExactly(team.getId());
         }
@@ -482,17 +482,17 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldRemoveTheRequestedTeamWhenTheTeamsReviewRequestIsRemoved() throws Exception {
             Team team = team(FIXTURE_TEAM_ID, "hephaetus");
-            handler.handleEvent(loadPayload("pull_request.review_requested"));
+            handle(handler, loadPayload("pull_request.review_requested"));
             assertThat(requestedTeamIds()).containsExactly(team.getId());
 
-            handler.handleEvent(loadPayload("pull_request.review_request_removed"));
+            handle(handler, loadPayload("pull_request.review_request_removed"));
 
             assertThat(requestedTeamIds()).isEmpty();
         }
 
         @Test
         void shouldStoreNoTeamWhenTheRequestedTeamIsNotSynced() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.review_requested"));
+            handle(handler, loadPayload("pull_request.review_requested"));
 
             assertThat(requestedTeamIds()).isEmpty();
         }
@@ -501,9 +501,9 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldStoreTheLaterReviewRequestWhenItArrivesWithinTheSameSecond() throws Exception {
             Team team = team(FIXTURE_TEAM_ID, "hephaetus");
-            handler.handleEvent(loadPayload("pull_request.review_requested"));
+            handle(handler, loadPayload("pull_request.review_requested"));
 
-            handler.handleEvent(loadPayload("pull_request.review_requested.reviewer.derived"));
+            handle(handler, loadPayload("pull_request.review_requested.reviewer.derived"));
 
             assertThat(requestedTeamIds()).containsExactly(team.getId());
             assertThat(requestedLogins()).containsExactly("octocat");
@@ -511,7 +511,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldStoreThePersonButNotTheBotWhenBothAreAskedToReview() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.review_requested.reviewer.derived"));
+            handle(handler, loadPayload("pull_request.review_requested.reviewer.derived"));
 
             assertThat(requestedLogins()).containsExactly("octocat");
         }
@@ -556,11 +556,11 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleLockedEvent() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.opened"));
+            handle(handler, loadPayload("pull_request.opened"));
 
             GitHubPullRequestEventDTO lockedEvent = loadPayload("pull_request.locked");
 
-            handler.handleEvent(lockedEvent);
+            handle(handler, lockedEvent);
 
             PullRequest pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
@@ -570,12 +570,12 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleUnlockedEvent() throws Exception {
-            handler.handleEvent(loadPayload("pull_request.opened"));
-            handler.handleEvent(loadPayload("pull_request.locked"));
+            handle(handler, loadPayload("pull_request.opened"));
+            handle(handler, loadPayload("pull_request.locked"));
 
             GitHubPullRequestEventDTO unlockedEvent = loadPayload("pull_request.unlocked");
 
-            handler.handleEvent(unlockedEvent);
+            handle(handler, unlockedEvent);
 
             PullRequest pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
@@ -593,7 +593,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldHandleUnknownActionGracefully() throws Exception {
             GitHubPullRequestEventDTO event = loadPayload("pull_request.opened");
 
-            assertThatCode(() -> handler.handleEvent(event)).doesNotThrowAnyException();
+            assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
         }
 
         @Test
@@ -602,7 +602,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             GitHubPullRequestEventDTO event = loadPayload("pull_request.opened");
 
-            assertThatCode(() -> handler.handleEvent(event)).doesNotThrowAnyException();
+            assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
 
             // PR should not be persisted since context is null
             assertThat(pullRequestRepository.count()).isZero();
@@ -613,10 +613,10 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldBeIdempotent() throws Exception {
             GitHubPullRequestEventDTO event = loadPayload("pull_request.opened");
 
-            handler.handleEvent(event);
+            handle(handler, event);
             long countAfterFirst = pullRequestRepository.count();
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             assertThat(pullRequestRepository.count()).isEqualTo(countAfterFirst);
         }
@@ -630,7 +630,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             // In webhook payloads, databaseId will be null and id will have the value
             assertThat(required(event.pullRequest()).getDatabaseId()).isEqualTo(PR_26_ID);
 
-            handler.handleEvent(event);
+            handle(handler, event);
 
             var pr = pullRequestRepository.findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER);
             assertThat(pr).isPresent();
@@ -641,7 +641,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldCreateAllRelatedEntitiesFromOpenedEvent() throws Exception {
             assertThat(userRepository.count()).isZero();
 
-            handler.handleEvent(loadPayload("pull_request.opened"));
+            handle(handler, loadPayload("pull_request.opened"));
 
             var author = userRepository
                     .findByNativeIdAndProviderId(FIXTURE_AUTHOR_ID, testProviderId())
@@ -666,7 +666,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
                     null // before
                     );
 
-            assertThatCode(() -> handler.handleEvent(event)).doesNotThrowAnyException();
+            assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
 
             // PR should not be persisted
             assertThat(pullRequestRepository.count()).isZero();
@@ -681,7 +681,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldHandleCompletePullRequestLifecycle() throws Exception {
             // 1. Open PR
-            handler.handleEvent(loadPayload("pull_request.opened"));
+            handle(handler, loadPayload("pull_request.opened"));
             PullRequest pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElse(null);
@@ -689,7 +689,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(pr.getState()).isEqualTo(PullRequest.State.OPEN);
 
             // 2. Add label
-            handler.handleEvent(loadPayload("pull_request.labeled"));
+            handle(handler, loadPayload("pull_request.labeled"));
             transactionTemplate.executeWithoutResult(status -> {
                 PullRequest prWithLabel = pullRequestRepository
                         .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
@@ -698,14 +698,14 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             });
 
             // 3. Synchronize (push new commits)
-            handler.handleEvent(loadPayload("pull_request.synchronize"));
+            handle(handler, loadPayload("pull_request.synchronize"));
             pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElseThrow();
             assertThat(pr.getState()).isEqualTo(PullRequest.State.OPEN);
 
             // 4. Close
-            handler.handleEvent(loadPayload("pull_request.closed"));
+            handle(handler, loadPayload("pull_request.closed"));
             pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElseThrow();
@@ -725,14 +725,14 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldHandleReadyForReviewAfterOpened() throws Exception {
             // 1. Open PR (which is not draft in opened.json)
-            handler.handleEvent(loadPayload("pull_request.opened"));
+            handle(handler, loadPayload("pull_request.opened"));
             PullRequest pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElseThrow();
             assertThat(pr.isDraft()).isFalse();
 
             // 2. Mark ready for review (even if not draft, event is processed)
-            handler.handleEvent(loadPayload("pull_request.ready_for_review"));
+            handle(handler, loadPayload("pull_request.ready_for_review"));
             pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElseThrow();

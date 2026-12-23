@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -44,7 +45,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabPushEventHandler extends AbstractProviderEventHandler<GitLabPushEventDTO> {
+public class GitLabPushEventHandler implements ProviderEventHandler<GitLabPushEventDTO> {
+    private static final EventTypeKey KEY = new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.PUSH.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitLabPushEventHandler.class);
 
@@ -65,15 +67,8 @@ public class GitLabPushEventHandler extends AbstractProviderEventHandler<GitLabP
             GitLabCommitMergeRequestLinker commitMergeRequestLinker,
             GitLabRouteWrites routeWrites,
             GitLabPushCommits pushCommits,
-            EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate,
             GitLabProjectAdmission admission) {
-        super(
-                IntegrationKind.GITLAB,
-                GitLabEventType.PUSH.getValue(),
-                GitLabPushEventDTO.class,
-                deserializer,
-                transactionTemplate);
         this.repositoryRepository = repositoryRepository;
         this.gitRepositoryManager = gitRepositoryManager;
         this.syncTargetProvider = syncTargetProvider;
@@ -85,12 +80,21 @@ public class GitLabPushEventHandler extends AbstractProviderEventHandler<GitLabP
     }
 
     @Override
-    protected void dispatchEvent(GitLabPushEventDTO event) {
-        handleEvent(event);
+    public EventTypeKey key() {
+        return KEY;
     }
 
     @Override
-    protected void handleEvent(GitLabPushEventDTO event) {
+    public Class<GitLabPushEventDTO> payloadType() {
+        return GitLabPushEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitLabPushEventDTO event, EventAttempt attempt) {
+        handleEvent(event, attempt);
+    }
+
+    private void handleEvent(GitLabPushEventDTO event, EventAttempt attempt) {
         if (event.project() == null) {
             log.warn("Received push event with missing project data");
             return;
@@ -148,14 +152,14 @@ public class GitLabPushEventHandler extends AbstractProviderEventHandler<GitLabP
                 boolean scopeActive = syncTargetProvider.isScopeActiveForSync(scopeId);
 
                 if (scopeActive) {
-                    pushCommits.processCommitsViaLocalGit(event, repository, scopeId, read);
+                    pushCommits.processCommitsViaLocalGit(event, repository, scopeId, read, attempt);
                 } else {
                     log.debug("Skipped local git: reason=scopeNotActive, scopeId={}", scopeId);
-                    pushCommits.processCommitsViaWebhook(event, repository, false, read);
+                    pushCommits.processCommitsViaWebhook(event, repository, false, read, attempt);
                 }
             } else {
                 if (gitRepositoryManager.isEnabled()) pushCommits.fetchForNonDefaultBranch(event, repository, read);
-                pushCommits.processCommitsViaWebhook(event, repository, false, read);
+                pushCommits.processCommitsViaWebhook(event, repository, false, read, attempt);
             }
 
             linkCommitsToMergeRequests(scopeId, repository, read);

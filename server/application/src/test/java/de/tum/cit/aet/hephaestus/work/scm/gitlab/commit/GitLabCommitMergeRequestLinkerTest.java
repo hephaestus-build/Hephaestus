@@ -348,7 +348,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 });
 
         assertThatThrownBy(() -> RejectedInboxWrite.during(
-                        refused, () -> linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER)))
+                        refused, attempt -> linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER)))
                 .isSameAs(refused);
 
         verify(request).execute();

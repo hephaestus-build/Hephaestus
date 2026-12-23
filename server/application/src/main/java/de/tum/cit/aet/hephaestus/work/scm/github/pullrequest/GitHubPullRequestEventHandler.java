@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
@@ -23,7 +23,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Handles all GitHub pull request webhook events.
  */
 @Component
-public class GitHubPullRequestEventHandler extends AbstractProviderEventHandler<GitHubPullRequestEventDTO> {
+public class GitHubPullRequestEventHandler implements ProviderEventHandler<GitHubPullRequestEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.PULL_REQUEST.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestEventHandler.class);
 
@@ -36,18 +38,21 @@ public class GitHubPullRequestEventHandler extends AbstractProviderEventHandler<
             ProcessingContextFactory contextFactory,
             GitHubPullRequestProcessor prProcessor,
             GitHubPullRequestSyncService syncService,
-            EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.PULL_REQUEST.getValue(),
-                GitHubPullRequestEventDTO.class,
-                deserializer,
-                transactionTemplate);
         this.contextFactory = contextFactory;
         this.prProcessor = prProcessor;
         this.syncService = syncService;
         this.transactionTemplate = transactionTemplate;
+    }
+
+    @Override
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubPullRequestEventDTO> payloadType() {
+        return GitHubPullRequestEventDTO.class;
     }
 
     /**
@@ -56,12 +61,12 @@ public class GitHubPullRequestEventHandler extends AbstractProviderEventHandler<
      * no database connection.
      */
     @Override
-    protected void dispatchEvent(GitHubPullRequestEventDTO event, Instant arrivedAt) {
-        ProcessingContext context =
-                transactionTemplate.execute(status -> handleEventAndReturnContext(event, arrivedAt));
+    public void handle(GitHubPullRequestEventDTO event, EventAttempt attempt) {
+        ProcessingContext context = transactionTemplate.execute(
+                status -> handleEventAndReturnContext(event, attempt.stored().receivedAt(), attempt));
         GitHubPullRequestDTO prDto = event.pullRequest();
         if (context != null && context.repository() != null && prDto != null && refreshesAfter(event.actionType())) {
-            syncService.refreshPullRequest(context.scopeId(), context.repository(), prDto.number());
+            syncService.refreshPullRequest(context.scopeId(), context.repository(), prDto.number(), attempt);
         }
     }
 
@@ -73,13 +78,8 @@ public class GitHubPullRequestEventHandler extends AbstractProviderEventHandler<
         };
     }
 
-    @Override
-    protected void handleEvent(GitHubPullRequestEventDTO event) {
-        handleEventAndReturnContext(event, Instant.now());
-    }
-
     private @Nullable ProcessingContext handleEventAndReturnContext(
-            GitHubPullRequestEventDTO event, Instant arrivedAt) {
+            GitHubPullRequestEventDTO event, Instant arrivedAt, EventAttempt attempt) {
         GitHubPullRequestDTO prDto = event.pullRequest();
 
         if (prDto == null) {
@@ -101,7 +101,7 @@ public class GitHubPullRequestEventHandler extends AbstractProviderEventHandler<
             return null;
         }
 
-        if (DeliveryInbox.current().claim("github.pull_request.event")) routeToProcessor(event, prDto, context);
+        if (attempt.claim("github.pull_request.event")) routeToProcessor(event, prDto, context);
         return context;
     }
 

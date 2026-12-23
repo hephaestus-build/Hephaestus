@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pipeline;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -31,7 +31,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabPipelineEventHandler extends AbstractProviderEventHandler<GitLabPipelineEventDTO> {
+public class GitLabPipelineEventHandler implements ProviderEventHandler<GitLabPipelineEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.PIPELINE.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitLabPipelineEventHandler.class);
 
@@ -42,30 +44,27 @@ public class GitLabPipelineEventHandler extends AbstractProviderEventHandler<Git
     GitLabPipelineEventHandler(
             GitLabWebhookContextResolver contextResolver,
             PullRequestRepository pullRequestRepository,
-            EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITLAB,
-                GitLabEventType.PIPELINE.getValue(),
-                GitLabPipelineEventDTO.class,
-                deserializer,
-                transactionTemplate);
         this.contextResolver = contextResolver;
         this.pullRequestRepository = pullRequestRepository;
         this.transactionTemplate = transactionTemplate;
     }
 
     @Override
-    protected void dispatchEvent(GitLabPipelineEventDTO event, Instant arrivedAt) {
-        transactionTemplate.executeWithoutResult(status -> {
-            if (DeliveryInbox.current().claim("gitlab.pipeline.event")) handle(event, arrivedAt);
-        });
+    public EventTypeKey key() {
+        return KEY;
     }
 
     @Override
-    protected void handleEvent(GitLabPipelineEventDTO event) {
+    public Class<GitLabPipelineEventDTO> payloadType() {
+        return GitLabPipelineEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitLabPipelineEventDTO event, EventAttempt attempt) {
         transactionTemplate.executeWithoutResult(status -> {
-            if (DeliveryInbox.current().claim("gitlab.pipeline.event")) handle(event, Instant.now());
+            if (attempt.claim("gitlab.pipeline.event"))
+                handle(event, attempt.stored().receivedAt());
         });
     }
 

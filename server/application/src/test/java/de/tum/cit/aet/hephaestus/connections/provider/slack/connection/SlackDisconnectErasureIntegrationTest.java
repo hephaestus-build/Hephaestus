@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
@@ -678,7 +679,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     /** The consumer runs each event in the scope of its workspace. */
     private void uninstall(String team, String eventType, String eventId) {
         new IntegrationDispatchScope(workspaceId).call(() -> {
-            botTokenRevocationService.onUninstall(team, eventType, eventId);
+            botTokenRevocationService.onUninstall(team, eventType, eventId, EventAttempt.none());
             return null;
         });
     }

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,22 +33,20 @@ class GitHubTeamRepositoryEventHandlerTest extends BaseUnitTest {
 
     @Test
     void registersUnderRepositoryTeamKey() {
-        GitHubTeamRepositoryEventHandler handler =
-                new GitHubTeamRepositoryEventHandler(delegate, mock(), new TransactionTemplate());
+        GitHubTeamRepositoryEventHandler handler = new GitHubTeamRepositoryEventHandler(delegate);
 
         assertThat(handler.key()).isEqualTo(new EventTypeKey(IntegrationKind.GITHUB, "repository.team"));
     }
 
     @Test
     void delegatesToSharedTeamDispatch() throws Exception {
-        GitHubTeamRepositoryEventHandler handler =
-                new GitHubTeamRepositoryEventHandler(delegate, mock(), new TransactionTemplate());
+        GitHubTeamRepositoryEventHandler handler = new GitHubTeamRepositoryEventHandler(delegate);
         GitHubTeamEventDTO event = JSON.readValue(
                 "{\"action\":\"added_to_repository\",\"team\":{\"id\":1,\"name\":\"core\",\"permission\":\"push\"},"
                         + "\"organization\":{\"login\":\"acme\"},\"repository\":{\"id\":9,\"full_name\":\"acme/widgets\"}}",
                 GitHubTeamEventDTO.class);
 
-        handler.dispatchEvent(event);
+        handle(handler, event);
 
         verify(delegate).dispatchTeamEvent(eq(event), any());
     }

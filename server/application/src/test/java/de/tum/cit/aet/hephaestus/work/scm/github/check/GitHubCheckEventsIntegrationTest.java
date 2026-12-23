@@ -155,7 +155,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
         PullRequest elsewhere = persistPullRequest(10, OTHER_SHA);
 
-        checkSuiteHandler.handleEvent(load("check_suite.completed", GitHubCheckSuiteEventDTO.class));
+        handle(checkSuiteHandler, load("check_suite.completed", GitHubCheckSuiteEventDTO.class));
 
         PullRequest checked = pullRequestRepository.findById(onHead.getId()).orElseThrow();
         assertThat(checked.getHeadCheckState()).isEqualTo(CheckState.FAILURE);
@@ -169,12 +169,12 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     void shouldRecordACommitStatusWithoutUndoingAFailedSuite() throws Exception {
         PullRequest pr = persistPullRequest(9, CHECKED_SHA);
 
-        statusHandler.handleEvent(load("status", GitHubStatusEventDTO.class));
+        handle(statusHandler, load("status", GitHubStatusEventDTO.class));
         assertThat(pullRequestRepository.findById(pr.getId()).orElseThrow().getHeadCheckState())
                 .isEqualTo(CheckState.SUCCESS);
 
-        checkSuiteHandler.handleEvent(load("check_suite.completed", GitHubCheckSuiteEventDTO.class));
-        statusHandler.handleEvent(load("status", GitHubStatusEventDTO.class));
+        handle(checkSuiteHandler, load("check_suite.completed", GitHubCheckSuiteEventDTO.class));
+        handle(statusHandler, load("status", GitHubStatusEventDTO.class));
 
         assertThat(pullRequestRepository.findById(pr.getId()).orElseThrow().getHeadCheckState())
                 .isEqualTo(CheckState.FAILURE);
@@ -192,10 +192,9 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 pullRequestRepository,
                 checkRuns,
                 checkRunsRecorder,
-                deserializer,
                 transactionTemplate);
 
-        handler.dispatchEvent(load("status", GitHubStatusEventDTO.class));
+        handle(handler, load("status", GitHubStatusEventDTO.class));
 
         PullRequest stored = pullRequestRepository.findById(onHead.getId()).orElseThrow();
         assertThat(stored.getHeadCheckRuns()).isNotNull().satisfies(runs -> {
@@ -219,13 +218,12 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 checkRuns,
                 checkRunsRecorder,
                 installationTokens,
-                deserializer,
                 transactionTemplate);
         var skipped = (ObjectNode) objectMapper.readTree(
                 new ClassPathResource("github/check_suite.completed.json").getContentAsString(StandardCharsets.UTF_8));
         ((ObjectNode) skipped.path("check_suite")).put("conclusion", "skipped");
 
-        handler.dispatchEvent(objectMapper.treeToValue(skipped, GitHubCheckSuiteEventDTO.class));
+        handle(handler, objectMapper.treeToValue(skipped, GitHubCheckSuiteEventDTO.class));
 
         PullRequest stored = pullRequestRepository.findById(onHead.getId()).orElseThrow();
         assertThat(stored.getHeadCheckRuns())
@@ -253,13 +251,12 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 checkRuns,
                 checkRunsRecorder,
                 ownApp,
-                deserializer,
                 transactionTemplate);
         var own = (ObjectNode) objectMapper.readTree(
                 new ClassPathResource("github/check_suite.completed.json").getContentAsString(StandardCharsets.UTF_8));
         ((ObjectNode) own.path("check_suite")).putObject("app").put("id", 4242);
 
-        handler.dispatchEvent(objectMapper.treeToValue(own, GitHubCheckSuiteEventDTO.class));
+        handle(handler, objectMapper.treeToValue(own, GitHubCheckSuiteEventDTO.class));
 
         PullRequest stored = pullRequestRepository.findById(onHead.getId()).orElseThrow();
         assertThat(stored.getHeadCheckState()).isNull();

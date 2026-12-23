@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabEventAction;
@@ -16,7 +17,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitLab milestone webhook events.
@@ -32,7 +32,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabMilestoneEventHandler extends AbstractProviderEventHandler<GitLabMilestoneEventDTO> {
+public class GitLabMilestoneEventHandler implements ProviderEventHandler<GitLabMilestoneEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.MILESTONE.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitLabMilestoneEventHandler.class);
 
@@ -40,22 +42,27 @@ public class GitLabMilestoneEventHandler extends AbstractProviderEventHandler<Gi
     private final GitLabWebhookContextResolver contextResolver;
 
     GitLabMilestoneEventHandler(
-            GitLabMilestoneProcessor milestoneProcessor,
-            GitLabWebhookContextResolver contextResolver,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITLAB,
-                GitLabEventType.MILESTONE.getValue(),
-                GitLabMilestoneEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            GitLabMilestoneProcessor milestoneProcessor, GitLabWebhookContextResolver contextResolver) {
         this.milestoneProcessor = milestoneProcessor;
         this.contextResolver = contextResolver;
     }
 
     @Override
-    protected void handleEvent(GitLabMilestoneEventDTO event) {
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitLabMilestoneEventDTO> payloadType() {
+        return GitLabMilestoneEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitLabMilestoneEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event));
+    }
+
+    private void handleEvent(GitLabMilestoneEventDTO event) {
         if (event.objectAttributes() == null) {
             log.warn("Received milestone event with missing object_attributes");
             return;

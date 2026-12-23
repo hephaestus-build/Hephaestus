@@ -324,7 +324,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     private void handleOnRoute(GitLabMilestoneEventDTO event) {
         // As dispatchEvent does in production: the handler runs in one transaction.
         onRoute(event, () -> {
-            routeTransactions.executeWithoutResult(status -> handler.handleEvent(event));
+            routeTransactions.executeWithoutResult(status -> handle(handler, event));
             return null;
         });
     }

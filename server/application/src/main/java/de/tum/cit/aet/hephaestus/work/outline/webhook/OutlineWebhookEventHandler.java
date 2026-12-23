@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
@@ -57,7 +58,7 @@ public class OutlineWebhookEventHandler implements ProviderEventHandler {
     }
 
     @Override
-    public void onMessage(ProviderEvent stored) {
+    public void onMessage(ProviderEvent stored, EventAttempt attempt) {
         Delivery delivery = parse(stored.payload());
         var grant = access.forDelivery(delivery.subscriptionId(), stored.header(OutlineWebhookSigningSecret.ROUTE))
                 .orElse(null);
@@ -70,13 +71,13 @@ public class OutlineWebhookEventHandler implements ProviderEventHandler {
         if (type == OutlineEventType.DOCUMENT) {
             if (delivery.payloadId().isBlank()) {
                 // Cannot target without a document id — fall back to the authoritative reconcile.
-                syncScheduler.syncWorkspaceNow(grant);
+                syncScheduler.syncWorkspaceNow(grant, attempt);
             } else {
-                syncScheduler.refreshDocumentNow(grant, event, delivery.payloadId(), delivery.model());
+                syncScheduler.refreshDocumentNow(grant, event, delivery.payloadId(), delivery.model(), attempt);
             }
         } else if (type == OutlineEventType.COLLECTION) {
             syncScheduler.refreshCollectionCatalogNow(
-                    grant, event, delivery.payloadId().isBlank() ? null : delivery.payloadId());
+                    grant, event, delivery.payloadId().isBlank() ? null : delivery.payloadId(), attempt);
         } else {
             log.debug("outline.consumer: ignoring event '{}' for workspaceId={}", event, grant.workspaceId());
         }

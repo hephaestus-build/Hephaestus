@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -65,8 +66,7 @@ class GitHubPullRequestEventHandlerTest extends BaseUnitTest {
                         .<TransactionCallback<?>>getArgument(0)
                         .doInTransaction(mock(TransactionStatus.class)));
 
-        new GitHubPullRequestEventHandler(contextFactory, prProcessor, syncService, deserializer, transactionTemplate)
-                .onMessage(msg);
+        handle(new GitHubPullRequestEventHandler(contextFactory, prProcessor, syncService, transactionTemplate), msg);
 
         verify(prProcessor)
                 .process(

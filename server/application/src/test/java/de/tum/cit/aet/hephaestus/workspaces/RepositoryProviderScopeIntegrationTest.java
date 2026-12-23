@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -780,7 +781,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .getBytes(StandardCharsets.UTF_8),
                 headers);
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var result = executor.submit(() -> eventInterceptor.admit(own.getId(), event, () -> {}));
+            var result =
+                    executor.submit(() -> eventInterceptor.admit(own.getId(), event, () -> {}, EventAttempt.none()));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);

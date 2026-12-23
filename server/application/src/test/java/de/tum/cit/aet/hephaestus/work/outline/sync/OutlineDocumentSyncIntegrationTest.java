@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -282,7 +282,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         long former = otherTeam(ConnectionState.DISCONNECTED);
         saveBody(former, COLLECTION_ID, "former body");
 
-        scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, docOneUpdate());
+        scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, docOneUpdate(), EventAttempt.none());
 
         assertThat(bodyOf(connectionId)).isNull();
         assertThat(bodyOf(former)).isEqualTo("former body");
@@ -316,11 +316,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(grant().connection().lifecycleGeneration())
                 .isGreaterThan(queued.connection().lifecycleGeneration());
 
-        scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE, docOneUpdate());
-        scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE);
-        scheduler.refreshCollectionCatalogNow(queued, "collections.delete", COLLECTION_ID);
+        scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE, docOneUpdate(), EventAttempt.none());
+        scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE, EventAttempt.none());
+        scheduler.refreshCollectionCatalogNow(queued, "collections.delete", COLLECTION_ID, EventAttempt.none());
         scheduler.syncCollectionNow(queued, COLLECTION_ID);
-        scheduler.syncWorkspaceNow(queued);
+        scheduler.syncWorkspaceNow(queued, EventAttempt.none());
 
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("new body");
         assertThat(onlyCollection().getLastSyncError()).isNull();
@@ -340,7 +340,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             return Optional.empty();
         });
 
-        scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE);
+        scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE, EventAttempt.none());
 
         verify(outlineApiClient).getDocumentInfo(any(), eq(DOC_ONE));
         verify(outlineApiClient, never()).getDocumentInfo(grant(), DOC_ONE);
@@ -353,7 +353,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
 
         // The current grant can still apply the dated deletion.
-        scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, docOneUpdate());
+        scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, docOneUpdate(), EventAttempt.none());
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
     }
 
@@ -392,11 +392,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 RECEIVED_AT);
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, deletion.subject());
 
-        assertThatThrownBy(() -> inbox.dispatch(delivery, 1, RECEIVED_AT, () -> handler.onMessage(deletion)))
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(
+                        inbox, delivery, 1, RECEIVED_AT, attempt -> handle(handler, deletion)))
                 .isInstanceOf(ChangedException.class);
         assertThat(bodyOf(connectionId)).isEqualTo("delete this body");
 
-        inbox.dispatch(delivery, 1, RECEIVED_AT, () -> handler.onMessage(deletion));
+        StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, attempt -> handle(handler, deletion));
 
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
@@ -410,13 +411,19 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var write = transactions.execute(status -> {
             var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElseThrow();
             var waiter = new AtomicInteger();
-            var pending = CompletableFuture.supplyAsync(() -> mirrorWriter.upsertDocument(queued, DOC_TWO, T1, doc -> {
-                doc.setCollectionId(COLLECTION_ID);
-                doc.setCreatedBySubject("waiting-author");
-                doc.setCreatedByName("Author");
-                waiter.set(Objects.requireNonNull(eventJdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                started.countDown();
-            }));
+            var pending = CompletableFuture.supplyAsync(() -> mirrorWriter.upsertDocument(
+                    queued,
+                    DOC_TWO,
+                    T1,
+                    doc -> {
+                        doc.setCollectionId(COLLECTION_ID);
+                        doc.setCreatedBySubject("waiting-author");
+                        doc.setCreatedByName("Author");
+                        waiter.set(Objects.requireNonNull(
+                                eventJdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        started.countDown();
+                    },
+                    EventAttempt.none()));
             await(started);
             // Poll on the lock holder's transaction so the blocker must be this workspace lock.
             Awaitility.await()
@@ -452,8 +459,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var snapshot = OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(document));
         var recorded = transactions.execute(status -> {
             assertThat(workspaceRepository.findByIdForUpdate(workspaceId)).isPresent();
-            var pending = CompletableFuture.supplyAsync(
-                    () -> eventRecorder.record(queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK));
+            var pending = CompletableFuture.supplyAsync(() -> eventRecorder.record(
+                    queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK, EventAttempt.none()));
             Awaitility.await()
                     .pollInSameThread()
                     .atMost(Duration.ofSeconds(10))
@@ -476,11 +483,16 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldRollBackRosterAdmissionWhenTheCollectionWasRemoved() {
         var author = PersonIdentity.of(providers.resolveProviderId("OUTLINE", SERVER_URL), "removed-author", "team-1");
         assertThat(people.findHuman(author)).isEmpty();
-        assertThat(mirrorWriter.upsertDocument(grant(), DOC_TWO, T1, doc -> {
-                    doc.setCollectionId("removed-collection");
-                    doc.setCreatedBySubject("removed-author");
-                    doc.setCreatedByName("Author");
-                }))
+        assertThat(mirrorWriter.upsertDocument(
+                        grant(),
+                        DOC_TWO,
+                        T1,
+                        doc -> {
+                            doc.setCollectionId("removed-collection");
+                            doc.setCreatedBySubject("removed-author");
+                            doc.setCreatedByName("Author");
+                        },
+                        EventAttempt.none()))
                 .isNull();
         assertThat(people.findHuman(author)).isEmpty();
         assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_TWO))
@@ -531,11 +543,16 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             await(held);
             var attempts = new AtomicInteger();
             CompletableFuture<@Nullable OutlineDocumentSnapshot> write =
-                    CompletableFuture.supplyAsync(() -> mirrorWriter.upsertDocument(queued, DOC_TWO, T1, doc -> {
-                        attempts.incrementAndGet();
-                        doc.setCollectionId(COLLECTION_ID);
-                        doc.setTitle("Contended");
-                    }));
+                    CompletableFuture.supplyAsync(() -> mirrorWriter.upsertDocument(
+                            queued,
+                            DOC_TWO,
+                            T1,
+                            doc -> {
+                                attempts.incrementAndGet();
+                                doc.setCollectionId(COLLECTION_ID);
+                                doc.setTitle("Contended");
+                            },
+                            EventAttempt.none()));
             assertThatThrownBy(() -> write.get(5, TimeUnit.SECONDS))
                     .hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
             assertThat(attempts.get()).isEqualTo(2);
@@ -558,15 +575,16 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         connectionRepository.saveAndFlush(current);
 
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~update");
-        inbox.dispatch(delivery, 1, RECEIVED_AT, () -> {
-            assertThat(eventRecorder.record(queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK))
+        StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, attempt -> {
+            assertThat(eventRecorder.record(queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK, attempt))
                     .isEmpty();
-            assertThat(DeliveryInbox.current().completed("outline.document.event." + snapshot.id()))
+            assertThat(attempt.completed("outline.document.event." + snapshot.id()))
                     .isFalse();
         });
         assertThat(items.findSource(workspaceId, DocumentEvents.DOCUMENT.value(), snapshot.id()))
                 .isEmpty();
-        assertThat(eventRecorder.record(grant(), snapshot, "documents.update", T2, FoundBy.WEBHOOK))
+        assertThat(eventRecorder.record(
+                        grant(), snapshot, "documents.update", T2, FoundBy.WEBHOOK, EventAttempt.none()))
                 .isPresent();
         assertThat(items.findSource(workspaceId, DocumentEvents.DOCUMENT.value(), snapshot.id()))
                 .isPresent();
@@ -577,13 +595,18 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var queued = grant();
         saveBody(connectionId, COLLECTION_ID, "saved");
         var write = new AtomicInteger();
-        assertThatThrownBy(() -> mirrorWriter.upsertDocument(queued, DOC_ONE, T2, doc -> {
-                    write.incrementAndGet();
-                    doc.setBodyMarkdown("stale");
-                    var current = storedConnection(connectionId);
-                    current.setCredentials(new BearerToken("different", null), credentialConverter);
-                    connectionRepository.saveAndFlush(current);
-                }))
+        assertThatThrownBy(() -> mirrorWriter.upsertDocument(
+                        queued,
+                        DOC_ONE,
+                        T2,
+                        doc -> {
+                            write.incrementAndGet();
+                            doc.setBodyMarkdown("stale");
+                            var current = storedConnection(connectionId);
+                            current.setCredentials(new BearerToken("different", null), credentialConverter);
+                            connectionRepository.saveAndFlush(current);
+                        },
+                        EventAttempt.none()))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
         assertThat(write.get()).isEqualTo(2);
         assertThat(grant()).isEqualTo(queued);
@@ -601,7 +624,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             return "stale body";
         });
 
-        scheduler.refreshDocumentNow(queued, "documents.update", DOC_ONE, docOneUpdate());
+        scheduler.refreshDocumentNow(queued, "documents.update", DOC_ONE, docOneUpdate(), EventAttempt.none());
 
         verify(outlineApiClient).exportDocument(any(), eq(DOC_ONE));
         verify(outlineApiClient, never()).exportDocument(grant(), DOC_ONE);
@@ -624,7 +647,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         connectionRepository.saveAndFlush(replacement);
         var second = saveBody(connectionId, COLLECTION_ID, "new body");
 
-        scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE, docOneUpdate());
+        scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE, docOneUpdate(), EventAttempt.none());
 
         assertThat(documentRepository.findById(second.getId()))
                 .map(OutlineDocument::getBodyMarkdown)
@@ -651,15 +674,20 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFinishTheEventAfterTheMirrorCommittedWithTheTimeTheEventWasReceived() {
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~update");
-        assertThatThrownBy(() -> inbox.dispatch(delivery, 1, RECEIVED_AT, () -> {
-                    mirrorWriter.upsertDocument(grant(), DOC_ONE, T2, document -> {
-                        document.setCollectionId(COLLECTION_ID);
-                        document.setTitle("Accepted title");
-                        document.setBodyMarkdown("Accepted body");
-                        document.setContentHash("accepted-hash");
-                        document.setOutlineUpdatedAt(T2);
-                        document.setLastMaterializedAt(T2);
-                    });
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, attempt -> {
+                    mirrorWriter.upsertDocument(
+                            grant(),
+                            DOC_ONE,
+                            T2,
+                            document -> {
+                                document.setCollectionId(COLLECTION_ID);
+                                document.setTitle("Accepted title");
+                                document.setBodyMarkdown("Accepted body");
+                                document.setContentHash("accepted-hash");
+                                document.setOutlineUpdatedAt(T2);
+                                document.setLastMaterializedAt(T2);
+                            },
+                            attempt);
                     throw new IllegalStateException("The event transaction has not run yet");
                 }))
                 .isInstanceOf(IllegalStateException.class);
@@ -681,11 +709,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 null,
                 List.of(),
                 null);
-        inbox.dispatch(
+        StoredEventHandling.dispatch(
+                inbox,
                 delivery,
                 1,
                 RECEIVED_AT,
-                () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata));
+                attempt -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata, attempt));
         var item = items.findSource(workspaceId, DocumentEvents.DOCUMENT.value(), committed.getId())
                 .orElseThrow();
         var version = DocumentEvents.version("Accepted title", "accepted-hash", false, null);
@@ -712,9 +741,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertNoDocumentItem(reconciled);
         clearInvocations(outlineApiClient);
 
-        Runnable refresh = () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata);
-        inbox.dispatch(delivery, 1, RECEIVED_AT, refresh);
-        inbox.dispatch(delivery, 1, RECEIVED_AT, refresh);
+        Runnable refresh =
+                () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata, EventAttempt.none());
+        StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
+        StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
 
         var event = docOneV2Event(reconciled);
         assertThat(event.getOccurredAt()).isEqualTo(RECEIVED_AT);
@@ -727,9 +757,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         reconcileDocOne(T1, "# Alpha");
         when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn(V2_BODY);
         var metadata = docOneUpdate();
-        Runnable refresh = () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata);
+        Runnable refresh =
+                () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata, EventAttempt.none());
         long first = leaseUpdate();
-        inbox.dispatch(first, 1, RECEIVED_AT, refresh);
+        StoredEventHandling.dispatch(inbox, first, 1, RECEIVED_AT, refresh);
         // One scope holds one leased event at a time, so end the first as the consumer does.
         eventJdbc.update(
                 "UPDATE provider_event SET state='DONE', leased_until=NULL, ended_at=clock_timestamp() WHERE id=?",
@@ -739,9 +770,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         clearInvocations(outlineApiClient);
         stubCollection(List.of(DOC_ONE), T2, T2);
-        scheduler.syncWorkspaceNow(grant());
+        scheduler.syncWorkspaceNow(grant(), EventAttempt.none());
         // A separate delivery exercises the item-version key even though it has no committed inbox steps.
-        inbox.dispatch(leaseUpdate(), 1, RECEIVED_AT.plusSeconds(1), refresh);
+        StoredEventHandling.dispatch(inbox, leaseUpdate(), 1, RECEIVED_AT.plusSeconds(1), refresh);
 
         var event = docOneV2Event(updated);
         assertThat(event.getId()).isEqualTo(original.getId());
@@ -759,9 +790,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(reconciled.getOutlineUpdatedAt()).isEqualTo(T3);
         clearInvocations(outlineApiClient);
 
-        Runnable refresh = () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata);
-        inbox.dispatch(delivery, 1, RECEIVED_AT, refresh);
-        inbox.dispatch(delivery, 1, RECEIVED_AT, refresh);
+        Runnable refresh =
+                () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata, EventAttempt.none());
+        StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
+        StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
 
         assertNoDocumentItem(reconciled);
         assertDocumentUntouched(reconciled);
@@ -776,11 +808,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         collectionRepository.saveAndFlush(collection);
         clearInvocations(outlineApiClient);
 
-        inbox.dispatch(
+        StoredEventHandling.dispatch(
+                inbox,
                 delivery,
                 1,
                 RECEIVED_AT,
-                () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, docOneUpdate()));
+                attempt -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, docOneUpdate(), attempt));
 
         assertNoDocumentItem(reconciled);
         assertDocumentUntouched(reconciled);
@@ -793,8 +826,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~delete");
 
-        inbox.dispatch(
-                delivery, 1, RECEIVED_AT, () -> scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE));
+        StoredEventHandling.dispatch(
+                inbox,
+                delivery,
+                1,
+                RECEIVED_AT,
+                attempt -> scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, attempt));
 
         verify(outlineApiClient).getDocumentInfo(any(), eq(DOC_ONE));
         assertNoDocumentItem(reconciled);
@@ -808,7 +845,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private OutlineDocument reconcileDocOne(Instant updatedAt, String body) {
         stubCollection(List.of(DOC_ONE), updatedAt, updatedAt);
         when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn(body);
-        scheduler.syncWorkspaceNow(grant());
+        scheduler.syncWorkspaceNow(grant(), EventAttempt.none());
         return documentById(DOC_ONE);
     }
 
@@ -861,31 +898,44 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRetryAnUnfinishedArchiveAfterTwoOptimisticConflicts() {
-        mirrorWriter.upsertDocument(grant(), DOC_ONE, T1, document -> {
-            document.setCollectionId(COLLECTION_ID);
-            document.setTitle("Archive me");
-            document.setBodyMarkdown("Body");
-            document.setContentHash("archive-hash");
-            document.setOutlineUpdatedAt(T1);
-        });
+        mirrorWriter.upsertDocument(
+                grant(),
+                DOC_ONE,
+                T1,
+                document -> {
+                    document.setCollectionId(COLLECTION_ID);
+                    document.setTitle("Archive me");
+                    document.setBodyMarkdown("Body");
+                    document.setContentHash("archive-hash");
+                    document.setOutlineUpdatedAt(T1);
+                },
+                EventAttempt.none());
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~update");
-        assertThatThrownBy(() -> inbox.dispatch(
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(
+                        inbox,
                         delivery,
                         1,
                         Instant.now(),
-                        () -> mirrorWriter.updateDocument(grant(), DOC_ONE, null, document -> {
-                            throw new ObjectOptimisticLockingFailureException(OutlineDocument.class, document.getId());
-                        })))
+                        attempt -> mirrorWriter.updateDocument(
+                                grant(),
+                                DOC_ONE,
+                                null,
+                                document -> {
+                                    throw new ObjectOptimisticLockingFailureException(
+                                            OutlineDocument.class, document.getId());
+                                },
+                                attempt)))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
         assertThat(documentById(DOC_ONE).getArchivedAt()).isNull();
 
         var metadata = OutlineClientModels.document(
                 DOC_ONE, "/doc/one", "Archive me", T0, T2, DOC_ONE, null, COLLECTION_ID, null, null, List.of(), T2);
-        inbox.dispatch(
+        StoredEventHandling.dispatch(
+                inbox,
                 delivery,
                 1,
                 Instant.now(),
-                () -> scheduler.refreshDocumentNow(grant(), "documents.archive", DOC_ONE, metadata));
+                attempt -> scheduler.refreshDocumentNow(grant(), "documents.archive", DOC_ONE, metadata, attempt));
         var archived = documentById(DOC_ONE);
         assertThat(archived.getArchivedAt()).isEqualTo(T2);
         var item = items.findSource(workspaceId, DocumentEvents.DOCUMENT.value(), archived.getId())
@@ -899,24 +949,35 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotRecreateADocumentErasedAfterItsInboxStepCommitted() {
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~update");
-        assertThatThrownBy(() -> inbox.dispatch(delivery, 1, Instant.now(), () -> {
-                    mirrorWriter.upsertDocument(grant(), DOC_ONE, null, document -> {
-                        document.setCollectionId(COLLECTION_ID);
-                        document.setTitle("A document later erased");
-                    });
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), attempt -> {
+                    mirrorWriter.upsertDocument(
+                            grant(),
+                            DOC_ONE,
+                            null,
+                            document -> {
+                                document.setCollectionId(COLLECTION_ID);
+                                document.setTitle("A document later erased");
+                            },
+                            attempt);
                     throw new IllegalStateException("The delivery has not completed");
                 }))
                 .isInstanceOf(IllegalStateException.class);
         transactions.executeWithoutResult(
                 status -> documentErasure.eraseCollection(workspaceId, connectionId, COLLECTION_ID));
 
-        inbox.dispatch(
+        StoredEventHandling.dispatch(
+                inbox,
                 delivery,
                 1,
                 Instant.now(),
-                () -> assertThat(mirrorWriter.upsertDocument(grant(), DOC_ONE, null, document -> {
-                            throw new AssertionError("The committed step must not apply its mutation again");
-                        }))
+                attempt -> assertThat(mirrorWriter.upsertDocument(
+                                grant(),
+                                DOC_ONE,
+                                null,
+                                document -> {
+                                    throw new AssertionError("The committed step must not apply its mutation again");
+                                },
+                                attempt))
                         .isNull());
         assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_ONE))
                 .isEmpty();
@@ -943,10 +1004,15 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         }));
         await(held);
         CompletableFuture<@Nullable OutlineDocumentSnapshot> write =
-                CompletableFuture.supplyAsync(() -> mirrorWriter.upsertDocument(grant(), DOC_TWO, T1, document -> {
-                    document.setCollectionId(COLLECTION_ID);
-                    document.setTitle("Written during the removal");
-                }));
+                CompletableFuture.supplyAsync(() -> mirrorWriter.upsertDocument(
+                        grant(),
+                        DOC_TWO,
+                        T1,
+                        document -> {
+                            document.setCollectionId(COLLECTION_ID);
+                            document.setTitle("Written during the removal");
+                        },
+                        EventAttempt.none()));
         awaitRowLockWait();
 
         release.countDown();
@@ -964,11 +1030,16 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldSkipAnExistingDocumentOfACollectionThatARunningRemovalErases() throws Exception {
-        mirrorWriter.upsertDocument(grant(), DOC_ONE, T1, document -> {
-            document.setCollectionId(COLLECTION_ID);
-            document.setTitle("Mirrored before the removal");
-            document.setOutlineUpdatedAt(T1);
-        });
+        mirrorWriter.upsertDocument(
+                grant(),
+                DOC_ONE,
+                T1,
+                document -> {
+                    document.setCollectionId(COLLECTION_ID);
+                    document.setTitle("Mirrored before the removal");
+                    document.setOutlineUpdatedAt(T1);
+                },
+                EventAttempt.none());
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         CompletableFuture<Void> removal = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
@@ -983,11 +1054,16 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         }));
         await(held);
         CompletableFuture<@Nullable OutlineDocumentSnapshot> write =
-                CompletableFuture.supplyAsync(() -> mirrorWriter.upsertDocument(grant(), DOC_ONE, T2, document -> {
-                    document.setCollectionId(COLLECTION_ID);
-                    document.setTitle("Changed during the removal");
-                    document.setOutlineUpdatedAt(T2);
-                }));
+                CompletableFuture.supplyAsync(() -> mirrorWriter.upsertDocument(
+                        grant(),
+                        DOC_ONE,
+                        T2,
+                        document -> {
+                            document.setCollectionId(COLLECTION_ID);
+                            document.setTitle("Changed during the removal");
+                            document.setOutlineUpdatedAt(T2);
+                        },
+                        EventAttempt.none()));
         awaitRowLockWait();
 
         release.countDown();
@@ -1001,10 +1077,15 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     /** A document of a collection that is not registered is not mirrored. */
     @Test
     void shouldWriteNoDocumentOfAnUnregisteredCollection() {
-        assertThat(mirrorWriter.upsertDocument(grant(), DOC_TWO, T1, document -> {
-                    document.setCollectionId("col-unregistered");
-                    document.setTitle("Not mirrored");
-                }))
+        assertThat(mirrorWriter.upsertDocument(
+                        grant(),
+                        DOC_TWO,
+                        T1,
+                        document -> {
+                            document.setCollectionId("col-unregistered");
+                            document.setTitle("Not mirrored");
+                        },
+                        EventAttempt.none()))
                 .isNull();
         assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_TWO))
                 .isEmpty();
@@ -1241,12 +1322,17 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var grant = grant();
         var evicted = new AtomicBoolean();
 
-        mirrorWriter.updateDocument(grant, DOC_ONE, null, doc -> {
-            // The size cap runs in its own transaction, after this one loaded the document with its body.
-            if (evicted.compareAndSet(false, true))
-                assertThat(mirrorWriter.evictBodies(grant, List.of(id))).isTrue();
-            doc.setArchivedAt(T2);
-        });
+        mirrorWriter.updateDocument(
+                grant,
+                DOC_ONE,
+                null,
+                doc -> {
+                    // The size cap runs in its own transaction, after this one loaded the document with its body.
+                    if (evicted.compareAndSet(false, true))
+                        assertThat(mirrorWriter.evictBodies(grant, List.of(id))).isTrue();
+                    doc.setArchivedAt(T2);
+                },
+                EventAttempt.none());
 
         OutlineDocument stored = documentById(DOC_ONE);
         assertThat(stored.getBodyMarkdown()).isNull();
@@ -1358,11 +1444,16 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         String storedBody = current.getBodyMarkdown();
         String storedTitle = current.getTitle();
 
-        mirrorWriter.upsertDocument(grant(), DOC_ONE, T1, doc -> {
-            doc.setTitle("Replayed title");
-            doc.setBodyMarkdown("# replayed body");
-            doc.setOutlineUpdatedAt(T1);
-        });
+        mirrorWriter.upsertDocument(
+                grant(),
+                DOC_ONE,
+                T1,
+                doc -> {
+                    doc.setTitle("Replayed title");
+                    doc.setBodyMarkdown("# replayed body");
+                    doc.setOutlineUpdatedAt(T1);
+                },
+                EventAttempt.none());
 
         OutlineDocument actual = documentById(DOC_ONE);
         assertThat(actual.getTitle()).isEqualTo(storedTitle);

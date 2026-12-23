@@ -144,7 +144,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                         required(event.review().id()), gitProviderId()))
                 .isEmpty();
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         // Then (lookup by native ID + provider, since JPA PK is auto-generated)
         assertThat(reviewRepository.findByNativeIdAndProviderId(
@@ -173,7 +173,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         pending.setDismissed(false);
         reviewRepository.saveAndFlush(pending);
 
-        handler.handleEvent(event);
+        handle(handler, event);
 
         var stored = reviewRepository
                 .findByNativeIdAndProviderId(required(event.review().id()), gitProviderId())
@@ -189,12 +189,12 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         createTestPullRequest(
                 required(submitEvent.pullRequest().getDatabaseId()),
                 submitEvent.pullRequest().number());
-        handler.handleEvent(submitEvent);
+        handle(handler, submitEvent);
 
         // Load edited event
         GitHubPullRequestReviewEventDTO editEvent = loadPayload("pull_request_review.edited");
 
-        handler.handleEvent(editEvent);
+        handle(handler, editEvent);
 
         assertThat(reviewRepository.findByNativeIdAndProviderId(
                         required(editEvent.review().id()), gitProviderId()))
@@ -222,7 +222,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         existingReview.setDismissed(false);
         reviewRepository.save(existingReview);
 
-        handler.handleEvent(dismissEvent);
+        handle(handler, dismissEvent);
 
         // Then - review should be marked as dismissed
         assertThat(reviewRepository.findByNativeIdAndProviderId(
@@ -246,7 +246,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         existingReview.setState(PullRequestReview.State.APPROVED);
         existingReview.setPullRequest(testPullRequest);
         reviewRepository.save(existingReview);
-        handler.handleEvent(dismissEvent);
+        handle(handler, dismissEvent);
 
         // The submission GitHub sent before the dismissal, delivered again after it.
         ClassPathResource resource = new ClassPathResource("github/pull_request_review.dismissed.json");
@@ -255,7 +255,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         ObjectNode review = (ObjectNode) submitted.get("review");
         review.put("state", "approved");
         review.put("updated_at", review.get("submitted_at").asString());
-        handler.handleEvent(objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class));
+        handle(handler, objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class));
 
         assertThat(reviewRepository.findByNativeIdAndProviderId(
                         required(dismissEvent.review().id()), gitProviderId()))

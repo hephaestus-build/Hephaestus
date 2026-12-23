@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -155,11 +157,11 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         when(message.payload()).thenReturn(rawBody);
         when(message.header("Hephaestus-Route")).thenReturn(ROUTE);
 
-        handler.onMessage(message);
+        handle(handler, message);
 
         if (event.startsWith("documents.")) {
             ArgumentCaptor<OutlineDocumentModel> model = ArgumentCaptor.forClass(OutlineDocumentModel.class);
-            verify(syncScheduler).refreshDocumentNow(eq(grant), eq(event), eq(payloadId), model.capture());
+            verify(syncScheduler).refreshDocumentNow(eq(grant), eq(event), eq(payloadId), model.capture(), any());
             // Every committed fixture carries a full payload.model — the HMAC-authenticated metadata the
             // handler trusts, sparing the sync path its own documents.info round-trip.
             assertThat(model.getValue())
@@ -168,7 +170,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
             assertThat(model.getValue().getId()).isEqualTo(payloadId);
             assertThat(model.getValue().getCollectionId()).isNotBlank();
         } else if (event.startsWith("collections.")) {
-            verify(syncScheduler).refreshCollectionCatalogNow(grant, event, payloadId);
+            verify(syncScheduler).refreshCollectionCatalogNow(eq(grant), eq(event), eq(payloadId), any());
         } else {
             throw new AssertionError("Unhandled fixture event prefix: " + event);
         }

@@ -1892,7 +1892,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
     private void handleOnRoute(GitLabNoteEventDTO event) {
         // As dispatchEvent does in production: the handler runs in one transaction.
         onRoute(event, () -> {
-            transactionTemplate.executeWithoutResult(status -> handler.handleEvent(event));
+            transactionTemplate.executeWithoutResult(status -> handle(handler, event));
             return null;
         });
     }

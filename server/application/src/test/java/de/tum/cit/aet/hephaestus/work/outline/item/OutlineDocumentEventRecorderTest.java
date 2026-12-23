@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -32,7 +33,8 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
     @Test
     void shouldSkipRecordingIfTheGrantExpiredAfterTheMirrorWrite() {
         when(locks.share(5L, grant.connection())).thenReturn(false);
-        assertThat(recorder.record(grant, snapshot("body-hash"), "documents.update", AT, FoundBy.WEBHOOK))
+        assertThat(recorder.record(
+                        grant, snapshot("body-hash"), "documents.update", AT, FoundBy.WEBHOOK, EventAttempt.none()))
                 .isEmpty();
         verifyNoInteractions(items);
     }
@@ -43,20 +45,23 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
         UUID id = UUID.randomUUID();
         when(items.upsert(any())).thenReturn(new ItemRef(5L, 72L, DocumentEvents.DOCUMENT, 11L, null, null));
         when(items.record(any())).thenReturn(id);
-        assertThat(recorder.record(grant, snapshot("body-hash"), "documents.publish", AT, FoundBy.WEBHOOK))
+        assertThat(recorder.record(
+                        grant, snapshot("body-hash"), "documents.publish", AT, FoundBy.WEBHOOK, EventAttempt.none()))
                 .contains(id);
     }
 
     @Test
     void shouldRecordNothingWhenTheMirrorHasNoStableContent() {
-        assertThat(recorder.record(grant, snapshot(null), "documents.publish", AT, FoundBy.WEBHOOK))
+        assertThat(recorder.record(
+                        grant, snapshot(null), "documents.publish", AT, FoundBy.WEBHOOK, EventAttempt.none()))
                 .isEmpty();
         verifyNoInteractions(items);
     }
 
     @Test
     void shouldRecordNothingWhenTheProviderEventDoesNotChangeReviewedContent() {
-        assertThat(recorder.record(grant, snapshot("body-hash"), "documents.move", AT, FoundBy.WEBHOOK))
+        assertThat(recorder.record(
+                        grant, snapshot("body-hash"), "documents.move", AT, FoundBy.WEBHOOK, EventAttempt.none()))
                 .isEmpty();
         verifyNoInteractions(items);
     }

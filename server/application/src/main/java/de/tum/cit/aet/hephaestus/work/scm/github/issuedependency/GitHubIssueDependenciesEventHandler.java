@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issuedependency;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -15,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.dto.GitHubIssue
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Handles GitHub {@code issue_dependencies} webhook events: an issue's blocked-by relationships changed.
@@ -27,7 +27,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *      GitHub Webhook Events - issue_dependencies</a>
  */
 @Component
-public class GitHubIssueDependenciesEventHandler extends AbstractProviderEventHandler<GitHubIssueDependenciesEventDTO> {
+public class GitHubIssueDependenciesEventHandler implements ProviderEventHandler<GitHubIssueDependenciesEventDTO> {
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.ISSUE_DEPENDENCIES.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueDependenciesEventHandler.class);
 
@@ -38,22 +40,28 @@ public class GitHubIssueDependenciesEventHandler extends AbstractProviderEventHa
     GitHubIssueDependenciesEventHandler(
             ProcessingContextFactory contextFactory,
             GitHubIssueProcessor issueProcessor,
-            GitHubIssueDependencySyncService issueDependencySyncService,
-            EventPayloadDeserializer deserializer,
-            TransactionTemplate transactionTemplate) {
-        super(
-                IntegrationKind.GITHUB,
-                "repository." + GitHubEventType.ISSUE_DEPENDENCIES.getValue(),
-                GitHubIssueDependenciesEventDTO.class,
-                deserializer,
-                transactionTemplate);
+            GitHubIssueDependencySyncService issueDependencySyncService) {
         this.contextFactory = contextFactory;
         this.issueProcessor = issueProcessor;
         this.issueDependencySyncService = issueDependencySyncService;
     }
 
     @Override
-    protected void handleEvent(GitHubIssueDependenciesEventDTO event) {
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<GitHubIssueDependenciesEventDTO> payloadType() {
+        return GitHubIssueDependenciesEventDTO.class;
+    }
+
+    @Override
+    public void handle(GitHubIssueDependenciesEventDTO event, EventAttempt attempt) {
+        attempt.once(() -> handleEvent(event));
+    }
+
+    private void handleEvent(GitHubIssueDependenciesEventDTO event) {
         GitHubEventAction.IssueDependency action = event.actionType();
         if (action == GitHubEventAction.IssueDependency.UNKNOWN) {
             log.debug("Skipped issue_dependencies event: reason=unhandledAction, action={}", event.action());

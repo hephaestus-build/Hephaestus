@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventInterceptor;
@@ -181,7 +182,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
     }
 
     @Override
-    public boolean admit(@Nullable Long scopeId, ProviderEvent event, Runnable handling) {
+    public boolean admit(@Nullable Long scopeId, ProviderEvent event, Runnable handling, EventAttempt attempt) {
         if (PROOF_HEADERS.stream().allMatch(name -> event.header(name) == null)) {
             // An earlier version stored it without naming its registration. It can be from before a reconnect, so the
             // inbox holds it instead of handling or dropping it.
@@ -226,7 +227,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
         if (read == null || read.connectionId() != route.connectionId()) {
             return false;
         }
-        Delivery delivery = report(route, payload, read);
+        Delivery delivery = report(route, payload, read, attempt);
         if (delivery == null) {
             // A replaced token also leaves nothing to handle, and the new one may report it.
             transaction.executeWithoutResult(status -> routeWrites.holdActive(route, read));
@@ -244,11 +245,11 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
 
     /** What GitLab reports for the delivery, or {@code null} when that leaves nothing to handle. */
     private @Nullable Delivery report(
-            AdmittedRoute route, JsonNode payload, GitLabProjectAdmission.ConnectionRead read) {
+            AdmittedRoute route, JsonNode payload, GitLabProjectAdmission.ConnectionRead read, EventAttempt attempt) {
         Supplier<Optional<String>> presentGroupPath = () -> teamSyncService
                 .fetchGroup(route.workspaceId(), route.groupId())
                 .map(GitLabDescendantGroupResponse::fullPath);
-        if (!routeWrites.admitProject(route, payload, read, presentGroupPath)) return null;
+        if (!routeWrites.admitProject(route, payload, read, presentGroupPath, attempt)) return null;
         Long projectId = number(payload.path("project"), "id");
         if (projectId == null) projectId = number(payload, "project_id");
         String projectPath = text(payload.path("project"), "path_with_namespace");

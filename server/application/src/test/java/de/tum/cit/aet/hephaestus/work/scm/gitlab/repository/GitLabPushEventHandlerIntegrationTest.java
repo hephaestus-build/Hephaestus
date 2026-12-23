@@ -166,7 +166,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         GitLabPushEventDTO push = event;
         new GitLabRouteTestFixtures.Deliveries(
                         connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
-                .handle(workspace, repository, push, () -> handler.handleEvent(push));
+                .handle(workspace, repository, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
             var initial = commits.findByShaAndRepositoryId("9c5dedd52046bb5213189afc25f75e608a98d462", repositoryId)
@@ -205,7 +205,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         new GitLabRouteTestFixtures.Deliveries(
                         connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
-                .handle(workspace, repository, push, () -> handler.handleEvent(push));
+                .handle(workspace, repository, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
             var captured = commits.findByShaAndRepositoryId(sha, repositoryId).orElseThrow();
@@ -245,10 +245,10 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 StoredEventHandling.leased(eventStore, eventJdbc, workspace.getId(), "gitlab.?connection.1.push");
         Workspace target = workspace;
         Repository project = repository;
-        Runnable handling = () -> deliveries.handle(target, project, push, () -> handler.handleEvent(push));
+        Runnable handling = () -> deliveries.handle(target, project, push, () -> handle(handler, push));
         ReflectionTestUtils.setField(pushCommits, "commitRepository", interrupted);
         try {
-            assertThatThrownBy(() -> inbox.dispatch(delivery, 1, Instant.now(), handling))
+            assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), handling))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(commits.findByShaAndRepositoryId(first.id(), repository.getId()))
                     .isPresent();
@@ -256,7 +256,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
             assertThat(commits.findByShaAndRepositoryId(thirdSha, repository.getId()))
                     .isPresent();
-            inbox.dispatch(delivery, 1, Instant.now(), handling);
+            StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), handling);
             for (var commit : commitsInPush) {
                 assertThat(commits.findByShaAndRepositoryId(commit.id(), repository.getId()))
                         .isPresent();

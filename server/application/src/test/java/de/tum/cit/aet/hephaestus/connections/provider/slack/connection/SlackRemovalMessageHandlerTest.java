@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -30,48 +33,52 @@ class SlackRemovalMessageHandlerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var deserializer = new EventPayloadDeserializer(JsonMapper.builder().build());
-        appUninstalledHandler = new SlackAppUninstalledEventHandler(botTokenRevocationService, deserializer);
-        tokensRevokedHandler = new SlackTokensRevokedEventHandler(botTokenRevocationService, deserializer);
+        appUninstalledHandler = new SlackAppUninstalledEventHandler(botTokenRevocationService);
+        tokensRevokedHandler = new SlackTokensRevokedEventHandler(botTokenRevocationService);
     }
 
     @Test
     void uninstallEventsRouteToTeardown() {
-        appUninstalledHandler.onMessage(
+        handle(
+                appUninstalledHandler,
                 inbox("{\"team_id\":\"T1\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"app_uninstalled\"}}"));
-        tokensRevokedHandler.onMessage(
+        handle(
+                tokensRevokedHandler,
                 inbox(
                         "{\"team_id\":\"T1\",\"event_id\":\"Ev2\",\"event\":{\"type\":\"tokens_revoked\",\"tokens\":{\"bot\":[\"U9\"]}}}"));
 
-        verify(botTokenRevocationService).onUninstall("T1", "app_uninstalled", "Ev1");
-        verify(botTokenRevocationService).onUninstall("T1", "tokens_revoked", "Ev2");
+        verify(botTokenRevocationService).onUninstall(eq("T1"), eq("app_uninstalled"), eq("Ev1"), any());
+        verify(botTokenRevocationService).onUninstall(eq("T1"), eq("tokens_revoked"), eq("Ev2"), any());
     }
 
     @Test
     void userTokenOnlyRevocationDoesNotTearDownTheWorkspace() {
         // A member revoking their personal Sign-in-with-Slack authorization fires tokens_revoked with only
         // oauth entries; the app is still installed and the bot token is valid, so nothing may be purged.
-        tokensRevokedHandler.onMessage(
+        handle(
+                tokensRevokedHandler,
                 inbox(
                         "{\"team_id\":\"T1\",\"event_id\":\"Ev3\",\"event\":{\"type\":\"tokens_revoked\",\"tokens\":{\"oauth\":[\"U1\"],\"bot\":[]}}}"));
 
-        verify(botTokenRevocationService, never()).onUninstall(anyString(), anyString(), anyString());
+        verify(botTokenRevocationService, never()).onUninstall(anyString(), anyString(), anyString(), any());
     }
 
     @Test
     void shouldTakeTheTeamFromTheFirstAuthorizationWhenTheEnvelopeNamesNone() {
-        appUninstalledHandler.onMessage(
+        handle(
+                appUninstalledHandler,
                 inbox(
                         "{\"authorizations\":[{\"team_id\":\"T2\"}],\"event_id\":\"Ev4\",\"event\":{\"type\":\"app_uninstalled\"}}"));
 
-        verify(botTokenRevocationService).onUninstall("T2", "app_uninstalled", "Ev4");
+        verify(botTokenRevocationService).onUninstall(eq("T2"), eq("app_uninstalled"), eq("Ev4"), any());
     }
 
     @Test
     void shouldRefuseANoticeThatIsNoJson() {
-        assertThatThrownBy(() -> appUninstalledHandler.onMessage(inbox("{not json")))
+        assertThatThrownBy(() -> handle(appUninstalledHandler, inbox("{not json")))
                 .isInstanceOf(PayloadParsingException.class);
 
-        verify(botTokenRevocationService, never()).onUninstall(anyString(), anyString(), anyString());
+        verify(botTokenRevocationService, never()).onUninstall(anyString(), anyString(), anyString(), any());
     }
 
     private static ProviderEvent inbox(String body) {
