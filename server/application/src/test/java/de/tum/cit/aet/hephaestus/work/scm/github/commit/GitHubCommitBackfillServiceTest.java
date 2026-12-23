@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -65,7 +66,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
 
     private static final RepositoryKey KEY = new RepositoryKey(100L, 1L);
     private static final String CLONE_URL = "https://github.com/owner/repo.git";
-    private static final GitCredential CREDENTIAL = () -> null;
+    private static final GitCredential CREDENTIAL = GitCredentialFixtures.NOTHING;
 
     @TempDir
     private Path temporary;

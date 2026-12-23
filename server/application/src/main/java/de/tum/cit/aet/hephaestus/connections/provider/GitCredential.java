@@ -10,7 +10,6 @@ import org.springframework.modulith.NamedInterface;
  * it shows one.
  */
 @SourceControlContract
-@FunctionalInterface
 @NamedInterface(name = "provider", propagate = false)
 public interface GitCredential {
     /**
@@ -19,4 +18,10 @@ public interface GitCredential {
      */
     @Nullable
     CredentialsProvider signIn();
+
+    /**
+     * Finds out why the Git server refused this credential, with one read of the repository in the provider's API. It
+     * calls the provider, so call it with no transaction and no lock.
+     */
+    GitRefusal afterRefusal();
 }

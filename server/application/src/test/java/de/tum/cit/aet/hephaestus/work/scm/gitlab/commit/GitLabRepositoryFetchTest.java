@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -43,7 +44,7 @@ class GitLabRepositoryFetchTest extends BaseUnitTest {
 
     @Test
     void shouldFetchFromTheServerOfTheConnectionAndNameIt() {
-        GitCredential credential = () -> null;
+        GitCredential credential = GitCredentialFixtures.NOTHING;
         when(sources.findActive(7L, IntegrationKind.GITLAB)).thenReturn(Optional.of(gitLab(5L, 41L, SERVER_URL)));
         when(credentials.find(7L, IntegrationKind.GITLAB, CLONE_URL)).thenReturn(Optional.of(credential));
 

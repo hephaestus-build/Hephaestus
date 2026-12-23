@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -212,7 +213,8 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
         var persister = mock(CommitDetailsPersister.class);
         var service = localBackfill(localGit(), persister);
 
-        assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.abortedError(0));
+        assertThatThrownBy(() -> service.backfillCommits(100L, repository))
+                .isInstanceOf(GitRepositoryManager.RepositoryFetchException.class);
         verify(persister, never()).persist(any(), any(), any());
     }
 

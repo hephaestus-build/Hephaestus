@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 
 import org.eclipse.jgit.transport.CredentialItem;
+import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.jspecify.annotations.Nullable;
@@ -12,9 +13,30 @@ import org.jspecify.annotations.Nullable;
 public final class GitCredentialFixtures {
     private GitCredentialFixtures() {}
 
+    /** A credential for a test in which the server refuses nothing. */
+    public static final GitCredential NOTHING = credential(null, GitRefusal.Reason.UNKNOWN);
+
     public static GitCredential signIn(String token) {
-        var signIn = new UsernamePasswordCredentialsProvider("oauth2", token);
-        return () -> signIn;
+        return signIn(token, GitRefusal.Reason.UNKNOWN);
+    }
+
+    /** @param refusal what the provider's API says once the Git server refused the token */
+    public static GitCredential signIn(String token, GitRefusal refusal) {
+        return credential(new UsernamePasswordCredentialsProvider("oauth2", token), refusal);
+    }
+
+    private static GitCredential credential(@Nullable CredentialsProvider signIn, GitRefusal refusal) {
+        return new GitCredential() {
+            @Override
+            public @Nullable CredentialsProvider signIn() {
+                return signIn;
+            }
+
+            @Override
+            public GitRefusal afterRefusal() {
+                return refusal;
+            }
+        };
     }
 
     /** The credential of this access. Fails when the access has none. */

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
@@ -175,6 +176,46 @@ public class GitRepositoryManager {
             BooleanSupplier abandoned,
             int timeoutSeconds) {
         requireEnabled();
+        fetch(repository, credential, false, current -> {
+            fetchMirror(repository, cloneUrl, current, abandoned, timeoutSeconds);
+            return true;
+        });
+    }
+
+    /**
+     * Asks after a refusal why the server refused, and fetches once more when the connection has another token now. The
+     * question goes to the provider, so it comes after {@code attempt} released the mirror's lock.
+     */
+    private <T> T fetch(
+            RepositoryKey repository,
+            @Nullable GitCredential credential,
+            boolean renewed,
+            Function<@Nullable GitCredential, T> attempt) {
+        try {
+            return attempt.apply(credential);
+        } catch (RepositoryFetchException failure) {
+            if (credential == null || failure.refusal() == null) throw failure;
+            var refusal = credential.afterRefusal();
+            if (refusal instanceof GitRefusal.Renewed(var current) && !renewed) {
+                return fetch(repository, current, true, attempt);
+            }
+            var reason = refusal instanceof GitRefusal.Reason known ? known : GitRefusal.Reason.UNKNOWN;
+            log.atWarn()
+                    .addKeyValue("event.name", "scm.mirror.fetch.refused")
+                    .addKeyValue("git.fetch.refusal", reason)
+                    .addKeyValue("workspace.id", repository.workspaceId())
+                    .addKeyValue("repository.id", repository.repositoryId())
+                    .log("The Git server refused a mirror fetch");
+            throw new RepositoryFetchException(failure, reason);
+        }
+    }
+
+    private void fetchMirror(
+            RepositoryKey repository,
+            String cloneUrl,
+            @Nullable GitCredential credential,
+            BooleanSupplier abandoned,
+            int timeoutSeconds) {
         locks.withWriteLock(repository, abandoned, () -> {
             if (abandoned.getAsBoolean()) throw new CancellationException("The reader stopped waiting for the mirror");
             Path mirror = mirror(repository);
@@ -251,11 +292,24 @@ public class GitRepositoryManager {
             String remoteRef,
             String expectedSha,
             @Nullable GitCredential credential) {
-        int timeoutSeconds = transportTimeoutSeconds;
         requireEnabled();
         if (!Repository.isValidRefName(remoteRef) || !ObjectId.isId(expectedSha)) {
             throw new IllegalArgumentException("Invalid remote review ref or expected commit SHA");
         }
+        return fetch(
+                repository,
+                credential,
+                false,
+                current -> fetchReviewRef(repository, cloneUrl, remoteRef, expectedSha, current));
+    }
+
+    private boolean fetchReviewRef(
+            RepositoryKey repository,
+            String cloneUrl,
+            String remoteRef,
+            String expectedSha,
+            @Nullable GitCredential credential) {
+        int timeoutSeconds = transportTimeoutSeconds;
         return locks.withWriteLock(repository, () -> {
             String localRef = REVIEW_REFS + expectedSha.toLowerCase(Locale.ROOT);
             var fetch = transports.callback(cloneUrl);
@@ -435,28 +489,36 @@ public class GitRepositoryManager {
     }
 
     /** The authorized upstream could not supply Git objects. Local storage failures stay distinct. */
+    @NamedInterface("spi")
     public static final class RepositoryFetchException extends GitOperationException {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        private final boolean refused;
+        private final GitRefusal.@Nullable Reason refusal;
 
         public RepositoryFetchException(GitAPIException cause, boolean refused) {
-            super(refused ? "The Git server refused the fetch" : "Repository Git transport is unavailable", cause);
-            this.refused = refused;
+            this(
+                    refused ? "The Git server refused the fetch" : "Repository Git transport is unavailable",
+                    cause,
+                    refused ? GitRefusal.Reason.UNKNOWN : null);
         }
 
         RepositoryFetchException(String message, Throwable cause) {
-            super(message, cause);
-            this.refused = false;
+            this(message, cause, null);
         }
 
-        /**
-         * Whether the server answered with a refusal. That is no proof against the credential: it can be good for the
-         * API, or the repository can be gone. False for a server that did not answer, or answered with a fault.
-         */
-        public boolean refused() {
-            return refused;
+        RepositoryFetchException(RepositoryFetchException refused, GitRefusal.Reason reason) {
+            this("The Git server refused the fetch: " + reason, refused, reason);
+        }
+
+        private RepositoryFetchException(String message, Throwable cause, GitRefusal.@Nullable Reason refusal) {
+            super(message, cause);
+            this.refusal = refusal;
+        }
+
+        /** Null when the server did not refuse the fetch: it did not answer, or answered with a fault. */
+        public GitRefusal.@Nullable Reason refusal() {
+            return refusal;
         }
     }
 

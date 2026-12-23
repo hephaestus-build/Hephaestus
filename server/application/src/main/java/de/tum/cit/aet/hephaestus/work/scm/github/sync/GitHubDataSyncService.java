@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotF
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchError;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
@@ -315,10 +317,15 @@ public class GitHubDataSyncService {
             // (HEAD SHA == latest known SHA → fast return).
             int commitsBackfilled = -1;
             String commitBackfillError = null;
+            String gitAccessError = null;
             try {
                 commitsBackfilled = commitBackfillService.backfillCommits(syncTarget, repository, scopeId);
             } catch (ConnectionEndedException e) {
                 throw e;
+            } catch (RepositoryFetchException e) {
+                commitBackfillError = GitFetchError.text(e, "GitHub", "the permission \"Contents: read\"");
+                if (GitFetchError.needsAttention(e)) gitAccessError = commitBackfillError;
+                log.warn("Commit fetch failed: scopeId={}, repoId={}", scopeId, repositoryId, e);
             } catch (RuntimeException e) {
                 commitBackfillError = "Commit backfill failed (" + e.getClass().getSimpleName() + ")";
                 log.warn("Commit backfill failed: scopeId={}, repoId={}", scopeId, repositoryId, e);
@@ -405,7 +412,8 @@ public class GitHubDataSyncService {
                     prResult.count(),
                     issueResult.status(),
                     prResult.status());
-            String error = null;
+            // First, because no later sync gets past it.
+            String error = gitAccessError;
             if (error == null && issueResult.status() != SyncResult.Status.COMPLETED) {
                 error = RecentWindows.describe("Issue sync", issuePass);
             }

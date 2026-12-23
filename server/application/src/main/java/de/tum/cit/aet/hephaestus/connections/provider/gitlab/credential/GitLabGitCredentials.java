@@ -4,9 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.GitAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
+import de.tum.cit.aet.hephaestus.connections.provider.calls.GitTokenCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import java.time.Duration;
 import lombok.RequiredArgsConstructor;
-import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -15,7 +18,10 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class GitLabGitCredentials implements GitCredentialSource {
+    private static final Duration API_READ = Duration.ofSeconds(15);
+
     private final SourceCredentials credentials;
+    private final GitLabCalls gitlab;
 
     @Override
     public IntegrationKind kind() {
@@ -34,10 +40,16 @@ class GitLabGitCredentials implements GitCredentialSource {
                 .filter(read -> read.source().kind() == kind() && read.source().isAt(cloneUrl))
                 .map(SourceAccess::bearer)
                 .filter(bearer -> !bearer.token().isBlank())
-                .<GitAccess>map(bearer -> {
-                    var signIn = new UsernamePasswordCredentialsProvider("oauth2", bearer.token());
-                    return new GitAccess.Granted(() -> signIn);
-                })
+                .<GitAccess>map(bearer -> new GitAccess.Granted(signIn(workspaceId, cloneUrl, bearer.token())))
                 .orElseGet(GitAccess.None::new);
+    }
+
+    private GitCredential signIn(long workspaceId, String cloneUrl, String token) {
+        return new GitTokenCredential(
+                token,
+                cloneUrl,
+                path -> gitlab.ofWorkspace(workspaceId).read(API_READ, Void.class, "/projects/{path}", path),
+                this,
+                workspaceId);
     }
 }

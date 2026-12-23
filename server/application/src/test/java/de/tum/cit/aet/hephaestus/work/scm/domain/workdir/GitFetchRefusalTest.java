@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
 import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signIn;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.RepositoryFetchException;
@@ -15,8 +18,16 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.eclipse.jgit.transport.CredentialsProvider;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +43,9 @@ class GitFetchRefusalTest extends BaseUnitTest {
     @TempDir
     Path temporary;
 
+    private final GitRepositoryLockManager locks = new GitRepositoryLockManager();
     private final List<Boolean> signedIn = new CopyOnWriteArrayList<>();
+    private final Set<String> tokens = Collections.synchronizedSet(new LinkedHashSet<>());
     private HttpServer server;
 
     @BeforeEach
@@ -56,7 +69,7 @@ class GitFetchRefusalTest extends BaseUnitTest {
 
         var failure = fetch();
 
-        assertThat(failure.refused()).isTrue();
+        assertThat(failure.refusal()).isEqualTo(GitRefusal.Reason.REPOSITORY);
         assertThat(signedIn)
                 .as("the refusal answers a request with the credential")
                 .contains(true);
@@ -67,7 +80,7 @@ class GitFetchRefusalTest extends BaseUnitTest {
     void shouldNotCallALimitOrAFaultOfTheServerARefusal(int code) {
         server.createContext("/", exchange -> answer(exchange, code));
 
-        assertThat(fetch().refused()).isFalse();
+        assertThat(fetch().refusal()).isNull();
     }
 
     @Test
@@ -80,14 +93,14 @@ class GitFetchRefusalTest extends BaseUnitTest {
         var failure = fetch();
 
         assertThat(signedIn).contains(true);
-        assertThat(failure.refused()).isFalse();
+        assertThat(failure.refusal()).isNull();
     }
 
     @Test
     void shouldNotCallAServerThatIsAwayARefusal() {
         server.stop(0);
 
-        assertThat(fetch().refused()).isFalse();
+        assertThat(fetch().refusal()).isNull();
     }
 
     @Test
@@ -100,11 +113,62 @@ class GitFetchRefusalTest extends BaseUnitTest {
             assertThat(cause.toString()).doesNotContain(TOKEN);
     }
 
+    @Test
+    void shouldFetchOnceMoreWithTheTokenThatTheConnectionHasNow() {
+        server.createContext("/", exchange -> answer(exchange, token(exchange) == null ? 401 : 403));
+        var third = signIn("third");
+        var second = signIn("second", new GitRefusal.Renewed(third));
+
+        var failure = fetch(signIn("first", new GitRefusal.Renewed(second)));
+
+        assertThat(tokens).containsExactly("first", "second");
+        assertThat(failure.refusal()).isEqualTo(GitRefusal.Reason.UNKNOWN);
+    }
+
+    @Test
+    void shouldGiveTheReasonOfTheSecondRefusal() {
+        server.createContext("/", exchange -> answer(exchange, token(exchange) == null ? 401 : 403));
+
+        var failure =
+                fetch(signIn("first", new GitRefusal.Renewed(signIn("second", GitRefusal.Reason.GIT_PERMISSION))));
+
+        assertThat(failure.refusal()).isEqualTo(GitRefusal.Reason.GIT_PERMISSION);
+    }
+
+    /** The question goes to the provider and can take seconds, so other readers must reach the mirror meanwhile. */
+    @Test
+    void shouldAskForTheReasonWithoutTheLockOfTheMirror() {
+        server.createContext("/", exchange -> answer(exchange, 401));
+        var asked = new AtomicBoolean();
+        var signIn = signIn(TOKEN);
+
+        fetch(new GitCredential() {
+            @Override
+            public @Nullable CredentialsProvider signIn() {
+                return signIn.signIn();
+            }
+
+            @Override
+            public GitRefusal afterRefusal() {
+                assertThat(CompletableFuture.supplyAsync(() -> locks.withWriteLock(KEY, () -> true)))
+                        .succeedsWithin(Duration.ofSeconds(5));
+                asked.set(true);
+                return GitRefusal.Reason.UNKNOWN;
+            }
+        });
+
+        assertThat(asked).isTrue();
+    }
+
     private RepositoryFetchException fetch() {
+        return fetch(signIn(TOKEN, GitRefusal.Reason.REPOSITORY));
+    }
+
+    private RepositoryFetchException fetch(GitCredential credential) {
         int port = server.getAddress().getPort();
         var git = new GitRepositoryManager(
                 new GitRepositoryProperties(true, 2, 1L << 30, 1L << 40),
-                new GitRepositoryLockManager(),
+                locks,
                 new FabricLayout(temporary.resolve("fabric").toString()),
                 GitTransportFixtures.simulator(port),
                 new SimpleMeterRegistry(),
@@ -112,13 +176,22 @@ class GitFetchRefusalTest extends BaseUnitTest {
                 Duration.ofSeconds(5));
         return catchThrowableOfType(
                 RepositoryFetchException.class,
-                () -> git.ensureRepository(KEY, "http://127.0.0.1:" + port + "/team/repository.git", signIn(TOKEN)));
+                () -> git.ensureRepository(KEY, "http://127.0.0.1:" + port + "/team/repository.git", credential));
     }
 
     private boolean signsIn(HttpExchange exchange) {
-        boolean credential = exchange.getRequestHeaders().containsKey("Authorization");
+        boolean credential = token(exchange) != null;
         signedIn.add(credential);
         return credential;
+    }
+
+    private @Nullable String token(HttpExchange exchange) {
+        String basic = exchange.getRequestHeaders().getFirst("Authorization");
+        if (basic == null) return null;
+        String signIn = new String(Base64.getDecoder().decode(basic.substring("Basic ".length())), UTF_8);
+        String token = signIn.substring(signIn.indexOf(':') + 1);
+        tokens.add(token);
+        return token;
     }
 
     private static void answer(HttpExchange exchange, int code) throws IOException {

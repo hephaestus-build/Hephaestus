@@ -83,6 +83,7 @@ public class GitLabCommitBackfillService {
      *
      * @return sync result with the count of commits captured; an error result with count 0 when
      *     local Git checkout is disabled
+     * @throws GitRepositoryManager.RepositoryFetchException if GitLab gave no Git objects
      */
     public SyncResult backfillCommits(Long scopeId, Repository repository) {
         return admission
@@ -141,6 +142,8 @@ public class GitLabCommitBackfillService {
                     outcomes.getOrDefault(Outcome.FAILED, 0));
             int captured = outcomes.getOrDefault(Outcome.CAPTURED, 0);
             return admission.current(read) ? SyncResult.completed(captured) : SyncResult.completed(0);
+        } catch (GitRepositoryManager.RepositoryFetchException e) {
+            throw e;
         } catch (GitRepositoryManager.GitOperationException e) {
             log.error(
                     "Commit backfill failed (git operation): repoId={}, repoName={}, error={}",

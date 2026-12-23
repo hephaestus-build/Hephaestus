@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -204,7 +205,7 @@ class ScmCapturedCheckoutsTest {
                 .when(evicting)
                 .copyCheckout(any(), any(), any(), any(), any());
         var repository = new ReviewRepositoryPreparer.CheckoutRepository(KEY.repositoryId(), "owner/repo", null);
-        GitCredential nothing = () -> null;
+        GitCredential nothing = GitCredentialFixtures.NOTHING;
         when(credentials.find(eq(WORKSPACE), eq(IntegrationKind.GITHUB), anyString()))
                 .thenReturn(Optional.of(nothing));
         var permitted = new ReviewRepositoryPreparer.PermittedRepositories(

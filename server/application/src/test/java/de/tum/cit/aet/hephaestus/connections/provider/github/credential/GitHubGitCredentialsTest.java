@@ -6,31 +6,48 @@ import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionF
 import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.granted;
 import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.sentToken;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.GitAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.netty.handler.timeout.ReadTimeoutException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.SocketTimeoutException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
 
 class GitHubGitCredentialsTest extends BaseUnitTest {
 
@@ -40,7 +57,13 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     private SourceCredentials credentials;
 
     @Mock
-    private GitHubInstallationTokens appTokens;
+    private GitHubAppTokenService appTokens;
+
+    @Mock
+    private ConnectionProblemRecorder problems;
+
+    private final List<String> reads = new ArrayList<>();
+    private HttpStatus answer = HttpStatus.OK;
 
     @Test
     void shouldGiveThePersonalTokenOnlyForACloneUrlOnItsServer() {
@@ -150,6 +173,93 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
         assertThat(String.valueOf(credential.signIn())).doesNotContain("personal");
     }
 
+    static Stream<Arguments> answersOfTheApi() {
+        return Stream.of(
+                Arguments.of(HttpStatus.OK, GitRefusal.Reason.GIT_PERMISSION),
+                Arguments.of(HttpStatus.UNAUTHORIZED, GitRefusal.Reason.CREDENTIAL),
+                Arguments.of(HttpStatus.FORBIDDEN, GitRefusal.Reason.REPOSITORY),
+                Arguments.of(HttpStatus.NOT_FOUND, GitRefusal.Reason.REPOSITORY),
+                Arguments.of(HttpStatus.TOO_MANY_REQUESTS, GitRefusal.Reason.UNKNOWN),
+                Arguments.of(HttpStatus.NOT_IMPLEMENTED, GitRefusal.Reason.UNKNOWN));
+    }
+
+    @ParameterizedTest
+    @MethodSource("answersOfTheApi")
+    void shouldAskTheApiForTheRepositoryAfterGitWasRefused(HttpStatus answer, GitRefusal.Reason reason) {
+        storedToken("personal");
+        var credential = granted(source().find(1L, CLONE_URL));
+        this.answer = answer;
+
+        assertThat(credential.afterRefusal()).isEqualTo(reason);
+
+        assertThat(reads).containsOnly("https://api.github.com/repos/owner/repo Bearer personal");
+        if (reason == GitRefusal.Reason.CREDENTIAL) {
+            verify(problems).observeCredential(IntegrationKind.GITHUB, 1L, "personal", true);
+        }
+        verifyNoMoreInteractions(problems);
+    }
+
+    @Test
+    void shouldNotBlameATokenThatWasReplacedDuringTheFetch() {
+        storedToken("old");
+        var credential = granted(source().find(1L, CLONE_URL));
+        storedToken("new");
+
+        assertThat(credential.afterRefusal())
+                .isInstanceOfSatisfying(
+                        GitRefusal.Renewed.class,
+                        renewed -> assertThat(sentToken(renewed.credential())).isEqualTo("new"));
+        verifyNoInteractions(problems);
+    }
+
+    @Test
+    void shouldMintTheTokenOfAnInstallationAgainWhenGitHubEndedIt() {
+        var token = new AtomicReference<>("ended");
+        when(credentials.withToken(1L)).thenReturn(Optional.of(appConnection()));
+        when(appTokens.isAppConfigured()).thenReturn(true);
+        when(appTokens.installationToken(77L)).thenAnswer(call -> token.get());
+        // The client asks with the time that its read has left.
+        when(appTokens.installationToken(eq(77L), any())).thenAnswer(call -> token.get());
+        doAnswer(call -> {
+                    token.set("minted");
+                    return null;
+                })
+                .when(appTokens)
+                .dropToken(77L, "ended");
+        var credential = granted(source().find(1L, CLONE_URL));
+        answer = HttpStatus.UNAUTHORIZED;
+
+        assertThat(credential.afterRefusal())
+                .isInstanceOfSatisfying(
+                        GitRefusal.Renewed.class,
+                        renewed -> assertThat(sentToken(renewed.credential())).isEqualTo("minted"));
+        verifyNoInteractions(problems);
+    }
+
+    @Test
+    void shouldGiveNoReasonWhenTheConnectionEndedDuringTheFetch() {
+        storedToken("personal");
+        var credential = granted(source().find(1L, CLONE_URL));
+        when(credentials.withToken(1L)).thenReturn(Optional.empty());
+
+        assertThat(credential.afterRefusal()).isEqualTo(GitRefusal.Reason.UNKNOWN);
+        assertThat(reads).isEmpty();
+    }
+
+    @Test
+    void shouldNotAskTheApiWithoutACredential() {
+        when(credentials.withToken(1L)).thenReturn(Optional.of(appConnection()));
+
+        assertThat(granted(source().find(1L, CLONE_URL)).afterRefusal()).isEqualTo(GitRefusal.Reason.REPOSITORY);
+        assertThat(reads).isEmpty();
+    }
+
+    private void storedToken(String token) {
+        when(credentials.withToken(1L))
+                .thenReturn(Optional.of(
+                        new SourceAccess(gitHubToken(10L, "https://github.com"), new BearerToken(token, null))));
+    }
+
     private void failToMint(RuntimeException failure) {
         when(credentials.withToken(1L)).thenReturn(Optional.of(appConnection()));
         when(appTokens.isAppConfigured()).thenReturn(true);
@@ -157,7 +267,16 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     }
 
     private GitHubGitCredentials source() {
-        return new GitHubGitCredentials(credentials, appTokens);
+        var github = GitHubCallsFixture.over(
+                WebClient.builder()
+                        .exchangeFunction(request -> Mono.fromSupplier(() -> {
+                            reads.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
+                            return ClientResponse.create(answer).build();
+                        })),
+                credentials,
+                appTokens,
+                problems);
+        return new GitHubGitCredentials(credentials, appTokens, github);
     }
 
     private static SourceAccess appConnection() {

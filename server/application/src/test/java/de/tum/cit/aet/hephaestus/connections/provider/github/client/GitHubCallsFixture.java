@@ -99,6 +99,15 @@ public final class GitHubCallsFixture {
                 limits);
     }
 
+    /** The credentials of the test, and who hears of a refusal. */
+    public static GitHubCalls over(
+            WebClient.Builder github,
+            SourceCredentials connections,
+            InstallationTokens tokens,
+            ConnectionProblemRecorder problems) {
+        return over(github, new GitHubCredentials(connections, tokens, problems), NO_MODEL, limits(Clock.systemUTC()));
+    }
+
     static GitHubCalls over(
             WebClient.Builder github, GitHubCredentials credentials, GitHubGraphQlModel model, GitHubLimits limits) {
         var reads = ProviderReadsFixture.withoutWaits();

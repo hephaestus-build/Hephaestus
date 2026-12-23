@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -72,7 +73,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 class GitHubPushEventHandlerTest extends BaseUnitTest {
     private static final String CLONE_URL = "https://github.com/owner/repo.git";
-    private static final GitCredential CREDENTIAL = () -> null;
+    private static final GitCredential CREDENTIAL = GitCredentialFixtures.NOTHING;
 
     private static final SourceGrant GRANT =
             new SourceGrant(1L, new ConnectionFencingToken(5L, IntegrationKind.GITHUB, 2L, 3L));
