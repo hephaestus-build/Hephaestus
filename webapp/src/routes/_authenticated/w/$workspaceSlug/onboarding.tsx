@@ -26,7 +26,7 @@ import {
 } from "@/areas/workspaces/onboarding/WorkspaceOnboardingPage";
 import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
 import { pageHead } from "@/lib/page-title";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { memberOnboardingGateOptions } from "@/runtime/auth/guard";
 
@@ -102,6 +102,14 @@ function OnboardingRoute() {
 			});
 			// Each workspace's overview says whether a review waits for the choice, and Get started reads it.
 			void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
+		},
+		onError: (error) => {
+			// The answer is saved and only its recovery record waits, so every page reads it again.
+			if (isProblemType(error, "journal-pending")) {
+				void queryClient.invalidateQueries({ queryKey: getAccountAiChoiceQueryKey({}) });
+				void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
+				void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
+			}
 		},
 	});
 	const dismissal = useMutation({ ...dismissMemberOnboardingMutation(), onSuccess: updateCache });

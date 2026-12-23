@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount.Refusal;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
@@ -18,6 +20,7 @@ import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -40,6 +43,7 @@ public class PeopleRegistryService implements PeopleRegistry {
     private final IdentityKeyLock identityKeys;
     private final RowSweepAdmission sweepAdmission;
     private final EntityManager entityManager;
+    private final PrivacyJournal journal;
 
     /** A verified link can replace a disconnect. Roster imports and ordinary sign-ins cannot move ownership. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -199,7 +203,12 @@ public class PeopleRegistryService implements PeopleRegistry {
         var sourceChoiceAt = source.getAiChoiceAt();
         var targetChoiceAt = target.getAiChoiceAt();
         if (sourceChoiceAt != null && (targetChoiceAt == null || sourceChoiceAt.isAfter(targetChoiceAt))) {
-            target.setAiChoice(source.getAiChoice());
+            var choice = source.getAiChoice();
+            if (choice != null && choice.permitsLessThan(target.getAiChoice()))
+                journal.record(
+                        PrivacyJournalKind.AI_CHOICE_NARROWED,
+                        Map.of("accountId", claimedAccountId, "choice", choice, "decidedAt", sourceChoiceAt));
+            target.setAiChoice(choice);
             target.setAiChoiceAt(sourceChoiceAt);
             // The unclaimed account never confirmed that a choice covers personal conversations.
             target.setAiPersonalScopeAt(null);

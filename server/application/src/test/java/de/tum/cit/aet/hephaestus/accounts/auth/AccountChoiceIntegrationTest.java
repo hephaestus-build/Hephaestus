@@ -18,8 +18,10 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class AccountChoiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -42,6 +44,9 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MemberAiPreferences aiPreferences;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void shouldUseOneChoiceAndDeliverySettingWhenTwoScmIdentitiesAndSlackResolveTheSameAccount() {
@@ -70,6 +75,40 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         directory.setAiChoice(accountId, null);
         assertThat(directory.find(accountId).orElseThrow().aiChoice()).isNull();
         assertThat(directory.find(accountId).orElseThrow().aiChoiceAt()).isNull();
+    }
+
+    /** #7445: a restore repeats only a choice that permits less, so only that choice is a privacy fact. */
+    @Test
+    void shouldRecordAPrivacyFactOnlyWhenAChoicePermitsLess() {
+        long narrowed = accountId("Narrowing developer");
+        directory.setAiChoice(narrowed, AiChoice.IN_HOUSE_ONLY);
+        directory.setAiChoice(narrowed, AiChoice.CLOUD);
+        assertThat(narrowings(narrowed))
+                .as("a first answer that serves AI, and a wider one")
+                .isEmpty();
+
+        directory.setAiChoice(narrowed, AiChoice.IN_HOUSE_ONLY);
+        directory.setAiChoice(narrowed, AiChoice.NO_AI);
+        directory.setAiChoice(narrowed, AiChoice.NO_AI);
+        directory.setAiChoice(narrowed, AiChoice.CLOUD);
+        assertThat(narrowings(narrowed)).containsExactly("IN_HOUSE_ONLY", "NO_AI");
+
+        long refused = accountId("Refusing developer");
+        directory.setAiChoice(refused, AiChoice.NO_AI);
+        assertThat(narrowings(refused))
+                .as("a first No AI stops the team reviews that ran without an answer")
+                .containsExactly("NO_AI");
+    }
+
+    private long accountId(String name) {
+        return Objects.requireNonNull(accounts.saveAndFlush(new Account(name)).getId());
+    }
+
+    private List<@Nullable String> narrowings(long accountId) {
+        return jdbc.queryForList("""
+                SELECT refs->>'choice' FROM privacy_journal
+                WHERE kind = 'AI_CHOICE_NARROWED' AND (refs->>'accountId')::bigint = ? ORDER BY id
+                """, String.class, accountId);
     }
 
     private Identity identity(Account account, IdentityProviderType type, String origin, String team) {
