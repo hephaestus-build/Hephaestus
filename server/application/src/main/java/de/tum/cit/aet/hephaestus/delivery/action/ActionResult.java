@@ -27,8 +27,9 @@ public sealed interface ActionResult {
     record Reread(Duration after) implements ActionResult {}
 
     /**
-     * The write may have reached the provider, but nobody can read it back now, because the workspace is not active. The
-     * action keeps its fence and is taken again after {@code after}, and the attempt does not count.
+     * The write may have reached the provider, but no readback can settle it now: the workspace is not active, Silent Mode
+     * holds the readback, or the write can still arrive. The action keeps its fence and is taken again after
+     * {@code after}, and the attempt does not count.
      */
     record Unreadable(Duration after) implements ActionResult {}
 

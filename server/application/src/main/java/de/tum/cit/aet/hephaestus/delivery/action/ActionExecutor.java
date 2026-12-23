@@ -397,8 +397,7 @@ public class ActionExecutor implements SmartLifecycle {
                 result = new ActionResult.Reread(after);
             }
         }
-        // The workspace stopped during the attempt: the fence refused, or the provider could not be reached any more. A
-        // refused fence means that the readback of an earlier write, if there was one, found nothing.
+        // The workspace stopped during the attempt: the fence refused, or the provider could not be reached any more.
         boolean unread = result instanceof ActionResult.Reread;
         if (unread || (!fenced.get() && (stoppedAtFence.get() || (!claim.writeStarted() && reachedNobody(result))))) {
             var inactive = whileInactive(claim, adapter, payload, unread);
@@ -454,8 +453,12 @@ public class ActionExecutor implements SmartLifecycle {
         return switch (adapter.whileInactive(claim.idempotencyKey(), payload)) {
             // Only a readback can settle a write that may have started.
             case WITHHELD -> mayHaveWritten ? null : new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
+            // A readback can also have found the write before the fence refused the next one. Without its mark, the
+            // attempt after the resume would not look for it and could send it again.
             case WAITS ->
-                mayHaveWritten ? new ActionResult.Unreadable(UNTIL_RESUME) : new ActionResult.Defer(UNTIL_RESUME);
+                mayHaveWritten || claim.writeStarted()
+                        ? new ActionResult.Unreadable(UNTIL_RESUME)
+                        : new ActionResult.Defer(UNTIL_RESUME);
             case ADAPTER_DECIDES -> null;
         };
     }

@@ -5,12 +5,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -83,12 +85,12 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
         assertThat(executed).isFalse();
     }
 
-    /** The readback proved that nothing exists, so the action may end or wait as if it had not started. */
+    /** A readback can have found the first write, so an action that waits must look for it again after the resume. */
     @Test
-    void shouldRefuseASecondWriteAfterAReadbackFoundNothing() {
+    void shouldRefuseASecondWriteAfterAReadback() {
         assertThat(run(InactiveWorkspace.WITHHELD, true, this::stopThenWrite)).isEqualTo(WITHHELD);
         resume();
-        assertThat(run(InactiveWorkspace.WAITS, true, this::stopThenWrite)).isEqualTo(WAITS);
+        assertThat(run(InactiveWorkspace.WAITS, true, this::stopThenWrite)).isEqualTo(UNREADABLE);
         assertThat(executed).isFalse();
     }
 
@@ -106,6 +108,31 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
                 }))
                 .as("a write that may have started keeps its marker and its attempt")
                 .isEqualTo(UNREADABLE);
+    }
+
+    /** Without a started write, each of these results means that the provider has nothing. */
+    @Test
+    void shouldWithholdAnActionThatReachedNobodyBeforeTheWorkspaceStopped() {
+        for (var reachedNobody : List.of(
+                new ActionResult.Retry(Duration.ofMinutes(1)),
+                new ActionResult.Failed(ActionStopReason.REJECTED),
+                new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE))) {
+            assertThat(run(InactiveWorkspace.WITHHELD, false, attempt -> suspendAndAnswer(reachedNobody)))
+                    .isEqualTo(WITHHELD);
+            resume();
+            assertThat(run(InactiveWorkspace.WITHHELD, true, attempt -> suspendAndAnswer(reachedNobody)))
+                    .as("the readback of a started write keeps its own result")
+                    .isEqualTo(reachedNobody);
+            resume();
+        }
+    }
+
+    @Test
+    void shouldTreatAMissingWorkspaceAsInactive() {
+        when(workspaces.findState(WORKSPACE)).thenReturn(Optional.empty());
+
+        assertThat(run(InactiveWorkspace.WITHHELD, false, this::write)).isEqualTo(WITHHELD);
+        assertThat(executed).isFalse();
     }
 
     @Test
@@ -127,6 +154,11 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
     private ActionResult stopThenWrite(ActionAttempt attempt) {
         suspend();
         return write(attempt);
+    }
+
+    private ActionResult suspendAndAnswer(ActionResult result) {
+        suspend();
+        return result;
     }
 
     private void suspend() {

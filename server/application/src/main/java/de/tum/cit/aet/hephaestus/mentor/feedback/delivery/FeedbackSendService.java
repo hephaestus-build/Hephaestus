@@ -98,7 +98,7 @@ public class FeedbackSendService {
         // spending an attempt, so lifting Silent Mode settles it.
         if (attempt.action() != FeedbackSendAction.RETRACT
                 && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
-                && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
+                && silentMode.isSilentModeEngaged()) return waitForReadback(owner, SILENCED);
         if (syncSources && reconciling) gate.syncSources(workspaceId, feedbackId);
         boolean issueCopyUnconfirmed = false;
         try {
@@ -172,6 +172,14 @@ public class FeedbackSendService {
     }
 
     /**
+     * The wait of a send that must read a copy back later. A send that started the write keeps its mark, so a workspace
+     * that is suspended meanwhile does not end the send before its readback.
+     */
+    private static ActionResult waitForReadback(ActionAttempt owner, Duration wait) {
+        return owner.writeStarted() ? new ActionResult.Unreadable(wait) : new ActionResult.Defer(wait);
+    }
+
+    /**
      * An issue gets no copy on the work any more, and its provider writer reads and writes only pull and merge
      * requests. A copy from before that change ends here, with no provider call. A started write may have reached the
      * provider, so it ends unconfirmed, with its write evidence kept. A planned copy was never written, so it is
@@ -214,7 +222,7 @@ public class FeedbackSendService {
         var planned = copies(attempt, FeedbackCopyState.PLANNED);
         // Silent Mode can engage while the send refreshes its sources or resolves its target. Readback can delete a
         // leftover draft, a write that Silent Mode refuses.
-        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
+        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return waitForReadback(owner, SILENCED);
         // While a write may have reached the provider, only readback may settle it: a planned sibling is not sent.
         if (!unresolved.isEmpty() && !planned.isEmpty()) {
             transactions.withholdCopies(
@@ -266,7 +274,7 @@ public class FeedbackSendService {
                 if (found.stream().noneMatch(receipt -> receipt.copyId().equals(copy.getId())))
                     settling |= !transactions.absent(
                             copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId(), readAt);
-            return settling ? new ActionResult.Defer(SETTLING) : null;
+            return settling ? waitForReadback(owner, SETTLING) : null;
         }
         // The locked checks read this server's copy of the work, which can miss a push. The provider's head decides,
         // read once for this send. Nothing is written for a reviewed version that is no longer the head.

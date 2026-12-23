@@ -95,8 +95,8 @@ Each adapter answers `whileInactive` for its action. The executor asks before th
 
 | Answer | Actions | What happens |
 | --- | --- | --- |
-| `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | The action ends `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send it. If its write may have started, it runs, because only a readback can settle it. |
-| `WAITS` | A channel join, a consent announcement, the removal of feedback from the work, and the resolution of a thread | The action waits for the resume and spends no attempt. If its write may have started, it returns `Unreadable`: it keeps its fence, and it reads back after the resume. |
+| `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | An action that is due ends `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send it. If its write may have started, it runs, because only a readback can settle it. |
+| `WAITS` | A channel join, a consent announcement, the removal of feedback from the work, and the resolution of a thread | The action waits for the resume and spends no attempt. If its write may have started, it returns `Unreadable`: it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
 | `ADAPTER_DECIDES` | A deletion for an erasure, an effect of a conversation, an email, and a private report | The action runs. |
 
 A deletion for an erasure, the confirmation of a consent withdrawal, and a restore check still reach Slack.
@@ -167,7 +167,7 @@ No provider call runs inside a transaction ([Transactions and side effects](./tr
 | `Retry` | The provider proved that it holds nothing, and a later attempt may succeed. | `ADMITTED` after the wait, or `FAILED` at the last attempt. The fence is cleared. | At the last attempt, `ADMITTED` with the check due now. Otherwise unchanged. |
 | `Defer` | Not now, and nothing was written, such as a rate limit. | `ADMITTED` after the wait. The attempt does not count. | The check stays pending. |
 | `Reread` | The effect may exist, and the provider can be read back. | Still `EXECUTING`, with its fence. The lease ends after the wait, and the next attempt reads back first. At the last attempt, `UNCERTAIN`. | At the last attempt, `ADMITTED` with the check due now. Otherwise the check waits for the lease to end. |
-| `Unreadable` | The effect may exist, but nobody can read the provider back, because the workspace is not active. | Still `EXECUTING`, with its fence. The attempt does not count. | The check waits for the lease to end. |
+| `Unreadable` | The effect may exist, but no readback can settle it now. The workspace is not active, Silent Mode holds the readback, or the write can still arrive. | Still `EXECUTING`, with its fence. The attempt does not count. | The check waits for the lease to end. |
 | `Uncertain` | The effect may exist. | `UNCERTAIN`. Nothing sends it again. | `ADMITTED` with the check due now. |
 | `Failed` | The provider refused it, or nobody can receive it. | `FAILED`. | `ADMITTED` with the check due now. |
 | `Cancelled` | Nothing should be written. | `CANCELLED`. | `ADMITTED` with the check due now. |

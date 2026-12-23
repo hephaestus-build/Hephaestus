@@ -493,6 +493,29 @@ class FeedbackSendServiceTest {
     }
 
     @Test
+    void shouldKeepTheMarkOfAStartedWriteWhenItsReadbackWaits() {
+        var attempt = started();
+        var silent = mock(SilentModeQuery.class);
+        when(silent.isSilentModeEngaged()).thenReturn(true);
+        when(transactions.claim(eq(1L), eq(id), eq(attempt)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.EDIT, List.of(copy(FeedbackCopyState.WRITE_STARTED)), 1));
+        var sender = new FeedbackSendService(
+                transactions,
+                targets,
+                List.of(),
+                mock(PostedCopyCorrector.class),
+                new FeedbackReadbackMeters(meters),
+                mock(FeedbackProviderReadback.class),
+                mock(FeedbackOwnCopyEditor.class),
+                gate,
+                silent,
+                Clock.systemUTC());
+
+        assertThat(sender.send(attempt)).isEqualTo(new ActionResult.Unreadable(FeedbackSendService.SILENCED));
+    }
+
+    @Test
     void shouldWithholdFeedbackWhenSilentModeStopsTheWriteItself() {
         when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
         when(notes.kind()).thenReturn(IntegrationKind.GITHUB);

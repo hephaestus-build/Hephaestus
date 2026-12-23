@@ -1024,6 +1024,29 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
     }
 
+    /** The readback can prove absence only an hour after the write. The workspace is suspended during that hour. */
+    @Test
+    void shouldProveAWriteAbsentWhenTheWorkspaceIsSuspendedWhileItCanStillArrive() {
+        prepare(false);
+        provider.summaryFailure = Failure.BEFORE_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState())
+                .as("the write can still arrive")
+                .isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        workspaceStatus("SUSPENDED");
+
+        settledWrites();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        assertThat(provider.summaryCreates)
+                .as("only the request of the active workspace")
+                .isEqualTo(1);
+    }
+
     private void workspaceStatus(String status) {
         jdbc.update("UPDATE workspace SET status = ? WHERE id = ?", status, workspace.getId());
     }
