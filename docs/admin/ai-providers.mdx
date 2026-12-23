@@ -298,7 +298,8 @@ An instance admin reads and changes the pools with the instance admin API. The w
 - `PUT /api/admin/llm/call-pools/{id}/models` sets the models of a shared pool, as `instanceModelIds` and `workspaceModelIds`. A model that you leave out gets a pool of its own again.
 - `DELETE /api/admin/llm/call-pools/{id}` deletes a shared pool.
 
-The server refuses a change with `409` while a pool that the change touches has open calls, a call that ended in the last minute or a cooldown.
+The server refuses a change with `409` while a pool that it touches is busy.
+A pool is busy with an open call, a call that ended in the last minute or a cooldown.
 Try again later.
 
 ### Test model tool choice
