@@ -91,8 +91,8 @@ import org.springframework.stereotype.Service;
  *       <em>empty</em> upstream listing is refused whenever the mirror still holds live rows of that
  *       class. The two readings of that combination are "every issue in the repository was deleted since
  *       the last sync" and "something about this listing is wrong (a narrowed token, an unannounced
- *       feature toggle, a vendor bug)". The first is rare and self-heals on the next sync; the second is
- *       not, and being wrong costs the whole repository. So the sweep declines and reports degraded
+ *       feature toggle, a vendor bug)". The first is rare. To be wrong
+ *       about the second costs the whole repository. So the sweep declines and reports degraded
  *       rather than deleting on the least trustworthy evidence it can receive.
  * </ol>
  *

@@ -93,8 +93,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       <em>empty</em> upstream listing is refused whenever the mirror still holds live rows of that
  *       class. The two readings of that combination are "every issue in the project was deleted since
  *       the last sync" and "something about this listing is wrong (permission scope-out, a feature flag
- *       GitLab has not told us about, a vendor bug)". The first is rare and self-heals on the next
- *       sync; the second is not, and being wrong costs the whole project. So the sweep declines and
+ *       GitLab has not told us about, a vendor bug)". The first is rare. To be wrong
+ *       about the second costs the whole project. So the sweep declines and
  *       reports degraded rather than deleting on the least trustworthy evidence it can receive.
  * </ol>
  *

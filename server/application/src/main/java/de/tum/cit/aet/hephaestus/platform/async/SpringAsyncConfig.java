@@ -40,7 +40,7 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(10);
         // The datasource pool is 20 connections unless it is set, and the pool size that the chart derives does not
-        // count these threads. An async burst can therefore take most of the connections from web requests.
+        // count these threads. An async burst can therefore take up to 16 connections, most of the default pool.
         executor.setMaxPoolSize(16);
         executor.setQueueCapacity(500);
         executor.setThreadNamePrefix("async-");
