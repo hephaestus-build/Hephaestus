@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -70,6 +71,7 @@ class GitFetchRefusalTest extends BaseUnitTest {
         var failure = fetch();
 
         assertThat(failure.refusal()).isEqualTo(GitRefusal.Reason.REPOSITORY);
+        assertThat(failure).hasCauseInstanceOf(GitAPIException.class);
         assertThat(signedIn)
                 .as("the refusal answers a request with the credential")
                 .contains(true);

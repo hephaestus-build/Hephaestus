@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
@@ -506,8 +507,9 @@ public class GitRepositoryManager {
             this(message, cause, null);
         }
 
+        /** The same refusal with its reason. The cause stays what Git reported. */
         RepositoryFetchException(RepositoryFetchException refused, GitRefusal.Reason reason) {
-            this("The Git server refused the fetch: " + reason, refused, reason);
+            this("The Git server refused the fetch: " + reason, Objects.requireNonNull(refused.getCause()), reason);
         }
 
         private RepositoryFetchException(String message, Throwable cause, GitRefusal.@Nullable Reason refusal) {
