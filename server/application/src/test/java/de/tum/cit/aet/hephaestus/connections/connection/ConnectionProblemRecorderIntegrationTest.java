@@ -31,6 +31,9 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     private ConnectionProblemRecorder recorder;
 
     @Autowired
+    private ConnectionProblemQuery problems;
+
+    @Autowired
     private ConnectionRepository connections;
 
     @Autowired
@@ -67,7 +70,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         var changes = events.of(ConnectionProblemChangedEvent.class, ConnectionProblemChangedEvent::connectionId, id);
         assertThat(changes).hasSize(1);
         assertThat(changes.getFirst().recovered()).isFalse();
-        assertThat(recorder.isCurrent(changes.getFirst())).isTrue();
+        assertThat(problems.isCurrent(changes.getFirst())).isTrue();
 
         transactions.executeWithoutResult(tx ->
                 publisher.publishEvent(new ConnectionLifecycleEvent.Activated(id, workspace, IntegrationKind.SLACK)));
@@ -76,8 +79,8 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                 .filter(ConnectionProblemChangedEvent::recovered)
                 .toList();
         assertThat(recovered).hasSize(1);
-        assertThat(recorder.isCurrent(changes.getFirst())).isFalse();
-        assertThat(recorder.isCurrent(recovered.getFirst())).isTrue();
+        assertThat(problems.isCurrent(changes.getFirst())).isFalse();
+        assertThat(problems.isCurrent(recovered.getFirst())).isTrue();
     }
 
     @Test
@@ -85,7 +88,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         Connection connection = connection();
         long workspace = connection.getWorkspaceId();
         long id = connection.getId();
-        assertThat(recorder.isCurrent(new ConnectionProblemChangedEvent(
+        assertThat(problems.isCurrent(new ConnectionProblemChangedEvent(
                         id,
                         workspace + 1000000,
                         IntegrationKind.SLACK,
@@ -109,7 +112,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         var change = events.stream(ConnectionProblemChangedEvent.class, ConnectionProblemChangedEvent::connectionId, id)
                 .findFirst()
                 .orElseThrow();
-        assertThat(recorder.isCurrent(change)).isFalse();
+        assertThat(problems.isCurrent(change)).isFalse();
     }
 
     @ParameterizedTest
@@ -177,8 +180,8 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
 
         var changes = events.of(ConnectionProblemChangedEvent.class, ConnectionProblemChangedEvent::connectionId, id);
         assertThat(changes).hasSize(2).noneMatch(ConnectionProblemChangedEvent::recovered);
-        assertThat(recorder.isCurrent(changes.getFirst())).isFalse();
-        assertThat(recorder.isCurrent(changes.getLast())).isTrue();
+        assertThat(problems.isCurrent(changes.getFirst())).isFalse();
+        assertThat(problems.isCurrent(changes.getLast())).isTrue();
     }
 
     private Connection active(IntegrationKind kind) {
@@ -197,11 +200,11 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         Connection connection = connection();
         move(connection, ConnectionState.ACTIVE);
         var alert = refuse(connection);
-        assertThat(recorder.isCurrent(alert)).isTrue();
+        assertThat(problems.isCurrent(alert)).isTrue();
 
         move(connection, ConnectionState.DISCONNECTED);
 
-        assertThat(recorder.isCurrent(alert)).isFalse();
+        assertThat(problems.isCurrent(alert)).isFalse();
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
     }
 
@@ -213,22 +216,22 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         var refused = refuse(connection);
         var suspended = report(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
 
-        assertThat(List.of(webhook, refused, suspended)).allMatch(recorder::isCurrent);
+        assertThat(List.of(webhook, refused, suspended)).allMatch(problems::isCurrent);
         assertThat(problemOf(connection).orElseThrow().type()).isEqualTo(ConnectionProblemType.PROVIDER_SUSPENDED);
 
         end(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
-        assertThat(recorder.isCurrent(suspended)).isFalse();
-        assertThat(recorder.isCurrent(refused)).isTrue();
+        assertThat(problems.isCurrent(suspended)).isFalse();
+        assertThat(problems.isCurrent(refused)).isTrue();
         assertThat(problemOf(connection).orElseThrow().type()).isEqualTo(ConnectionProblemType.CREDENTIAL_REFUSED);
 
         end(connection, ConnectionProblemType.CREDENTIAL_REFUSED);
-        assertThat(recorder.isCurrent(webhook)).isTrue();
+        assertThat(problems.isCurrent(webhook)).isTrue();
         assertThat(problemOf(connection).orElseThrow().type()).isEqualTo(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
 
         // The next report of the same type is another incident, so the alert about the first one stays withdrawn.
         var again = refuse(connection);
-        assertThat(recorder.isCurrent(refused)).isFalse();
-        assertThat(recorder.isCurrent(again)).isTrue();
+        assertThat(problems.isCurrent(refused)).isFalse();
+        assertThat(problems.isCurrent(again)).isTrue();
     }
 
     /** The workspace follows a suspension that is published, and a connection that ended must not pause it. */
@@ -274,7 +277,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
 
         var late = report(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE);
 
-        assertThat(recorder.isCurrent(late)).isFalse();
+        assertThat(problems.isCurrent(late)).isFalse();
     }
 
     @Test
@@ -282,7 +285,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         Connection connection = connection();
         move(connection, ConnectionState.DISCONNECTED);
 
-        assertThat(recorder.isCurrent(refuse(connection))).isTrue();
+        assertThat(problems.isCurrent(refuse(connection))).isTrue();
     }
 
     @Test
@@ -293,16 +296,16 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         String team = "T" + UUID.randomUUID();
         Connection replacement = connections.save(new Connection(
                 ended.getWorkspaceId(), IntegrationKind.SLACK, new SlackConfig(team, "Replacement", null)));
-        assertThat(recorder.isCurrent(alert)).isTrue();
+        assertThat(problems.isCurrent(alert)).isTrue();
 
         move(replacement, ConnectionState.ACTIVE);
-        assertThat(recorder.isCurrent(alert)).isFalse();
+        assertThat(problems.isCurrent(alert)).isFalse();
 
         transactions.executeWithoutResult(tx -> workspaces.suspendWorkspace(workspaceRepository
                 .findById(ended.getWorkspaceId())
                 .orElseThrow()
                 .getWorkspaceSlug()));
-        assertThat(recorder.isCurrent(alert)).isFalse();
+        assertThat(problems.isCurrent(alert)).isFalse();
     }
 
     @Test
@@ -329,7 +332,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
 
         assertThat(problemOf(connection)).isEmpty();
         // The email about an app that Slack removed still says what to do.
-        assertThat(recorder.findAction(alert)).contains(ConnectionProblemAction.RECONNECT);
+        assertThat(problems.findAction(alert)).contains(ConnectionProblemAction.RECONNECT);
     }
 
     private Optional<ConnectionProblem> problemOf(Connection connection) {

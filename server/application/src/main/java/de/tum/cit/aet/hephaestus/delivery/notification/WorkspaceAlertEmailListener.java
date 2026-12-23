@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEmailRequested> {
     static final Duration EXPIRES_AFTER = Duration.ofHours(24);
 
-    private final ConnectionProblemRecorder recorder;
+    private final ConnectionProblemQuery problems;
     private final ConnectionQueries connections;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
@@ -73,7 +73,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     @Override
     public Prepared prepare(WorkspaceAlertEmailRequested event) {
         var change = event.change();
-        if (!clock.instant().isBefore(change.occurredAt().plus(EXPIRES_AFTER)) || !recorder.isCurrent(change)) {
+        if (!clock.instant().isBefore(change.occurredAt().plus(EXPIRES_AFTER)) || !problems.isCurrent(change)) {
             return Prepared.withhold(Outcome.EXPIRED);
         }
         var token = subscriptions.unsubscribeToken(
@@ -92,7 +92,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         if (!emails.configured()) {
             return Prepared.withhold(Outcome.NOT_CONFIGURED);
         }
-        var action = recorder.findAction(change).orElse(null);
+        var action = problems.findAction(change).orElse(null);
         if (action == null) {
             return Prepared.withhold(Outcome.EXPIRED);
         }

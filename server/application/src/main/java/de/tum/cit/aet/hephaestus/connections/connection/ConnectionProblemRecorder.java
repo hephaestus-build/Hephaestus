@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Instant;
-import java.util.Optional;
 import org.springframework.modulith.NamedInterface;
 
 /** Records connection problems and recoveries. A write joins the caller's transaction, or commits on its own. */
@@ -27,9 +26,4 @@ public interface ConnectionProblemRecorder {
      * @param askedAt when the call began
      */
     void observeCredential(long workspaceId, ConnectionFencingToken fencingToken, Instant askedAt, boolean refused);
-
-    boolean isCurrent(ConnectionProblemChangedEvent event);
-
-    /** What ends the reported problem. It also answers for a connection that the provider ended. */
-    Optional<ConnectionProblemAction> findAction(ConnectionProblemChangedEvent event);
 }

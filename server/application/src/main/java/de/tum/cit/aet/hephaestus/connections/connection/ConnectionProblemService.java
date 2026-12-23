@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class ConnectionProblemService implements ConnectionProblemRecorder {
+public class ConnectionProblemService implements ConnectionProblemRecorder, ConnectionProblemQuery {
     private static final Set<ConnectionProblemType> DELIVERY_PROBLEMS =
             EnumSet.of(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemType.WEBHOOK_HTTP_ERROR);
 
