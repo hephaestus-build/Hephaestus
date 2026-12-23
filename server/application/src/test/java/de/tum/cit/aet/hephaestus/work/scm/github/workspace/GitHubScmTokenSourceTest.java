@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspend
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
+import io.netty.handler.timeout.ReadTimeoutException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.SocketTimeoutException;
@@ -87,6 +88,7 @@ class GitHubScmTokenSourceTest extends BaseUnitTest {
     static Stream<RuntimeException> outages() {
         return Stream.of(
                 new UncheckedIOException(new IOException("no answer", new SocketTimeoutException())),
+                new UncheckedIOException(new IOException("cut off", ReadTimeoutException.INSTANCE)),
                 new ProviderReply.ThrottleException(Instant.now().plusSeconds(60)));
     }
 
