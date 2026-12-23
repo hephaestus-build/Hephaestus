@@ -5,7 +5,7 @@ page_type: how-to
 ---
 
 Connect your instance to one SMTP relay so that Hephaestus can send email.
-Account-security and account-deletion confirmations are essential mail.
+Essential mail covers account security, role changes and closed workspaces.
 Other mail is optional, and each person can turn it off in their settings.
 Connection alerts to workspace owners and admins start turned on.
 An upgrade keeps the saved setting, including an alert that stayed off when someone saved another email setting.
@@ -116,6 +116,7 @@ Other results name their cause:
 2. Apply `site.yaml`.
 
 Hephaestus then sends no mail, and each email completes as **Not configured**.
+The email about a closed workspace is different: Hephaestus creates it only after you set a host again.
 The email choices of each person stay, and apply again when you set a host again.
 
 ## Sending limits

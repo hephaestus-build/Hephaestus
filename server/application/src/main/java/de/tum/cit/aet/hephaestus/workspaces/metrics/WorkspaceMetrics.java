@@ -16,5 +16,8 @@ public final class WorkspaceMetrics {
     /** How long the closed workspace whose erasure date passed longest ago has waited past it. */
     public static final String WORKSPACE_ERASURE_OVERDUE = "workspace.erasure.overdue.seconds";
 
+    /** Closed workspaces without an erasure date that no owner can be told about. */
+    public static final String WORKSPACE_CLOSED_OWNERS_UNREACHABLE = "workspace.closed.owners.unreachable";
+
     private WorkspaceMetrics() {}
 }
