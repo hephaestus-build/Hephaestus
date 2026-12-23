@@ -143,9 +143,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         ScmEventPayload.@Nullable IssueData previous = stored == null ? null : ScmEventPayload.IssueData.from(stored);
 
         User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
-        Long providerId = Objects.requireNonNull(context.repository()).getProviderId();
-        Long milestoneId = resolveWebhookMilestoneId(
-                attrs.milestoneId(), providerId, Objects.requireNonNull(context.repository()));
+        Long milestoneId = resolveWebhookMilestoneId(attrs.milestoneId(), Objects.requireNonNull(context.repository()));
         Issue.State issueState = convertState(attrs.state());
         // Webhook and sync must resolve both version inputs identically.
         // Otherwise an unchanged issue appears edited.
@@ -562,13 +560,12 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private Long resolveWebhookMilestoneId(@Nullable Long gitlabMilestoneId, Long providerId, Repository repository) {
+    private Long resolveWebhookMilestoneId(@Nullable Long gitlabMilestoneId, Repository repository) {
         if (gitlabMilestoneId == null) {
             return null;
         }
         return milestoneRepository
-                .findByNativeIdAndProviderId(gitlabMilestoneId, providerId)
-                .filter(milestone -> milestone.getRepository().getId().equals(repository.getId()))
+                .findByGitLabId(repository.getId(), repository.getProviderId(), gitlabMilestoneId)
                 .map(Milestone::getId)
                 .orElse(null);
     }

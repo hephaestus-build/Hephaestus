@@ -354,11 +354,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
         User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
         User mergedBy = resolveWebhookMergeUser(event, Objects.requireNonNull(context.providerId()));
-        Long milestoneId = resolveWebhookMilestoneId(
-                attrs.milestoneId(),
-                Objects.requireNonNull(
-                        Objects.requireNonNull(context.repository()).getProviderId()),
-                Objects.requireNonNull(context.repository()));
+        Long milestoneId = resolveWebhookMilestoneId(attrs.milestoneId(), Objects.requireNonNull(context.repository()));
 
         String headRefOid = attrs.lastCommit() != null ? attrs.lastCommit().id() : null;
 
@@ -939,13 +935,12 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private Long resolveWebhookMilestoneId(@Nullable Long gitlabMilestoneId, Long providerId, Repository repository) {
+    private Long resolveWebhookMilestoneId(@Nullable Long gitlabMilestoneId, Repository repository) {
         if (gitlabMilestoneId == null) {
             return null;
         }
         return milestoneRepository
-                .findByNativeIdAndProviderId(gitlabMilestoneId, providerId)
-                .filter(milestone -> milestone.getRepository().getId().equals(repository.getId()))
+                .findByGitLabId(repository.getId(), repository.getProviderId(), gitlabMilestoneId)
                 .map(Milestone::getId)
                 .orElse(null);
     }

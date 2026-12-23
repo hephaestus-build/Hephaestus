@@ -45,6 +45,22 @@ public interface MilestoneRepository extends JpaRepository<Milestone, Long> {
             @Param("number") Integer number, @Param("repositoryId") Long repositoryId);
 
     /**
+     * The repository's row of a GitLab milestone, by the id that GitLab gives it. A group's milestone has one row in
+     * each repository, which carries minus that id as its number.
+     */
+    @Query("""
+        SELECT m
+        FROM Milestone m
+        WHERE m.repository.id = :repositoryId
+        AND m.providerId = :providerId
+        AND (m.nativeId = :gitLabId OR m.number = -:gitLabId)
+        """)
+    Optional<Milestone> findByGitLabId(
+            @Param("repositoryId") Long repositoryId,
+            @Param("providerId") Long providerId,
+            @Param("gitLabId") long gitLabId);
+
+    /**
      * Locks the milestone without loading it, so a compare with its stored state and the write after it are atomic.
      * It must be the transaction's first read of the milestone: the caller then reads it through
      * {@link #findByNumberAndRepositoryId}, which sees what the last writer committed.
