@@ -10,4 +10,9 @@ public record GitHubInstallationClaimRequestDTO(
         @NotBlank
         @Size(max = 255)
         @NonNull
-        String code) {}
+        String code) {
+    @Override
+    public String toString() {
+        return "GitHubInstallationClaimRequestDTO[code=***]";
+    }
+}

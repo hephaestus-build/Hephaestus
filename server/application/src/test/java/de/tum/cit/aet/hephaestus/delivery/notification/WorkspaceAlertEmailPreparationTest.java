@@ -27,6 +27,7 @@ class WorkspaceAlertEmailPreparationTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "CREDENTIAL_REFUSED,1",
+        "CREDENTIAL_SHARED,1",
         "CREDENTIAL_EXPIRING,1",
         "PROVIDER_SUSPENDED,1",
         "WEBHOOK_UNAVAILABLE,1",

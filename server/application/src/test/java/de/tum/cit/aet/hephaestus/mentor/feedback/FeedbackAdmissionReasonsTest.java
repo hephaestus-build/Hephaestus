@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
@@ -123,6 +124,7 @@ class FeedbackAdmissionReasonsTest {
             mock(ResultHistoryQuery.class),
             mock(ConversationReadinessQuery.class),
             mock(AnsweredProblems.class),
+            mock(ProductItemQuery.class),
             clock);
     private final FeedbackPreparationService preparation = new FeedbackPreparationService(
             reviews,

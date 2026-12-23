@@ -133,7 +133,7 @@ public class GitLabGroupMemberSyncService {
      * Paginates through the {@code GetGroupMembers} GraphQL query for the group's effective members
      * ({@link GitLabGroupMemberResponse#EFFECTIVE_RELATIONS}),
      * reading every page before anything is written. Only a complete listing, whose pages are whole and
-     * error-free and whose entries all name a user and an access level, is applied: its users are upserted, then
+     * error-free, are the connected group's own, and whose entries all name a user and an access level, is applied: its users are upserted, then
      * each user's highest grant and the removal of stale memberships land in one short transaction, followed by
      * the organization-synced event. An incomplete listing writes nothing; a user that cannot be resolved, or
      * ownership lost before the role transaction, can leave already upserted users but no membership change. Only
@@ -179,6 +179,17 @@ public class GitLabGroupMemberSyncService {
 
         try {
             SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITLAB);
+            Long groupId = organizationLinkService
+                    .connectedGroupId(scopeId)
+                    .filter(connected -> connected.equals(organization.getNativeId()))
+                    .orElse(null);
+            if (groupId == null) {
+                log.warn(
+                        "Skipped group membership sync: reason=notTheConnectedGroup, scopeId={}, groupPath={}",
+                        scopeId,
+                        safeGroupPath);
+                return -1;
+            }
             do {
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
@@ -212,6 +223,10 @@ public class GitLabGroupMemberSyncService {
                 // member whose access level is missing: that page does not say who holds which role.
                 if (!Objects.requireNonNull(response).getErrors().isEmpty()) {
                     log.warn("Stopped group membership sync: reason=fieldErrors, groupPath={}", safeGroupPath);
+                    break;
+                }
+                if (!GitLabGraphQlResponseHandler.isGroup(response, groupId)) {
+                    log.warn("Stopped group membership sync: reason=notTheConnectedGroup, groupPath={}", safeGroupPath);
                     break;
                 }
                 if (!responseHandler.isWholePage(response, "group.groupMembers")) {

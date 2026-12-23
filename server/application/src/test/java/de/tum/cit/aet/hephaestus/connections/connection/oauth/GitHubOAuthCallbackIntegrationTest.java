@@ -216,7 +216,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         ProblemDetail problem = jsonCallback(workspace, admin, 400);
 
         assertThat(problem.getDetail()).isEqualTo("Your GitHub account cannot access this installation of the app.");
-        assertThat(problem.getProperties()).containsEntry("callbackError", "finalize_failed");
+        assertThat(problem.getProperties()).containsEntry("callbackError", "no_access");
         assertThat(connectionRepository.findActive(workspace.getId(), IntegrationKind.GITHUB))
                 .isEmpty();
     }
@@ -235,8 +235,8 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         ProblemDetail problem = jsonCallback(target, stranger, 409);
 
         assertThat(problem.getDetail())
-                .isEqualTo("This GitHub App installation is already connected to another Hephaestus"
-                        + " workspace. A workspace admin there must disconnect GitHub first.");
+                .isEqualTo("This GitHub App installation is already connected to another workspace in"
+                        + " Hephaestus. Disconnect GitHub there first, or ask an instance admin.");
         assertThat(problem.getProperties()).containsEntry("callbackError", "connected_elsewhere");
         assertThat(connectionRepository.findActive(target.getId(), IntegrationKind.GITHUB))
                 .isEmpty();

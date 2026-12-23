@@ -62,8 +62,8 @@ import org.springframework.web.util.UriComponentsBuilder;
         })
 class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    private static final String GENERIC_CONFLICT = "This Slack workspace is already connected to another Hephaestus"
-            + " workspace. A workspace admin there must disconnect Slack first.";
+    private static final String GENERIC_CONFLICT = "This Slack workspace is already connected to another workspace in"
+            + " Hephaestus. Disconnect Slack there first, or ask an instance admin.";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -154,7 +154,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldNameOwnerWorkspaceToItsAdministratorOnTheFailureRedirect() {
+    void shouldNotNameTheOtherWorkspaceEvenToItsAdministrator() {
         User admin = accountHolder("admin");
         Workspace source = workspaceOwnedBy(admin, "Staging");
         connectSlack(source, ConnectionState.ACTIVE);
@@ -187,12 +187,11 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(query)
                 .containsEntry("status", "error")
                 .containsEntry("reason", "connected_elsewhere")
-                .containsEntry(
-                        "description",
-                        "This Slack workspace is already connected to the Hephaestus workspace"
-                                + " \"Staging\" ("
-                                + source.getWorkspaceSlug()
-                                + "). Disconnect Slack there before you connect it here.");
+                .containsEntry("kind", "SLACK")
+                .containsEntry("workspaceSlug", target.getWorkspaceSlug())
+                .hasSize(4);
+        assertThat(location.toString()).doesNotContain(source.getWorkspaceSlug(), "Staging");
+        assertThat(jsonCallback(target, admin).getDetail()).isEqualTo(GENERIC_CONFLICT);
         assertThat(connectionRepository.findActive(target.getId(), IntegrationKind.SLACK))
                 .isEmpty();
     }
@@ -420,7 +419,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
                 .isBadRequest()
                 .expectBody()
                 .jsonPath("$.callbackError")
-                .isEqualTo("finalize_failed");
+                .isEqualTo("app_refused");
     }
 
     /** What can end the right to connect between the start and the answer of Slack. */

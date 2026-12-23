@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -104,7 +105,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void confirmFixtureGroup() {
-        doReturn(42L).when(fixtureGitLabGroups).resolveAccountId(anyString(), any(), anyString());
+        doAnswer(call -> new SelectedRepositoryVerifier.Account(42L, call.getArgument(2)))
+                .when(fixtureGitLabGroups)
+                .account(anyString(), any(), anyString());
     }
 
     @Autowired
@@ -207,9 +210,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         slug,
                         "Purge Test " + slug,
                         slug + "-group",
-                        AccountType.ORG,
+                        null,
                         IntegrationKind.GITLAB,
-                        "glpat-purge-test-token",
+                        "glpat-purge-" + slug,
                         null,
                         null,
                         null),
@@ -649,7 +652,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             "cleanup-ws",
                             "Cleanup Test",
                             "cleanup-group",
-                            AccountType.ORG,
+                            null,
                             IntegrationKind.GITLAB,
                             "glpat-cleanup-token",
                             null,
@@ -719,7 +722,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             "idempotent-ws",
                             "Idempotent Test",
                             "idempotent-group",
-                            AccountType.ORG,
+                            null,
                             IntegrationKind.GITLAB,
                             "glpat-idempotent-token",
                             null,
@@ -845,7 +848,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             "chat-cleanup-ws",
                             "Chat Cleanup",
                             "chat-cleanup-group",
-                            AccountType.ORG,
+                            null,
                             IntegrationKind.GITLAB,
                             "glpat-chat-cleanup-token",
                             null,
@@ -907,7 +910,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "non-owner-ws",
                         "Non-Owner Test",
                         "non-owner-group",
-                        AccountType.ORG,
+                        null,
                         IntegrationKind.GITLAB,
                         "glpat-non-owner-token",
                         null,
@@ -938,9 +941,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         slug,
                         "Purge Test " + slug,
                         slug + "-group",
-                        AccountType.ORG,
+                        null,
                         IntegrationKind.GITLAB,
-                        "glpat-slack-test-token",
+                        "glpat-slack-" + slug,
                         null,
                         null,
                         null),

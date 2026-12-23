@@ -46,8 +46,7 @@ class SlackChannelMessagePublishGateTest extends BaseUnitTest {
 
     @Test
     void failsTheDeliveryWhenConsentCannotBeRead() throws Exception {
-        when(connections.resolveChannelWorkspaceId("T1"))
-                .thenThrow(new CannotGetJdbcConnectionException("database down"));
+        when(connections.resolveWorkspaceId("T1")).thenThrow(new CannotGetJdbcConnectionException("database down"));
 
         // Nothing is stored; Slack retries the delivery.
         assertThatThrownBy(() -> gate(true).evaluate(objectMapper.readTree(CHANNEL_MESSAGE), Map.of()))
@@ -111,7 +110,18 @@ class SlackChannelMessagePublishGateTest extends BaseUnitTest {
 
     @Test
     void doesNotReadChannelConsentWithoutAnActiveTeamBinding() throws Exception {
-        when(connections.resolveChannelWorkspaceId("T1")).thenReturn(Optional.empty());
+        when(connections.resolveWorkspaceId("T1")).thenReturn(Optional.empty());
+
+        var decision = gate(true).evaluate(objectMapper.readTree(CHANNEL_MESSAGE), Map.of());
+
+        assertThat(decision.publish()).isFalse();
+        verifyNoInteractions(channels);
+    }
+
+    @Test
+    void doesNotReadChannelConsentWhenTheInstalledTeamDoesNotMatchTheRoute() throws Exception {
+        when(connections.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(connections.findActiveTeamId(7L)).thenReturn(Optional.of("T2"));
 
         var decision = gate(true).evaluate(objectMapper.readTree(CHANNEL_MESSAGE), Map.of());
 
@@ -120,7 +130,8 @@ class SlackChannelMessagePublishGateTest extends BaseUnitTest {
     }
 
     private void connectedTeam() {
-        when(connections.resolveChannelWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(connections.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(connections.findActiveTeamId(7L)).thenReturn(Optional.of("T1"));
     }
 
     private SlackChannelMessagePublishGate gate(boolean conversationIngestEnabled) {

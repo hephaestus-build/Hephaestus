@@ -612,14 +612,14 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         requested,
                         held,
                         source.getServerUrl(),
-                        inventoryResponse(SyncType.LABELS, 2, "Allowed label", false)));
+                        inventoryResponse(NATIVE_ID + 1, SyncType.LABELS, 2, "Allowed label", false)));
         try (var executor = Executors.newSingleThreadExecutor()) {
             var result = executor.submit(() -> labelSync.syncLabelsForRepository(own.getId(), stopped));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
                 monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
-                held.complete(inventoryResponse(SyncType.LABELS, 1, "Late label", false));
+                held.complete(inventoryResponse(NATIVE_ID, SyncType.LABELS, 1, "Late label", false));
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(SyncResult.completed(0));
                 assertThat(labels.findAllByRepository_Id(stopped.getId())).isEmpty();
                 assertThat(labelSync.syncLabelsForRepository(own.getId(), sibling))
@@ -628,7 +628,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .extracting(Label::getName)
                         .containsExactly("Allowed label");
             } finally {
-                held.complete(inventoryResponse(SyncType.LABELS, 1, "Late label", false));
+                held.complete(inventoryResponse(NATIVE_ID, SyncType.LABELS, 1, "Late label", false));
                 result.cancel(true);
             }
         }
@@ -677,7 +677,11 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                     return Mono.just(ClientResponse.create(HttpStatus.OK)
                             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                             .body(inventoryResponse(
-                                    phase, first ? 1 : 2, first ? "Provider present" : "New provider item", first))
+                                    NATIVE_ID,
+                                    phase,
+                                    first ? 1 : 2,
+                                    first ? "Provider present" : "New provider item",
+                                    first))
                             .build());
                 }))
                 .build();
@@ -717,10 +721,23 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         monitor(other, NATIVE_ID);
         var requested = new CountDownLatch(1);
         var held = new CompletableFuture<ClientResponse>();
+        String moved = "{\"data\":{\"projects\":{\"nodes\":[{\"id\":\"gid://gitlab/Project/7001\","
+                + "\"fullPath\":\"elsewhere/moved\",\"name\":\"moved\",\"visibility\":\"private\"}]}}}";
+        var proof = new ArrayDeque<>(List.of(
+                "{\"data\":{\"groups\":{\"nodes\":[{\"id\":\"gid://gitlab/Group/42\",\"fullPath\":\""
+                        + own.getAccountLogin() + "\",\"name\":\"group\"}]}}}",
+                moved));
         when(clients.forScope(own.getId()))
                 .thenReturn(projectClient(origin, new ArrayDeque<>())
                         .mutate()
                         .webClient(builder -> builder.exchangeFunction(request -> {
+                            if (held.isDone()) {
+                                // The delivery asks for the group and then for the project once more.
+                                return Mono.just(ClientResponse.create(HttpStatus.OK)
+                                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                                        .body(proof.removeFirst())
+                                        .build());
+                            }
                             if (requested.getCount() == 0) {
                                 // The Add after the Stop confirms the project with this workspace's credential.
                                 return Mono.just(ClientResponse.create(HttpStatus.OK)
@@ -757,13 +774,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 long replacement = monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME)
                         .orElseThrow()
                         .getId();
-                var response = ClientResponse.create(unavailable ? HttpStatus.NOT_FOUND : HttpStatus.OK)
+                // GitLab lists no project that the token cannot read. An HTTP error would say nothing about it.
+                var response = ClientResponse.create(HttpStatus.OK)
                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body(
-                                unavailable
-                                        ? "{\"message\":\"404 Project Not Found\"}"
-                                        : "{\"data\":{\"projects\":{\"nodes\":[{\"id\":\"gid://gitlab/Project/7001\","
-                                                + "\"fullPath\":\"elsewhere/moved\",\"name\":\"moved\",\"visibility\":\"private\"}]}}}")
+                        .body(unavailable ? "{\"data\":{\"projects\":{\"nodes\":[]}}}" : moved)
                         .build();
                 held.complete(response);
                 assertThat(result.get(30, TimeUnit.SECONDS)).isFalse();
@@ -779,13 +793,14 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         }
     }
 
-    private static String inventoryResponse(SyncType phase, int iid, String title, boolean hasNext) {
+    private static String inventoryResponse(long nativeId, SyncType phase, int iid, String title, boolean hasNext) {
         String nodes = phase == SyncType.LABELS
                 ? "{\"id\":\"gid://gitlab/ProjectLabel/" + (1000 + iid) + "\",\"title\":\"" + title
                         + "\",\"color\":\"#123456\"}"
                 : "{\"id\":\"gid://gitlab/Milestone/" + (1000 + iid) + "\",\"iid\":\"" + iid + "\",\"title\":\"" + title
                         + "\",\"state\":\"active\"}";
-        return "{\"data\":{\"project\":{\"" + (phase == SyncType.LABELS ? "labels" : "milestones")
+        return "{\"data\":{\"project\":{\"id\":\"gid://gitlab/Project/" + nativeId + "\",\""
+                + (phase == SyncType.LABELS ? "labels" : "milestones")
                 + "\":{\"nodes\":[" + nodes + "],\"pageInfo\":{\"hasNextPage\":" + hasNext
                 + ",\"endCursor\":" + (hasNext ? "\"next\"" : "null") + "}}}}}";
     }

@@ -132,7 +132,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
             var row = current(original);
             row.setCredentials(new BearerToken("new-generation", null), credentials);
             return connectionLifecycle.connect(
-                    row, new ReconnectSource(new BearerToken("new-generation", null), row.getId()), null);
+                    row, new ReconnectSource(new BearerToken("new-generation", null), row.getId(), "group"), null);
         }));
         assertThat(active.getId()).isEqualTo(original.getId());
         assertThat(active.getLifecycleGeneration()).isEqualTo(original.getLifecycleGeneration() + 2);
@@ -357,7 +357,6 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
             Connection connection, String token, ConnectionFencingToken expected) {
         return tokens.replace(
                 connection.getWorkspaceId(),
-                IntegrationKind.GITHUB,
                 new BearerToken(token, null),
                 expected,
                 cause("TOKEN_REPLACED", null, "Replaced"));

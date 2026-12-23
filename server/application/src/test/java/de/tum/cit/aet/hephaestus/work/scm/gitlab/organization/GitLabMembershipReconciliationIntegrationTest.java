@@ -463,6 +463,43 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldChangeNoTeamAndNoMembershipWhenAnotherGroupAnswersOnTheCoursePath() {
+        User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
+        Team root = teams.save(team(COURSE_ID, "intro", null));
+        Team teamOne = teams.save(team(TEAM_1, "team-1", root.getId()));
+        teamMemberships.save(new TeamMembership(teamOne, tutor, TeamMembership.Role.MEMBER));
+        answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        assertThat(workspaceRoleOf(TUTOR)).contains(WorkspaceRole.MEMBER);
+        long anotherId = COURSE_ID + 100;
+
+        answer("GetGroupMembers " + COURSE, groupPage(anotherId, page(false, member(ASSISTANT, "assistant", 40))));
+        assertThat(memberSync.syncGroupMemberships(workspace.getId(), COURSE, course))
+                .isEqualTo(-1);
+        answer("GetGroup " + COURSE, """
+            {"data":{"group":{%s,"parent":null}}}
+            """.formatted(group(anotherId, COURSE)));
+        answer("GetGroupDescendants " + COURSE, """
+            {"data":{"group":{"id":"gid://gitlab/Group/%d",
+             "descendantGroups":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}
+            """.formatted(anotherId));
+        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE))
+                .isEqualTo(new GitLabTeamSyncService.Result(0, false));
+
+        assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
+        assertThat(workspaceRoleOf(TUTOR)).contains(WorkspaceRole.MEMBER);
+        assertThat(workspaceRoleOf(owner)).contains(WorkspaceRole.OWNER);
+        assertThat(groupRoleOf(STUDENT)).contains(OrganizationMemberRole.MEMBER);
+        assertThat(users.findByNativeIdAndProviderId(ASSISTANT, Objects.requireNonNull(gitLab.getId())))
+                .isEmpty();
+        assertThat(teams.findAllByOrganizationIgnoreCaseAndProviderId(COURSE, Objects.requireNonNull(gitLab.getId())))
+                .extracting(Team::getNativeId)
+                .containsExactlyInAnyOrder(COURSE_ID, TEAM_1);
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), tutor.getId()))
+                .isTrue();
+    }
+
+    @Test
     void shouldNotEnrollAnUnlistedTeamsMemberWhenAnotherRosterIsUnreadable() {
         User former = users.save(TestUserFactory.createUser(STUDENT, "former", gitLab));
         User current = users.save(TestUserFactory.createUser(TUTOR, "current", gitLab));
@@ -1415,9 +1452,11 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 "GetProjectMembers " + project,
                 projectPage(7101L, false, member(STUDENT, "student", 30), member(GUEST, "guest", 10)));
         answer("GetProjectMembers " + nested, projectPage(7102L, false));
-        answer("GetGroupMembers " + COURSE + "/a", page(false, member(ASSISTANT, "assistant", 30)));
-        answer("GetGroupMembers " + COURSE + "/a/b", page(false, member(TA, "ta", 30), PENDING_INVITATION));
-        answer("GetGroupMembers " + COURSE + "/team-1", page(false, member(TUTOR, "tutor", 40)));
+        answer("GetGroupMembers " + COURSE + "/a", above(7102L, page(false, member(ASSISTANT, "assistant", 30))));
+        answer(
+                "GetGroupMembers " + COURSE + "/a/b",
+                above(7102L, page(false, member(TA, "ta", 30), PENDING_INVITATION)));
+        answer("GetGroupMembers " + COURSE + "/team-1", above(7101L, page(false, member(TUTOR, "tutor", 40))));
 
         assertThat(projection.project(workspace.getId())).isEqualTo(GitLabSelectedMembershipProjection.Outcome.APPLIED);
 
@@ -1465,7 +1504,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         answer(
                 "GetProjectMembers " + project,
                 projectPage(7101L, false, member(STUDENT, "student", 30), member(LATE, "late", 30)));
-        answer("GetGroupMembers " + COURSE + "/team-1", page(false));
+        answer("GetGroupMembers " + COURSE + "/team-1", above(7101L, page(false)));
         erase(LATE);
         GitLabUserService lookups = mock(GitLabUserService.class, AdditionalAnswers.delegatesTo(gitLabUserService));
         // The first check ran before the erasure committed; the lookup and the check after it see the erasure.
@@ -1499,7 +1538,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         String project = COURSE + "/team-1/p";
         select(project, 7101L);
         answer("GetProjectMembers " + project, projectPage(7101L, false, member(STUDENT, "student", 30)));
-        answer("GetGroupMembers " + COURSE + "/team-1", page(false));
+        answer("GetGroupMembers " + COURSE + "/team-1", above(7101L, page(false)));
         assertThat(projection.project(workspace.getId())).isEqualTo(GitLabSelectedMembershipProjection.Outcome.APPLIED);
 
         // A later project page GitLab could not give.
@@ -1510,6 +1549,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         answer("GetProjectMembers " + project, projectPage(7101L, false));
         answer("GetGroupMembers " + COURSE + "/team-1", "{\"data\":{\"group\":null}}");
         assertThat(projection.project(workspace.getId())).isEqualTo(GitLabSelectedMembershipProjection.Outcome.UNKNOWN);
+
+        // Another group has the path of the subgroup now, so GitLab has another or no project below it.
+        for (String answer : List.of(above(7999L, page(false)), page(false))) {
+            answer("GetProjectMembers " + project, projectPage(7101L, false));
+            answer("GetGroupMembers " + COURSE + "/team-1", answer);
+            assertThat(projection.project(workspace.getId()))
+                    .isEqualTo(GitLabSelectedMembershipProjection.Outcome.UNKNOWN);
+        }
 
         // An entry that does not say who the member is.
         answer(
@@ -2091,15 +2138,23 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             {"data":{"group":{%s,"parent":null}}}
             """.formatted(group(COURSE_ID, COURSE)));
         answer("GetGroupDescendants " + COURSE, """
-            {"data":{"group":{"descendantGroups":{"pageInfo":{"hasNextPage":false,"endCursor":null},
+            {"data":{"group":{"id":"gid://gitlab/Group/%d",
+             "descendantGroups":{"pageInfo":{"hasNextPage":false,"endCursor":null},
              "nodes":[{%s,"parent":{"id":"gid://gitlab/Group/%d","fullPath":"%s"}}]}}}}
-            """.formatted(group(TEAM_1, COURSE + "/team-1"), COURSE_ID, COURSE));
-        answer("GetGroupMembers " + COURSE, groupPage(COURSE_ID, courseMembers));
+            """.formatted(
+                        COURSE_ID, group(TEAM_1, COURSE + "/team-1"), COURSE_ID, COURSE));
+        answer("GetGroupMembers " + COURSE, courseMembers);
         answer("GetGroupMembers " + COURSE + "/team-1", groupPage(listedGroupId, teamOneMembers));
     }
 
     private static String groupPage(long nativeId, String page) {
-        return page.replace("\"groupMembers\":", "\"id\":\"gid://gitlab/Group/" + nativeId + "\",\"groupMembers\":");
+        return page.replace("gid://gitlab/Group/" + COURSE_ID, "gid://gitlab/Group/" + nativeId);
+    }
+
+    /** A page of a subgroup's members with the project below it that the request names. */
+    private static String above(long projectId, String page) {
+        return page.replace(
+                "{\"data\":{", "{\"data\":{\"project\":{\"id\":\"gid://gitlab/Project/" + projectId + "\"},");
     }
 
     private static String group(long id, String fullPath) {
@@ -2125,10 +2180,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         accessLevel);
     }
 
+    /** A page of the course's members. */
     private static String page(boolean hasNextPage, String... members) {
         return """
-            {"data":{"group":{"groupMembers":{"pageInfo":{"hasNextPage":%s,"endCursor":%s},"nodes":[%s]}}}}
-            """.formatted(hasNextPage, hasNextPage ? "\"next\"" : "null", String.join(",", members));
+            {"data":{"group":{"id":"gid://gitlab/Group/%d",
+             "groupMembers":{"pageInfo":{"hasNextPage":%s,"endCursor":%s},"nodes":[%s]}}}}
+            """.formatted(COURSE_ID, hasNextPage, hasNextPage ? "\"next\"" : "null", String.join(",", members));
     }
 
     private void answer(String operationAndGroup, String... pages) {

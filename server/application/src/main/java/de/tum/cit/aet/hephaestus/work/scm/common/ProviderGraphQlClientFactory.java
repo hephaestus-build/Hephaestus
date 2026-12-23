@@ -25,7 +25,7 @@ public class ProviderGraphQlClientFactory {
                 .build();
     }
 
-    /** The client that may also write. Each HTTP attempt of a mutation asks {@code guard} again. */
+    /** The client that may also write. A mutation asks {@code guard} just before it leaves, and leaves at most once. */
     public HttpGraphQlClient withWriteGuard(HttpGraphQlClient client, ProviderWriteGuard guard) {
         return withAttribute(client, MutationGuardInterceptor.WRITE_GUARD_ATTRIBUTE, guard);
     }

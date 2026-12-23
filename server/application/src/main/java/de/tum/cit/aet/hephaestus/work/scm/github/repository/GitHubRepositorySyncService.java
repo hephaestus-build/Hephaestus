@@ -179,7 +179,7 @@ public class GitHubRepositorySyncService {
         } catch (WebClientResponseException e) {
             var category = exceptionClassifier.classifyWithDetails(e).category();
             if (category == GitHubExceptionClassifier.Category.NOT_FOUND
-                    || category == GitHubExceptionClassifier.Category.AUTH_ERROR) {
+                    || category == GitHubExceptionClassifier.Category.FORBIDDEN) {
                 throw new RepositoryNotFoundOnGitProviderException(Long.toString(nativeId), e);
             }
             throw e;
@@ -235,7 +235,7 @@ public class GitHubRepositorySyncService {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
                 if (classification != null) {
                     if ((classification.category() == GitHubExceptionClassifier.Category.NOT_FOUND
-                                    || classification.category() == GitHubExceptionClassifier.Category.AUTH_ERROR)
+                                    || classification.category() == GitHubExceptionClassifier.Category.FORBIDDEN)
                             && response != null
                             && response.field("repository").getValue() == null
                             && GitHubGraphQlErrorUtils.isRepositoryAccessRefusal(response)) {
@@ -334,11 +334,9 @@ public class GitHubRepositorySyncService {
             // A failed write is not a GitHub error: the caller records it and the next sync stores the repository.
             throw e;
         } catch (Exception e) {
+            // An HTTP error answers the whole request. Only a GraphQL error at the repository says that this one is
+            // lost.
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            if (classification.category() == GitHubExceptionClassifier.Category.NOT_FOUND
-                    || classification.category() == GitHubExceptionClassifier.Category.AUTH_ERROR) {
-                throw new RepositoryNotFoundOnGitProviderException(nameWithOwner, e);
-            }
             if (graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                     classification,
                     retryAttempt,

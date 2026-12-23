@@ -39,6 +39,7 @@ erDiagram
         BIGINT authorization_generation "NOT NULL"
         TIMESTAMPTZ erase_after
         JSONB problems "NOT NULL"
+        VARCHAR(64) token_digest
     }
 
     ConnectionAudit {

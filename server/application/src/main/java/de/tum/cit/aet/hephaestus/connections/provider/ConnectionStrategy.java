@@ -29,6 +29,9 @@ public interface ConnectionStrategy extends CapabilityImplementation {
         return false;
     }
 
+    /** Runs in the transaction that connects the source again, after it locked the workspace. */
+    default void reconnected(long workspaceId, ConnectInitiation.ReconnectSource source) {}
+
     /**
      * What a disconnect does not do at the provider, so the admin has to.
      *
@@ -43,7 +46,13 @@ public interface ConnectionStrategy extends CapabilityImplementation {
             @Nullable String serverUrl, // present for a kind whose request names a server
             @Nullable String token, // present for a kind that connects with a pasted token
             long actorAccountId // initiating admin, whom the callback checks again and the history names
-            ) {}
+            ) {
+        @Override
+        public String toString() {
+            return "InitiateRequest[workspaceId=" + workspaceId + ", kind=" + kind + ", serverUrl=" + serverUrl
+                    + ", token=***, actorAccountId=" + actorAccountId + "]";
+        }
+    }
 
     sealed interface ConnectInitiation {
         record RedirectToVendor(URI vendorUrl, SignedState state) implements ConnectInitiation {}
@@ -58,8 +67,10 @@ public interface ConnectionStrategy extends CapabilityImplementation {
         /**
          * Reuse the disconnected source and its scope. Its settings are read in the transaction that connects it, so a
          * change after the credential check is kept.
+         *
+         * @param account the login or path that the provider reports for the account now
          */
-        record ReconnectSource(CredentialBundle credentials, long connectionId) implements Inline {}
+        record ReconnectSource(CredentialBundle credentials, long connectionId, String account) implements Inline {}
     }
 
     sealed interface ConnectFinalization permits ConnectFinalization.Completed, ConnectFinalization.Failed {
@@ -92,6 +103,15 @@ public interface ConnectionStrategy extends CapabilityImplementation {
         /** What an adapter verified beyond the connection. Only its own strategy reads it, when it stores the connection. */
         interface Evidence {}
 
-        record Failed(String reason) implements ConnectFinalization {}
+        /**
+         * @param failure the reason that the browser gets
+         * @param reason the text for a caller that accepts only JSON
+         */
+        record Failed(ConnectFailure failure, String reason) implements ConnectFinalization {
+            /** A failure that leaves the person nothing to do but start again. */
+            public Failed(String reason) {
+                this(ConnectFailure.FINALIZE_FAILED, reason);
+            }
+        }
     }
 }

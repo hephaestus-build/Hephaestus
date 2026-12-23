@@ -88,11 +88,17 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         var payload = mapper.treeToValue(check.payload(), Payload.class);
         var sink = sink(payload).orElse(null);
         if (sink == null) return new CheckResult.Unknown();
-        var target = sink.read(
-                Objects.requireNonNull(check.workspaceId()),
-                payload.address(),
-                payload.command(),
-                DeliveryKeys.replyMarker(check.deliveryKey()));
+        ScmCommentReplySink.Target target;
+        try {
+            target = sink.read(
+                    Objects.requireNonNull(check.workspaceId()),
+                    payload.address(),
+                    payload.command(),
+                    DeliveryKeys.replyMarker(check.deliveryKey()));
+        } catch (ScmCommentReplySink.ForeignAnswerException foreign) {
+            // No later read can change who wrote the answer, and a check that repeats holds every send.
+            return new CheckResult.Unprovable("foreign-marker");
+        }
         return target.receipt() == null ? new CheckResult.Absent() : new CheckResult.Found(target.receipt());
     }
 }

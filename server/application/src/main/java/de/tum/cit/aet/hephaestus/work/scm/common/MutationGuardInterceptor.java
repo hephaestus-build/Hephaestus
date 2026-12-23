@@ -16,7 +16,7 @@ import reactor.core.publisher.Mono;
 
 /**
  * Refuses a mutation unless the client carries a {@link ProviderWriteGuard} that allows it. The interceptor recognizes
- * the mutation and the filter asks the guard, so a retry inside the transport asks again.
+ * the mutation and the filter asks the guard as the last step before the request leaves.
  */
 public final class MutationGuardInterceptor implements GraphQlClientInterceptor {
 
@@ -48,6 +48,15 @@ public final class MutationGuardInterceptor implements GraphQlClientInterceptor 
             }
             return next.exchange(request);
         });
+    }
+
+    /**
+     * The retry {@code filter} for reads only. A mutation without a clear answer may have arrived, and a second one would
+     * write again. Only its writer can read the provider and decide.
+     */
+    public static ExchangeFilterFunction readsOnly(ExchangeFilterFunction filter) {
+        return (request, next) -> Mono.deferContextual(
+                context -> context.hasKey(MUTATION_OPERATION) ? next.exchange(request) : filter.filter(request, next));
     }
 
     private boolean isMutation(String document, @Nullable String operationName) {

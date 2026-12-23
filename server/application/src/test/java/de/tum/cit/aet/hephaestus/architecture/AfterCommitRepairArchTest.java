@@ -124,6 +124,13 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "work.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
+                    "work.sync.push.SyncPushService.onCredentialsReplaced",
+                    new Repair(
+                            RepairKind.POLL,
+                            "useSyncEvents refetches the connections, their status and the Slack permissions each minute on a visible page; push only makes those reads earlier.",
+                            "work.sync.api.SyncController.getConnectionSyncStatus",
+                            false)),
+            Map.entry(
                     "work.sync.activity.ConnectionActivityRecorder.onActivated",
                     new Repair(
                             RepairKind.RECONCILE,

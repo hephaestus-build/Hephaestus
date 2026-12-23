@@ -277,6 +277,24 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .isEqualTo(FeedbackState.READY);
     }
 
+    /** A private piece too: a tool that refuses the server for now says nothing about the evidence. */
+    @Test
+    void shouldNameWorkThatItsToolRefusesNowInsteadOfMissingEvidence() {
+        var result = resultWithStateFilter("state", "open");
+        supportOnWorkFeedback(result);
+        bind(piece, result);
+        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), "SOURCE_NOT_READY"))
+                .when(productItems)
+                .read(eq(supportedItem), any(), any(), isNull());
+        assertThat(gate.evaluate(piece, FeedbackCheckStage.COMPOSITION).reason())
+                .isEqualTo(FeedbackStopReason.UNCORROBORATED);
+
+        when(source.refusedForNow(supportedItem)).thenReturn(true);
+
+        assertThat(gate.evaluate(piece, FeedbackCheckStage.COMPOSITION).reason())
+                .isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
+    }
+
     @Test
     void shouldRefuseChangedWorkAndClosedWorkAgainstThePersistedStateFilter() {
         supportOnWorkFeedback();

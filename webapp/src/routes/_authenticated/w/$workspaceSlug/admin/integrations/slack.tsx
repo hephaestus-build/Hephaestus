@@ -1,8 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
 import { z } from "zod";
-import { hasText } from "@/lib/text";
-import { toast } from "@/lib/toast";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
@@ -21,13 +18,14 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminHead } from "@/lib/page-title";
 
+import { useConnectResult } from "./-connect-result";
+import { connectResultSearch } from "./-connect-result-search";
+
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/slack")({
 	head: workspaceAdminHead("Slack"),
 	validateSearch: z.object({
 		cleanupConnection: z.number().int().positive().optional().catch(undefined),
-		status: z.enum(["success", "error"]).optional().catch(undefined),
-		reason: z.string().optional().catch(undefined),
-		description: z.string().optional().catch(undefined),
+		...connectResultSearch,
 	}),
 	remountDeps: ({ params }) => params.workspaceSlug,
 	component: SlackIntegrationPage,
@@ -35,23 +33,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function SlackIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
-	const { status, reason, description, cleanupConnection } = Route.useSearch();
-	const navigate = Route.useNavigate();
-	useEffect(() => {
-		if (status === undefined) {
-			return;
-		}
-		if (status === "success") {
-			toast.success("Slack workspace connected", { id: "slack-connect-result" });
-		} else {
-			toast.error("We could not connect Slack", {
-				id: "slack-connect-result",
-				description: hasText(description) ? description : reason,
-			});
-		}
-		void navigate({ search: { cleanupConnection }, replace: true, resetScroll: false });
-	}, [status, reason, description, cleanupConnection, navigate]);
-	const slack = useSlackIntegration(slug);
+	const search = Route.useSearch();
+	const { cleanupConnection } = search;
+	const slack = useSlackIntegration(slug, { confirmsConnect: search.status === "success" });
+	useConnectResult("Slack", search, slack.connectionStored);
 	const cleanupId = cleanupConnection ?? slack.cleanupConnectionId;
 	const { hasConnection } = slack;
 	const ready = !slack.isLoading && !slack.loadError;

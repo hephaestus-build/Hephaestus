@@ -20,8 +20,10 @@ import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -94,16 +96,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     @Test
     void shouldOnlyReadTheProviderDuringRestore() {
         var request = queue();
-        var check = new ActionCheck(
-                UUID.randomUUID(),
-                2L,
-                request.kind(),
-                request.idempotencyKey(),
-                request.deliveryKey(),
-                request.payload(),
-                null,
-                null,
-                Instant.EPOCH);
+        var check = check(request);
         when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenReturn(new Target("pr", null, true, "receipt"))
                 .thenReturn(new Target("pr", null, true, null));
@@ -115,6 +108,19 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         assertThat(missing.execute(attempt(request, false)))
                 .isEqualTo(new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED));
         verifyNoInteractions(fence);
+    }
+
+    /** An answer of an account that the connection no longer uses. A check that repeats would hold every send. */
+    @Test
+    void shouldEndTheRestoreCheckWhenOnlyAnotherAccountPostedTheAnswer() {
+        var request = queue();
+        var check = check(request);
+        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+                .thenThrow(new ForeignAnswerException())
+                .thenThrow(new ReadFailure("incomplete-page"));
+
+        assertThat(adapter.check(check)).isEqualTo(new CheckResult.Unprovable("foreign-marker"));
+        assertThatThrownBy(() -> adapter.check(check)).hasMessage("incomplete-page");
     }
 
     @Test
@@ -136,6 +142,19 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var request = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions).enqueue(request.capture());
         return request.getValue();
+    }
+
+    private static ActionCheck check(ActionRequest request) {
+        return new ActionCheck(
+                UUID.randomUUID(),
+                2L,
+                request.kind(),
+                request.idempotencyKey(),
+                request.deliveryKey(),
+                request.payload(),
+                null,
+                null,
+                Instant.EPOCH);
     }
 
     private ActionAttempt attempt(ActionRequest request, boolean started) {

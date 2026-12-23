@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -150,15 +151,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                 clock);
         ReflectionTestUtils.setField(registrations, "entityManager", Objects.requireNonNull(entities));
         dispatcher = new ProviderResourceCleanupDispatcher(
-                rows,
-                references,
-                resources,
-                operations,
-                registrations,
-                () -> true,
-                manager,
-                clock,
-                new ProviderResourceCleanupMetrics(rows, new SimpleMeterRegistry()));
+                rows, references, resources, operations, registrations, () -> true, manager, clock, metrics(rows));
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
     }
 
@@ -738,5 +731,10 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         public Instant instant() {
             return now;
         }
+    }
+
+    private static ProviderResourceCleanupMetrics metrics(ProviderResourceOperationRepository rows) {
+        var meters = new SimpleMeterRegistry();
+        return new ProviderResourceCleanupMetrics(rows, new StoredGauges(meters, Clock.systemUTC()), meters);
     }
 }

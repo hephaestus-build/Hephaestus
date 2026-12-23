@@ -14,6 +14,9 @@ import org.jspecify.annotations.Nullable;
 public interface FirstSource {
     IntegrationKind kind();
 
+    /** Whether {@link #confirm} reads {@link Request#accountId}. The creation refuses an ID for a tool that does not. */
+    boolean findsAccountById();
+
     /**
      * Refuses the request unless the signed-in person has linked their account at the tool, because the link proves who
      * the owner is. It asks the tool nothing. The start of the server has no signed-in person and does not call it.
@@ -35,11 +38,15 @@ public interface FirstSource {
     void attach(long workspaceId, Confirmed source, String token);
 
     /**
+     * @param account the login or path of the account, as the person or the settings of the server name it
+     * @param accountId the tool's ID of the account, if the person chose the account from a list of the tool. It decides,
+     *     because the name can belong to another account since then
      * @param serverUrl the server that the person named, or {@code null} for the usual one of the tool
      * @param repositoryIds the repositories to follow, or {@code null} to leave the choice to the tool
      */
     record Request(
             String account,
+            @Nullable Long accountId,
             @Nullable String serverUrl,
             String token,
             @Nullable Set<Long> repositoryIds) {
@@ -52,7 +59,7 @@ public interface FirstSource {
     /**
      * A source that the tool confirmed.
      *
-     * @param account the account as the person named it
+     * @param account the login or path of the account
      * @param accountId the tool's ID of the account
      * @param selection what the workspace follows, or {@code null} if the tool knows no such choice
      * @param repositories the chosen repositories, empty if the workspace follows its whole account

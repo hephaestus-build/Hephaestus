@@ -98,6 +98,14 @@ public interface ConnectionConfig {
         return this;
     }
 
+    /**
+     * Whether Hephaestus renews the stored token at the provider. That ends the old one for everyone who holds it, so
+     * such a token belongs to one connection.
+     */
+    default boolean renewsToken() {
+        return false;
+    }
+
     /** The hosts that a link to this provider may name. A leading dot admits each subdomain. */
     default Set<String> linkHosts() {
         var url = configuredUrl();

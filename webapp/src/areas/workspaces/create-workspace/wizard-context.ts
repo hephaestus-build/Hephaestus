@@ -21,7 +21,7 @@ export interface WizardState {
 	accessToken: string;
 	tokenValidationResult: GitLabTokenValidationResponse | null;
 	// Step 2
-	groups: GitLabGroup[];
+	/** Kept whole, so the choice stays when the list shows another page or search. */
 	selectedGroup: GitLabGroup | null;
 	// Step 3
 	displayName: string;
@@ -49,7 +49,7 @@ export type WizardAction =
 			result: GitLabTokenValidationResponse;
 			request: GitLabTokenValidationRequest;
 	  }
-	| { type: "ADVANCE_TO_GROUPS"; groups: GitLabGroup[]; request: GitLabTokenValidationRequest }
+	| { type: "ADVANCE_TO_GROUPS"; request: GitLabTokenValidationRequest }
 	| { type: "SELECT_GROUP"; group: GitLabGroup }
 	| { type: "ADVANCE_TO_CONFIGURE" }
 	| { type: "SET_DISPLAY_NAME"; value: string }
@@ -64,7 +64,6 @@ export function createInitialWizardState(serverUrl: string): WizardState {
 		serverUrl,
 		accessToken: "",
 		tokenValidationResult: null,
-		groups: [],
 		selectedGroup: null,
 		displayName: "",
 		workspaceSlug: "",
@@ -81,10 +80,7 @@ export function isForCurrentToken(
 	return request.accessToken === state.accessToken;
 }
 
-/**
- * A project list answers the token and group it was requested for; one for an earlier token or
- * group lends no projects to the current choice.
- */
+/** A project list answers the token and the group it was requested for. */
 export function isForCurrentGroup(
 	state: WizardState,
 	request: GitLabTokenValidationRequest,
@@ -129,7 +125,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
 			if (state.step !== 1 || !isForCurrentToken(state, action.request)) {
 				return state;
 			}
-			return { ...state, step: 2, groups: action.groups };
+			return { ...state, step: 2 };
 		}
 		case "SELECT_GROUP": {
 			if (state.step !== 2) {
@@ -186,7 +182,6 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
 				return {
 					...state,
 					step: 1,
-					groups: [],
 					selectedGroup: null,
 					displayName: "",
 					workspaceSlug: "",

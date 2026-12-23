@@ -9,6 +9,7 @@ import {
 	getIntegrationCatalogQueryKey,
 	getOpenWorkQueryKey,
 	getRepositoriesToMonitorOptions,
+	getSlackScopesOptions,
 	getStoppedGitLabProjectsOptions,
 	getWorkspaceQueryKey,
 	listConnectionSyncJobsQueryKey,
@@ -423,6 +424,31 @@ describe("useSyncEvents", () => {
 		const query = queryClient.getQueryCache().find({ queryKey: workspaceKey, exact: true });
 		assert(query, "Expected a cached query");
 		expect(predicate(query)).toBe(true);
+	});
+
+	it("reads the Slack permissions again after another admin reconnected Slack", async () => {
+		const answers = [{ missingScopes: ["channels:join"] }, { missingScopes: [] }];
+		server.use(
+			http.get(`*/workspaces/${WORKSPACE}/slack/scopes`, () => HttpResponse.json(answers.shift())),
+		);
+		const client = new QueryClient({
+			defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+		});
+		const { result } = renderHook(
+			() => {
+				useSyncEvents(WORKSPACE);
+				return useQuery(getSlackScopesOptions({ path: { workspaceSlug: WORKSPACE } }));
+			},
+			{ wrapper: wrapper(client) },
+		);
+		await vi.waitFor(() =>
+			expect(result.current.data?.missingScopes).toStrictEqual(["channels:join"]),
+		);
+
+		act(() => emitHint("connection"));
+		flushHintDebounce();
+
+		await vi.waitFor(() => expect(result.current.data?.missingScopes).toStrictEqual([]));
 	});
 
 	it("maps an activity hint to just the connection's status, not its whole history", () => {

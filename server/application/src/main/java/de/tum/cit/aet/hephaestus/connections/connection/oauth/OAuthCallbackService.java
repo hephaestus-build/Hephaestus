@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoreCredential;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityNotFoundException;
-import java.io.Serial;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -114,7 +114,7 @@ public class OAuthCallbackService {
     /** Locks the workspace, then the account. A removed workspace, which may have no connection to show it, is refused. */
     private void holdAdmin(long workspaceId, long actorAccountId) {
         workspaceRoots.beginConnection(workspaceId);
-        if (!workspaceAdmins.hold(workspaceId, actorAccountId)) throw new NotAllowedException();
+        workspaceAdmins.require(workspaceId, actorAccountId);
     }
 
     private RedirectConnectionStrategy strategy(IntegrationKind kind) {
@@ -190,7 +190,7 @@ public class OAuthCallbackService {
         if (known.isEmpty() || known.get().getState() != ConnectionState.ACTIVE) requireUnchanged(attempt, sameKind);
         return known.orElseGet(() -> {
             connectedElsewhere
-                    .refusal(strategy, attempt.workspaceId(), providerAccountId, attempt.actorAccountId())
+                    .refusal(strategy, attempt.workspaceId(), providerAccountId)
                     .ifPresent(conflict -> {
                         throw new InstanceConnectedElsewhereException(conflict, null);
                     });
@@ -206,7 +206,7 @@ public class OAuthCallbackService {
      * <p>Throws {@link ConnectionDataKeptException} if this workspace still stores the data of another removed
      * instance, {@link InstanceConnectedElsewhereException} if another workspace holds the verified instance, and
      * {@link IllegalStateException} if the workspace was connected in the meantime. The controller translates each into
-     * HTTP 409. Throws {@link NotAllowedException} if the account may no longer connect tools in the workspace.
+     * HTTP 409. Throws {@link AccessForbiddenException} if the account may no longer connect tools in the workspace.
      */
     public Connection completeConnection(
             Connection named, ConnectFinalization.Completed completed, long actorAccountId) {
@@ -225,7 +225,7 @@ public class OAuthCallbackService {
         } catch (RuntimeException rejected) {
             // The provider keeps what the person approved, and the next attempt takes it over. So nothing is removed
             // there.
-            throw completionFailure(strategy, workspaceId, completed, actorAccountId, rejected);
+            throw completionFailure(strategy, workspaceId, completed, rejected);
         }
     }
 
@@ -233,14 +233,13 @@ public class OAuthCallbackService {
             RedirectConnectionStrategy strategy,
             long workspaceId,
             ConnectFinalization.Completed completed,
-            long actorAccountId,
             RuntimeException rejected) {
         if (!(rejected instanceof DataIntegrityViolationException taken)
                 || !DataIntegrityViolationConstraints.isDuplicateIn(taken, "connection")) return rejected;
         // Two connections at once: the one that commits first decides.
         try {
             return connectedElsewhere
-                    .refusal(strategy, workspaceId, completed.providerAccountId(), actorAccountId)
+                    .refusal(strategy, workspaceId, completed.providerAccountId())
                     .<RuntimeException>map(conflict -> new InstanceConnectedElsewhereException(conflict, taken))
                     .orElseGet(() -> new IllegalStateException("The workspace was connected in the meantime.", taken));
         } catch (RuntimeException unavailable) {
@@ -282,7 +281,7 @@ public class OAuthCallbackService {
         Connection row = chosen.get();
         Connection current = registrations.prepareCredentialCompletion(
                 row, completed.config() == null ? row.getConfig() : completed.config(), completed.credentials());
-        Connection connection = resolveCompletionTarget(strategy, current, completed, actorAccountId);
+        Connection connection = resolveCompletionTarget(strategy, current, completed);
         applyVendorMetadata(strategy, connection, completed);
         return storedCredentials.store(
                 connection, completed.credentials(), Cause.credentialReplaced(connection.getId(), actorAccountId));
@@ -306,12 +305,11 @@ public class OAuthCallbackService {
                 });
     }
 
-    private void validateTarget(
-            RedirectConnectionStrategy strategy, Connection connection, String providerAccountId, long actorAccountId) {
+    private void validateTarget(RedirectConnectionStrategy strategy, Connection connection, String providerAccountId) {
         validateLocalTarget(connection, providerAccountId);
         if (providerAccountId.isBlank()) return;
         Optional<String> conflict =
-                connectedElsewhere.refusal(strategy, connection.getWorkspaceId(), providerAccountId, actorAccountId);
+                connectedElsewhere.refusal(strategy, connection.getWorkspaceId(), providerAccountId);
         if (conflict.isPresent()) throw new InstanceConnectedElsewhereException(conflict.get(), null);
     }
 
@@ -333,12 +331,9 @@ public class OAuthCallbackService {
     }
 
     private Connection resolveCompletionTarget(
-            RedirectConnectionStrategy strategy,
-            Connection connection,
-            ConnectFinalization.Completed completed,
-            long actorAccountId) {
+            RedirectConnectionStrategy strategy, Connection connection, ConnectFinalization.Completed completed) {
         String providerAccountId = completed.providerAccountId();
-        validateTarget(strategy, connection, providerAccountId, actorAccountId);
+        validateTarget(strategy, connection, providerAccountId);
         if (providerAccountId.isBlank()
                 || connection.getProviderAccountId() == null
                 || providerAccountId.equals(connection.getProviderAccountId())) return connection;
@@ -362,12 +357,6 @@ public class OAuthCallbackService {
                             ? strategy.reauthorized(connection.getConfig(), completed.config())
                             : completed.config());
         }
-    }
-
-    /** The account that started the flow may no longer connect tools in the workspace. */
-    static final class NotAllowedException extends RuntimeException {
-        @Serial
-        private static final long serialVersionUID = 1L;
     }
 
     /** An instance that another workspace holds; the message is safe to show the caller. */

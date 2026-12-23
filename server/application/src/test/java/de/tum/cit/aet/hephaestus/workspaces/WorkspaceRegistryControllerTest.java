@@ -73,7 +73,7 @@ class WorkspaceRegistryControllerTest {
         var workspace = new Workspace();
         workspace.setWorkspaceSlug(Objects.requireNonNull(request.workspaceSlug()));
         var dto = mock(WorkspaceDTO.class);
-        when(workspaceCreation.create(request)).thenReturn(workspace);
+        when(workspaceCreation.create(request, true)).thenReturn(workspace);
         when(workspaceQueryService.toWorkspaceDTO(workspace)).thenReturn(dto);
         var servletRequest = new MockHttpServletRequest("POST", "/workspaces");
         servletRequest.setScheme("http");
@@ -98,7 +98,7 @@ class WorkspaceRegistryControllerTest {
 
     private static CreateWorkspaceRequestDTO request(IntegrationKind kind) {
         return new CreateWorkspaceRequestDTO(
-                "test-workspace", "Test Workspace", "test-org", AccountType.ORG, kind, "test-token", null, null, null);
+                "test-workspace", "Test Workspace", "test-org", null, kind, "test-token", null, null, null);
     }
 
     private static void authenticate(List<String> roles) {

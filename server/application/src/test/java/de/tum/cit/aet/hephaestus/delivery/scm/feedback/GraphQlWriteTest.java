@@ -21,7 +21,7 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
-/** The record of a refused write: held if nothing left the server, unknown if an attempt did. */
+/** The record of a refused write: held if nothing left the server, unknown if it did. */
 class GraphQlWriteTest extends BaseUnitTest {
 
     private final AtomicBoolean silent = new AtomicBoolean();
@@ -42,21 +42,18 @@ class GraphQlWriteTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheOutcomeUnknownWhenOnlyTheRepetitionIsRefused() {
-        assertThatThrownBy(() -> send(true))
-                .isInstanceOf(GraphQlTransportException.class)
-                .hasCauseInstanceOf(OutboundEgressSuppressedException.class);
+    void shouldKeepTheOutcomeUnknownWhenTheAnswerIsLost() {
+        assertThatThrownBy(() -> send(true)).isInstanceOf(GraphQlTransportException.class);
         assertThat(sent).hasValue(1);
     }
 
-    /** With {@code lost}, silent mode starts while the first attempt runs, and the answer to that attempt is lost. */
+    /** With {@code lost}, silent mode starts while the write runs, and the answer to it is lost. */
     private @Nullable ClientGraphQlResponse send(boolean lost) {
         var write = new GraphQlWrite(EgressGuards.of(silent::get, () -> false));
         var factory = new ProviderGraphQlClientFactory();
         var client = factory.create(
                 WebClient.builder()
                         .baseUrl("https://provider.example.test/graphql")
-                        .filter((request, next) -> next.exchange(request).retry(1))
                         .exchangeFunction(request -> {
                             sent.incrementAndGet();
                             silent.set(lost);

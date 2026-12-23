@@ -1,24 +1,58 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation.State;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository.OpenCount;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.Mock;
+import org.springframework.dao.DataAccessResourceFailureException;
 
-/** An alert reads the increase of these counters, so each one must exist before its first count. */
 class ProviderResourceCleanupMetricsTest extends BaseUnitTest {
 
-    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final ProviderResourceCleanupMetrics metrics =
-            new ProviderResourceCleanupMetrics(mock(ProviderResourceOperationRepository.class), meters);
+    @Mock
+    private ProviderResourceOperationRepository operations;
 
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final StoredGauges gauges = new StoredGauges(meters, Clock.systemUTC());
+    private ProviderResourceCleanupMetrics metrics;
+
+    private record Count(IntegrationKind getKind, State getState, long getAmount) implements OpenCount {}
+
+    @BeforeEach
+    void createMetrics() {
+        metrics = new ProviderResourceCleanupMetrics(operations, gauges, meters);
+    }
+
+    @Test
+    void shouldKeepTheOpenCountOfEachKindAndStateWhenAReadFails() {
+        when(operations.countOpenByKindAndState())
+                .thenReturn(List.of(
+                        new Count(IntegrationKind.GITLAB, State.PENDING, 2),
+                        new Count(IntegrationKind.SLACK, State.PENDING, 1)))
+                .thenThrow(new DataAccessResourceFailureException("synthetic"));
+
+        gauges.sample();
+        gauges.sample();
+
+        assertThat(open("gitlab", "pending")).isEqualTo(2);
+        assertThat(open("slack", "pending")).isEqualTo(1);
+        assertThat(open("gitlab", "checking")).isZero();
+    }
+
+    /** An alert reads the increase of these counters, so each one must exist before its first count. */
     @ParameterizedTest
     @EnumSource(IntegrationKind.class)
     void shouldExportEveryOutcomeAsZeroBeforeTheFirstAttempt(IntegrationKind kind) {
@@ -40,6 +74,13 @@ class ProviderResourceCleanupMetricsTest extends BaseUnitTest {
         assertThat(attempts(IntegrationKind.GITLAB, "internal_error")).isEqualTo(1);
         assertThat(attempts(IntegrationKind.GITLAB, "needs_authorization")).isEqualTo(1);
         assertThat(attempts(IntegrationKind.SLACK, "internal_error")).isZero();
+    }
+
+    private double open(String kind, String state) {
+        return meters.get(ConnectionMetricNames.INTEGRATION_PROVIDER_RESOURCE_CLEANUP_OPEN)
+                .tags("kind", kind, "state", state)
+                .gauge()
+                .value();
     }
 
     /** Fails if the counter does not exist. */

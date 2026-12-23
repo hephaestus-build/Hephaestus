@@ -56,7 +56,7 @@ final class ConnectionProblems {
     /** The only mapping from a problem and the way a connection signs in to what ends the problem. */
     static ConnectionProblemAction action(ConnectionProblemType type, CredentialUse credential) {
         return switch (type) {
-            case CREDENTIAL_UNREADABLE, CREDENTIAL_REFUSED, CREDENTIAL_EXPIRING ->
+            case CREDENTIAL_UNREADABLE, CREDENTIAL_REFUSED, CREDENTIAL_SHARED, CREDENTIAL_EXPIRING ->
                 switch (credential) {
                     case PASTED -> ConnectionProblemAction.REPLACE_TOKEN;
                     case ISSUED -> ConnectionProblemAction.RECONNECT;

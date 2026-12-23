@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -223,7 +224,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 () -> true,
                 manager,
                 Clock.systemUTC(),
-                new ProviderResourceCleanupMetrics(rows, new SimpleMeterRegistry()));
+                metrics(rows));
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
         transactions = new TransactionTemplate(manager);
     }
@@ -262,7 +263,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
             Connection connection =
                     new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(origin, groupId, null));
 
-            connection.setCredentials(new BearerToken("project-hook-token", null), converter);
+            connection.setCredentials(new BearerToken("project-hook-token-" + workspace.getId(), null), converter);
             ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
             return connections.saveAndFlush(connection);
         }));
@@ -866,5 +867,10 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private boolean recordOwnership(Connection read, UUID hook, String ownershipHash) {
         return registrations.recordOwnership(
                 read.toRef().workspaceId(), read.getId(), read.getVersion(), hook, ownershipHash);
+    }
+
+    private static ProviderResourceCleanupMetrics metrics(ProviderResourceOperationRepository rows) {
+        var meters = new SimpleMeterRegistry();
+        return new ProviderResourceCleanupMetrics(rows, new StoredGauges(meters, Clock.systemUTC()), meters);
     }
 }

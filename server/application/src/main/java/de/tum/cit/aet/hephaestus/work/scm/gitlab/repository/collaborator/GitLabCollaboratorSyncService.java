@@ -416,7 +416,7 @@ public class GitLabCollaboratorSyncService {
 
     private static boolean refuses(ProviderReply.Signal signal) {
         ProviderReply reply = ProviderReply.classify(signal, Instant.now());
-        return reply instanceof ProviderReply.NotFound || reply instanceof ProviderReply.AuthLost;
+        return reply instanceof ProviderReply.NotFound || reply instanceof ProviderReply.Forbidden;
     }
 
     /** The numeric project id of a GitLab project GID, or null when GitLab named none or not a readable one. */

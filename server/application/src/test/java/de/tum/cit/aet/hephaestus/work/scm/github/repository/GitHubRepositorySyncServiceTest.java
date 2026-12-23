@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -434,18 +435,16 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {403, 404, 429})
+    @ValueSource(ints = {401, 403, 404, 429})
     void shouldClassifyHttpErrorsWithoutRetryingThemAsNetworkFailures(int status) {
         var repositories = mock(RepositoryObservationStore.class);
         var organizations = mock(OrganizationRepository.class);
         var service = graphQlService(HttpStatus.valueOf(status), "{}", repositories, organizations);
-        if (status == 429) {
-            assertThat(service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
-                    .isEmpty();
-        } else {
-            assertThatThrownBy(() -> service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
-                    .isInstanceOf(RepositoryNotFoundOnGitProviderException.class);
-        }
+        // The whole request is refused, so the repository is not lost. After failed sign-ins, GitHub also refuses a
+        // good
+        // token with 403 for a time.
+        assertThat(service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
+                .isEmpty();
         assertThat(upstream.getRequestCount()).isEqualTo(1);
         verifyNoInteractions(repositories, organizations);
     }
@@ -463,6 +462,30 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.resolveRepositoryNameById(7L, 123L))
                 .isInstanceOf(RepositoryNotFoundOnGitProviderException.class)
                 .hasCauseInstanceOf(WebClientResponseException.class);
+    }
+
+    /** GitHub refuses the token here. That says nothing about the repository. */
+    @Test
+    void shouldNotReportARepositoryAsLostWhenGitHubRefusesTheToken() {
+        var service = service(HttpStatus.UNAUTHORIZED, "{}");
+        assertThatThrownBy(() -> service.resolveRepositoryNameById(7L, 123L))
+                .isInstanceOf(WebClientResponseException.Unauthorized.class);
+    }
+
+    @Test
+    void shouldNotReportARepositoryAsLostWhileTheInstallationIsSuspended() {
+        var clients = mock(GitHubGraphQlClientProvider.class);
+        when(clients.forScope(7L)).thenThrow(new InstallationSuspendedException(9L));
+        var service = syncService(
+                clients,
+                mock(GitHubGraphQlSyncCoordinator.class),
+                mock(RepositoryObservationStore.class),
+                mock(OrganizationRepository.class),
+                WebClient.create(),
+                VirtualTimeScheduler.create());
+
+        assertThat(service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
+                .isEmpty();
     }
 
     @Test

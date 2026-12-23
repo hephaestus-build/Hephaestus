@@ -2,9 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
@@ -12,19 +16,33 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService.I
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRows;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import java.util.Optional;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 /** From the token of the admin to the stored connection. Only the answers of GitLab are fakes. */
 class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
@@ -43,7 +61,22 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
+    private WorkspaceRoots roots;
+
+    @Autowired
     private CredentialBundleConverter converter;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void shouldReconnectTheSameConnectionOfTheGroup() {
@@ -59,6 +92,9 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
                 connections.findByIdAndWorkspaceId(first, workspace.getId()).orElseThrow();
         assertThat(stored.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(stored.getProviderAccountId()).isEqualTo("41");
+        // The group was renamed after the disconnect.
+        assertThat(workspaces.findById(workspace.getId()).orElseThrow().getAccountLogin())
+                .isEqualTo("renamed-group");
         assertThat(connections
                         .findByIdAndWorkspaceId(second, workspace.getId())
                         .orElseThrow()
@@ -85,6 +121,35 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(connections.findByWorkspaceId(mine.getId())).isEmpty();
     }
 
+    /** GitLab answers before the write, so the role is asked again with the write, behind a role change. */
+    @Test
+    void shouldConnectNothingWhenTheAdminLosesTheRoleDuringTheRequest() throws Exception {
+        var workspace = workspace();
+        long id = disconnected(workspace, 41L);
+        byte[] token = connections
+                .findByIdAndWorkspaceId(id, workspace.getId())
+                .orElseThrow()
+                .getCredentialsEncrypted();
+        long account = admin(workspace);
+        var checked = checked(workspace, 41L);
+        var demotion = HeldTransaction.holdIn(
+                transactions, jdbc, () -> MembershipRows.demote(jdbc, workspace.getId(), account));
+
+        var reconnect = CompletableFuture.supplyAsync(
+                () -> admin.createInlineConnection(workspace.getId(), IntegrationKind.GITLAB, checked, account));
+        demotion.commitAfter(reconnect);
+
+        assertThat(reconnect)
+                .failsWithin(Duration.ofSeconds(20))
+                .withThrowableOfType(ExecutionException.class)
+                .withCauseInstanceOf(AccessForbiddenException.class);
+        var stored = connections.findByIdAndWorkspaceId(id, workspace.getId()).orElseThrow();
+        assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(stored.getCredentialsEncrypted()).isNotEmpty().isEqualTo(token);
+        assertThat(ConnectionAuditRows.of(jdbc, workspace.getId(), id, "INITIATE"))
+                .isEmpty();
+    }
+
     private Workspace workspace() {
         return workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("reconnect-" + UUID.randomUUID()));
     }
@@ -97,16 +162,29 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
         return connections.saveAndFlush(connection).getId();
     }
 
+    private long admin(Workspace workspace) {
+        long account = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("GitLab admin")).getId());
+        memberships.createMembership(workspace, account, WorkspaceRole.ADMIN);
+        return account;
+    }
+
     private InlineConnection reconnect(Workspace workspace, long groupOfTheToken) {
-        var accounts = mock(WorkspaceProviderAccounts.class);
-        when(accounts.providerAccount(workspace.getId()))
-                .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount("group", null)));
+        return admin.createInlineConnection(
+                workspace.getId(), IntegrationKind.GITLAB, checked(workspace, groupOfTheToken), admin(workspace));
+    }
+
+    /** What the check of the token at GitLab gives. */
+    private ConnectInitiation.Inline checked(Workspace workspace, long groupOfTheToken) {
         var instance = mock(ConfiguredGitLabInstance.class);
         when(instance.require(null)).thenReturn(SERVER);
         var tokenValidation = mock(GitLabTokenValidationService.class);
-        when(tokenValidation.resolveAccountId("fresh", SERVER, "group")).thenReturn(groupOfTheToken);
-        var initiation = new GitLabConnectionStrategy(groups, accounts, instance, tokenValidation)
+        when(tokenValidation.account(eq("fresh"), eq(SERVER), anyLong())).thenAnswer(call -> {
+            if (call.<Long>getArgument(2) != groupOfTheToken)
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
+            return new SelectedRepositoryVerifier.Account(groupOfTheToken, "renamed-group");
+        });
+        return (ConnectInitiation.Inline) new GitLabConnectionStrategy(groups, roots, instance, tokenValidation)
                 .initiate(new InitiateRequest(workspace.getId(), IntegrationKind.GITLAB, null, "fresh", 3L));
-        return admin.createInlineConnection(workspace.getId(), IntegrationKind.GITLAB, initiation, null);
     }
 }

@@ -253,12 +253,14 @@ public class ConnectionController {
                     String ifMatch) {
         Connection connection = admin.findInWorkspaceOrThrow(workspace.id(), id);
         EntityTagPrecondition precondition = ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch);
+        long accountId = CurrentAccount.requireId();
         admin.disconnect(
                 connection,
+                accountId,
                 Cause.byAccount(
                         "DISCONNECT",
                         "ADMIN",
-                        CurrentAccount.requireId(),
+                        accountId,
                         "disconnect-" + connection.getId() + "-" + UUID.randomUUID(),
                         null),
                 strategies.find(connection.getKind()).orElse(null),

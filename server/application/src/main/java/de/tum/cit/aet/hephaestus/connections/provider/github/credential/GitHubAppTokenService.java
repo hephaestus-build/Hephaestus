@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -145,7 +146,8 @@ public class GitHubAppTokenService
      * Mint a fresh installation token via REST API.
      *
      * @throws InstallationNotFoundException if the installation no longer exists (404 from GitHub)
-     * @throws IllegalStateException if the installation is marked as suspended
+     * @throws InstallationSuspendedException if the installation is suspended
+     * @throws ProviderReply.ThrottleException if GitHub limits the App now
      */
     private CachedToken fetchTokenWithExpiry(Long installationId) {
         // Fail fast for suspended installations - don't waste API calls
@@ -174,7 +176,14 @@ public class GitHubAppTokenService
             // installation's token once this exception reaches it.
             throw new InstallationNotFoundException(installationId, e);
         } catch (WebClientResponseException.Forbidden e) {
-            // 403 means suspended - mark it and fail fast
+            // GitHub also limits an App with a 403. A limit says nothing about the installation.
+            if (ProviderReply.classify(ProviderReply.signalOf(e), Instant.now())
+                    instanceof ProviderReply.Throttled throttled) {
+                var throttle = new ProviderReply.ThrottleException(throttled.until());
+                throttle.initCause(e);
+                throw throttle;
+            }
+            // Any other 403 means suspended - mark it and fail fast
             suspendedInstallations.add(installationId);
             installTokenCache.invalidate(installationId);
             throw new InstallationSuspendedException(installationId, e);
@@ -497,10 +506,20 @@ public class GitHubAppTokenService
 
     // DTOs
 
-    private record CachedToken(String token, Instant expiresAt) {}
+    private record CachedToken(String token, Instant expiresAt) {
+        @Override
+        public String toString() {
+            return "CachedToken[token=***, expiresAt=" + expiresAt + "]";
+        }
+    }
 
     private record InstallationTokenResponse(
-            String token, @JsonProperty("expires_at") Instant expiresAt) {}
+            String token, @JsonProperty("expires_at") Instant expiresAt) {
+        @Override
+        public String toString() {
+            return "InstallationTokenResponse[token=***, expiresAt=" + expiresAt + "]";
+        }
+    }
 
     /**
      * One installation of this App. {@code targetType} is {@code Organization} or {@code User}; an enterprise

@@ -88,11 +88,11 @@ class GitHubExceptionClassifierTest {
         }
 
         @Test
-        @DisplayName("classifies 403 Forbidden (non-rate-limit) as AUTH_ERROR")
+        @DisplayName("classifies 403 Forbidden (non-rate-limit) as FORBIDDEN")
         void forbidden() {
             var exception = createWebClientResponseException(403, "Forbidden");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.AUTH_ERROR);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.FORBIDDEN);
         }
 
         @Test
@@ -331,8 +331,9 @@ class GitHubExceptionClassifierTest {
         @ParameterizedTest
         @CsvSource({
             "NOT_FOUND, NOT_FOUND",
-            "FORBIDDEN, AUTH_ERROR",
-            "UNAUTHORIZED, AUTH_ERROR",
+            "FORBIDDEN, FORBIDDEN",
+            "UNAUTHORIZED, FORBIDDEN",
+            "UNAUTHENTICATED, AUTH_ERROR",
             "RATE_LIMITED, RATE_LIMITED",
             "RESOURCE_LIMITS_EXCEEDED, CLIENT_ERROR",
             "SOMETHING_NEW, UNKNOWN"
@@ -386,7 +387,7 @@ class GitHubExceptionClassifierTest {
 
             ClassificationResult result = classifier.classifyGraphQlResponse(response);
             assertNotNull(result);
-            assertThat(result.category()).isEqualTo(Category.AUTH_ERROR);
+            assertThat(result.category()).isEqualTo(Category.FORBIDDEN);
         }
 
         @Test
@@ -404,9 +405,9 @@ class GitHubExceptionClassifierTest {
         }
 
         @Test
-        void unauthorizedError() {
+        void unauthenticatedError() {
             ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "UNAUTHORIZED"));
+            when(error.getExtensions()).thenReturn(Map.of("type", "UNAUTHENTICATED"));
             when(error.getMessage()).thenReturn("Bad credentials");
 
             ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
@@ -610,7 +611,7 @@ class GitHubExceptionClassifierTest {
         static Stream<Arguments> graphQlErrors() {
             return Stream.of(
                     Arguments.of("NOT_FOUND", Category.NOT_FOUND, "GraphQL NOT_FOUND"),
-                    Arguments.of("FORBIDDEN", Category.AUTH_ERROR, "GraphQL FORBIDDEN"),
+                    Arguments.of("FORBIDDEN", Category.FORBIDDEN, "GraphQL FORBIDDEN"),
                     // The sync coordinator reduces the page size on this prefix.
                     Arguments.of(
                             "RESOURCE_LIMITS_EXCEEDED",

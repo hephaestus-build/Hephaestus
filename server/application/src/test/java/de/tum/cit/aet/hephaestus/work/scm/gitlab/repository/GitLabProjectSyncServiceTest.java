@@ -201,9 +201,10 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         else verify(observations).restrictPublicAccess(TEST_PROVIDER_ID, 11L, Instant.EPOCH);
     }
 
+    /** GitLab answers 403 to every GraphQL request while the owner of the token is deactivated. */
     @ParameterizedTest
-    @ValueSource(ints = {403, 404, 429})
-    void shouldDistinguishRepositoryAccessLossFromRateLimits(int status) {
+    @ValueSource(ints = {401, 403, 404, 429})
+    void shouldNotReportAProjectAsLostWhenGitLabRefusesTheWholeRequest(int status) {
         var webClient = WebClient.builder()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.valueOf(status))
                         .body("unavailable")
@@ -214,10 +215,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                         .documentSource(name -> Mono.just("query { project(fullPath: \"course/project\") { id } }"))
                         .build());
         assertThatThrownBy(() -> service.fetchProject(1L, "course/project"))
-                .isInstanceOf(
-                        status == 429
-                                ? GraphQlTransportException.class
-                                : RepositoryNotFoundOnGitProviderException.class);
+                .isInstanceOf(GraphQlTransportException.class);
     }
 
     @ParameterizedTest

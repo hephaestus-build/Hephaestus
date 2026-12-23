@@ -5,8 +5,6 @@ public final class ConnectionMetricNames {
     public static final String CONNECTION_PROBLEMS = "integration.connection.problems";
     public static final String CREDENTIAL_ROTATION_FAILURES = "integration.credential.rotation.failures";
     public static final String INTEGRATION_INBOX_BACKLOG = "integration.inbox.backlog";
-    public static final String INTEGRATION_INBOX_BACKLOG_SAMPLER_FAILURES =
-            "integration.inbox.backlog.sampler.failures";
     public static final String INTEGRATION_INBOX_OLDEST_DUE_SECONDS = "integration.inbox.oldest.due.seconds";
     public static final String INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS =
             "integration.inbox.oldest.lock.wait.seconds";
@@ -15,6 +13,7 @@ public final class ConnectionMetricNames {
     public static final String INTEGRATION_INBOX_RETRY = "integration.inbox.retry";
     public static final String INTEGRATION_INBOX_DEAD_LETTERS = "integration.inbox.dead.letters";
     public static final String INBOX_RETENTION_FAILURES = "integration.inbox.retention.failures";
+    public static final String INTEGRATION_GAUGE_READ_TIMESTAMP = "integration.gauge.read.timestamp";
     public static final String INTEGRATION_EVENT_DROPPED = "integration.event.dropped";
     public static final String INTEGRATION_EVENT_LAG = "integration.event.lag";
     public static final String INTEGRATION_EVENT_PROCESS_DURATION = "integration.event.process.duration";

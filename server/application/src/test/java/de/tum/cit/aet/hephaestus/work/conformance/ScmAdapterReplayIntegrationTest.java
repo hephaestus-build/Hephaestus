@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -216,8 +217,8 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             Object truncated = sync.get();
             pages.verifyRequests("<start>");
             assertThat(stored())
-                    .as("Expected failure #6396: missing pageInfo permits a deletion")
-                    .isEmpty();
+                    .as("Expected failure #6396 on GitHub: missing pageInfo permits a deletion")
+                    .containsExactlyElementsOf(github ? List.of() : List.of(new Item(1, "Renamed", "OPEN")));
             observe("truncated", truncated);
 
             pages.serve("first", "last");
@@ -361,7 +362,8 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     context.getBean(GitLabMilestoneProcessor.class),
                     milestones,
                     gitLabProperties,
-                    context.getBean(GitLabProjectAdmission.class));
+                    context.getBean(GitLabProjectAdmission.class),
+                    context.getBean(GitLabOrganizationLinkService.class));
             return () -> service.syncMilestonesForRepository(scope, repository);
         }
 

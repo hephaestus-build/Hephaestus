@@ -131,6 +131,15 @@ public class GitLabLabelSyncService {
                     errorAborted = true;
                     break;
                 }
+                if (!responseHandler.isWholePageOf(
+                        Objects.requireNonNull(response), read.nativeId(), "project.labels")) {
+                    log.warn(
+                            "Stopped label sync: reason=pageNotWhole, scopeId={}, projectPath={}",
+                            scopeId,
+                            safeProjectPath);
+                    errorAborted = true;
+                    break;
+                }
 
                 @SuppressWarnings({"unchecked", "rawtypes"})
                 List<Map<String, Object>> nodes = (List) Objects.requireNonNull(response)

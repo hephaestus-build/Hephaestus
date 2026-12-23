@@ -254,11 +254,12 @@ public class GitLabProjectAdmission {
                 .isPresent();
     }
 
-    private static Set<Long> originalMonitors(ConnectionRead read, long nativeId) {
+    static Set<Long> originalMonitors(ConnectionRead read, long nativeId) {
         return read.originalMonitors().getOrDefault("id:" + nativeId, Set.of());
     }
 
-    private static boolean contains(String group, String path) {
+    /** Whether {@code path} lies below {@code group}. GitLab paths compare case-insensitively. */
+    static boolean contains(String group, String path) {
         String root = group.toLowerCase(Locale.ROOT);
         String candidate = path.toLowerCase(Locale.ROOT);
         return candidate.startsWith(root + "/");

@@ -43,13 +43,14 @@ For GitLab:
 1. Select **Create workspace**, then **GitLab**.
 2. Connect your account on the GitLab instance that your deployment uses.
 3. In **Access token**, enter a group access token with the **Owner** role and the **api** scope, then select **Validate token**.
-4. Choose a group.
+4. Choose a group. If it is not on the first page, search for its name or open the next page.
 5. Choose the projects to monitor: **All projects**, or **Selected projects** and then each project.
 6. Finish the creation wizard.
 
 Hephaestus uses the token to read the group and to register its webhook, which needs the **Owner** role.
 Before the token expires, Hephaestus rotates it, which needs the **api** or **self_rotate** scope.
-A rotation revokes the old token at once, so use the token only for Hephaestus.
+A rotation revokes the old token at once, so use the token only for this workspace.
+If another workspace already uses the token, Hephaestus refuses it.
 
 The workspace belongs to that GitLab account.
 With **All projects**, the workspace monitors every project of the group and its subgroups, including projects added later.
@@ -263,6 +264,9 @@ If you must change the account, withdraw the feedback that you no longer want fi
 
 Hephaestus checks the new token with GitHub or GitLab first.
 If the token is refused, or cannot reach your group or repositories, the page says why and the stored token stays.
+A GitLab token must read at least one private project that your workspace monitors, or all of them if none is private.
+If a project was deleted in GitLab and stands in the way, [stop monitoring it](#stop-monitoring-a-repository) first.
+The same happens if another workspace already uses the GitLab token.
 
 Your repositories and synced work stay.
 If the GitLab connection was disconnected, the button reads **Reconnect GitLab**.

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -9,14 +8,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProbl
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.ActiveConnectionRow;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -26,7 +24,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.dao.DataAccessResourceFailureException;
 
 class ConnectionProblemGaugeTest extends BaseUnitTest {
 
@@ -39,46 +36,17 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     private ActiveWorkspaceIds workspaces;
 
     @Test
-    @DisplayName("a failed read keeps the last count, and no count is known before the first read")
-    void shouldKeepTheLastCountWhenAReadFails() {
-        MeterRegistry meters = new SimpleMeterRegistry();
-        MutableClock clock = MutableClock.atFixedInstant();
-        new ConnectionProblemGauge(connections, workspaces, meters, clock);
+    @DisplayName("each connection of an active workspace counts, and one of a suspended workspace does not")
+    void shouldCountOnlyConnectionsOfActiveWorkspaces() {
         when(workspaces.activeWorkspaceIds()).thenReturn(List.of(1L, 2L));
-        when(connections.findActiveRows())
-                .thenThrow(new DataAccessResourceFailureException("synthetic"))
-                .thenReturn(List.of(refused(1L), refused(2L), refused(SUSPENDED)))
-                .thenThrow(new DataAccessResourceFailureException("synthetic"))
-                .thenReturn(List.of());
+        when(connections.findActiveRows()).thenReturn(List.of(refused(1L), refused(2L), refused(SUSPENDED)));
 
-        assertThat(refused(meters)).isNaN();
-        clock.advance(Duration.ofSeconds(11));
-        assertThat(refused(meters)).isEqualTo(2);
-        clock.advance(Duration.ofSeconds(11));
-        assertThat(refused(meters)).isEqualTo(2);
-        clock.advance(Duration.ofSeconds(11));
-        assertThat(refused(meters)).isZero();
-    }
-
-    @Test
-    @DisplayName("one failed read serves every series of a scrape")
-    void shouldReadOnceForEachScrapeWhenTheReadFails() {
-        MeterRegistry meters = new SimpleMeterRegistry();
-        new ConnectionProblemGauge(connections, workspaces, meters, MutableClock.atFixedInstant());
-        when(connections.findActiveRows()).thenThrow(new DataAccessResourceFailureException("synthetic"));
-
-        assertThat(meters.get(ConnectionMetricNames.CONNECTION_PROBLEMS).gauges())
-                .hasSizeGreaterThan(1)
-                .allSatisfy(series -> assertThat(series.value()).isNaN());
-
-        verify(connections).findActiveRows();
+        assertThat(gitlab(sampled(), "credential_refused")).isEqualTo(2);
     }
 
     @Test
     @DisplayName("a connection counts for each of its problems, also for a credential that cannot be read")
     void shouldCountAConnectionForEachOfItsProblems() {
-        MeterRegistry meters = new SimpleMeterRegistry();
-        new ConnectionProblemGauge(connections, workspaces, meters, MutableClock.atFixedInstant());
         when(workspaces.activeWorkspaceIds()).thenReturn(List.of(1L));
         when(connections.findActiveRows())
                 .thenReturn(List.of(gitlab(
@@ -87,6 +55,7 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
                         ConnectionProblemType.CREDENTIAL_REFUSED,
                         ConnectionProblemType.WEBHOOK_UNAVAILABLE)));
 
+        MeterRegistry meters = sampled();
         assertThat(gitlab(meters, "credential_unreadable")).isEqualTo(1);
         assertThat(gitlab(meters, "credential_refused")).isEqualTo(1);
         assertThat(gitlab(meters, "webhook_unavailable")).isEqualTo(1);
@@ -96,8 +65,8 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     @Test
     @DisplayName("each alert on the gauge selects a problem that the gauge has, because another name never fires")
     void shouldRegisterTheProblemThatEachAlertSelects() throws IOException {
-        MeterRegistry meters = new SimpleMeterRegistry();
-        new ConnectionProblemGauge(connections, workspaces, meters, MutableClock.atFixedInstant());
+        when(connections.findActiveRows()).thenReturn(List.of());
+        MeterRegistry meters = sampled();
         var selected = Pattern.compile("integration_connection_problems\\{[^}]*problem=\"([^\"]*)\"")
                 .matcher(Files.readString(Path.of("../../deploy/chart/hephaestus/files/hephaestus-alerts.yml")))
                 .results()
@@ -128,8 +97,12 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
                         .collect(Collectors.toMap(type -> type, type -> new ReportedProblem(Instant.EPOCH, 1L))));
     }
 
-    private static double refused(MeterRegistry meters) {
-        return gitlab(meters, "credential_refused");
+    private MeterRegistry sampled() {
+        MeterRegistry meters = new SimpleMeterRegistry();
+        var gauges = new StoredGauges(meters, Clock.systemUTC());
+        new ConnectionProblemGauge(connections, workspaces, gauges);
+        gauges.sample();
+        return meters;
     }
 
     private static double gitlab(MeterRegistry meters, String problem) {

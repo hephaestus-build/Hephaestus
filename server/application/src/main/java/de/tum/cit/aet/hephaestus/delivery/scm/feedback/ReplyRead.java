@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import org.jspecify.annotations.Nullable;
@@ -8,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 public final class ReplyRead {
     private final String marker;
     private boolean present;
+    private boolean foreign;
     private @Nullable String receipt;
 
     public ReplyRead(String marker) {
@@ -19,9 +21,12 @@ public final class ReplyRead {
         if (!body.stripTrailing().endsWith(marker)) return;
         if (own == null) throw new ReadFailure("unknown-author");
         if (own) receipt = id;
+        else foreign = true;
     }
 
+    /** What the pages held. */
     public Target target(String subject, @Nullable String thread) {
+        if (receipt == null && foreign) throw new ForeignAnswerException();
         return new Target(subject, thread, present, receipt);
     }
 }

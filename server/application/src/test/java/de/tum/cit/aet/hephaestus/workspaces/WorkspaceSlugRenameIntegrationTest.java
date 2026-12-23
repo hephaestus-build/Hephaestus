@@ -169,7 +169,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "history-alpha",
                 "Beta",
                 "beta-account",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITHUB,
                 "ghp_dummy_token_for_test",
                 null,

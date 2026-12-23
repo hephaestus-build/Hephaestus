@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupRespo
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.Collections;
@@ -61,6 +62,7 @@ public class GitLabGroupSyncService {
     private final GitLabProperties gitLabProperties;
     private final IdentityProviderLookup identityProviders;
     private final GitLabProjectAdmission admission;
+    private final GitLabOrganizationLinkService organizationLinkService;
 
     public GitLabGroupSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
@@ -69,7 +71,8 @@ public class GitLabGroupSyncService {
             GitLabProjectProcessor projectProcessor,
             GitLabProperties gitLabProperties,
             IdentityProviderLookup identityProviders,
-            GitLabProjectAdmission admission) {
+            GitLabProjectAdmission admission,
+            GitLabOrganizationLinkService organizationLinkService) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.groupProcessor = groupProcessor;
@@ -77,6 +80,7 @@ public class GitLabGroupSyncService {
         this.gitLabProperties = gitLabProperties;
         this.identityProviders = identityProviders;
         this.admission = admission;
+        this.organizationLinkService = organizationLinkService;
     }
 
     /**
@@ -129,7 +133,8 @@ public class GitLabGroupSyncService {
                     .orElseThrow(() -> new IllegalStateException(
                             "IdentityProvider not found for type=GITLAB, serverUrl=" + effectiveUrl));
             var read = admission.captureConnection(scopeId, providerId).orElse(null);
-            if (read == null) {
+            Long groupId = organizationLinkService.connectedGroupId(scopeId).orElse(null);
+            if (read == null || groupId == null) {
                 return GitLabSyncResult.aborted(GitLabSyncResult.Status.ABORTED_ERROR, List.of(), 0, 0);
             }
 
@@ -167,6 +172,11 @@ public class GitLabGroupSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
+                    hadApiFailure = true;
+                    break;
+                }
+                if (!GitLabGraphQlResponseHandler.isGroup(Objects.requireNonNull(response), groupId)) {
+                    log.warn("Stopped project listing: reason=notTheConnectedGroup, groupPath={}", safeGroupPath);
                     hadApiFailure = true;
                     break;
                 }
@@ -325,6 +335,7 @@ public class GitLabGroupSyncService {
                 directProjectsListed = reconcileDirectProjects(
                         scopeId,
                         groupFullPath,
+                        groupId,
                         topLevelOrganization,
                         effectiveUrl,
                         read,
@@ -402,6 +413,7 @@ public class GitLabGroupSyncService {
     private boolean reconcileDirectProjects(
             Long scopeId,
             String groupFullPath,
+            long groupId,
             Long topLevelOrganization,
             String serverUrl,
             GitLabProjectAdmission.ConnectionRead read,
@@ -444,6 +456,10 @@ public class GitLabGroupSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
+                    break;
+                }
+                if (!GitLabGraphQlResponseHandler.isGroup(Objects.requireNonNull(response), groupId)) {
+                    log.warn("Stopped reconciliation: reason=notTheConnectedGroup, groupPath={}", safeGroupPath);
                     break;
                 }
 

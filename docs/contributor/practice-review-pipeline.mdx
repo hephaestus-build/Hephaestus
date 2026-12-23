@@ -199,6 +199,13 @@ The review ends `CANCELLED` with that reason, and its job ends with the same can
 Moved sources alone end nothing: the run captures the sources again.
 A started review, a person's requested review, a trial, a scheduled or backfill review, and a review in an inactive workspace are never ended here.
 
+Next, the claim asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
+The run then waits for one hour, spends no retry and gives its sandbox back, and the next claim asks again.
+If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
+A run that composes waits in the same way, and its composition leaves both private destinations open.
+After 7 days the review no longer waits, and its attempts bound it.
+An item event that finds the tool in this state decides nothing: its occasion stays open, and the ledger offers it again.
+
 A job ends with the job reason of the stop that its review recorded.
 That holds at claim, in the cancellation listener, and for a review that ended before its claim.
 A person's cancellation is `CANCELLED_BY_REQUESTER`. `REPLACED`, `SOURCES_MOVED` and `STALE_ROLLOUT_REVISION` keep their own names. Any other stop is `REVIEW_ENDED`.

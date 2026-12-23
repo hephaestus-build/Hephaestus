@@ -191,7 +191,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         ConnectionConfig config = isGitHub ? new GitHubPatConfig(null) : new GitLabConfig(origin, author, null);
         var connection = new Connection(workspace.getId(), kind, config);
 
-        connection.setCredentials(new BearerToken("test-review-command", null), credentials);
+        connection.setCredentials(new BearerToken("test-review-command-" + workspace.getId(), null), credentials);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
 

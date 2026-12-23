@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -54,6 +55,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectKeyDeriver;
@@ -124,7 +126,6 @@ import de.tum.cit.aet.hephaestus.work.sync.api.ConnectionHealth;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobProgressDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -436,7 +437,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         startClaimers();
-        doReturn(GROUP_ID).when(tokenValidationService).resolveAccountId(anyString(), any(), anyString());
+        doAnswer(call -> new SelectedRepositoryVerifier.Account(GROUP_ID, call.getArgument(2)))
+                .when(tokenValidationService)
+                .account(anyString(), any(), anyString());
 
         // The lifecycle sync after initialization runs the scope sync with discovery and issue types only.
         doAnswer(invocation -> scopeSyncWithoutRepositoryServices()
@@ -455,7 +458,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         doAnswer(invocation -> projectSyncService.fetchProject(
                         invocation.<Long>getArgument(0), invocation.<String>getArgument(3)))
                 .when(projectSyncService)
-                .fetchProject(anyLong(), eq("glpat-test"), eq(SERVER_URL), anyString());
+                .fetchProject(anyLong(), startsWith("glpat-test"), eq(SERVER_URL), anyString());
         doReturn(reportedUsers()).when(gitLabUserService).fetchCanonicalUsers(anyLong(), anyCollection());
         when(gitLabTokenRotationClient.probe(any())).thenReturn(new GitLabTokenRotationClient.TokenInfo(1L, 93L, null));
         when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
@@ -1006,12 +1009,41 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         ObjectNode transfer = (ObjectNode) projectCreate(moved, project.getNativeId());
         transfer.put("event_name", "project_transfer");
 
+        groupIsNowAt(connected, GROUP);
         deliver(connected, transfer, "moved-out-of-the-last-workspace");
 
         awaitAcknowledged();
         assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNativeId(connected.getId(), project.getNativeId()))
                 .isEmpty();
         assertThat(repositoryRepository.findById(project.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldKeepAProjectAndItsWorkWhenItsGroupHasAnotherPathNow() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        Repository project = discoveredRepository();
+        String renamed = "renamed-group/demo-repository";
+        doReturn(Optional.of(reported(project.getNativeId(), renamed)))
+                .when(projectSyncService)
+                .fetchProjectById(connected.getId(), project.getNativeId());
+        groupIsNowAt(connected, "renamed-group");
+        ObjectNode update = (ObjectNode) projectCreate(renamed, project.getNativeId());
+        update.put("event_name", "project_update");
+
+        deliver(connected, update, "group-renamed");
+
+        awaitAcknowledged();
+        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNativeId(connected.getId(), project.getNativeId()))
+                .hasSize(1);
+        assertThat(repositoryRepository.findById(project.getId())).isPresent();
+    }
+
+    private void groupIsNowAt(Workspace connected, String path) {
+        doReturn(Optional.of(new GitLabDescendantGroupResponse(
+                        "gid://gitlab/Group/" + GROUP_ID, path, path, null, null, null, null)))
+                .when(teamSyncService)
+                .fetchGroup(connected.getId(), GROUP_ID);
     }
 
     private void assertMoveOutStopsOnlyThisWorkspacesMonitor(boolean destinationFirst) throws Exception {
@@ -1041,6 +1073,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         ObjectNode transfer = (ObjectNode) projectCreate(moved, projectId);
         transfer.put("event_name", "project_transfer");
 
+        groupIsNowAt(connected, GROUP);
         deliver(connected, transfer, "moved-out");
 
         awaitAcknowledged();
@@ -1405,7 +1438,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         "selected-at-creation",
                         "Selected at creation",
                         GROUP,
-                        AccountType.ORG,
+                        null,
                         IntegrationKind.GITLAB,
                         "glpat-test",
                         SERVER_URL,
@@ -1453,7 +1486,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                             slug,
                             slug,
                             GROUP,
-                            AccountType.ORG,
+                            null,
                             IntegrationKind.GITLAB,
                             "glpat-test",
                             SERVER_URL,
@@ -2445,9 +2478,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 saved.getId(),
                 new GitLabConfig(SERVER_URL, GROUP_ID, null),
                 GROUP,
-                "glpat-test",
+                tokenOf(saved),
                 "event-routing-" + saved.getId());
         return saved;
+    }
+
+    private static String tokenOf(Workspace workspace) {
+        return "glpat-test-" + workspace.getId();
     }
 
     /** Disconnects {@code target} and connects the same group again, with the same token and the same connection. */
@@ -2457,7 +2494,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 connectionLifecycle, connectionRepository.findById(connectionId).orElseThrow());
         transactionTemplate.executeWithoutResult(status -> {
             Connection ended = connectionRepository.findById(connectionId).orElseThrow();
-            ended.setCredentials(new BearerToken("glpat-test", null), credentialConverter);
+            ended.setCredentials(new BearerToken(tokenOf(target), null), credentialConverter);
             ConnectionFixtures.connect(connectionLifecycle, ended);
         });
     }
@@ -2468,7 +2505,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 workspaceRepository, connectionRepository, WorkspaceTestFixtures.gitLabPatWorkspace(GROUP), SERVER_URL);
         workspace = saved;
         ConnectionFixtures.storeToken(
-                tokenReplacement, connectionRepository, saved.getId(), IntegrationKind.GITLAB, "glpat-test");
+                tokenReplacement, connectionRepository, saved.getId(), IntegrationKind.GITLAB, tokenOf(saved));
         connectionSettings.update(
                 saved.getId(), IntegrationKind.GITLAB, config -> ((GitLabConfig) config).withGitlabGroupId(GROUP_ID));
         return saved;

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.MutationGuardInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
@@ -183,8 +184,8 @@ public class GitHubGraphQlConfig {
                 .filter(throttle.capture(GitHubGraphQlClientProvider.EXCHANGE_ATTRIBUTE))
                 .filter(exchangeCapture())
                 .filter(rateLimitLoggingFilter())
-                .filter(retryFilter())
-                .filter(transportErrorRetryFilter())
+                .filter(MutationGuardInterceptor.readsOnly(retryFilter()))
+                .filter(MutationGuardInterceptor.readsOnly(transportErrorRetryFilter()))
                 .build();
     }
 

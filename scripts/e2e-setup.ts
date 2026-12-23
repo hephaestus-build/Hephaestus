@@ -26,7 +26,6 @@ interface Config {
 	pricing: E2ePricing;
 	workspaceSlug: string;
 	accountLogin?: string;
-	accountType: string;
 	username: string;
 	repository?: string;
 	pullRequestId?: number;
@@ -68,7 +67,6 @@ function parseArgs(args: string[]): Map<string, string> {
 		"--llm-output-usd",
 		"--workspace-slug",
 		"--account-login",
-		"--account-type",
 		"--username",
 		"--repo",
 		"--pr-id",
@@ -170,7 +168,6 @@ export function loadConfig(env: Record<string, string | undefined>, args: string
 		pricing,
 		workspaceSlug: get("--workspace-slug", "E2E_WS_SLUG", "e2e"),
 		accountLogin: get("--account-login", "E2E_ACCOUNT_LOGIN") || undefined,
-		accountType: get("--account-type", "E2E_ACCOUNT_TYPE", "ORG"),
 		username: get("--username", "E2E_USERNAME", "e2e"),
 		repository,
 		pullRequestId: pullRequest ? Number(pullRequest) : undefined,
@@ -372,7 +369,6 @@ async function ensureWorkspace(
 			workspaceSlug: config.workspaceSlug,
 			displayName: "E2E Practice Detection",
 			accountLogin,
-			accountType: config.accountType,
 			kind: config.provider.toUpperCase(),
 			accessToken: config.pat,
 			serverUrl: scmOrigin,

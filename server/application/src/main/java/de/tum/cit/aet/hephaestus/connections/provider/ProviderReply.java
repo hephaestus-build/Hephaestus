@@ -33,8 +33,11 @@ public sealed interface ProviderReply {
     /** The provider limits further reads with this credential until {@code until}. */
     record Throttled(Instant until) implements ProviderReply {}
 
-    /** The provider refuses the credential itself. */
+    /** The provider refuses the credential itself. This says nothing about the resource that the call names. */
     record AuthLost() implements ProviderReply {}
+
+    /** The provider accepts the credential and refuses this one read. This says nothing about the credential. */
+    record Forbidden() implements ProviderReply {}
 
     /** Any other failure. {@code reason} names its kind only, never provider text. */
     record Failed(FailureKind kind, String reason) implements ProviderReply {
@@ -242,7 +245,8 @@ public sealed interface ProviderReply {
             Instant until = deadlines.stream().max(Instant::compareTo).orElse(now.plus(UNNAMED_WAIT));
             return new Throttled(until.isAfter(now) ? until : now.plus(UNNAMED_WAIT));
         }
-        if (status == 401 || status == 403) return new AuthLost();
+        if (status == 401) return new AuthLost();
+        if (status == 403) return new Forbidden();
         if (status == 404) return new NotFound();
         if (status / 100 != 2) {
             return new Failed(
@@ -258,7 +262,9 @@ public sealed interface ProviderReply {
             String type = error.type() == null ? "" : error.type();
             return switch (type) {
                 case "NOT_FOUND" -> new NotFound();
-                case "UNAUTHENTICATED", "UNAUTHORIZED", "FORBIDDEN" -> new AuthLost();
+                case "UNAUTHENTICATED" -> new AuthLost();
+                // GitLab says UNAUTHORIZED to a good token that may not read one resource.
+                case "UNAUTHORIZED", "FORBIDDEN" -> new Forbidden();
                 case "MAX_NODE_LIMIT_EXCEEDED", "RESOURCE_LIMITS_EXCEEDED", "MAX_COMPLEXITY_EXCEEDED" ->
                     new Failed(FailureKind.RESOURCE_LIMIT, "GraphQL resource limit: " + type);
                 case "INTERNAL_ERROR", "SERVICE_UNAVAILABLE" -> new Failed(FailureKind.SERVER, "GraphQL " + type);

@@ -183,7 +183,7 @@ class WorkspaceProvisioningServiceTest {
 
     private void gitHubConfirms() {
         when(gitHub.kind()).thenReturn(IntegrationKind.GITHUB);
-        when(gitHub.confirm(new FirstSource.Request("aet-org", null, "pat-token", null)))
+        when(gitHub.confirm(new FirstSource.Request("aet-org", null, null, "pat-token", null)))
                 .thenReturn(AET_ORG);
     }
 
@@ -556,7 +556,7 @@ class WorkspaceProvisioningServiceTest {
     private WorkspaceProvisioningService serviceWith(ScmServerEndpointPolicy endpoints, String origin, String group) {
         var gitLab = mock(FirstSource.class);
         when(gitLab.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(gitLab.confirm(new FirstSource.Request(group, origin, "token", null)))
+        when(gitLab.confirm(new FirstSource.Request(group, null, origin, "token", null)))
                 .thenAnswer(invocation -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isFalse();

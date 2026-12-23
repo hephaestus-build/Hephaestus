@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
@@ -97,6 +98,7 @@ final class GitHubProductFeedbackApi {
 
     private static RuntimeException providerFailure(RuntimeException failure, String withoutAnswer) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ProviderReply.ThrottleException limit) return limited(limit.until(), failure);
             if (cause instanceof WebClientResponseException response) {
                 return httpFailure(response.getStatusCode().value(), response.getHeaders(), failure);
             }
@@ -153,12 +155,16 @@ final class GitHubProductFeedbackApi {
         }
     }
 
+    private static Unknown limited(Instant until, @Nullable Throwable cause) {
+        return new Unknown("GitHub rate limit reached. Retry at " + until + ".", cause);
+    }
+
     private static RuntimeException httpFailure(int status, HttpHeaders headers, @Nullable Throwable cause) {
         if (status == 429
                 || (status == 403
                         && (headers.containsHeader(HttpHeaders.RETRY_AFTER)
                                 || "0".equals(headers.getFirst("x-ratelimit-remaining"))))) {
-            return new Unknown("GitHub rate limit reached. Retry at " + retryAt(headers) + ".", cause);
+            return limited(retryAt(headers), cause);
         }
         if (status >= 400 && status < 500) {
             var refused = new Refused("GitHub refused the request (HTTP " + status + ").");

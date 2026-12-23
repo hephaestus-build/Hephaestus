@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLogWrite
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
@@ -31,14 +32,17 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenEndedEvent;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -90,6 +94,9 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     @Mock
     private ConnectionProblemRecorder recorder;
 
+    @Mock
+    private ActiveWorkspaceIds workspaces;
+
     @BeforeEach
     void setUp() {
         lenient().when(connection.getId()).thenReturn(7L);
@@ -112,6 +119,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
                 credentials,
                 tokens,
                 recorder,
+                workspaces,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -121,9 +129,9 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         "app_uninstalled, APP_UNINSTALLED, slack-app_uninstalled-Ev1",
         "tokens_revoked, TOKENS_REVOKED, slack-tokens_revoked-Ev1"
     })
-    void shouldEndTheConnectionAndTellTheAdminsForEitherNoticeWhenSlackRefusesTheToken(
+    void shouldEndTheConnectionAndTellTheAdminsForEitherNoticeWhenSlackSaysThatTheTokenEnded(
             String slackEvent, String eventType, String correlationId) {
-        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ENDED);
         when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED), any()))
                 .thenReturn(true);
 
@@ -143,7 +151,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
 
     @Test
     void shouldCountTheDateFromTheReceiptOfTheNotice() {
-        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ENDED);
         var service = service();
         var received = NOW.minus(Duration.ofDays(9));
 
@@ -164,9 +172,85 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
                         eq(received.plus(SlackBotTokenRevocationService.KEEP_DATA)));
     }
 
+    /** The answer proves no removal, so no data gets an erasure date. The warning keeps the data unused until an answer. */
+    @Test
+    void shouldEndNothingAndWarnTheAdminsWhenSlackRefusesTheTokenAfterANoticeWithoutSayingThatItEnded() {
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.REFUSED);
+
+        uninstall(service(), "app_uninstalled", "EvRefused");
+
+        verify(recorder).observeCredential(IntegrationKind.SLACK, WORKSPACE, TOKEN.token(), true);
+        verify(connectionChangeLogWriter).recordSystemEvent(eq(connection), eq("REMOVAL_NOT_CONFIRMED"), anyString());
+        verifyNoMoreInteractions(recorder);
+        verify(connectionLifecycle, never()).uninstallFromProvider(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAskAgainAboutARefusedTokenUntilSlackSaysThatItEnded() {
+        refusedConnection();
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.REFUSED).thenReturn(SlackTokenAnswer.ENDED);
+        when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED), any()))
+                .thenReturn(true);
+        var service = service();
+
+        service.checkRefusedTokens();
+        assertNothingEnded();
+
+        service.checkRefusedTokens();
+        verify(connectionLifecycle)
+                .uninstallFromProvider(
+                        eq(connection), any(), eq(CHECKED), eq(NOW.plus(SlackBotTokenRevocationService.KEEP_DATA)));
+        verify(recorder).reportEnded(7L, WORKSPACE);
+    }
+
+    @Test
+    void shouldTakeTheWarningBackWhenSlackAcceptsARefusedTokenAgain() {
+        refusedConnection();
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ACCEPTED);
+
+        service().checkRefusedTokens();
+
+        verify(recorder).observeCredential(IntegrationKind.SLACK, WORKSPACE, TOKEN.token(), false);
+        verify(connectionLifecycle, never()).uninstallFromProvider(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldNotAskAboutATokenThatNobodyRefused() {
+        refusedConnection();
+        when(connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED)).thenReturn(false);
+
+        service().checkRefusedTokens();
+
+        verifyNoInteractions(tokens);
+    }
+
+    @Test
+    void shouldNotAskWhileTheWorkspaceIsSuspended() {
+        refusedConnection();
+        when(workspaces.isActive(WORKSPACE)).thenReturn(false);
+
+        service().checkRefusedTokens();
+
+        verifyNoInteractions(tokens);
+    }
+
+    @Test
+    void shouldAskAboutTheOtherWorkspacesWhenOneCheckFails() {
+        refusedConnection();
+        when(connectionService.findWorkspaceIdsWithConnection(IntegrationKind.SLACK, ConnectionState.ACTIVE))
+                .thenReturn(List.of(WORKSPACE + 1, WORKSPACE));
+        when(connectionService.findActive(WORKSPACE + 1, IntegrationKind.SLACK))
+                .thenThrow(new IllegalStateException("unreadable"));
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ACCEPTED);
+
+        service().checkRefusedTokens();
+
+        verify(recorder).observeCredential(IntegrationKind.SLACK, WORKSPACE, TOKEN.token(), false);
+    }
+
     @Test
     void shouldEndNothingAndRecordTheNoticeWhenSlackStillAcceptsTheToken() {
-        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(false);
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ACCEPTED);
 
         uninstall(service(), "app_uninstalled", "EvOld");
 
@@ -176,7 +260,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
 
     @Test
     void shouldAskAgainWhenSlackStillAcceptsTheTokenJustAfterTheNotice() {
-        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(false);
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ACCEPTED);
         var service = service();
 
         assertThatThrownBy(() -> inbox().dispatch(
@@ -190,7 +274,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
 
     @Test
     void shouldEndNothingAndFailTheNoticeWhenSlackCannotAnswer() {
-        when(tokens.isRevoked(TEAM, TOKEN)).thenThrow(new IllegalStateException("no answer"));
+        when(tokens.check(TEAM, TOKEN)).thenThrow(new IllegalStateException("no answer"));
         var service = service();
 
         assertThatThrownBy(() -> uninstall(service, "app_uninstalled", "EvOutage"))
@@ -214,7 +298,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReportNothingWhenTheOtherNoticeAlreadyEndedTheConnection() {
-        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ENDED);
         when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED), any()))
                 .thenReturn(false);
 
@@ -260,7 +344,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
         when(connection.getProviderAccountId()).thenReturn(TEAM);
         when(connection.getCredentialsGeneration()).thenReturn(3L);
-        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ENDED);
         when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED), any()))
                 .thenReturn(true);
 
@@ -281,10 +365,10 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     /** Also after the hold ended: the stored token stays the one that the restore brought back. */
     @ParameterizedTest
     @ValueSource(longs = {-1, 0})
-    void shouldNotCheckAnEndedTokenFromBeforeARestore(long connectedAfterTheHold) {
+    void shouldEndNothingForAnEndedTokenFromBeforeARestore(long connectedAfterTheHold) {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
-        // Not called while the restore is compared first. Without it, the missing team would end the check.
-        lenient().when(connection.getProviderAccountId()).thenReturn(TEAM);
+        when(connection.getProviderAccountId()).thenReturn(TEAM);
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ENDED);
         when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
         when(connection.getActivatedAt())
                 .thenReturn(NOW.plusSeconds(connectedAfterTheHold))
@@ -293,7 +377,6 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         service().onEndedToken(new SlackTokenEndedEvent(WORKSPACE, TOKEN));
         service().onEndedToken(new SlackTokenEndedEvent(WORKSPACE, TOKEN));
 
-        verifyNoInteractions(tokens);
         assertNothingEnded();
     }
 
@@ -303,7 +386,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         when(connection.getProviderAccountId()).thenReturn(TEAM);
         when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
         when(connection.getActivatedAt()).thenReturn(NOW.plusSeconds(1));
-        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ENDED);
         when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED), any()))
                 .thenReturn(true);
 
@@ -316,7 +399,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     void shouldKeepTheConnectionAndTakeTheWarningBackWhenSlackAcceptsTheTokenThatACallCalledEnded() {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
         when(connection.getProviderAccountId()).thenReturn(TEAM);
-        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(false);
+        when(tokens.check(TEAM, TOKEN)).thenReturn(SlackTokenAnswer.ACCEPTED);
 
         service().onEndedToken(new SlackTokenEndedEvent(WORKSPACE, TOKEN));
 
@@ -331,13 +414,13 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         when(connectionService.findActive(anyLong(), eq(IntegrationKind.SLACK))).thenReturn(Optional.of(connection));
         when(connection.getProviderAccountId()).thenReturn(TEAM);
         var service = service();
-        when(tokens.isRevoked(TEAM, TOKEN))
+        when(tokens.check(TEAM, TOKEN))
                 .thenAnswer(_ -> {
                     service.onEndedToken(new SlackTokenEndedEvent(WORKSPACE, TOKEN));
                     service.onEndedToken(new SlackTokenEndedEvent(WORKSPACE + 1, TOKEN));
                     throw new IllegalStateException("no answer");
                 })
-                .thenReturn(false);
+                .thenReturn(SlackTokenAnswer.ACCEPTED);
 
         service.onEndedToken(new SlackTokenEndedEvent(WORKSPACE, TOKEN));
         verify(connectionService).findActive(WORKSPACE, IntegrationKind.SLACK);
@@ -359,6 +442,20 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
 
         verifyNoInteractions(tokens);
         assertNothingEnded();
+    }
+
+    private void refusedConnection() {
+        lenient()
+                .when(connectionService.findWorkspaceIdsWithConnection(IntegrationKind.SLACK, ConnectionState.ACTIVE))
+                .thenReturn(List.of(WORKSPACE));
+        lenient()
+                .when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK))
+                .thenReturn(Optional.of(connection));
+        lenient().when(connection.getProviderAccountId()).thenReturn(TEAM);
+        lenient()
+                .when(connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED))
+                .thenReturn(true);
+        lenient().when(workspaces.isActive(anyLong())).thenReturn(true);
     }
 
     private static ProviderEventDispatch inbox() {

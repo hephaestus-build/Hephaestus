@@ -262,7 +262,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .orShould()
                 .callMethod(HttpGraphQlClient.class, "create", WebClient.class)
                 .because(
-                        "the sole GraphQL client factory recognizes a mutation and asks the write guard before each attempt")
+                        "the sole GraphQL client factory recognizes a mutation and asks the write guard before it leaves")
                 .check(classes);
 
         noClasses()
@@ -304,7 +304,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .callMethod(MutationGuardInterceptor.class, "httpAttemptFilter")
                 .andShould()
                 .callMethod(HttpGraphQlClient.Builder.class, "interceptor", GraphQlClientInterceptor[].class)
-                .because("the sole client factory must install both mutation tagging and per-attempt enforcement")
+                .because("the sole client factory must install both mutation tagging and its enforcement")
                 .check(classes);
 
         classes()

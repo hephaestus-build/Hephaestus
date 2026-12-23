@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -15,11 +16,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRows;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -210,6 +214,34 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(tokenAudits(workspace)).isEmpty();
     }
 
+    /** GitHub answers after the request was admitted, so the role is asked again with the write, behind a role change. */
+    @Test
+    @WithMentorUser
+    void shouldKeepTheStoredTokenWhenTheAdminLosesTheRoleDuringTheRequest() throws Exception {
+        Workspace workspace = patWorkspace("pat-token-demoted", "ghp_original_token");
+        User admin = persistUser("mentor");
+        ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
+        long connectionId = scmConnection(workspace).getId();
+        var request = tokenRequest(workspace, connectionId, "ghp_replacement_token");
+        HeldTransaction demotion = HeldTransaction.holdIn(
+                transactions, jdbc, () -> MembershipRows.demote(jdbc, workspace.getId(), accountId(admin)));
+
+        var response = CompletableFuture.supplyAsync(request::exchange);
+        demotion.commitAfter(response);
+
+        response.get(20, TimeUnit.SECONDS)
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("You can no longer manage this workspace, so Hephaestus changed nothing.");
+        assertThat(credentialReader.credentialsOf(scmConnection(workspace)))
+                .contains(new BearerToken("ghp_original_token", null));
+        assertThat(tokenAudits(workspace)).isEmpty();
+        assertThat(ConnectionAuditRows.of(jdbc, workspace.getId(), connectionId, "CREDENTIAL_REPLACED"))
+                .isEmpty();
+    }
+
     /** An admin of one workspace cannot reach another workspace's token through its slug. */
     @Test
     @WithMentorUser
@@ -262,7 +294,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
         User owner = persistUser(slug + "-owner");
         Workspace workspace = createPatWorkspace(
                 new CreateWorkspaceRequestDTO(
-                        slug, slug, slug + "-org", AccountType.ORG, IntegrationKind.GITHUB, token, null, null, null),
+                        slug, slug, slug + "-org", null, IntegrationKind.GITHUB, token, null, null, null),
                 owner);
         ensureAdminMembership(workspace);
         return workspace;
@@ -273,16 +305,19 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private WebTestClient.ResponseSpec replaceToken(Workspace workspace, Connection connection, String token) {
+        return tokenRequest(workspace, connection.getId(), token).exchange();
+    }
+
+    private WebTestClient.RequestHeadersSpec<?> tokenRequest(Workspace workspace, long connectionId, String token) {
         return webTestClient
                 .put()
                 .uri(
                         "/workspaces/{workspaceSlug}/connections/{connectionId}/token",
                         workspace.getWorkspaceSlug(),
-                        connection.getId())
+                        connectionId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("token", token))
-                .exchange();
+                .bodyValue(Map.of("token", token));
     }
 
     private Connection scmConnection(Workspace workspace) {

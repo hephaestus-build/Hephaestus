@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
@@ -71,6 +72,9 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     private WorkspaceLocks workspaces;
 
     @Mock
+    private WorkspaceAdmins admins;
+
+    @Mock
     private ConfigAuditPort configAudit;
 
     @Mock
@@ -89,6 +93,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
                 replaceToken,
                 List.of(providerCheck),
                 workspaces,
+                admins,
                 configAudit,
                 Clock.fixed(Instant.parse("2026-09-05T08:00:00Z"), ZoneOffset.UTC),
                 transactionManager);
@@ -111,7 +116,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     }
 
     private void verifyNothingStored() {
-        verify(replaceToken, never()).replace(anyLong(), any(), any(), any(), any());
+        verify(replaceToken, never()).replace(anyLong(), any(), any(), any());
         verifyNoInteractions(configAudit);
     }
 
@@ -153,8 +158,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     void shouldRefuseTheReplacementWhenTheConnectionChangedDuringTheCheck() {
         var fence = connected().fencingToken();
         when(workspaces.holdActive(7L)).thenReturn(true);
-        when(replaceToken.replace(
-                        eq(7L), eq(IntegrationKind.GITHUB), eq(NEW_TOKEN), eq(fence), argThat(ENTERED_BY_THE_ADMIN)))
+        when(replaceToken.replace(eq(7L), eq(NEW_TOKEN), eq(fence), argThat(ENTERED_BY_THE_ADMIN)))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
@@ -224,8 +228,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         var connection = connected();
         var fence = connection.fencingToken();
         when(workspaces.holdActive(7L)).thenReturn(true);
-        when(replaceToken.replace(
-                        eq(7L), eq(IntegrationKind.GITHUB), eq(NEW_TOKEN), eq(fence), argThat(ENTERED_BY_THE_ADMIN)))
+        when(replaceToken.replace(eq(7L), eq(NEW_TOKEN), eq(fence), argThat(ENTERED_BY_THE_ADMIN)))
                 .thenReturn(Optional.of(new BearerTokenReplacement(connection, true)));
 
         tokens.replace(7L, 11L, "ghp-new", 42L);
@@ -237,12 +240,14 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         assertThat(audited.getValue().after())
                 .isEqualTo(new TokenSnapshot(11L, true, "GITHUB", Instant.parse("2026-09-05T08:00:00Z")));
         // No transaction is open while the provider answers, and the audit commits with the token.
-        InOrder order = inOrder(transactionManager, providerCheck, workspaces, replaceToken, configAudit);
+        InOrder order = inOrder(transactionManager, providerCheck, workspaces, admins, replaceToken, configAudit);
         order.verify(transactionManager).commit(any());
         order.verify(providerCheck).requireAccess(GITHUB, "https://github.com", null, "ghp-new");
         order.verify(transactionManager).getTransaction(any());
         order.verify(workspaces).holdActive(7L);
-        order.verify(replaceToken).replace(anyLong(), any(), any(), any(), any());
+        // The role is asked under the workspace row, which each role change locks first.
+        order.verify(admins).require(7L, 42L);
+        order.verify(replaceToken).replace(anyLong(), any(), any(), any());
         order.verify(configAudit).record(any());
         order.verify(transactionManager).commit(any());
     }

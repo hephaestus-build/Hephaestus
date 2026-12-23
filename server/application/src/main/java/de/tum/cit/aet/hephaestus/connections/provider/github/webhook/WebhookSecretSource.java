@@ -24,5 +24,11 @@ public interface WebhookSecretSource {
     }
 
     /** Best-effort identification of the request before signature verification: its headers. */
-    record SecretLookup(Map<String, String> headers) {}
+    record SecretLookup(Map<String, String> headers) {
+        /** Only the names of the headers: a provider can send its secret in one. */
+        @Override
+        public String toString() {
+            return "SecretLookup[headers=" + headers.keySet() + "]";
+        }
+    }
 }

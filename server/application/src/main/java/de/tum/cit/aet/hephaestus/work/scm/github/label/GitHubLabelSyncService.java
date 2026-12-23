@@ -166,7 +166,7 @@ public class GitHubLabelSyncService {
                             safeNameWithOwner,
                             scopeId,
                             classification.message());
-                case AUTH_ERROR -> {
+                case AUTH_ERROR, FORBIDDEN -> {
                     log.error(
                             "Authentication error during label sync: repoName={}, scopeId={}, message={}",
                             safeNameWithOwner,

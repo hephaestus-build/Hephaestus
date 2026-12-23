@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -64,6 +65,14 @@ public class ConnectionQuery
     }
 
     @Override
+    public Optional<Instant> findErasureDate(long workspaceId, long connectionId) {
+        return connections.findSummaryRows(workspaceId).stream()
+                .filter(row -> row.id() == connectionId)
+                .findFirst()
+                .flatMap(row -> Optional.ofNullable(row.eraseAfter()));
+    }
+
+    @Override
     public Optional<Source> findForSync(long workspaceId, long connectionId) {
         return connections.findSyncSource(workspaceId, connectionId);
     }
@@ -100,13 +109,6 @@ public class ConnectionQuery
     public Optional<ConnectionSnapshot> findActive(long workspaceId, IntegrationKind kind) {
         return connections.findViewsInState(workspaceId, kind, ConnectionState.ACTIVE, Limit.of(1)).stream()
                 .findFirst();
-    }
-
-    @Override
-    public boolean hasConnectionInState(long workspaceId, IntegrationKind kind, ConnectionState state) {
-        return !connections
-                .findViewsInState(workspaceId, kind, state, Limit.of(1))
-                .isEmpty();
     }
 
     @Override

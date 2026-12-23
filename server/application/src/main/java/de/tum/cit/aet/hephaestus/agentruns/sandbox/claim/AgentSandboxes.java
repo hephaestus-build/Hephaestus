@@ -112,8 +112,8 @@ public class AgentSandboxes {
         /** A server of the previous release made the sandbox ready without binding its address. */
         UNBOUND,
         /**
-         * Its claim put the run back on a hold, such as a full model pool. The run is not due, so the sandbox would only
-         * keep a slot that the dispatch needs, until the reaper's next pass.
+         * Its claim put the run back on a hold, such as a full model pool, or for longer than a sandbox may stay idle.
+         * The run is not due, so the sandbox would only keep a slot that the dispatch needs.
          */
         RUN_HELD,
         /**

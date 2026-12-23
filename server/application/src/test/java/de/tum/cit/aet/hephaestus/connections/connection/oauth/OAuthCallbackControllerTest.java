@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.StateBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -207,8 +209,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
                 htmlRequest(),
                 servletResponse);
         assertThat(response.getHeaders().getLocation())
-                .hasToString(
-                        "/integrations?status=error&reason=access_denied&description=You+cancelled+the+connection.+Start+it+again+to+connect.&kind=SLACK&workspaceSlug=team");
+                .hasToString("/integrations?status=error&reason=access_denied&kind=SLACK&workspaceSlug=team");
         verify(callbackService, never()).findAttemptConnection(any());
     }
 
@@ -218,9 +219,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         var response = controller.handleCallback(
                 "slack", "expired", "access_denied", Map.of(), htmlRequest(), servletResponse);
         assertThat(response.getHeaders().getLocation())
-                .hasToString(
-                        PROPS.resolvedFailureRedirect()
-                                + "&reason=access_denied&description=You+cancelled+the+connection.+Start+it+again+to+connect.&kind=SLACK");
+                .hasToString(PROPS.resolvedFailureRedirect() + "&reason=access_denied&kind=SLACK");
         verify(callbackService, never()).findAttemptConnection(any());
     }
 
@@ -229,9 +228,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         var response = controller.handleCallback(
                 "github", "expired", "access_denied", Map.of(), htmlRequest(), servletResponse);
         assertThat(response.getHeaders().getLocation())
-                .hasToString(PROPS.resolvedFailureRedirect()
-                        + "&reason=access_denied&description=You+cancelled+the+connection.+Start+it+again+to+connect."
-                        + "&kind=GITHUB");
+                .hasToString(PROPS.resolvedFailureRedirect() + "&reason=access_denied&kind=GITHUB");
         verify(oauthStateService, never()).consume(any());
     }
 
@@ -394,7 +391,8 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, ConnectionState.DISCONNECTED);
         when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
 
-        slackStrategy.nextFinalization = new ConnectFinalization.Failed("vendor rejected the code");
+        slackStrategy.nextFinalization =
+                new ConnectFinalization.Failed(ConnectFailure.APP_REFUSED, "vendor rejected the code");
 
         ResponseEntity<?> response = controller.handleCallback(
                 "slack", "s", null, Map.of("code", "c", "state", "s"), htmlRequest(), servletResponse);
@@ -405,7 +403,8 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         String location = location3.toString();
         assertThat(location)
                 .contains("status=error")
-                .contains("reason=finalize_failed")
+                .contains("reason=app_refused")
+                .doesNotContain("vendor")
                 .contains("kind=SLACK");
         verify(callbackService, never()).completeConnection(any(), any(), anyLong());
     }
@@ -509,13 +508,16 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         assertThat(body).isNotNull();
         assertThat(body.getDetail()).isEqualTo("Held elsewhere.");
         assertThat(body.getProperties()).containsEntry("callbackError", "connected_elsewhere");
+        assertThat(slackCallback(htmlRequest()).getHeaders().getLocation())
+                .hasParameter("reason", "connected_elsewhere")
+                .hasNoParameter("description");
     }
 
     @Test
     void shouldAskTheProviderNothingWhenTheAccountMayNoLongerConnect() {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 5L);
         when(oauthStateService.consume("s")).thenReturn(binding);
-        doThrow(new OAuthCallbackService.NotAllowedException())
+        doThrow(new AccessForbiddenException("no longer an admin"))
                 .when(callbackService)
                 .requireAdmin(binding);
 
@@ -535,7 +537,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         when(oauthStateService.consume("s")).thenReturn(binding);
         slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
         when(callbackService.completeFirstConnection(any(), any()))
-                .thenThrow(new OAuthCallbackService.NotAllowedException());
+                .thenThrow(new AccessForbiddenException("no longer an admin"));
 
         assertNotAllowed(controller.handleCallback(
                 "slack", "s", null, Map.of("code", "c", "state", "s"), jsonRequest(), servletResponse));
@@ -572,7 +574,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     private static void assertBusy(ResponseEntity<?> response) {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FOUND);
         assertThat(String.valueOf(response.getHeaders().getLocation()))
-                .contains("reason=busy", "nothing+was+connected", "workspaceSlug=intro-course");
+                .contains("reason=busy", "workspaceSlug=intro-course");
     }
 
     private static void assertNotAllowed(ResponseEntity<?> response) {

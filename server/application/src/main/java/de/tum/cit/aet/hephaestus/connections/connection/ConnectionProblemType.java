@@ -13,6 +13,8 @@ public enum ConnectionProblemType {
     CREDENTIAL_UNREADABLE,
     PROVIDER_SUSPENDED,
     CREDENTIAL_REFUSED,
+    /** Another connection holds the same token, so Hephaestus renews it for neither. */
+    CREDENTIAL_SHARED,
     CREDENTIAL_EXPIRING,
     /** The provider refused every webhook, so changes arrive only with a sync. */
     WEBHOOK_UNAVAILABLE,
@@ -30,7 +32,8 @@ public enum ConnectionProblemType {
     public boolean stopsSync() {
         return switch (this) {
             case CREDENTIAL_UNREADABLE, PROVIDER_SUSPENDED, CREDENTIAL_REFUSED -> true;
-            case CREDENTIAL_EXPIRING,
+            case CREDENTIAL_SHARED,
+                    CREDENTIAL_EXPIRING,
                     WEBHOOK_UNAVAILABLE,
                     WEBHOOK_AT_OTHER_ADDRESS,
                     WEBHOOK_CONNECTION_ERROR,

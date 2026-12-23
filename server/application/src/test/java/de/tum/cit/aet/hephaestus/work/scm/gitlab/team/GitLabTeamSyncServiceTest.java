@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -28,7 +29,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
@@ -37,8 +40,13 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -71,20 +79,25 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     @Mock
     private RepositoryCollaboratorRepository collaboratorRepository;
 
+    @Mock
+    private GitLabTeamProcessor teamProcessor;
+
     private GitLabTeamSyncService service;
     private ClientResponseField nodes;
     private ClientResponseField groupId;
     private ClientResponseField pageInfo;
     private GraphQlClient.RequestSpec request;
     private HttpGraphQlClient client;
+    private ClientGraphQlResponse response;
     private Team team;
 
     @BeforeEach
     void setUp() {
         service = service(mock(GitLabUserService.class));
-        when(responseHandler.handle(any(), anyString(), any()))
+        lenient()
+                .when(responseHandler.handle(any(), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
-        when(responseHandler.isWholePage(any(), anyString())).thenReturn(true);
+        lenient().when(responseHandler.isWholePage(any(), anyString())).thenReturn(true);
         lenient()
                 .when(organizationLinkService.groupWriteProviderId(anyLong(), anyString()))
                 .thenReturn(Optional.of(PROVIDER_ID));
@@ -96,21 +109,55 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(team));
 
         // The team's direct listing is complete and empty.
-        ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
+        response = mock(ClientGraphQlResponse.class);
         groupId = mock(ClientResponseField.class);
-        when(groupId.getValue()).thenReturn("gid://gitlab/Group/7");
-        when(response.field("group.id")).thenReturn(groupId);
+        lenient().when(groupId.getValue()).thenReturn("gid://gitlab/Group/7");
+        lenient().when(response.field("group.id")).thenReturn(groupId);
         nodes = mock(ClientResponseField.class);
-        when(nodes.toEntityList(GitLabGroupMemberResponse.class)).thenReturn(List.of());
-        when(response.field("group.groupMembers.nodes")).thenReturn(nodes);
+        lenient().when(nodes.toEntityList(GitLabGroupMemberResponse.class)).thenReturn(List.of());
+        lenient().when(response.field("group.groupMembers.nodes")).thenReturn(nodes);
         pageInfo = mock(ClientResponseField.class);
-        when(pageInfo.toEntity(GitLabPageInfo.class)).thenReturn(new GitLabPageInfo(false, null));
-        when(response.field("group.groupMembers.pageInfo")).thenReturn(pageInfo);
+        lenient().when(pageInfo.toEntity(GitLabPageInfo.class)).thenReturn(new GitLabPageInfo(false, null));
+        lenient().when(response.field("group.groupMembers.pageInfo")).thenReturn(pageInfo);
         client = mock(HttpGraphQlClient.class);
         request = mock(GraphQlClient.RequestSpec.class);
-        when(client.documentName("GetGroupMembers")).thenReturn(request);
+        lenient().when(client.documentName("GetGroupMembers")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "gid://gitlab/Group/8")
+    void shouldStoreNoTeamWhenAnotherOrNoGroupAnswersOnThePath(@Nullable String answeredId) {
+        when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(7L));
+        when(graphQlClientProvider.forScope(anyLong())).thenReturn(client);
+        when(client.documentName(anyString())).thenReturn(request);
+        when(groupId.getValue()).thenReturn(answeredId);
+        ClientResponseField group = mock(ClientResponseField.class);
+        lenient()
+                .when(group.toEntity(GitLabGroupResponse.class))
+                .thenReturn(new GitLabGroupResponse(
+                        "gid://gitlab/Group/8", ROOT, "Another", null, "https://gitlab.com/" + ROOT, null, null, null));
+        lenient().when(response.field("group")).thenReturn(group);
+        ClientResponseField subgroups = mock(ClientResponseField.class);
+        lenient()
+                .when(subgroups.toEntityList(GitLabDescendantGroupResponse.class))
+                .thenReturn(List.of(new GitLabDescendantGroupResponse(
+                        "gid://gitlab/Group/9",
+                        ROOT + "/sub",
+                        "Sub",
+                        null,
+                        "https://gitlab.com/" + ROOT + "/sub",
+                        "private",
+                        new GitLabDescendantGroupResponse.ParentRef("gid://gitlab/Group/8", ROOT))));
+        lenient().when(response.field("group.descendantGroups.nodes")).thenReturn(subgroups);
+        lenient().when(response.field("group.descendantGroups.pageInfo")).thenReturn(pageInfo);
+
+        var result = service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
+
+        assertThat(result).isEqualTo(new GitLabTeamSyncService.Result(0, false));
+        verifyNoInteractions(teamProcessor);
     }
 
     @Test
@@ -118,6 +165,24 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         service.syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
         verify(request).variable("relations", List.of("DIRECT", "SHARED_FROM_GROUPS"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "null",
+            value = {"gid://gitlab/Project/71,true", "gid://gitlab/Project/72,false", "null,false"})
+    void shouldListTheMembersOfASubgroupOnlyWhileTheProjectIsBelowIt(@Nullable String answeredId, boolean listed) {
+        when(graphQlClientProvider.forScope(1L)).thenReturn(client);
+        ClientResponseField project = mock(ClientResponseField.class);
+        lenient().when(project.getValue()).thenReturn(answeredId);
+        lenient().when(response.field("project.id")).thenReturn(project);
+        lenient()
+                .when(nodes.toEntityList(GitLabGroupMemberResponse.class))
+                .thenReturn(List.of(listed(1L, "DEVELOPER", 30)));
+
+        var members = service.listOwnGroupMembers(1L, TEAM_PATH, TEAM_PATH + "/p", 71L);
+
+        assertThat(members.isPresent()).isEqualTo(listed);
     }
 
     @Test
@@ -239,7 +304,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 mock(RepositoryRepository.class),
                 graphQlClientProvider,
                 responseHandler,
-                mock(GitLabTeamProcessor.class),
+                teamProcessor,
                 users,
                 organizationLinkService,
                 new GitLabProperties(

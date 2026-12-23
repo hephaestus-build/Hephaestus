@@ -50,6 +50,7 @@ class GitLabExceptionClassifierTest {
                 Arguments.of(httpFailure(503), Category.RETRYABLE, "HTTP 503"),
                 Arguments.of(httpFailure(429), Category.RATE_LIMITED, "HTTP 429"),
                 Arguments.of(httpFailure(401), Category.AUTH_ERROR, "HTTP 401"),
+                Arguments.of(httpFailure(403), Category.FORBIDDEN, "HTTP 403"),
                 Arguments.of(
                         new GitLabSyncException("GitLab did not list members for private-group-canary"),
                         Category.RETRYABLE,
@@ -106,7 +107,9 @@ class GitLabExceptionClassifierTest {
     static Stream<Arguments> graphQlErrors() {
         return Stream.of(
                 Arguments.of("NOT_FOUND", Category.NOT_FOUND, "GraphQL NOT_FOUND"),
-                Arguments.of("forbidden", Category.AUTH_ERROR, "GraphQL FORBIDDEN"),
+                Arguments.of("forbidden", Category.FORBIDDEN, "GraphQL FORBIDDEN"),
+                Arguments.of("UNAUTHORIZED", Category.FORBIDDEN, "GraphQL UNAUTHORIZED"),
+                Arguments.of("UNAUTHENTICATED", Category.AUTH_ERROR, "GraphQL UNAUTHENTICATED"),
                 Arguments.of(
                         "MAX_COMPLEXITY_EXCEEDED",
                         Category.CLIENT_ERROR,

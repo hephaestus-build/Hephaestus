@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -229,7 +230,10 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
     /** What GitLab reports for the delivery, or {@code null} when that leaves nothing to handle. */
     private @Nullable Delivery report(
             AdmittedRoute route, JsonNode payload, GitLabProjectAdmission.ConnectionRead read) {
-        if (!routeWrites.admitProject(route, payload, read)) return null;
+        Supplier<Optional<String>> presentGroupPath = () -> teamSyncService
+                .fetchGroup(route.workspaceId(), route.groupId())
+                .map(GitLabDescendantGroupResponse::fullPath);
+        if (!routeWrites.admitProject(route, payload, read, presentGroupPath)) return null;
         Long projectId = number(payload.path("project"), "id");
         if (projectId == null) projectId = number(payload, "project_id");
         String projectPath = text(payload.path("project"), "path_with_namespace");

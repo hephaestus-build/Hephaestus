@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.util.LinkedHashSet;
@@ -20,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
  * opens, so no request to a tool holds it open. The workspace, its owner, its connection and its practices then commit
  * together or not at all.
  */
+@ConditionalOnServerRole
 @Service
 class WorkspaceCreationService {
 
@@ -27,6 +31,7 @@ class WorkspaceCreationService {
     private final List<FirstSource> sources;
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence people;
+    private final AccountRoleHold roles;
     private final TransactionTemplate transactions;
 
     public WorkspaceCreationService(
@@ -34,16 +39,22 @@ class WorkspaceCreationService {
             List<FirstSource> sources,
             PersonDataCopyFence copies,
             PersonDataWriteFence people,
+            AccountRoleHold roles,
             PlatformTransactionManager transactionManager) {
         this.workspaces = workspaces;
         this.sources = sources;
         this.copies = copies;
         this.people = people;
+        this.roles = roles;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    /** The signed-in account owns the new workspace. */
-    public Workspace create(CreateWorkspaceRequestDTO request) {
+    /**
+     * The signed-in account owns the new workspace.
+     *
+     * @param instanceAdminOnly whether the account must still be an instance admin after the tool answered
+     */
+    public Workspace create(CreateWorkspaceRequestDTO request, boolean instanceAdminOnly) {
         if (!request.hasConsistentRepositorySelection()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -56,9 +67,14 @@ class WorkspaceCreationService {
                 .filter(candidate -> candidate.kind() == request.kind())
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException(request.kind() + " cannot start a workspace"));
+        if (request.accountId() != null && !source.findsAccountById()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Only GitLab workspaces name their account by ID.");
+        }
         source.requireLinkedPerson(request.serverUrl());
         FirstSource.Confirmed confirmed = source.confirm(new FirstSource.Request(
                 Objects.requireNonNull(request.accountLogin(), "accountLogin is required"),
+                request.accountId(),
                 request.serverUrl(),
                 token,
                 repositoryIds == null ? null : new LinkedHashSet<>(repositoryIds)));
@@ -70,6 +86,9 @@ class WorkspaceCreationService {
             // The account can be erased while the tool answers. An erased account must not own a new workspace.
             if (!people.holdForAccountWrite(owner)) {
                 throw new AccessForbiddenException("This account cannot create a workspace. Sign in again.");
+            }
+            if (instanceAdminOnly && roles.hold(owner) != HeldRole.INSTANCE_ADMIN) {
+                throw new AccessForbiddenException("An instance admin must create workspaces on this deployment.");
             }
             Workspace workspace = workspaces.createWithSource(
                     Objects.requireNonNull(request.workspaceSlug(), "workspaceSlug is required"),

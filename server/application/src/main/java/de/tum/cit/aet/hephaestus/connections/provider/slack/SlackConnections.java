@@ -11,7 +11,14 @@ import java.util.function.Supplier;
  * review.
  */
 public interface SlackConnections {
+    /** The connections whose stored data a sync, a review or an answer may use: none while Slack refuses the token. */
     List<WorkspaceConnectionRef> findActiveRefs(long workspaceId);
+
+    /**
+     * Whether Slack refuses the token of the active connection without saying that it ended. Then {@link #findActiveRefs}
+     * names no connection, but a later answer of Slack can bring it back.
+     */
+    boolean refusesToken(long workspaceId);
 
     Optional<String> findActiveTeamId(long workspaceId);
 
@@ -23,9 +30,6 @@ public interface SlackConnections {
 
     /** When the workspace's active connection last became active; empty when no record names the time. */
     Optional<Instant> activeSince(long workspaceId);
-
-    /** Channel consent also requires that the installed team matches the route. */
-    Optional<Long> resolveChannelWorkspaceId(String teamId);
 
     /**
      * The bot user ({@code U…}) of the workspace's active Slack connection. It is read from the connection each time, so

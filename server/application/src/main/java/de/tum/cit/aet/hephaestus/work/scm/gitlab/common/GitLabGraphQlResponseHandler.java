@@ -119,6 +119,28 @@ public class GitLabGraphQlResponseHandler {
     }
 
     /**
+     * Whether one page is whole, as {@link #isWholePage} says, GitLab answered for the project {@code nativeId}, and the
+     * page names each of its entries. The queries name a project by its path, which can belong to another project now.
+     *
+     * <p>A page with a field error, with a null entry, or with no entry while more pages follow does not name them all.
+     * {@link #isWholePage} lets such a page through: its other callers check the entries themselves, and a backfill goes
+     * on with the entries that it can read.
+     */
+    public boolean isWholePageOf(ClientGraphQlResponse response, long nativeId, String connectionPath) {
+        if (!response.getErrors().isEmpty()
+                || !("gid://gitlab/Project/" + nativeId)
+                        .equals(response.field("project.id").getValue())
+                || !isWholePage(response, connectionPath)) {
+            return false;
+        }
+        List<?> nodes =
+                Objects.requireNonNull(response.field(connectionPath + ".nodes").getValue());
+        boolean more = Boolean.TRUE.equals(
+                response.field(connectionPath + ".pageInfo.hasNextPage").getValue());
+        return nodes.isEmpty() ? !more : nodes.stream().allMatch(Objects::nonNull);
+    }
+
+    /**
      * Checks whether a pagination cursor is stuck in a loop (same value as previous page).
      *
      * @param currentCursor  the cursor returned by the current page
@@ -137,5 +159,14 @@ public class GitLabGraphQlResponseHandler {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Whether GitLab answered for the group {@code nativeId}. The queries name a group by its path, which can belong to
+     * another group now.
+     */
+    public static boolean isGroup(ClientGraphQlResponse response, long nativeId) {
+        return ("gid://gitlab/Group/" + nativeId)
+                .equals(response.field("group.id").getValue());
     }
 }

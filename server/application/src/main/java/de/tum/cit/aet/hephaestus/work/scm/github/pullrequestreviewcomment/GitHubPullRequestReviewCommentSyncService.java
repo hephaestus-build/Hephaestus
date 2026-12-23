@@ -931,7 +931,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                             safeNameWithOwner,
                             pullRequest.getNumber(),
                             classification.message());
-                case AUTH_ERROR -> {
+                case AUTH_ERROR, FORBIDDEN -> {
                     log.error(
                             "Authentication error during remaining thread sync: repoName={}, prNumber={}, message={}",
                             safeNameWithOwner,

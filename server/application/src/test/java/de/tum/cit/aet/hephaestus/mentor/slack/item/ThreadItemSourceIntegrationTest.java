@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -82,6 +83,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -548,6 +550,42 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(ItemEventState.STARTED);
             assertThat(reviews.findByWorkspaceIdAndEventId(recording.item().workspaceId(), recording.eventId()))
                     .isPresent();
+        }
+
+        @Test
+        void shouldReviewTheSameOccasionOnceSlackAcceptsTheRefusedTokenAgain() {
+            var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = reviewableThread();
+                var recorded = record(item, clock.instant());
+                changeConnection(
+                        item,
+                        connection -> ConnectionFixtures.report(
+                                connection, ConnectionProblemType.CREDENTIAL_REFUSED, clock.instant()));
+                return recorded;
+            }));
+
+            var waiting = occasion(recording.item(), recording.eventId());
+            assertThat(waiting.getState()).isEqualTo(ItemEventState.RECORDED);
+            assertThat(waiting.getReason()).isNull();
+            assertNoReviewOrResult(recording);
+
+            changeConnection(
+                    recording.item(),
+                    connection -> ConnectionFixtures.endProblem(connection, ConnectionProblemType.CREDENTIAL_REFUSED));
+            offer(recording);
+
+            assertThat(occasion(recording.item(), recording.eventId()).getState())
+                    .isEqualTo(ItemEventState.STARTED);
+            assertThat(reviews.findByWorkspaceIdAndEventId(recording.item().workspaceId(), recording.eventId()))
+                    .isPresent();
+        }
+
+        private void changeConnection(ItemRef item, Consumer<Connection> change) {
+            var connection = connections
+                    .findActive(item.workspaceId(), IntegrationKind.SLACK)
+                    .orElseThrow();
+            change.accept(connection);
+            connections.saveAndFlush(connection);
         }
 
         @Test

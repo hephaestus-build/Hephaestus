@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PinnedParks;
 import java.io.UncheckedIOException;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -123,6 +126,26 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                 .as("a short page ends the list")
                 .isFalse();
         assertThat(pages).hasSize(2);
+    }
+
+    /** GitHub sends 403 for a suspended installation, and also when it limits the App. */
+    @Test
+    void shouldCallAnInstallationSuspendedOnlyWhenTheRefusalIsNoLimit() throws Exception {
+        var limited = new AtomicBoolean(true);
+        var tokens = service(WebClient.builder().exchangeFunction(_ -> {
+            var refusal = ClientResponse.create(HttpStatus.FORBIDDEN);
+            if (limited.get()) refusal.header(HttpHeaders.RETRY_AFTER, "60");
+            return Mono.just(refusal.build());
+        }));
+
+        assertThatThrownBy(() -> tokens.installationToken(11))
+                .isNotInstanceOf(InstallationSuspendedException.class)
+                .isInstanceOf(TransientFailure.class);
+        assertThat(tokens.isInstallationMarkedSuspended(11)).isFalse();
+
+        limited.set(false);
+        assertThatThrownBy(() -> tokens.installationToken(11)).isInstanceOf(InstallationSuspendedException.class);
+        assertThat(tokens.isInstallationMarkedSuspended(11)).isTrue();
     }
 
     @Test

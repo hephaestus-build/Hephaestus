@@ -174,7 +174,12 @@ public class GitHubAppUserAuthorizationClient {
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record TokenResponse(
             @JsonProperty("access_token") @Nullable String accessToken,
-            @JsonProperty("error") @Nullable String error) {}
+            @JsonProperty("error") @Nullable String error) {
+        @Override
+        public String toString() {
+            return "TokenResponse[accessToken=***, error=" + error + "]";
+        }
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record InstallationsPage(

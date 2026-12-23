@@ -6379,7 +6379,7 @@ export const createWorkspace = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List GitLab groups accessible to an access token
+ * List one page of the GitLab groups that the user of an access token is a member of
  */
 export const listGitLabGroups = <ThrowOnError extends boolean = false>(
 	options: Options<ListGitLabGroupsData, ThrowOnError>,

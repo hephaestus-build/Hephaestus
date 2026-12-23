@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
@@ -57,6 +59,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAut
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
@@ -162,10 +165,18 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PublicApiUrls publicApiUrls;
 
+    @Autowired
+    private AccountRepository accounts;
+
     @PersistenceContext
     private @Nullable EntityManager entities;
 
     private final List<UUID> created = new ArrayList<>();
+
+    private long admin() {
+        return Objects.requireNonNull(accounts.saveAndFlush(AccountFixtures.instanceAdmin("Connection admin"))
+                .getId());
+    }
 
     @AfterEach
     void removeOwnFences() {
@@ -426,7 +437,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Wire provider = new Wire(kind);
         Context context = context(provider.adapter);
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
-        owner(provider, false, false, ConnectionState.ACTIVE);
+        owner(provider, false, false, ConnectionState.ACTIVE, new BearerToken("other-key", null));
 
         UUID intent = begin(context, provider, owner, provider.freshId);
         assertThat(complete(context, provider, owner, intent, provider.freshId)).isTrue();
@@ -593,11 +604,12 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 context.transactions(),
                 jdbc,
                 () -> context.operations().coordinate(context.resources().held(old)));
+        long admin = admin();
         var reconnect = CompletableFuture.supplyAsync(() -> connectionAdmin.createInlineConnection(
                 old.getWorkspaceId(),
                 IntegrationKind.GITLAB,
                 provider.inline(old, "fresh-credential-" + old.getId()),
-                null));
+                admin));
         identity.commitAfter(
                 reconnect,
                 () -> new TransactionTemplate(manager)
@@ -707,7 +719,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         long lifecycle = old.getLifecycleGeneration();
 
         var result = connectionAdmin.createInlineConnection(
-                old.getWorkspaceId(), kind, provider.inline(old, "restored-" + UUID.randomUUID()), null);
+                old.getWorkspaceId(), kind, provider.inline(old, "restored-" + UUID.randomUUID()), admin());
         Connection reconnected = result.connection();
 
         assertThat(result.created()).isFalse();
@@ -736,7 +748,6 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         var refused = current(owner);
         assertThat(replaceToken.replace(
                         workspace,
-                        IntegrationKind.GITLAB,
                         new BearerToken("fresh-" + UUID.randomUUID(), null),
                         refused.fencingToken(),
                         Cause.credentialReplaced(owner.getId(), null)))
@@ -1043,11 +1054,16 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection owner(Wire provider, boolean fresh, boolean sameBot, ConnectionState state) {
+        return owner(provider, fresh, sameBot, state, provider.credential(fresh));
+    }
+
+    private Connection owner(
+            Wire provider, boolean fresh, boolean sameBot, ConnectionState state, CredentialBundle credential) {
         return Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "operation-owner-" + UUID.randomUUID().toString().substring(0, 8)));
             Connection connection = new Connection(workspace.getId(), provider.kind, provider.config(fresh, sameBot));
-            connection.setCredentials(provider.credential(fresh), converter);
+            connection.setCredentials(credential, converter);
             ConnectionFixtures.reachState(connection, state);
             return hold(connections.saveAndFlush(connection), provider, fresh ? provider.freshId : provider.oldId);
         }));
@@ -1102,7 +1118,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 () -> true,
                 manager,
                 clock,
-                new ProviderResourceCleanupMetrics(rows, metrics));
+                new ProviderResourceCleanupMetrics(rows, new StoredGauges(metrics, Clock.systemUTC()), metrics));
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
         return new Context(
                 resources, coordination, registrations, dispatcher, new TransactionTemplate(manager), clock, metrics);
@@ -1203,7 +1219,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         ConnectInitiation.Inline inline(Connection previous, String token) {
             var credential = new BearerToken(token, null);
             return switch (previous.getKind()) {
-                case GITLAB -> new ConnectInitiation.ReconnectSource(credential, previous.getId());
+                case GITLAB -> new ConnectInitiation.ReconnectSource(credential, previous.getId(), "group");
                 case OUTLINE ->
                     new ConnectInitiation.Install(
                             credential, new OutlineConfig(origin(), previous.getProviderAccountId()));

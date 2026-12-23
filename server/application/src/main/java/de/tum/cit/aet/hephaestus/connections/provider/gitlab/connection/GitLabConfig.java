@@ -61,6 +61,11 @@ public record GitLabConfig(
     }
 
     @Override
+    public boolean renewsToken() {
+        return true;
+    }
+
+    @Override
     public boolean holdsHooks() {
         return true;
     }

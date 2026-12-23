@@ -33,19 +33,28 @@ class GitLabFirstSource implements FirstSource {
     }
 
     @Override
+    public boolean findsAccountById() {
+        return true;
+    }
+
+    @Override
     public Confirmed confirm(Request request) {
         String serverUrl = instance.require(request.serverUrl());
+        // A person chose the group earlier, by its ID. Its path can belong to another group since then.
+        Long groupId = request.accountId();
+        SelectedRepositoryVerifier.Account group = groupId == null
+                ? groups.account(request.token(), serverUrl, request.account())
+                : groups.account(request.token(), serverUrl, groupId);
         Set<Long> chosen = request.repositoryIds();
         List<Repository> projects = chosen == null
                 ? List.of()
-                : groups.verify(request.token(), serverUrl, request.account(), chosen).stream()
+                : groups.verify(request.token(), serverUrl, group.login(), chosen).stream()
                         .map(project -> new Repository(project.nativeId(), project.fullPath()))
                         .toList();
-        long groupId = groups.resolveAccountId(request.token(), serverUrl, request.account());
         return new Confirmed(
                 serverUrl,
-                request.account(),
-                groupId,
+                group.login(),
+                group.id(),
                 // GitLab answered for a group, never for a person.
                 AccountType.ORG,
                 chosen == null ? RepositorySelection.ALL : RepositorySelection.SELECTED,

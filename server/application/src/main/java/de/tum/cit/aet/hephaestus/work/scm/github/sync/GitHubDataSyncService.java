@@ -464,7 +464,7 @@ public class GitHubDataSyncService {
                         syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
                     }
                 }
-                case AUTH_ERROR ->
+                case AUTH_ERROR, FORBIDDEN ->
                     log.error(
                             "Repository sync failed - authentication error: scopeId={}, repoId={}, error={}",
                             scopeId,
@@ -723,7 +723,7 @@ public class GitHubDataSyncService {
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             switch (classification.category()) {
-                case AUTH_ERROR ->
+                case AUTH_ERROR, FORBIDDEN ->
                     log.error(
                             "Organization sync failed - auth error: scopeId={}, error={}",
                             scopeId,
@@ -808,7 +808,7 @@ public class GitHubDataSyncService {
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             switch (classification.category()) {
-                case AUTH_ERROR ->
+                case AUTH_ERROR, FORBIDDEN ->
                     log.error("Team sync failed - auth error: scopeId={}, error={}", scopeId, classification.message());
                 case RATE_LIMITED ->
                     log.warn(

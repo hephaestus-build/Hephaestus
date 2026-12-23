@@ -105,6 +105,27 @@ The server stores a rotated token only if nobody replaced the token or disconnec
 It discards a late answer after a token replacement or a disconnect, also if the workspace is connected again.
 The connection audit records each rotation as `PAT_ROTATED`, and an uncertain attempt as `GITLAB_TOKEN_ROTATION_UNCERTAIN`.
 
+### One token for each workspace
+
+A rotation ends the old token at once, for everyone who uses it.
+Thus one GitLab token belongs to one workspace.
+Hephaestus refuses a token that another active connection to the same GitLab uses.
+This applies when a person creates a workspace, reconnects GitLab, or replaces a token.
+The answer does not name the other workspace.
+
+If two workspaces already use one token when you upgrade, both continue to sync.
+Hephaestus rotates neither token. Both workspaces show the problem, and their owners and admins get an email.
+Create a separate token in GitLab for one of the two workspaces, then replace its token.
+The problem then ends in both workspaces, and Hephaestus rotates both tokens again.
+Do this before the shared token expires.
+
+The server compares the tokens every day at 03:00 UTC, before each rotation, and when a person replaces a token or disconnects GitLab.
+Thus the problem can show up to one day after the upgrade.
+It stores a SHA-256 digest of each GitLab token for the comparison.
+It does not rotate a token that it did not compare.
+
+### Rotation in silent mode
+
 While silent mode is on, the server does not rotate a token. The workspace shows the token as expiring instead.
 Thus, while silent mode is on, a restore clone cannot rotate a token that the live installation still uses.
 Before you turn off silent mode on a clone, make sure that it holds changes to webhooks and tokens, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes.

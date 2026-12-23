@@ -139,8 +139,8 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "GRAY",
                 group.getId());
         answers.add("""
-                {"data":{"group":{"workItemTypes":{"nodes":[{"id":"%s","name":"Task","iconName":"issue-type-task"}]}}}}
-                """.formatted(listed));
+                {"data":{"group":{"id":"gid://gitlab/Group/%d","workItemTypes":{"nodes":[{"id":"%s","name":"Task","iconName":"issue-type-task"}]}}}}
+                """.formatted(group.getNativeId(), listed));
 
         int synced = issueTypes().syncIssueTypesForGroup(scopeId, group.getLogin());
 
@@ -171,14 +171,33 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "BLUE",
                 twin.getId());
         answers.add("""
-                {"data":{"group":{"workItemTypes":{"nodes":[{"id":"%s","name":"Task","iconName":"issue-type-task"}]}}}}
-                """.formatted(system));
+                {"data":{"group":{"id":"gid://gitlab/Group/%d","workItemTypes":{"nodes":[{"id":"%s","name":"Task","iconName":"issue-type-task"}]}}}}
+                """.formatted(group.getNativeId(), system));
 
         int synced = issueTypes().syncIssueTypesForGroup(scopeId, group.getLogin());
 
         assertThat(synced).isEqualTo(1);
         assertThat(name(system, group.getId())).isEqualTo("Task");
         assertThat(name(system, twin.getId())).isEqualTo("Issue");
+    }
+
+    @Test
+    void shouldKeepTheIssueTypesWhenAnotherGroupAnswersOnThePath() {
+        String known = "gid://gitlab/WorkItems::Type/known-" + group.getId();
+        jdbc.update(
+                "INSERT INTO issue_type(native_id,name,color,is_enabled,organization_id,last_sync_at) VALUES (?,?,?,true,?,now())",
+                known,
+                "Task",
+                "BLUE",
+                group.getId());
+        answers.add("""
+                {"data":{"group":{"id":"gid://gitlab/Group/%d","workItemTypes":{"nodes":[]}}}}
+                """.formatted(group.getNativeId() + 1));
+
+        assertThat(issueTypes().syncIssueTypesForGroup(scopeId, group.getLogin()))
+                .isZero();
+
+        assertThat(enabled(known, group.getId())).isTrue();
     }
 
     private @Nullable Boolean enabled(String nativeId, long organizationId) {

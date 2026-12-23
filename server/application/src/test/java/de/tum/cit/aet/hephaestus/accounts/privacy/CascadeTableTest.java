@@ -132,7 +132,7 @@ class CascadeTableTest extends BaseUnitTest {
 
     /** How each source erasure changes the context, which revokes the workspace's conversation sandboxes. */
     private static final String CONTEXT_CHANGING_ERASURES = "A disconnect of an active connection"
-            + " (ConnectionLifecycleEffects), a channel erasure, an SCM mirror erasure, a repository removal and a"
+            + " (ConnectionLifecycle), a channel erasure, an SCM mirror erasure, a repository removal and a"
             + " withdrawal of a repository's kept work announce the change. Each change revokes the workspace's"
             + " conversation sandboxes. A document that Outline deleted, alone or with its collection, or that an"
             + " admin's collection removal erased, revokes the sandboxes of the accounts whose turns read it"

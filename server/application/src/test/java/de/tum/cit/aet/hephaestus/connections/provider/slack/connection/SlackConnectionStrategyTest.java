@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
@@ -87,6 +88,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c1"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Failed.class);
+        assertThat(((ConnectFinalization.Failed) r).failure()).isEqualTo(ConnectFailure.APP_REFUSED);
         assertThat(((ConnectFinalization.Failed) r).reason())
                 .startsWith("Slack refused the connection.")
                 .doesNotContain(reason);
@@ -115,6 +117,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Failed.class);
+        assertThat(((ConnectFinalization.Failed) r).failure()).isEqualTo(ConnectFailure.TOKEN_ROTATION_ON);
         assertThat(((ConnectFinalization.Failed) r).reason()).contains("token rotation");
     }
 

@@ -126,17 +126,16 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     }
 
     private String description(ConnectionProblemChangedEvent change, ConnectionProblemAction action, Tool tool) {
-        boolean ended = hasEnded(change, tool);
-        String text = change.recovered()
-                ? closed(change.problem(), tool)
-                : (ended ? tool.ended() : problem(change.problem(), tool)) + " " + repair(action, tool)
-                        + (ended ? tool.afterReconnect() : "");
+        String text;
+        if (change.recovered()) text = closed(change.problem(), tool);
+        else if (!hasEnded(change, tool)) text = problem(change.problem(), tool) + " " + repair(action, tool);
+        else text = keepsData(change) ? tool.ended() + tool.afterReconnect() : tool.erased();
         return text.formatted(tool.name());
     }
 
     /**
      * A tool that can end the connection itself has words for it. That end also starts the erasure of its data. Until
-     * then, a refused token erases nothing.
+     * then, a refused token starts no erasure.
      */
     private boolean hasEnded(ConnectionProblemChangedEvent change, Tool tool) {
         return !tool.ended().isEmpty()
@@ -146,9 +145,20 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                                 && connection.state() == ConnectionState.DISCONNECTED);
     }
 
+    /** Asked at the moment of sending: an admin can erase the data before its date, and then nothing brings it back. */
+    private boolean keepsData(ConnectionProblemChangedEvent change) {
+        return connections
+                .findErasureDate(change.workspaceId(), change.connectionId())
+                .filter(date -> date.isAfter(clock.instant()))
+                .isPresent();
+    }
+
     private static String problem(ConnectionProblemType problem, Tool tool) {
         return switch (problem) {
             case CREDENTIAL_EXPIRING -> "Hephaestus has no new " + tool.credential() + " for %1$s.";
+            case CREDENTIAL_SHARED ->
+                "Another workspace uses the same %1$s " + tool.credential()
+                        + ", so Hephaestus does not renew it. Create a separate one for this workspace in %1$s.";
             case CREDENTIAL_REFUSED -> tool.refused();
             case PROVIDER_SUSPENDED -> "The workspace is suspended too, so nothing syncs and members cannot open it.";
             case WEBHOOK_UNAVAILABLE ->
@@ -161,7 +171,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     private static String repair(ConnectionProblemAction action, Tool tool) {
         return switch (action) {
             case REPLACE_TOKEN -> "Replace the " + tool.credential() + ".";
-            case RECONNECT -> "Hephaestus cannot use %1$s until you connect it again.";
+            case RECONNECT -> "To replace the " + tool.credential() + ", connect %1$s again.";
             case RESTORE_AT_PROVIDER ->
                 "First unsuspend the app in %1$s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
             case GRANT_WEBHOOK_ACCESS ->
@@ -174,7 +184,8 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     // It can also be the first email that someone gets.
     private static String closed(ConnectionProblemType problem, Tool tool) {
         return switch (problem) {
-            case CREDENTIAL_EXPIRING -> "This alert about the %1$s " + tool.credential() + " is closed.";
+            case CREDENTIAL_EXPIRING, CREDENTIAL_SHARED ->
+                "This alert about the %1$s " + tool.credential() + " is closed.";
             case CREDENTIAL_REFUSED -> "This alert about the connection to %1$s is closed." + tool.afterReconnect();
             case PROVIDER_SUSPENDED ->
                 "If an admin also suspended the workspace, select Resume workspace in its settings.";
@@ -191,7 +202,8 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
      */
     static boolean announces(ConnectionProblemType problem) {
         return switch (problem) {
-            case CREDENTIAL_EXPIRING, CREDENTIAL_REFUSED, PROVIDER_SUSPENDED, WEBHOOK_UNAVAILABLE -> true;
+            case CREDENTIAL_EXPIRING, CREDENTIAL_SHARED, CREDENTIAL_REFUSED, PROVIDER_SUSPENDED, WEBHOOK_UNAVAILABLE ->
+                true;
             case CREDENTIAL_UNREADABLE, WEBHOOK_AT_OTHER_ADDRESS, WEBHOOK_CONNECTION_ERROR, WEBHOOK_HTTP_ERROR -> false;
         };
     }
@@ -218,11 +230,19 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     /**
      * @param credential what an admin stores to connect the tool
      * @param refused what a refused credential stops
-     * @param ended what happened when the tool itself ended the connection, or empty if it cannot
+     * @param ended what happened when the tool itself ended the connection, while its data waits for its date, or empty
+     *     if it cannot
+     * @param erased the same once that data no longer waits
      * @param afterReconnect what a new connection does not bring back after the old one ended, or empty
      */
     private record Tool(
-            String name, String page, String credential, String refused, String ended, String afterReconnect) {
+            String name,
+            String page,
+            String credential,
+            String refused,
+            String ended,
+            String erased,
+            String afterReconnect) {
         static Tool of(IntegrationKind kind) {
             return switch (kind) {
                 case GITHUB -> syncing("GitHub", "/scm", "token");
@@ -232,9 +252,9 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                             "Slack",
                             "/slack",
                             "token",
-                            "Slack refuses the token that Hephaestus uses.",
-                            // The data of an ended connection waits for the erasure date.
-                            "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus no longer uses the messages, channels and conversations that it stored from Slack for this workspace. It deletes them, and the practice results and feedback that came from them, on the date that Administration → Integrations → Slack shows. To keep them, connect the same Slack workspace before that date.",
+                            "Slack refuses the token that Hephaestus uses. Until Slack accepts a token again, Hephaestus does not use the Slack data of this workspace. The refusal alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or replace the token.",
+                            "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus no longer uses the messages, channels and conversations that it stored from Slack for this workspace. It deletes them, and the practice results and feedback that came from them, on the date that Administration → Integrations → Slack shows. To keep them, connect the same Slack workspace before that date. Hephaestus cannot use Slack until you connect it again.",
+                            "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus deletes the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. To use Slack again, connect it, add each channel that you want, then select Activate monitoring in its menu.",
                             " If Hephaestus had already deleted the Slack data, add each channel that you want again, then select Activate monitoring in its menu.");
                 case OUTLINE ->
                     new Tool(
@@ -243,6 +263,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                             "API key",
                             "Outline refuses the API key that Hephaestus uses, for example because the key was deleted or has expired, or because Outline suspended its owner.",
                             "",
+                            "",
                             "");
                 case FIGMA -> syncing("Figma", "", "token");
             };
@@ -250,7 +271,13 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
         private static Tool syncing(String name, String page, String credential) {
             return new Tool(
-                    name, page, credential, "Nothing syncs from %1$s while it refuses the " + credential + ".", "", "");
+                    name,
+                    page,
+                    credential,
+                    "Nothing syncs from %1$s while it refuses the " + credential + ".",
+                    "",
+                    "",
+                    "");
         }
     }
 }

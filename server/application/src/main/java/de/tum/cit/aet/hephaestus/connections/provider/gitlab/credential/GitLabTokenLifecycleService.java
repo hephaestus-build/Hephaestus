@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
@@ -51,6 +52,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private final ConnectionChangeLogWriter changeLogWriter;
     private final GitLabTokenRotationClient rotationClient;
     private final GitLabCredentialHealth health;
+    private final SharedTokens sharedTokens;
     private final WebhookProperties properties;
     private final Clock clock;
     private final ClusterLock locks;
@@ -68,6 +70,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             ConnectionChangeLogWriter changeLogWriter,
             GitLabTokenRotationClient rotationClient,
             GitLabCredentialHealth health,
+            SharedTokens sharedTokens,
             WebhookProperties properties,
             Clock clock,
             ClusterLock locks,
@@ -79,6 +82,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         this.changeLogWriter = changeLogWriter;
         this.rotationClient = rotationClient;
         this.health = health;
+        this.sharedTokens = sharedTokens;
         this.properties = properties;
         this.clock = clock;
         this.locks = locks;
@@ -169,13 +173,23 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             // A copy of the database holds the live tokens, and its rotation would revoke the live instance's
             // token. So silent mode and an unconfirmed address hold rotation back, and the token shows as expiring.
             if (expiring && threshold > 0 && !rotationHeld(workspaceId)) {
-                // No retry: a lost response may have revoked the old token. Re-rotation revokes its whole family.
-                if (!Boolean.TRUE.equals(
-                        reads.execute(status -> current(check, false).isPresent()))) return;
-                attempted = true;
-                rotated = rotationClient.rotateToken(
-                        check.credentials(),
-                        today.plusDays(properties.tokenRotation().validityDays()));
+                var onlyHolders = sharedTokens.compare(IntegrationKind.GITLAB);
+                var current = Objects.requireNonNull(reads.execute(status -> current(check, false)));
+                if (current.isEmpty()) return;
+                // GitLab ends the old token at once. If another workspace holds it too, its rotation with the ended
+                // token would then end the new one as well.
+                if (onlyHolders.contains(check.fence().connectionId())
+                        && current.get().isOnlyTokenHolder()) {
+                    // No retry: a lost response may have revoked the old token. Re-rotation revokes its whole family.
+                    attempted = true;
+                    rotated = rotationClient.rotateToken(
+                            check.credentials(),
+                            today.plusDays(properties.tokenRotation().validityDays()));
+                } else {
+                    log.info(
+                            "GitLab token rotation held back, because the workspace is not known as the only holder: workspaceId={}",
+                            workspaceId);
+                }
             }
             completed = rotated;
             var result = rotated;
@@ -212,7 +226,6 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             admitted = replaceToken
                     .replace(
                             workspaceId,
-                            IntegrationKind.GITLAB,
                             new BearerToken(
                                     rotated.token(),
                                     rotated.expiresAt().atStartOfDay().toInstant(ZoneOffset.UTC)),

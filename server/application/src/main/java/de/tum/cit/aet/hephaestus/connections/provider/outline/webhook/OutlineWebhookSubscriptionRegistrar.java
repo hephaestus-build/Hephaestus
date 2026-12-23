@@ -12,19 +12,15 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import io.micrometer.core.instrument.Gauge;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -79,9 +75,6 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
     /** How long a registration waits for another of the same workspace; one that waits longer is left to the heal. */
     private static final Duration REGISTRATION_WAIT = Duration.ofMinutes(1);
 
-    /** ACTIVE connections whose subscription is missing or not on a current route, as of the last heal. */
-    private final AtomicInteger unrouted = new AtomicInteger();
-
     public OutlineWebhookSubscriptionRegistrar(
             OutlineAccess access,
             StoredOutlineWebhookSubscriptions webhookSubscriptions,
@@ -92,8 +85,7 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
             ConnectionQueries connections,
             ConnectionWebhookQueries hooks,
             ConnectionProblemRecorder recorder,
-            ClusterLock locks,
-            MeterRegistry meterRegistry) {
+            ClusterLock locks) {
         this.access = access;
         this.webhookSubscriptions = webhookSubscriptions;
         this.outlineApiClient = outlineApiClient;
@@ -104,16 +96,12 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
         this.hooks = hooks;
         this.recorder = recorder;
         this.locks = locks;
-        Gauge.builder(OutlineMetricNames.OUTLINE_WEBHOOK_SUBSCRIPTION_UNROUTED, unrouted, AtomicInteger::get)
-                .description("ACTIVE Outline connections whose subscription is missing or not on a current route")
-                .register(meterRegistry);
     }
 
     /**
      * Registers the subscription of every ACTIVE connection that has none on a current route: after an upgrade, a
      * routing key rotation, or a registration that failed. Runs at start and every 5 minutes until none is left, so no
      * full sync is needed. It cannot register while the workspace is not active.
-     * {@code outline.webhook.subscription.unrouted} counts what is left.
      *
      * <p>While no public address is stored, it also reads the subscriptions on a current route, because the first one
      * that Outline reports decides the address ({@link InstanceWebhooks}).
@@ -126,16 +114,11 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
         if (!secret.isConfigured()) {
             return;
         }
-        int left = 0;
         for (long workspaceId :
                 connections.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE)) {
             try {
-                boolean routed = hasCurrentRoute(workspaceId);
-                if (!routed || webhooks.isUndecided()) {
+                if (!hasCurrentRoute(workspaceId) || webhooks.isUndecided()) {
                     ensureSubscription(workspaceId);
-                }
-                if (routed) {
-                    continue;
                 }
             } catch (RuntimeException e) {
                 log.warn(
@@ -143,9 +126,7 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
                         workspaceId,
                         e.getClass().getSimpleName());
             }
-            left++;
         }
-        unrouted.set(left);
     }
 
     private boolean hasCurrentRoute(long workspaceId) {

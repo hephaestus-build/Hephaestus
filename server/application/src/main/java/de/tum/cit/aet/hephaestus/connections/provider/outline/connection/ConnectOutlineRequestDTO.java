@@ -42,4 +42,9 @@ public record ConnectOutlineRequestDTO(
     public IntegrationKind integration() {
         return IntegrationKind.OUTLINE;
     }
+
+    @Override
+    public String toString() {
+        return "ConnectOutlineRequestDTO[serverUrl=" + serverUrl + ", token=***]";
+    }
 }

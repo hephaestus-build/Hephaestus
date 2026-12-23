@@ -12,22 +12,22 @@ import {
 	PasswordInputControl,
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
-import { firstNonBlank } from "@/lib/text";
+import { problemDetailOf, problemKindOf, problemStatusOf } from "@/lib/problem-detail";
 
 import { useWizard } from "./wizard-context";
 
 export interface ConnectGitLabStepProps {
 	/** A check of the token is under way. */
 	validating?: boolean;
-	/** Why the last check of the current token got no answer, in words for the reader. */
-	checkFailure?: string;
+	/** Why the last check of the current token did not accept it, as the request threw it. */
+	checkError?: unknown;
 	/** Checks the token against the instance. The wizard state receives the answer. */
 	onValidate: (request: GitLabTokenValidationRequest) => void;
 }
 
 export function ConnectGitLabStep({
 	validating = false,
-	checkFailure,
+	checkError,
 	onValidate,
 }: ConnectGitLabStepProps) {
 	const { state, dispatch } = useWizard();
@@ -88,7 +88,7 @@ export function ConnectGitLabStep({
 			</form>
 
 			<AlertRegion>
-				{state.tokenValidationResult?.valid === true && (
+				{state.tokenValidationResult && (
 					<Alert>
 						<CircleCheckIcon aria-hidden="true" className="text-success" />
 						<AlertTitle>Token valid</AlertTitle>
@@ -99,22 +99,20 @@ export function ConnectGitLabStep({
 				)}
 			</AlertRegion>
 
-			{state.tokenValidationResult && !state.tokenValidationResult.valid && (
+			{checkError !== undefined && (
 				<Alert variant="destructive">
 					<OctagonXIcon aria-hidden="true" />
-					<AlertTitle>Token validation failed</AlertTitle>
+					<AlertTitle>
+						{problemKindOf(problemStatusOf(checkError)) === "rejected"
+							? "Token not accepted"
+							: "We could not check that token"}
+					</AlertTitle>
 					<AlertDescription>
-						{firstNonBlank(state.tokenValidationResult.error) ??
-							"We could not validate that token. Check it, then try again."}
+						{problemDetailOf(
+							checkError,
+							"The GitLab instance did not answer. Try again in a moment.",
+						)}
 					</AlertDescription>
-				</Alert>
-			)}
-
-			{checkFailure !== undefined && (
-				<Alert variant="destructive">
-					<OctagonXIcon aria-hidden="true" />
-					<AlertTitle>We could not check that token</AlertTitle>
-					<AlertDescription>{checkFailure}</AlertDescription>
 				</Alert>
 			)}
 		</div>

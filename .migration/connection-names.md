@@ -15,6 +15,9 @@ If you have your own reports or scripts on the database, change these names in t
 | Table `connection_provider_repair`                                | `provider_resource_operation_owner`                                                                      |
 | Table `github_installation_request`, column `account_kind`        | `github_installation`, column `account_type`                                                             |
 | `connection_provider_repair.repair_id`                            | `operation_id`. The column `id` is gone: `workspace_id`, `connection_id` and `operation_id` are the key. |
+| `provider_resource_repair.observed_team_id`                       | Gone. The rows with `resource_type` `OAUTH_EXCHANGE`, which used it, are deleted.                        |
+| `provider_resource_repair.observed_bot_user_id`                   | Gone. The rows with `resource_type` `OAUTH_EXCHANGE`, which used it, are deleted.                        |
+| `provider_resource_repair.observed_token_fingerprint`             | Gone. The rows with `resource_type` `OAUTH_EXCHANGE`, which used it, are deleted.                        |
 | `connection.instance_key`                                         | `github_installation_id`, `gitlab_group_id` or `provider_team_id` of the same row                        |
 | `connection.state = 'UNINSTALLED'`                                | `connection.state = 'DISCONNECTED'`, also in `connection_audit`                                          |
 | `connection.credentials_rotation_failed_at`                       | `credentials_reencryption_failed_at`                                                                     |

@@ -50,7 +50,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private final ProviderResourceOperations resourceOperations;
     private final ProviderResourceRegistrations resourceRegistrations;
     private final ConnectionErasures erasures;
-    private final ConnectionLifecycleEffects lifecycleEffects;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -78,7 +77,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         this.resourceRegistrations = resourceRegistrations;
         this.erasures = erasures;
         this.tools = tools;
-        this.lifecycleEffects = new ConnectionLifecycleEffects(eventPublisher);
     }
 
     /**
@@ -361,7 +359,9 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         connection.connect(authority, clock.instant().truncatedTo(ChronoUnit.MICROS));
         connection.finishProviderCredentialRetention();
         Connection saved = connectionRepository.save(connection);
-        lifecycleEffects.activated(saved);
+        // Inside the transaction of the change, so a rollback drops the event.
+        eventPublisher.publishEvent(
+                new ConnectionLifecycleEvent.Activated(saved.getId(), saved.getWorkspaceId(), saved.getKind()));
         return saved;
     }
 
@@ -412,7 +412,8 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         if (ending.footprint == Footprint.KEPT_UNTIL_REMOVED) {
             eventPublisher.publishEvent(new ConnectionProviderResourceCleanupRequested(connectionId, workspaceId));
         }
-        lifecycleEffects.deactivated(saved);
+        eventPublisher.publishEvent(
+                new ConnectionLifecycleEvent.Deactivated(connectionId, workspaceId, saved.getKind()));
         return true;
     }
 

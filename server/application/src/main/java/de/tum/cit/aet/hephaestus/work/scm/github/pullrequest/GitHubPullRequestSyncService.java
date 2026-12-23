@@ -512,7 +512,7 @@ public class GitHubPullRequestSyncService {
                                 classification.message());
                         abortReason = SyncResult.Status.ABORTED_ERROR;
                     }
-                    case AUTH_ERROR -> {
+                    case AUTH_ERROR, FORBIDDEN -> {
                         log.error(
                                 "Aborting PR sync due to auth error: repoName={}, error={}",
                                 safeNameWithOwner,

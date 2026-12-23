@@ -162,10 +162,20 @@ public class ProviderReplyTest {
                         new ProviderReply.Throttled(Instant.MAX)),
                 new ReplyCase(
                         IntegrationKind.GITHUB,
-                        "a healthy 403 refuses the credential",
+                        "a healthy 403 refuses one read and not the credential",
                         refusal(403, Map.of("X-RateLimit-Remaining", "4000"), """
                                 {"message":"Resource not accessible by integration"}
                                 """),
+                        new ProviderReply.Forbidden()),
+                new ReplyCase(
+                        IntegrationKind.GITLAB,
+                        "GitLab says UNAUTHORIZED to a good token that may not read one resource",
+                        signal(200, Map.of(), List.of(error("UNAUTHORIZED", "Permission denied"))),
+                        new ProviderReply.Forbidden()),
+                new ReplyCase(
+                        IntegrationKind.GITLAB,
+                        "UNAUTHENTICATED refuses the credential",
+                        signal(200, Map.of(), List.of(error("UNAUTHENTICATED", "Invalid token"))),
                         new ProviderReply.AuthLost()),
                 new ReplyCase(
                         IntegrationKind.GITHUB,

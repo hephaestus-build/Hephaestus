@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLogWriter;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery;
@@ -33,10 +35,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -69,6 +74,9 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
 
     @Mock
     private SilentModeQuery silentMode;
+
+    @Mock
+    private SharedTokens sharedTokens;
 
     private Connection connection;
 
@@ -157,6 +165,35 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
         verifyNoInteractions(health);
     }
 
+    @Test
+    void shouldNotRenewATokenThatAnotherWorkspaceHoldsToo() {
+        ConnectionFixtures.nameToken(connection, TOKEN);
+        when(rotation.probe(any())).thenReturn(new TokenInfo(1L, 2L, TODAY));
+        when(sharedTokens.compare(IntegrationKind.GITLAB)).thenAnswer(comparison -> {
+            ConnectionFixtures.report(connection, ConnectionProblemType.CREDENTIAL_SHARED, NOW);
+            return Set.of(CONNECTION);
+        });
+
+        service(7).check(WORKSPACE);
+
+        verify(rotation, never()).rotateToken(any(), any());
+        verify(health).expiring(WORKSPACE, true);
+    }
+
+    /** Another connection could hold the same token, and nobody would know. */
+    @ParameterizedTest
+    @CsvSource({"false, true", "true, false"})
+    void shouldNotRenewATokenThatWasNotCompared(boolean compared, boolean named) {
+        if (named) ConnectionFixtures.nameToken(connection, TOKEN);
+        when(rotation.probe(any())).thenReturn(new TokenInfo(1L, 2L, TODAY));
+        when(sharedTokens.compare(IntegrationKind.GITLAB)).thenReturn(compared ? Set.of(CONNECTION) : Set.of());
+
+        service(7).check(WORKSPACE);
+
+        verify(rotation, never()).rotateToken(any(), any());
+        verify(health).expiring(WORKSPACE, true);
+    }
+
     private Connection connection(@Nullable TokenMetadata metadata) {
         Connection created = new Connection(
                 WORKSPACE, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, metadata));
@@ -183,6 +220,7 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
                 changeLogWriter,
                 rotation,
                 health,
+                sharedTokens,
                 new WebhookProperties(
                         null,
                         null,

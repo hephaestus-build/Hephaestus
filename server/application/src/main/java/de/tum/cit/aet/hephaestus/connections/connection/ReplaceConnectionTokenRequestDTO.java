@@ -14,4 +14,9 @@ public record ReplaceConnectionTokenRequestDTO(
         @NonNull
         @NotBlank(message = "Enter a token.")
         @Size(min = 1, max = 512, message = "A token has 1 to 512 characters.")
-        String token) {}
+        String token) {
+    @Override
+    public String toString() {
+        return "ReplaceConnectionTokenRequestDTO[token=***]";
+    }
+}

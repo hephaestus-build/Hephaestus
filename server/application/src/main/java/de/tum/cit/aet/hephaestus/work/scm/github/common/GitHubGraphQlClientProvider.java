@@ -74,7 +74,7 @@ public class GitHubGraphQlClientProvider {
                 : client;
     }
 
-    /** As {@link #forScope(Long)}, for a caller that writes: every attempt of a mutation asks {@code guard} first. */
+    /** As {@link #forScope(Long)}, for a caller that writes: a mutation asks {@code guard} first and is sent once. */
     public HttpGraphQlClient forWrites(Long scopeId, ProviderWriteGuard guard) {
         return clientFactory.withWriteGuard(forScope(scopeId), guard);
     }

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -114,6 +115,14 @@ public class Connection {
     @Column(name = "credentials_key_version")
     @Nullable
     private Integer credentialsKeyVersion;
+
+    /**
+     * Names the stored token if Hephaestus renews it ({@link ConnectionConfig#renewsToken}), without telling it. No two
+     * active connections to one server hold the same one ({@code uq_connection_one_active_holder_per_token}). It is null
+     * also for a credential that an earlier version stored, until {@link SharedTokens} has read it.
+     */
+    @Column(name = "token_digest", length = 64)
+    private @Nullable String tokenDigest;
 
     @Column(name = "credentials_reencryption_failed_at")
     @Nullable
@@ -387,6 +396,7 @@ public class Connection {
         if (bundle != null && config.credentialUse() == ConnectionConfig.CredentialUse.NONE)
             throw new IllegalArgumentException("A connection of kind " + kind + " cannot hold a workspace credential");
         this.credentialsGeneration++;
+        this.tokenDigest = digestOf(bundle);
         if (bundle == null) {
             this.credentialsEncrypted = null;
             this.credentialsAlg = null;
@@ -398,6 +408,27 @@ public class Connection {
         this.credentialsAlg = CredentialBundleConverter.ALGORITHM_TAG;
         this.credentialsKeyVersion = converter.activeKeyVersion();
         this.credentialsReencryptionFailedAt = null;
+    }
+
+    @Nullable
+    String getTokenDigest() {
+        return tokenDigest;
+    }
+
+    /** False also for a token that nobody compared yet, so a caller that renews it cannot end the token of another. */
+    public boolean isOnlyTokenHolder() {
+        return tokenDigest != null && !hasReported(ConnectionProblemType.CREDENTIAL_SHARED);
+    }
+
+    /** What {@link #getTokenDigest} is while this connection stores {@code credential}. */
+    @Nullable
+    String digestOf(@Nullable CredentialBundle credential) {
+        return config.renewsToken() && credential instanceof BearerToken token ? TokenDigest.of(token.token()) : null;
+    }
+
+    /** For a token that a server stored which does not know the digest. The stored value stays. */
+    void recordTokenDigest(String digest) {
+        this.tokenDigest = digest;
     }
 
     /** Keeps the credential and the provider ids until {@link ConnectionProviderResourceCleanup} has removed them at the provider. */
@@ -473,6 +504,51 @@ public class Connection {
             return Optional.empty();
         }
         return Optional.of(converter.decrypt(credentialsEncrypted, encryptionContext(), credentialsKeyVersion));
+    }
+
+    /** The columns of a {@link StoredToken}, for a query that adds its condition. */
+    static final String SELECT_STORED_TOKENS = """
+            SELECT id, workspace_id AS "workspaceId", lifecycle_generation AS "lifecycleGeneration",
+                   credentials_generation AS "credentialsGeneration", origin, credentials_encrypted AS "ciphertext",
+                   credentials_key_version AS "keyVersion",
+                   credentials_associated_data AS "credentialsAssociatedData",
+                   token_digest AS "tokenDigest", jsonb_exists(problems, 'CREDENTIAL_SHARED') AS "reportedAsShared"
+            FROM connection""";
+
+    /** The columns that decrypt a stored credential. */
+    public interface StoredCredential {
+        long getWorkspaceId();
+
+        byte[] getCiphertext();
+
+        @Nullable
+        Integer getKeyVersion();
+
+        /** Only {@link Connection#credentialOf} reads this. */
+        String getCredentialsAssociatedData();
+    }
+
+    /** A stored credential without the settings and the problems of its row, so it is readable also if they are not. */
+    public interface StoredToken extends StoredCredential {
+        long getId();
+
+        long getLifecycleGeneration();
+
+        long getCredentialsGeneration();
+
+        String getOrigin();
+
+        @Nullable
+        String getTokenDigest();
+
+        boolean getReportedAsShared();
+    }
+
+    static CredentialBundle credentialOf(
+            StoredCredential stored, IntegrationKind kind, CredentialBundleConverter converter) {
+        var context = EncryptionContext.forConnectionCredentials(
+                stored.getWorkspaceId(), kind, stored.getCredentialsAssociatedData());
+        return converter.decrypt(stored.getCiphertext(), context, stored.getKeyVersion());
     }
 
     private EncryptionContext encryptionContext() {

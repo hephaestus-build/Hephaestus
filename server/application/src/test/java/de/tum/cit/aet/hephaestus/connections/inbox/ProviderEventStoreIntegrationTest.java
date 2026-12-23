@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -16,9 +17,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlFai
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.lang.ref.Reference;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -244,17 +245,13 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     private double oldestLockWait() {
         var meters = new SimpleMeterRegistry();
-        var sampler = new ProviderEventBacklogSampler(events, meters);
-        try {
-            sampler.sample();
-            return meters.get(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS)
-                    .tag("provider", "github")
-                    .gauge()
-                    .value();
-        } finally {
-            Reference.reachabilityFence(sampler);
-            meters.close();
-        }
+        var gauges = new StoredGauges(meters, Clock.systemUTC());
+        new ProviderEventBacklogSampler(events, gauges);
+        gauges.sample();
+        return meters.get(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS)
+                .tag("provider", "github")
+                .gauge()
+                .value();
     }
 
     @Test
@@ -534,21 +531,17 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 claimed.id()));
 
-        // A new sampler has no memory of the dead letter, as after a restart or on a second server.
+        // New gauges have no memory of the dead letter, as after a restart or on a second server.
         var meters = new SimpleMeterRegistry();
-        var sampler = new ProviderEventBacklogSampler(events, meters);
-        try {
-            sampler.sample();
-            assertThat(newestDead(meters, "github")).isEqualTo(endedAt);
-            assertThat(newestDead(meters, "gitlab")).isZero();
+        var gauges = new StoredGauges(meters, Clock.systemUTC());
+        new ProviderEventBacklogSampler(events, gauges);
+        gauges.sample();
+        assertThat(newestDead(meters, "github")).isEqualTo(endedAt);
+        assertThat(newestDead(meters, "gitlab")).isZero();
 
-            store.replay(null, claimed.id(), 42L);
-            sampler.sample();
-            assertThat(newestDead(meters, "github")).isZero();
-        } finally {
-            // Micrometer holds the gauge's state by weak reference; the sampler owns that state.
-            Reference.reachabilityFence(sampler);
-        }
+        store.replay(null, claimed.id(), 42L);
+        gauges.sample();
+        assertThat(newestDead(meters, "github")).isZero();
     }
 
     private static long newestDead(SimpleMeterRegistry meters, String provider) {

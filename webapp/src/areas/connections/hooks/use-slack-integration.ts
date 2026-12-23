@@ -34,12 +34,21 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-export function useSlackIntegration(workspaceSlug: string) {
+/** @param confirmsConnect the page opened with the answer to a connect, so it reads the connection again. */
+export function useSlackIntegration(
+	workspaceSlug: string,
+	{ confirmsConnect = false }: { confirmsConnect?: boolean } = {},
+) {
 	const queryClient = useQueryClient();
 	const livePushUnavailable = useLivePushUnavailable();
 
 	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
-	const catalogQuery = useQuery({ ...catalogQueryOptions, refetchInterval: erasingPollInterval });
+	const catalogQuery = useQuery({
+		...catalogQueryOptions,
+		refetchInterval: erasingPollInterval,
+		// The menu reads this list too, and an answer that is still fresh would otherwise stop the read below.
+		refetchOnMount: confirmsConnect ? "always" : true,
+	});
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	// A failed refresh that can be retried keeps the connection this key last read, and what is open on
 	// it, beside the failure. A refusal withdraws it at once, before its entry is evicted, so nothing
@@ -318,6 +327,11 @@ export function useSlackIntegration(workspaceSlug: string) {
 		cleanupConnectionId: entry?.connectionId,
 		connectionId,
 		hasConnection,
+		// Only a read that this page made counts: an earlier one can predate the connect.
+		connectionStored:
+			catalogQuery.isSuccess && catalogQuery.isFetchedAfterMount
+				? entry?.connectionState === "ACTIVE"
+				: undefined,
 		problem: entry?.problem,
 		isLoading,
 		loadError,

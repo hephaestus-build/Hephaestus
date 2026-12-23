@@ -8,10 +8,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Objects;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * GitLab connection lifecycle strategy.
@@ -32,17 +34,17 @@ import org.springframework.stereotype.Component;
 public class GitLabConnectionStrategy implements ConnectionStrategy {
 
     private final GitLabConnectionRepository connections;
-    private final WorkspaceProviderAccounts providerAccounts;
+    private final WorkspaceRoots workspaces;
     private final ConfiguredGitLabInstance instance;
     private final GitLabTokenValidationService tokenValidation;
 
     public GitLabConnectionStrategy(
             GitLabConnectionRepository connections,
-            WorkspaceProviderAccounts providerAccounts,
+            WorkspaceRoots workspaces,
             ConfiguredGitLabInstance instance,
             GitLabTokenValidationService tokenValidation) {
         this.connections = connections;
-        this.providerAccounts = providerAccounts;
+        this.workspaces = workspaces;
         this.instance = instance;
         this.tokenValidation = tokenValidation;
     }
@@ -70,17 +72,25 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
             throw new InvalidInputException(
                     "This workspace has no disconnected GitLab connection. Create a GitLab workspace to connect one.");
         }
-        var account = providerAccounts
-                .providerAccount(request.workspaceId())
-                .orElseThrow(() -> new InvalidInputException("This workspace no longer exists."));
-        long groupId = tokenValidation.resolveAccountId(token, serverUrl, account.accountLogin());
-        long connectionId = disconnected.stream()
-                .filter(row -> row.config() instanceof GitLabConfig config && config.gitlabGroupId() == groupId)
-                .map(DisconnectedRow::id)
-                .findFirst()
-                .orElseThrow(() -> new InvalidInputException(
-                        "The GitLab group has changed. Create a workspace for the new group."));
-        return new ConnectInitiation.ReconnectSource(new BearerToken(token, null), connectionId);
+        // The newest first. The ID names the group also after a rename, when its old path can belong to another group.
+        ResponseStatusException refused = null;
+        for (DisconnectedRow row : disconnected) {
+            long groupId = ((GitLabConfig) row.config()).gitlabGroupId();
+            try {
+                var group = tokenValidation.account(token, serverUrl, groupId);
+                return new ConnectInitiation.ReconnectSource(new BearerToken(token, null), row.id(), group.login());
+            } catch (ResponseStatusException failure) {
+                if (failure.getStatusCode() != HttpStatus.UNPROCESSABLE_CONTENT) throw failure;
+                if (refused == null) refused = failure;
+            }
+        }
+        throw Objects.requireNonNull(refused);
+    }
+
+    /** The group can have another path since the disconnect, and sync asks GitLab for the group by its path. */
+    @Override
+    public void reconnected(long workspaceId, ConnectInitiation.ReconnectSource source) {
+        workspaces.renameAccount(workspaceId, source.account());
     }
 
     /** {@link GitLabResourceAdapter} removes the webhooks. It does not revoke the token. */

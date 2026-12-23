@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
@@ -258,7 +259,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 () -> true,
                 mock(PlatformTransactionManager.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new ProviderResourceCleanupMetrics(rows, new SimpleMeterRegistry()));
+                metrics(rows));
         ReflectionTestUtils.setField(dispatcher, "entityManager", mock(EntityManager.class));
 
         dispatcher.dispatch(row.getId());
@@ -366,5 +367,10 @@ class ProviderResourcePairsTest extends BaseUnitTest {
             offered.add(credential);
             return Removal.CANCELLED;
         }
+    }
+
+    private static ProviderResourceCleanupMetrics metrics(ProviderResourceOperationRepository rows) {
+        var meters = new SimpleMeterRegistry();
+        return new ProviderResourceCleanupMetrics(rows, new StoredGauges(meters, Clock.systemUTC()), meters);
     }
 }

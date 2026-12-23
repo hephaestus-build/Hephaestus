@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter
 import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
@@ -427,9 +428,14 @@ public class OpenAPIConfiguration {
         members.put(
                 "refusal",
                 new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
+        var callbackError = new StringSchema();
+        callbackError.setDescription("Why a connection did not finish.");
+        NamedEnumModelConverter.openWireSchema(
+                callbackError,
+                Stream.of(ConnectFailure.values()).map(ConnectFailure::code).toList());
+        members.put("callbackError", callbackError);
         for (String text : List.of(
                 "by",
-                "callbackError",
                 "field",
                 "currentVersion",
                 "currentVersionId",

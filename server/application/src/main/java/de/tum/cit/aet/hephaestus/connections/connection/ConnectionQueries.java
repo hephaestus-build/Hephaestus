@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -21,10 +22,11 @@ public interface ConnectionQueries {
     /** The workspace's connections that their provider removed and whose data is not erased yet, the latest date first. */
     List<ConnectionView> findAwaitingErasure(long workspaceId, IntegrationKind kind);
 
+    /** When the data of this ended connection is erased; empty when none waits, for example after an earlier erasure. */
+    Optional<Instant> findErasureDate(long workspaceId, long connectionId);
+
     /** The connection that is active now. A step that waits after this keeps the ID that it got. */
     Optional<ConnectionSnapshot> findActive(long workspaceId, IntegrationKind kind);
-
-    boolean hasConnectionInState(long workspaceId, IntegrationKind kind, ConnectionState state);
 
     /** The connection that the reference names, whatever its state. */
     Optional<ConnectionView> findReferenced(WorkspaceConnectionRef ref);

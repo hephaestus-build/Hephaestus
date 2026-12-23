@@ -281,6 +281,11 @@ export const CredentialRefused = meta.story({
 	args: { ...connected, problem: { type: "CREDENTIAL_REFUSED", action: "RECONNECT" } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Token refused")).toBeVisible();
+		await expect(
+			canvas.getByText(
+				/The refusal alone erases nothing\. Messages are still deleted when their retention period ends\. If someone removed the app in Slack, select Disconnect Slack.*If the app is still installed, allow the IP address/u,
+			),
+		).toBeVisible();
 		await expect(canvas.queryByText("Connected")).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Reconnect Slack" }));
 		await expect(onReconnect).toHaveBeenCalled();

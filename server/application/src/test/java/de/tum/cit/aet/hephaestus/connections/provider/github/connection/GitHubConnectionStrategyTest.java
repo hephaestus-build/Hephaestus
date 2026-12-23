@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStates;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
@@ -164,6 +165,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
         assertThat(strategy().finalizeConnect(TARGET, installCallback("4242")))
                 .isEqualTo(new ConnectFinalization.Failed(
+                        ConnectFailure.NOT_CONFIRMED,
                         "GitHub could not confirm your access to this installation. Connect GitHub again."));
     }
 
@@ -175,7 +177,19 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "This installation is suspended."));
 
         assertThat(strategy().finalizeConnect(TARGET, installCallback("4242")))
-                .isEqualTo(new ConnectFinalization.Failed("This installation is suspended."));
+                .isEqualTo(new ConnectFinalization.Failed(
+                        ConnectFailure.INSTALLATION_UNUSABLE, "This installation is suspended."));
+    }
+
+    @Test
+    void shouldAskOnlyForAnotherTryWhenGitHubDidNotAnswer() {
+        givenAccessible(organizationInstallation(4242L, "acme"));
+        when(userAuthorization.ownsOrganization("user-token", "acme")).thenReturn(true);
+        when(installations.read(4242L))
+                .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "We could not read it."));
+
+        assertThat(strategy().finalizeConnect(TARGET, installCallback("4242")))
+                .isEqualTo(new ConnectFinalization.Failed(ConnectFailure.FINALIZE_FAILED, "We could not read it."));
     }
 
     @Test
@@ -196,6 +210,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                 strategy().finalizeConnect(TARGET, Map.of("installation_id", "4242", "setup_action", "install"));
 
         assertThat(result).isInstanceOf(ConnectFinalization.Failed.class);
+        assertThat(((ConnectFinalization.Failed) result).failure()).isEqualTo(ConnectFailure.AUTHORIZATION_MISSING);
         assertThat(((ConnectFinalization.Failed) result).reason())
                 .contains("must request user authorization during installation");
         verifyNoInteractions(userAuthorization);
@@ -210,7 +225,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
         assertThat(result)
                 .isEqualTo(new ConnectFinalization.Failed(
-                        "Your GitHub account cannot access this installation of the app."));
+                        ConnectFailure.NO_ACCESS, "Your GitHub account cannot access this installation of the app."));
     }
 
     @Test
@@ -222,6 +237,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
         assertThat(result)
                 .isEqualTo(new ConnectFinalization.Failed(
+                        ConnectFailure.NOT_OWNER,
                         "Only an owner of the GitHub account acme can connect its" + " installation."));
     }
 
@@ -248,6 +264,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         ConnectFinalization result =
                 strategy().finalizeConnect(TARGET, Map.of("code", "code-1", "setup_action", "request"));
 
+        assertThat(((ConnectFinalization.Failed) result).failure()).isEqualTo(ConnectFailure.OWNER_APPROVAL_NEEDED);
         assertThat(((ConnectFinalization.Failed) result).reason()).contains("must approve the installation request");
         verifyNoInteractions(userAuthorization);
     }
@@ -269,6 +286,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
         assertThat(result)
                 .isEqualTo(new ConnectFinalization.Failed(
+                        ConnectFailure.NOT_CONFIRMED,
                         "GitHub could not confirm your access to this installation. Connect" + " GitHub again."));
         verify(userAuthorization, never()).findAccessibleInstallation(anyString(), anyLong());
     }

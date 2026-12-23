@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.web.ReadableName;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.validation.ScmServerUrl;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
@@ -51,9 +50,13 @@ public record CreateWorkspaceRequestDTO(
         @Nullable
         String accountLogin,
 
-        @NotNull(message = "Account type is required")
-        @Schema(description = "Type of account (USER or ORG). The workspace stores the type that the provider reports.")
-        AccountType accountType,
+        @Positive(message = "Account ID must be positive")
+        @Schema(
+                description =
+                        "GitLab only. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        @Nullable
+        Long accountId,
 
         @NotNull(message = "Integration kind is required")
         @Schema(
@@ -62,10 +65,10 @@ public record CreateWorkspaceRequestDTO(
                 example = "GITLAB")
         IntegrationKind kind,
 
+        @NotBlank(message = "Access token is required")
         @Size(max = 512, message = "Access token must not exceed 512 characters")
         @Schema(
-                description =
-                        "Access token. Required for both kinds: a GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
+                description = "A GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
                 example = "glpat-...")
         @Nullable
         String accessToken,
@@ -91,12 +94,6 @@ public record CreateWorkspaceRequestDTO(
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @Nullable
         List<@NotNull @Positive Long> selectedProjectIds) {
-    @AssertTrue(message = "Access token is required")
-    @Schema(hidden = true)
-    private boolean isTokenProvided() {
-        return accessToken != null && !accessToken.isBlank();
-    }
-
     @AssertTrue(message = "kind must be GITHUB or GITLAB. Use OAuth to create a SLACK workspace.")
     @Schema(hidden = true)
     private boolean isKindSupported() {
@@ -109,6 +106,12 @@ public record CreateWorkspaceRequestDTO(
     @Schema(hidden = true)
     private boolean isRepositorySelectionConsistent() {
         return hasConsistentRepositorySelection();
+    }
+
+    @Override
+    public String toString() {
+        return "CreateWorkspaceRequestDTO[workspaceSlug=" + workspaceSlug + ", accountLogin=" + accountLogin + ", kind="
+                + kind + ", accessToken=***, serverUrl=" + serverUrl + "]";
     }
 
     /**
