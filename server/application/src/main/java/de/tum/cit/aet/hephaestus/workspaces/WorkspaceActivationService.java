@@ -181,7 +181,8 @@ public class WorkspaceActivationService {
         WorkspaceContext workspaceContext = WorkspaceContext.fromWorkspace(workspace, Set.of(), installationId);
         WorkspaceContextHolder.setContext(workspaceContext);
         try {
-            IntegrationKind kind = sourceConnection.activeKind(workspace.getId()).orElse(null);
+            IntegrationKind kind =
+                    sourceConnection.activeKind(workspace.getId()).orElse(null);
             if (kind == null) {
                 log.info("Skipped startup sync: reason=noActiveSource, workspaceId={}", workspace.getId());
                 return;

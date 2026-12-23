@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -75,27 +76,35 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        provider = new RepositorySyncTargets(
-                new WorkspaceSyncTargetProvider(
-                        workspaceRepository,
-                        repositoryToMonitorRepository,
-                        mock(ResourceReaderRepository.class),
-                        mock(PersonDataWriteFence.class),
-                        workspaceScopeFilter,
-                        sourceConnection,
-                        mock(ReviewScopeRepositoryRepository.class),
-                        mock(ApplicationEventPublisher.class),
-                        new SimpleMeterRegistry(),
-                        mock(PrivacyJournal.class),
-                        mock(RepositoryObservationStore.class)),
-                sources,
-                credentials);
+        provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources, credentials);
         lenient()
-                .when(workspaceScopeFilter.isRepositoryAllowed(any(Workspace.class), anyString()))
+                .when(workspaceScopeFilter.mayMonitor(any(Workspace.class), any(), anyString()))
                 .thenReturn(true);
-        lenient()
-                .when(workspaceScopeFilter.isGitHubRepositoryAllowed(any(RepositoryToMonitor.class)))
-                .thenReturn(true);
+    }
+
+    private WorkspaceSyncTargetProvider scope(WorkspaceScopeFilter filter) {
+        return new WorkspaceSyncTargetProvider(
+                workspaceRepository,
+                repositoryToMonitorRepository,
+                mock(ResourceReaderRepository.class),
+                mock(PersonDataWriteFence.class),
+                filter,
+                sourceConnection,
+                mock(ReviewScopeRepositoryRepository.class),
+                mock(ApplicationEventPublisher.class),
+                new SimpleMeterRegistry(),
+                mock(PrivacyJournal.class),
+                mock(RepositoryObservationStore.class));
+    }
+
+    private static SyncSchedulerProperties syncOnly(Set<String> organizations) {
+        return new SyncSchedulerProperties(
+                true,
+                7,
+                "0 0 3 * * *",
+                15,
+                null,
+                new SyncSchedulerProperties.FilterProperties(organizations, Set.of()));
     }
 
     private static Workspace workspace(long id) {
@@ -206,30 +215,8 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     /** The organization filter names the workspace's nested group, so its projects are judged by that group. */
     @Test
     void shouldKeepTheProjectsOfAnAllowedNestedGitLabGroup() {
-        var filter = new WorkspaceScopeFilter(
-                new SyncSchedulerProperties(
-                        true,
-                        7,
-                        "0 0 3 * * *",
-                        15,
-                        null,
-                        new SyncSchedulerProperties.FilterProperties(Set.of("acme/platform"), Set.of())),
-                List.of());
-        provider = new RepositorySyncTargets(
-                new WorkspaceSyncTargetProvider(
-                        workspaceRepository,
-                        repositoryToMonitorRepository,
-                        mock(ResourceReaderRepository.class),
-                        mock(PersonDataWriteFence.class),
-                        filter,
-                        sourceConnection,
-                        mock(ReviewScopeRepositoryRepository.class),
-                        mock(ApplicationEventPublisher.class),
-                        new SimpleMeterRegistry(),
-                        mock(PrivacyJournal.class),
-                        mock(RepositoryObservationStore.class)),
-                sources,
-                credentials);
+        var filter = new WorkspaceScopeFilter(syncOnly(Set.of("acme/platform")), List.of());
+        provider = new RepositorySyncTargets(scope(filter), sources, credentials);
         Workspace nested = workspace(9);
         nested.setAccountLogin("acme/platform");
         RepositoryToMonitor monitor =
@@ -245,6 +232,26 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         assertThat(provider.getSyncTargetsForScope(9L))
                 .extracting(SyncTarget::repositoryNameWithOwner)
                 .containsExactly("acme/platform/api");
+    }
+
+    /** Two active sources are refused by the database. If they exist, the excluded repository still stays out. */
+    @Test
+    void shouldKeepAnExcludedGitHubRepositoryOutUnlessTheSourceIsKnownToBeAnotherTool() {
+        var exclusion = mock(WorkspaceRepositoryExclusion.class);
+        when(exclusion.kind()).thenReturn(IntegrationKind.GITHUB);
+        when(exclusion.excludes("org-9/repo")).thenReturn(true);
+        var scope = scope(new WorkspaceScopeFilter(syncOnly(Set.of()), List.of(exclusion)));
+        Workspace workspace = workspace(9);
+        when(sourceConnection.activeKind(9))
+                .thenReturn(Optional.of(IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(IntegrationKind.GITHUB))
+                .thenReturn(Optional.empty())
+                .thenThrow(new IllegalStateException("two active sources"));
+
+        assertThat(scope.allowedMonitors(workspace)).as("GitLab").hasSize(1);
+        assertThat(scope.allowedMonitors(workspace)).as("GitHub").isEmpty();
+        assertThat(scope.allowedMonitors(workspace)).as("no source").isEmpty();
+        assertThat(scope.allowedMonitors(workspace)).as("two sources").isEmpty();
     }
 
     @Test

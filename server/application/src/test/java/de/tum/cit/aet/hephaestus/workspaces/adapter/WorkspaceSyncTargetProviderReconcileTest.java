@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -62,6 +64,9 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
     @Mock
     private WorkspaceSourceConnection sourceConnection;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private Workspace workspace;
 
     private WorkspaceSyncTargetProvider provider;
@@ -79,7 +84,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
                 workspaceScopeFilter,
                 sourceConnection,
                 mock(ReviewScopeRepositoryRepository.class),
-                mock(ApplicationEventPublisher.class),
+                eventPublisher,
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
                 mock(RepositoryObservationStore.class));
@@ -119,6 +124,30 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
 
         assertThat(rtm.getNameWithOwner()).isEqualTo(NEW_NAME);
         verify(repositoryToMonitorRepository).saveAndFlush(rtm);
+    }
+
+    @Test
+    void shouldWithdrawARepositoryThatGetsAnExcludedNameInTheToolOfItsWorkspace() {
+        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID))
+                .thenReturn(Optional.of(monitor(NATIVE_ID, OLD_NAME)));
+        when(sourceConnection.activeKind(WORKSPACE_ID)).thenReturn(Optional.of(IntegrationKind.GITHUB));
+        when(workspaceScopeFilter.isExcluded(NEW_NAME, IntegrationKind.GITHUB)).thenReturn(true);
+
+        provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, NEW_NAME);
+
+        verify(eventPublisher).publishEvent(new RepositoryExcludedFromWorkspacesEvent(NEW_NAME));
+    }
+
+    @Test
+    void shouldWithdrawARepositoryThatGetsAnExcludedNameWhenItsWorkspaceHasNoSource() {
+        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID))
+                .thenReturn(Optional.of(monitor(NATIVE_ID, OLD_NAME)));
+        when(sourceConnection.activeKind(WORKSPACE_ID)).thenReturn(Optional.empty());
+        when(workspaceScopeFilter.isExcluded(NEW_NAME, null)).thenReturn(true);
+
+        provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, NEW_NAME);
+
+        verify(eventPublisher).publishEvent(new RepositoryExcludedFromWorkspacesEvent(NEW_NAME));
     }
 
     @Test

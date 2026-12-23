@@ -121,11 +121,13 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     private boolean hasActiveProvider(Workspace workspace, IntegrationKind kind) {
+        return source(workspace) == kind;
+    }
+
+    /** The tool of the workspace's source, or {@code null} without one. */
+    private @Nullable IntegrationKind source(Workspace workspace) {
         try {
-            return sourceConnection
-                    .activeKind(workspace.getId())
-                    .map(k -> k == kind)
-                    .orElse(false);
+            return sourceConnection.activeKind(workspace.getId()).orElse(null);
         } catch (IllegalStateException e) {
             // Ambiguous provider configuration must exclude only its own tenant from fleet enumeration.
             log.error(
@@ -133,7 +135,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                             + " workspaceId={}, errorType={}",
                     workspace.getId(),
                     e.getClass().getName());
-            return false;
+            return null;
         }
     }
 
@@ -656,11 +658,10 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                 rtm.setNameWithOwner(Objects.requireNonNull(resolvedNameWithOwner));
                 dirty = true;
                 nameChanged = true;
-                // The monitor now names a repository that no GitHub workspace may hold. The withdrawal runs after
+                // The monitor now names a repository that no workspace may hold. The withdrawal runs after
                 // this commit, in a transaction for each workspace, so it sees the new name.
                 Workspace owner = Objects.requireNonNull(rtm.getWorkspace());
-                if (!hasActiveProvider(owner, IntegrationKind.GITLAB)
-                        && workspaceScopeFilter.isExcluded(resolvedNameWithOwner)) {
+                if (workspaceScopeFilter.isExcluded(resolvedNameWithOwner, source(owner))) {
                     eventPublisher.publishEvent(new RepositoryExcludedFromWorkspacesEvent(resolvedNameWithOwner));
                 }
             }
@@ -755,14 +756,9 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                 .filter(ws -> syncable(ws, kind));
     }
 
-    /**
-     * A GitLab project can share the excluded GitHub repository's path, and it is a different repository. A GitLab
-     * workspace's monitors sit in its group, which may be a nested group that the organization filter names.
-     */
     private Predicate<RepositoryToMonitor> allowedIn(Workspace workspace) {
-        return hasActiveProvider(workspace, IntegrationKind.GITLAB)
-                ? monitor -> workspaceScopeFilter.isRepositoryAllowed(workspace, monitor.getNameWithOwner())
-                : workspaceScopeFilter::isGitHubRepositoryAllowed;
+        IntegrationKind source = source(workspace);
+        return monitor -> workspaceScopeFilter.mayMonitor(workspace, source, monitor.getNameWithOwner());
     }
 
     @Override

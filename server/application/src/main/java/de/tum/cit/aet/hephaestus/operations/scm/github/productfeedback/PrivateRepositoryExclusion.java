@@ -1,5 +1,6 @@
-package de.tum.cit.aet.hephaestus.operations.productfeedback.adapter;
+package de.tum.cit.aet.hephaestus.operations.scm.github.productfeedback;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationSettings;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
@@ -12,6 +13,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PrivateRepositoryExclusion implements WorkspaceRepositoryExclusion {
     private final DestinationSettings settings;
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITHUB;
+    }
 
     @Override
     public boolean excludes(String nameWithOwner) {
