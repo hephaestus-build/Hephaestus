@@ -5,9 +5,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Reapplies, after a database restore, the account facts that the journal recorded: a block, a session revocation,
- * a research consent withdrawal and a narrower AI choice. Each call is idempotent and writes no new journal fact: the replay record already
- * holds the original one.
+ * Reapplies, after a database restore, the account facts that the journal recorded: a block, a session revocation, a
+ * research consent withdrawal and a narrower AI choice. Each call is idempotent and writes no new journal fact: the
+ * replay record already holds the original one.
  */
 public interface RestoredAccounts {
 
