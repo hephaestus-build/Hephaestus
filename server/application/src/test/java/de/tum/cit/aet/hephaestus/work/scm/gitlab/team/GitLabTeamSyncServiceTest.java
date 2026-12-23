@@ -38,10 +38,13 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -200,6 +203,34 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     /** The client asks each read several times during an outage, so a pass over every team would wait for each of them. */
     @Test
     void shouldStopReadingMembersAfterTheSecondTeamWhenGitLabIsDown() {
+        listSubteams(20);
+        var asked = new ArrayList<String>();
+        answerMembers(path -> {
+            asked.add(path);
+            return false;
+        });
+
+        var result = service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
+
+        assertThat(result).isEqualTo(new GitLabTeamSyncService.Result(21, false));
+        assertThat(asked).hasSize(2);
+    }
+
+    @Test
+    void shouldReadTheTeamsBehindTwoNeighboursThatAlwaysFailInALaterPass() {
+        listSubteams(9);
+        when(teamRepository.findByNativeIdAndProviderId(anyLong(), eq(PROVIDER_ID)))
+                .thenReturn(Optional.of(team));
+        var answered = new HashSet<String>();
+        answerMembers(path -> !path.endsWith("/team-101") && !path.endsWith("/team-102") && answered.add(path));
+
+        for (int pass = 0; pass < 50; pass++) service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
+
+        assertThat(answered).hasSize(8);
+    }
+
+    /** The connected group is a team, and GitLab lists {@code count} teams below it, from {@code team-101} on. */
+    private void listSubteams(int count) {
         when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(7L));
         when(graphQlClientProvider.forScope(anyLong(), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
@@ -211,7 +242,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         when(teamProcessor.processRoot(any(), anyString(), anyLong())).thenReturn(team);
         ClientResponseField subgroups = mock(ClientResponseField.class);
         when(subgroups.toEntityList(GitLabDescendantGroupResponse.class))
-                .thenReturn(LongStream.rangeClosed(101, 120)
+                .thenReturn(LongStream.rangeClosed(101, 100 + count)
                         .mapToObj(id -> new GitLabDescendantGroupResponse(
                                 "gid://gitlab/Group/" + id,
                                 ROOT + "/team-" + id,
@@ -223,24 +254,37 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                         .toList());
         when(response.field("group.descendantGroups.nodes")).thenReturn(subgroups);
         when(response.field("group.descendantGroups.pageInfo")).thenReturn(pageInfo);
-        var listed = new AtomicLong(100);
         when(teamProcessor.process(any(), anyString(), anyLong())).thenAnswer(call -> {
+            GitLabDescendantGroupResponse listed = call.getArgument(0);
+            long id = Long.parseLong(listed.id().replaceFirst(".*/", ""));
             var subteam = new Team();
-            subteam.setId(1000 + listed.incrementAndGet());
-            subteam.setNativeId(listed.get());
+            subteam.setId(1000 + id);
+            subteam.setNativeId(id);
             return subteam;
         });
+    }
+
+    /** GitLab is down for the members of each group whose path {@code answers} refuses, and names no member otherwise. */
+    private void answerMembers(Predicate<String> answers) {
         GraphQlClient.RequestSpec members = mock(GraphQlClient.RequestSpec.class);
-        when(members.variable(anyString(), any())).thenReturn(members);
+        var asked = new AtomicReference<String>();
+        when(members.variable(anyString(), any())).thenAnswer(call -> {
+            if ("fullPath".equals(call.getArgument(0))) asked.set(call.getArgument(1));
+            return members;
+        });
         when(client.documentName("GetGroupMembers")).thenReturn(members);
-        when(members.execute())
-                .thenReturn(
-                        Mono.error(WebClientResponseException.create(503, "", HttpHeaders.EMPTY, new byte[0], null)));
-
-        var result = service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
-
-        assertThat(result).isEqualTo(new GitLabTeamSyncService.Result(21, false));
-        verify(members, times(2)).execute();
+        when(members.execute()).thenAnswer(call -> {
+            if (!answers.test(asked.get()))
+                return Mono.error(WebClientResponseException.create(503, "", HttpHeaders.EMPTY, new byte[0], null));
+            String id = asked.get().equals(ROOT) ? "7" : asked.get().replaceFirst(".*/team-", "");
+            ClientResponseField askedId = mock(ClientResponseField.class);
+            when(askedId.getValue()).thenReturn("gid://gitlab/Group/" + id);
+            ClientGraphQlResponse page = mock(ClientGraphQlResponse.class);
+            when(page.field("group.id")).thenReturn(askedId);
+            when(page.field("group.groupMembers.nodes")).thenReturn(nodes);
+            when(page.field("group.groupMembers.pageInfo")).thenReturn(pageInfo);
+            return Mono.just(page);
+        });
     }
 
     @Test

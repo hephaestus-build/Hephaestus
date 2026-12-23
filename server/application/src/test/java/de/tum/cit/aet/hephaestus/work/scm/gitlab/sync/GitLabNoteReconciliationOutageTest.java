@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -26,7 +25,10 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmissio
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.stream.LongStream;
@@ -59,6 +61,7 @@ class GitLabNoteReconciliationOutageTest extends BaseUnitTest {
     private GitLabOrganizationLinkService links;
 
     private final AtomicInteger requests = new AtomicInteger();
+    private final Set<Long> answered = new HashSet<>();
     private final Repository repository = TestEntities.repository(500L, "team/notes");
 
     @BeforeEach
@@ -66,19 +69,17 @@ class GitLabNoteReconciliationOutageTest extends BaseUnitTest {
         repository.setNativeId(4001L);
         GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 7L);
         when(links.mayWriteRepository(WORKSPACE, repository)).thenReturn(true);
-        List<Issue> parents = LongStream.rangeClosed(1, PARENTS)
-                .mapToObj(number -> {
-                    var parent = new Issue();
-                    parent.setId(number);
-                    parent.setNumber((int) number);
-                    parent.setNativeId(100 + number);
-                    parent.setRepository(repository);
-                    return parent;
-                })
-                .toList();
-        when(issues.findLiveNoteParents(eq(500L), anyLong(), any()))
-                .thenReturn(parents)
-                .thenReturn(List.of());
+        when(issues.findLiveNoteParentIds(500L))
+                .thenReturn(LongStream.rangeClosed(1, PARENTS).boxed().toList());
+        when(issues.findLiveNoteParent(eq(500L), anyLong())).thenAnswer(call -> {
+            long number = call.getArgument(1);
+            var parent = new Issue();
+            parent.setId(number);
+            parent.setNumber((int) number);
+            parent.setNativeId(100 + number);
+            parent.setRepository(repository);
+            return Optional.of(parent);
+        });
     }
 
     @Test
@@ -102,13 +103,23 @@ class GitLabNoteReconciliationOutageTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCheckTheParentsBehindSingleOnesThatAlwaysFail() {
+    void shouldCheckTheOtherParentsWhenASingleOneAlwaysFails() {
         haveOneNote(parent -> true);
 
-        var outcome = service(parent -> parent != 3 && parent != 7).reconcileRepository(WORKSPACE, repository, null);
+        var outcome = service(parent -> parent != 3).reconcileRepository(WORKSPACE, repository, null);
 
-        assertThat(outcome).isEqualTo(new Outcome(0, true, 2));
-        assertThat(requests).hasValue(PARENTS - 2 + 2 * 3);
+        assertThat(outcome).isEqualTo(new Outcome(0, true, 1));
+        assertThat(requests).hasValue(PARENTS - 1 + 3);
+    }
+
+    @Test
+    void shouldCheckTheParentsBehindTwoNeighboursThatAlwaysFailInALaterPass() {
+        haveOneNote(parent -> true);
+        var reconciliation = service(parent -> parent != 3 && parent != 4);
+
+        for (int pass = 0; pass < 50; pass++) reconciliation.reconcileRepository(WORKSPACE, repository, null);
+
+        assertThat(answered).hasSize(PARENTS - 2);
     }
 
     private void haveOneNote(Predicate<Long> parents) {
@@ -127,6 +138,7 @@ class GitLabNoteReconciliationOutageTest extends BaseUnitTest {
             if (!answers.test(parent))
                 return Mono.just(
                         ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build());
+            answered.add(parent);
             return Mono.just(ClientResponse.create(HttpStatus.OK)
                     .header("Content-Type", "application/json")
                     .header("X-Total", "1")

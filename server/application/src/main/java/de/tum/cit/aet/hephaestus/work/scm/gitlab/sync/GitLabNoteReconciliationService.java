@@ -25,7 +25,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -98,34 +97,26 @@ public class GitLabNoteReconciliationService {
         int unverified = 0;
         var outage = new RepeatedOutage();
         // Note deletion need not update its parent; inspect all stored live parents.
-        // Keyset pagination tolerates parents inserted during the traversal.
-        long after = 0;
-        while (true) {
-            // A cancel at a page boundary leaves parents unread, so the pass is not complete.
+        // A parent inserted during the traversal waits for the next pass.
+        for (long id : RepeatedOutage.inRandomOrder(issues.findLiveNoteParentIds(repository.getId()))) {
+            // A cancel leaves parents unread, so the pass is not complete.
             if (cancellation.stopsHere()) {
                 skipped = true;
                 break;
             }
-            List<Issue> parents = issues.findLiveNoteParents(repository.getId(), after, PageRequest.of(0, 100));
-            if (parents.isEmpty()) break;
-            for (Issue parent : parents) {
-                if (cancellation.stopsHere()) {
-                    reportUnverified(workspaceId, repository, unverified);
-                    return new Outcome(removed, true, unverified);
-                }
-                Outcome outcome = reconcileParent(workspaceId, repository, parent, cancellation, read, outage);
-                removed += outcome.removed();
-                skipped |= outcome.skipped();
-                unverified += outcome.unverified();
-                if (outage.endsThePass()) {
-                    log.warn(
-                            "Stopped GitLab note reconciliation: reason=twoFailedReadsInARow, workspaceId={}, repositoryId={}",
-                            workspaceId,
-                            repository.getId());
-                    reportUnverified(workspaceId, repository, unverified);
-                    return new Outcome(removed, true, unverified);
-                }
-                after = parent.getId();
+            Issue parent = issues.findLiveNoteParent(repository.getId(), id).orElse(null);
+            if (parent == null) continue;
+            Outcome outcome = reconcileParent(workspaceId, repository, parent, cancellation, read, outage);
+            removed += outcome.removed();
+            skipped |= outcome.skipped();
+            unverified += outcome.unverified();
+            if (outage.endsThePass()) {
+                log.warn(
+                        "Stopped GitLab note reconciliation: reason=twoFailedReadsInARow, workspaceId={}, repositoryId={}",
+                        workspaceId,
+                        repository.getId());
+                skipped = true;
+                break;
             }
         }
         reportUnverified(workspaceId, repository, unverified);

@@ -7,7 +7,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -90,10 +89,12 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("repositoryId") long repositoryId,
             @Param("itemKind") String itemKind);
 
-    @Query(
-            "SELECT i FROM Issue i WHERE i.repository.id = :repositoryId AND i.deletedAt IS NULL AND i.id > :after ORDER BY i.id")
-    List<Issue> findLiveNoteParents(
-            @Param("repositoryId") long repositoryId, @Param("after") long after, Pageable pageable);
+    /** The ids of every live issue and pull request of the repository. */
+    @Query("SELECT i.id FROM Issue i WHERE i.repository.id = :repositoryId AND i.deletedAt IS NULL")
+    List<Long> findLiveNoteParentIds(@Param("repositoryId") long repositoryId);
+
+    @Query("SELECT i FROM Issue i WHERE i.repository.id = :repositoryId AND i.id = :id AND i.deletedAt IS NULL")
+    Optional<Issue> findLiveNoteParent(@Param("repositoryId") long repositoryId, @Param("id") long id);
 
     /**
      * Finds an issue (not a pull request) by repository ID and number.

@@ -163,7 +163,8 @@ are not reconciled.
 
 A pass over notes, issue links or team members ends when two items in a row fail through an outage or a limit
 (`RepeatedOutage`). The client repeats each read during an outage, so a longer pass would wait for each item
-that is left. A single item that always fails does not end the pass. The next pass starts again.
+that is left. A single item that always fails does not end the pass. Each pass reads its items in a random order.
+Thus two neighbors that always fail do not end every pass at the same place.
 
 The reconciler captures candidates before listing, so notes inserted during the pass survive.
 Every missing candidate must also return 404 on a direct note read: offset pages can shift without changing their

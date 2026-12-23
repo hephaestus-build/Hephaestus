@@ -1,6 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.common;
 
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Ends a pass over many items when the provider is down. The client asks each read of an outage several times with waits
@@ -9,6 +13,16 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
  */
 public final class RepeatedOutage {
     private int inARow;
+
+    /**
+     * The items in the order in which a pass reads them. In a fixed order, two neighbours that always fail end each pass
+     * at the same place, and no pass reads the items behind them.
+     */
+    public static <T> List<T> inRandomOrder(Collection<T> items) {
+        List<T> order = new ArrayList<>(items);
+        Collections.shuffle(order);
+        return order;
+    }
 
     /** An item is read. An item that needs no read says nothing about the provider. */
     public void answered() {

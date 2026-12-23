@@ -94,7 +94,7 @@ public class GitLabIssueDependencySyncService {
         int unread = 0;
         var outage = new RepeatedOutage();
 
-        for (Issue issue : issuesToProcess) {
+        for (Issue issue : RepeatedOutage.inRandomOrder(issuesToProcess)) {
             try {
                 int deps = processIssueDependencies(access, nativeId, issue, repository, admission.renewed(read));
                 totalDeps += deps;
