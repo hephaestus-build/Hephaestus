@@ -213,13 +213,13 @@ class GitHubGraphQlClients {
                             .then(Mono.error(failure));
                 })
                 .<ClientGraphQlResponse>handle((response, sink) -> {
-                    var limited = limits.answered(
-                            credential.limit(),
-                            Count.GRAPHQL,
-                            askedAt,
-                            ProviderReply.graphQlSignal(response, answer, error -> false));
-                    // A mutation with a value has written, so its writer must see it also beside a limit.
-                    boolean decided = given != null || (mutations.nameOf(request) != null && hasValue(response));
+                    var signal = ProviderReply.graphQlSignal(response, answer, error -> false);
+                    var limited = limits.answered(credential.limit(), Count.GRAPHQL, askedAt, signal);
+                    // With a value the mutation has written, and after an error that is no refusal it may have. Then
+                    // its writer gets the answer, because a limit says that nothing was written.
+                    boolean decided = given != null
+                            || (mutations.nameOf(request) != null
+                                    && (hasValue(response) || !ProviderReply.refusedForItsLimit(signal)));
                     if (limited != null && !decided) sink.error(limited);
                     else sink.next(response);
                 });

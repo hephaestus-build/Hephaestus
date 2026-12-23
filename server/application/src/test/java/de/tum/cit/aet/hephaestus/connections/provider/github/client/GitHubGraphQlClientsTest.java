@@ -21,6 +21,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlTransportException;
@@ -275,6 +276,46 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
                 .build());
 
         assertThat(limitOf(failureOf(github, MUTATION))).isNotNull();
+    }
+
+    /** The mutation may have written, so its writer must read GitHub before it writes again. */
+    @Test
+    void shouldGiveTheWriterAnErrorThatNamesNoLimitAlsoWhenItSpentTheLastCall() {
+        var github = calls.ofToken("token").graphQl(LONGEST, operation -> {});
+        Instant reset = clock.instant().plusSeconds(600);
+        answers.add(answer(
+                        HttpStatus.OK,
+                        "{\"data\":{\"addThing\":null},\"errors\":[{\"message\":\"We couldn't respond in time.\"}]}")
+                .header("X-RateLimit-Limit", "5000")
+                .header("X-RateLimit-Remaining", "0")
+                .header("X-RateLimit-Reset", Long.toString(reset.getEpochSecond()))
+                .header("X-RateLimit-Resource", "graphql")
+                .build());
+
+        assertThat(run(github, MUTATION).getErrors())
+                .singleElement()
+                .satisfies(error -> assertThat(error.getMessage()).contains("respond in time"));
+
+        assertThat(limitOf(failureOf(github, MUTATION)))
+                .as("the next call waits")
+                .isEqualTo(reset);
+        assertThat(asked).hasSize(1);
+    }
+
+    /** An answer of this type reaches the client as an answer of GraphQL, although its status is a refusal. */
+    @ParameterizedTest
+    @CsvSource({"429, 5", "403, 0"})
+    void shouldFailAWriteThatAStatusRefusedForALimit(int status, String remaining) {
+        var github = calls.ofToken("token").graphQl(LONGEST, operation -> {});
+        answers.add(ClientResponse.create(HttpStatus.valueOf(status))
+                .header(HttpHeaders.CONTENT_TYPE, "application/graphql-response+json")
+                .header("X-RateLimit-Remaining", remaining)
+                .body("{\"errors\":[{\"message\":\"Retry later\"}]}")
+                .build());
+
+        assertThat(limitOf(failureOf(github, MUTATION))).isNotNull();
+        assertThat(limitOf(failureOf(github, MUTATION))).isNotNull();
+        assertThat(asked).hasSize(1);
     }
 
     @Test

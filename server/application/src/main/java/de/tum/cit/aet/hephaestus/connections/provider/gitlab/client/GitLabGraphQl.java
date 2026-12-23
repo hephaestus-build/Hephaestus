@@ -117,12 +117,15 @@ final class GitLabGraphQl {
 
     private Mono<ClientGraphQlResponse> answered(
             GitLabLimits.Names names, Instant askedAt, Attempt attempt, ClientGraphQlResponse answer, boolean write) {
-        var limited = limits.limitedInBody(names, askedAt, answer, attempt.exchange());
+        var signal = ProviderReply.graphQlSignal(answer, attempt.exchange(), error -> false);
+        var limited = limits.limitedInBody(names, askedAt, signal);
         if (limited != null) {
             // The client already counts a limit that is the status of the answer.
             if (attempt.exchange().status() == 200) limitsInBody.increment();
-            // A page with a gap would be stored as if it were whole, so a read ends. A write that has a value happened.
-            return write && hasValue(answer) ? Mono.just(answer) : Mono.error(limited);
+            // A page with a gap would be stored as if it were whole, so a read ends. A write that has a value happened,
+            // and after an error that is no refusal it may have.
+            boolean decided = write && (hasValue(answer) || !ProviderReply.refusedForItsLimit(signal));
+            return decided ? Mono.just(answer) : Mono.error(limited);
         }
         // UNAUTHORIZED can be a refusal that a good token gets. Only UNAUTHENTICATED is about the token.
         boolean refused = answer.getErrors().stream()
