@@ -67,7 +67,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -821,11 +820,11 @@ public class GitHubDataSyncService {
         }
 
         try {
-            OptionalInt teams = retryOnTransientFailure(
+            int teamsCount = retryOnTransientFailure(
                     () -> again(scopeId, () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin)),
                     "team sync for scopeId=" + scopeId);
-            log.debug("Synced teams: scopeId={}, teams={}", scopeId, teams);
-            if (teams.isPresent()) syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
+            log.debug("Synced teams: scopeId={}, teamCount={}", scopeId, teamsCount);
+            syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
@@ -1122,7 +1121,7 @@ public class GitHubDataSyncService {
      * @throws InstallationNotFoundException if the installation is not found (propagated immediately)
      * @throws RuntimeException if all retry attempts are exhausted or a non-retryable error occurs
      */
-    private <T> T retryOnTransientFailure(Supplier<T> operation, String description) {
+    private int retryOnTransientFailure(Supplier<Integer> operation, String description) {
         Exception lastException = null;
         for (int attempt = 0; attempt < TRANSIENT_RETRY_MAX_ATTEMPTS; attempt++) {
             try {

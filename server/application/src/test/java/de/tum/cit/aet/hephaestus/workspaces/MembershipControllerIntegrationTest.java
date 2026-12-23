@@ -77,10 +77,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     private IdentityProviderRepository providers;
 
     @Autowired
-    private OrganizationRepository organizations;
+    private TeamRepository teams;
 
     @Autowired
-    private TeamRepository teams;
+    private OrganizationRepository organizations;
 
     @Autowired
     private TeamMembershipRepository teamMemberships;
@@ -267,9 +267,16 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         userRepository.saveAndFlush(beta);
         ensureMembership(workspace, alpha, WorkspaceRole.MEMBER);
         ensureMembership(workspace, beta, WorkspaceRole.MEMBER);
-        var team = memberTeam("own", organization, 900_001);
+        var team = memberTeam(
+                "own",
+                organization.getLogin(),
+                providers.findById(owner.getProviderId()).orElseThrow(),
+                900_001);
         var foreignTeam = memberTeam(
-                "foreign", organization(workspace.getAccountLogin(), owner.getProviderId(), 910_002), 900_002);
+                "foreign",
+                workspace.getAccountLogin(),
+                providers.findById(owner.getProviderId()).orElseThrow(),
+                900_002);
         for (var actor : List.of(alpha, beta)) {
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
             teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, actor, TeamMembership.Role.MEMBER));
@@ -326,6 +333,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureAdminMembership(workspace);
         connectActivitySource(
                 workspace, providers.findById(owner.getProviderId()).orElseThrow());
+        linkOrganization(workspace, owner, workspace.getAccountLogin());
         var fallback = persistUser("alpha-fallback");
         fallback.setName(null);
         userRepository.saveAndFlush(fallback);
@@ -337,10 +345,11 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
             account.setDisplayName(entry.getValue());
             accounts.saveAndFlush(account);
         }
-        var organization = organization(workspace.getAccountLogin(), owner.getProviderId(), 910_003);
-        workspace.setOrganizationId(organization.getId());
-        workspaceRepository.saveAndFlush(workspace);
-        var team = memberTeam("display-order", organization, 900_003);
+        var team = memberTeam(
+                "display-order",
+                workspace.getAccountLogin(),
+                providers.findById(owner.getProviderId()).orElseThrow(),
+                900_003);
         for (var actor : List.of(fallback, first, last))
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
         webTestClient
@@ -442,29 +451,24 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private Organization linkOrganization(Workspace workspace, User owner, String login) {
-        var organization = organization(login, Objects.requireNonNull(owner.getProviderId()), 910_001);
+        var organization = new Organization();
+        organization.setNativeId(900_000L);
+        organization.setProviderId(Objects.requireNonNull(owner.getProviderId()));
+        organization.setLogin(login);
+        organization = organizations.save(organization);
         workspace.setOrganizationId(organization.getId());
         workspaceRepository.save(workspace);
         return organization;
     }
 
-    private Organization organization(String login, long providerId, long nativeId) {
-        var organization = new Organization();
-        organization.setProviderId(providerId);
-        organization.setNativeId(nativeId);
-        organization.setLogin(login);
-        organization.setHtmlUrl("https://github.com/" + login);
-        return organizations.saveAndFlush(organization);
-    }
-
-    private Team memberTeam(String slug, Organization organization, long nativeId) {
+    private Team memberTeam(String slug, String organization, IdentityProvider provider, long nativeId) {
         var team = new Team();
-        team.setProviderId(organization.getProviderId());
+        team.setProviderId(Objects.requireNonNull(provider.getId()));
         team.setNativeId(nativeId);
         team.setSlug(slug);
         team.setName(slug);
         team.setOrganization(organization);
-        team.setHtmlUrl("https://github.com/orgs/" + organization.getLogin() + "/teams/" + slug);
+        team.setHtmlUrl("https://github.com/orgs/" + organization + "/teams/" + slug);
         return teams.saveAndFlush(team);
     }
 

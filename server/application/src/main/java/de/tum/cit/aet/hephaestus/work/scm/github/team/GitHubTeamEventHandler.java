@@ -203,9 +203,7 @@ public class GitHubTeamEventHandler implements ProviderEventHandler<GitHubTeamEv
         }
 
         String orgLogin = event.organization() != null ? event.organization().login() : null;
-        Long organizationNativeId =
-                event.organization() != null ? event.organization().id() : null;
-        if (orgLogin == null || organizationNativeId == null) {
+        if (orgLogin == null) {
             log.warn("Received team event with missing organization: action={}", event.action());
             return;
         }
@@ -215,11 +213,13 @@ public class GitHubTeamEventHandler implements ProviderEventHandler<GitHubTeamEv
                 "Received team event: action={}, teamNativeId={}, organizationNativeId={}",
                 event.action(),
                 teamId,
-                organizationNativeId);
+                (event.organization() == null ? null : event.organization().id()));
 
         Long scopeId = scopeIdResolver.findScopeIdByOrgLogin(orgLogin).orElse(null);
         if (scopeId == null) {
-            log.debug("Skipped team event: reason=noAssociatedScope, organizationNativeId={}", organizationNativeId);
+            log.debug(
+                    "Skipped team event: reason=noAssociatedScope, organizationNativeId={}",
+                    (event.organization() == null ? null : event.organization().id()));
             return;
         }
         EventContext context = new EventContext(
@@ -241,18 +241,8 @@ public class GitHubTeamEventHandler implements ProviderEventHandler<GitHubTeamEv
                 if (teamDto.slug() != null
                         && grant != null
                         && accessReader.teamMatches(scopeId, orgLogin, teamDto.slug(), teamId)) {
-                    once.accept(() -> sourceWrites.write(grant, () -> {
-                        // The sync stores the organization before its teams, so an unknown one waits for it.
-                        teamProcessor
-                                .findOrganization(organizationNativeId, gitHubProviderId())
-                                .ifPresentOrElse(
-                                        organization -> teamProcessor.process(teamDto, organization, context),
-                                        () -> log.info(
-                                                "Left team change to reconciliation: reason=organizationNotStored,"
-                                                        + " organizationNativeId={}",
-                                                organizationNativeId));
-                        return null;
-                    }));
+                    once.accept(() -> sourceWrites.write(
+                            grant, () -> teamProcessor.process(teamDto, orgLogin, gitHubProviderId(), context)));
                 } else {
                     log.debug("Left team change to reconciliation: reason=teamNotConfirmed, action={}", event.action());
                 }

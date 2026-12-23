@@ -150,7 +150,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         Team team = new Team();
         team.setProviderId(repository.getProviderId());
         team.setNativeId(14170707L);
-        team.setOrganization(Objects.requireNonNull(repository.getOrganization()));
+        team.setOrganization(LOGIN);
         team.setName("Moved");
         team.setSlug("moved");
         team.setHtmlUrl("https://github.com/orgs/" + LOGIN + "/teams/moved");

@@ -268,11 +268,7 @@ public final class ScmEventPayload {
             @Nullable String htmlUrl) {
         public static TeamData from(Team team) {
             return new TeamData(
-                    team.getId(),
-                    team.getName(),
-                    team.getDescription(),
-                    team.getOrganizationLogin(),
-                    team.getHtmlUrl());
+                    team.getId(), team.getName(), team.getDescription(), team.getOrganization(), team.getHtmlUrl());
         }
     }
 

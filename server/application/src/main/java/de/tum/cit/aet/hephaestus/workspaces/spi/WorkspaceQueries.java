@@ -26,11 +26,12 @@ public interface WorkspaceQueries {
 
     Optional<PublishedWorkspace> publicActivityWorkspace(String slug);
 
-    /** The organization whose teams and members the workspace shows. */
-    Optional<Long> organizationId(long workspaceId);
+    Optional<OrganizationScope> organizationScope(long workspaceId);
 
     record PublishedWorkspace(
             long id, String displayName, boolean contributorsWithoutAccount, boolean allowSearchEngines) {}
+
+    record OrganizationScope(@Nullable Long organizationId) {}
 
     record LlmBudgets(
             long workspaceId,

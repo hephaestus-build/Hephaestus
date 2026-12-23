@@ -69,12 +69,6 @@ public class GitLabOrganizationLinkService {
         return sources.findActive(scopeId, IntegrationKind.GITLAB).map(SourceConnection::groupId);
     }
 
-    /** The stored row of a connected group; empty until the group sync stored it. */
-    @Transactional(readOnly = true)
-    public Optional<Organization> connectedOrganization(long groupId, long providerId) {
-        return organizationRepository.findByNativeIdAndProviderId(groupId, providerId);
-    }
-
     /** The scope's active connection, which names the group; empty without one. */
     @Transactional(readOnly = true)
     public Optional<SourceConnection> connectedGroup(long scopeId) {
@@ -82,8 +76,8 @@ public class GitLabOrganizationLinkService {
     }
 
     /**
-     * Stores the path that GitLab reported for the connected group, read with {@code fencingToken}, for the workspace
-     * and the group at once.
+     * Stores the path that GitLab reported for the connected group, read with {@code fencingToken}, for the workspace,
+     * the group and its teams at once.
      *
      * @return whether another path was stored before
      * @throws ConnectionEndedException when the connection ended or its token was replaced since the read
@@ -103,7 +97,13 @@ public class GitLabOrganizationLinkService {
                 .orElse(null);
         Long providerId = actorSelector.connectedProviderId(scopeId).orElse(null);
         if (groupId != null && providerId != null) {
-            organizations.upsertIdentity(groupId, path, providerId);
+            // Another workspace can have its group, with teams, at the earlier path. Then only the teams of our
+            // organization follow here, and the team sync moves the others by their ID.
+            String teamsAt = earlier != null
+                            && workspaceLookup.findByAccountLogin(earlier).isEmpty()
+                    ? earlier
+                    : path;
+            organizations.follow(groupId, teamsAt, path, providerId);
         }
         return true;
     }

@@ -7,14 +7,12 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.dto.GitLabSubgroupEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
-import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,17 +37,12 @@ public class GitLabSubgroupEventHandler implements ProviderEventHandler<GitLabSu
     private final GitLabTeamProcessor teamProcessor;
     private final GitLabRouteWrites routeWrites;
     private final TeamRepository teamRepository;
-    private final OrganizationRepository organizationRepository;
 
     GitLabSubgroupEventHandler(
-            GitLabTeamProcessor teamProcessor,
-            GitLabRouteWrites routeWrites,
-            TeamRepository teamRepository,
-            OrganizationRepository organizationRepository) {
+            GitLabTeamProcessor teamProcessor, GitLabRouteWrites routeWrites, TeamRepository teamRepository) {
         this.teamProcessor = teamProcessor;
         this.routeWrites = routeWrites;
         this.teamRepository = teamRepository;
-        this.organizationRepository = organizationRepository;
     }
 
     @Override
@@ -86,8 +79,8 @@ public class GitLabSubgroupEventHandler implements ProviderEventHandler<GitLabSu
 
     /**
      * On a connection route the event only says that a subgroup changed: the team stored is the group GitLab reports
-     * under that id now, and only while it lies inside the connected group. A team that another organization or none
-     * holds is left to the team sync, which reads its parents. Nothing is deleted here: GitLab not reporting a group to one connection does not prove
+     * under that id now, and only while it lies inside the connected group. A team row another workspace's group owns
+     * is left to that workspace. Nothing is deleted here: GitLab not reporting a group to one connection does not prove
      * it is gone, so a deleted subgroup's team stays until the next full team sync, which removes teams GitLab no longer
      * lists.
      */
@@ -101,21 +94,13 @@ public class GitLabSubgroupEventHandler implements ProviderEventHandler<GitLabSu
             log.info("Skipped subgroup event: reason=notReportedInsideConnectedGroup, groupId={}", groupId);
             return;
         }
-        Organization organization = organizationRepository
-                .findByNativeIdAndProviderId(route.groupId(), route.providerId())
-                .orElse(null);
-        if (organization == null) {
-            log.info("Skipped subgroup event: reason=connectedGroupNotStored, groupId={}", groupId);
-            return;
-        }
-        long organizationId = Objects.requireNonNull(organization.getId());
-        if (teamRepository
+        Team existing = teamRepository
                 .findByNativeIdAndProviderId(groupId, route.providerId())
-                .filter(team -> !team.belongsTo(organizationId))
-                .isPresent()) {
+                .orElse(null);
+        if (existing != null && !route.groupPath().equalsIgnoreCase(existing.getOrganization())) {
             log.info("Skipped subgroup event: reason=teamOfAnotherGroup, groupId={}", groupId);
             return;
         }
-        teamProcessor.process(reported, organization, null);
+        teamProcessor.process(reported, route.groupPath(), route.providerId());
     }
 }

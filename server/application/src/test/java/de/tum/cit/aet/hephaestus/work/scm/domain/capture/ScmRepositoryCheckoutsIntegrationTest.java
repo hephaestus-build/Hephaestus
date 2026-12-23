@@ -452,9 +452,9 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         var team = new Team();
         team.setNativeId(301L);
         team.setProviderId(Objects.requireNonNull(provider.getId()));
-        team.setOrganizationMissingSince(Instant.now());
         team.setName("Hidden work");
         team.setSlug("hidden-work");
+        team.setOrganization("owner");
         team.setHtmlUrl(SERVER_URL + "/groups/owner/hidden-work");
         team.setPrivacy(Team.Privacy.VISIBLE);
         var settings = new WorkspaceTeamRepositorySettings(workspace, teams.save(team), repository);

@@ -174,8 +174,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -214,7 +212,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private static final Long NATIVE_ISSUE_ID = 422296L;
     private static final Long NATIVE_NOTE_ID = 4406174L;
     private static final long GROUP_ID = 42L;
-    private static final long OTHER_GROUP_ID = 777L;
     private static final long WEBHOOK_ID = 99L;
     private static final String NESTED_PROJECT = "hephaestustest/test-subgroup/nested-demo";
     private static final long NESTED_PROJECT_ID = 777L;
@@ -1057,42 +1054,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(stored.getName()).isEqualTo("Confirmed");
         assertThat(stored.getSlug()).isEqualTo("confirmed");
-        assertThat(storedOrganizationIdOf(stored))
-                .isEqualTo(organization(GROUP_ID, GROUP).getId());
-    }
-
-    /** GitLab leaves the parent out when the connection cannot see it, which does not make the subgroup a top level. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldStoreTheReportedParentOfASubgroupAndKeepTheStoredOneWhenNoneIsReported(boolean reported)
-            throws Exception {
-        Workspace connected = connectGroup();
-        awaitMonitoringIdle();
-        Team root = team(GROUP_ID, organization(GROUP_ID, GROUP), "root");
-        Team former = team(888L, organization(GROUP_ID, GROUP), "former-parent");
-        Team subgroup = subgroupTeam();
-        subgroup.setParentId(former.getId());
-        teamRepository.save(subgroup);
-        String path = GROUP + "/test-subgroup";
-        doReturn(Optional.of(new GitLabDescendantGroupResponse(
-                        "gid://gitlab/Group/" + SUBGROUP_ID,
-                        path,
-                        "Confirmed",
-                        null,
-                        SERVER_URL + "/" + path,
-                        "private",
-                        reported
-                                ? new GitLabDescendantGroupResponse.ParentRef("gid://gitlab/Group/" + GROUP_ID, GROUP)
-                                : null)))
-                .when(teamSyncService)
-                .fetchGroup(connected.getId(), SUBGROUP_ID);
-
-        deliver(connected, fixture("gitlab/subgroup.create.json"), "subgroup-parent");
-        awaitAcknowledged();
-
-        Team stored = teamRepository.findById(subgroup.getId()).orElseThrow();
-        assertThat(stored.getName()).isEqualTo("Confirmed");
-        assertThat(stored.getParentId()).isEqualTo(reported ? root.getId() : former.getId());
+        assertThat(stored.getOrganization()).isEqualTo(GROUP);
     }
 
     @Test
@@ -1107,7 +1069,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         doReturn(Optional.of(reported(discoveredRepository().getNativeId(), REPOSITORY)))
                 .when(projectSyncService)
                 .fetchProject(connected.getId(), REPOSITORY);
-        Team foreignTeam = team(888L, organization(OTHER_GROUP_ID, "othergroup"), "team");
+        Team foreignTeam = team(888L, "othergroup", "team");
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/888", "othergroup/team", "team", null, null, null, null)))
                 .when(teamSyncService)
@@ -1131,8 +1093,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitAcknowledged();
         Team untouched = teamRepository.findById(foreignTeam.getId()).orElseThrow();
         assertThat(untouched.getName()).isEqualTo("team");
-        assertThat(storedOrganizationIdOf(untouched))
-                .isEqualTo(organization(OTHER_GROUP_ID, "othergroup").getId());
+        assertThat(untouched.getOrganization()).isEqualTo("othergroup");
         Repository unchanged = repositoryRepository.findById(victim.getId()).orElseThrow();
         assertThat(unchanged.getNameWithOwner()).isEqualTo("othergroup/secret-project");
         assertThat(unchanged.getNativeId()).isEqualTo(555L);
@@ -1178,8 +1139,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Repository project = discoveredRepository();
         String renamed = "renamed-group/demo-repository";
         Team team = subgroupTeam();
-        Organization before = organization(GROUP_ID + 1, "renamed-group");
-        Team teamBefore = team(SUBGROUP_ID + 1, before, "test-subgroup");
+        Organization before = new Organization();
+        before.setNativeId(GROUP_ID + 1);
+        before.setLogin("renamed-group");
+        before.setProviderId(gitLabProviderId());
+        before = organizationRepository.save(before);
+        Team teamBefore = team(SUBGROUP_ID + 1, "renamed-group", "test-subgroup");
         doReturn(Optional.of(reported(project.getNativeId(), renamed)))
                 .when(projectSyncService)
                 .fetchProjectById(connected.getId(), project.getNativeId());
@@ -1201,15 +1166,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .getLogin())
                 .isEqualTo("renamed-group");
-        Team kept = teamRepository.findById(team.getId()).orElseThrow();
-        assertThat(kept.belongsTo(organization(GROUP_ID, "renamed-group").getId()))
-                .isTrue();
-        assertThat(kept.getSlug()).isEqualTo("test-subgroup");
+        Team moved = teamRepository.findById(team.getId()).orElseThrow();
+        assertThat(moved.getOrganization()).isEqualTo("renamed-group");
+        assertThat(moved.getSlug()).isEqualTo("test-subgroup");
         // The group that had the path before keeps its team.
-        assertThat(organizationRepository.findById(before.getId()).orElseThrow().getLogin())
-                .isEqualTo("RENAMED_" + before.getId());
-        assertThat(teamRepository.findById(teamBefore.getId()).orElseThrow().belongsTo(before.getId()))
-                .isTrue();
+        String login =
+                organizationRepository.findById(before.getId()).orElseThrow().getLogin();
+        assertThat(login).isEqualTo("RENAMED_" + before.getId());
+        assertThat(teamRepository.findById(teamBefore.getId()).orElseThrow().getOrganization())
+                .isEqualTo(login);
 
         // The hook from before the new path still delivers.
         deliver(connected, onProject(fixture("gitlab/issue.open.json"), renamed, project.getNativeId()), "work");
@@ -2574,22 +2539,21 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         return payload;
     }
 
-    private @Nullable Long storedOrganizationIdOf(Team team) {
-        return jdbc.queryForObject("SELECT organization_id FROM team WHERE id = ?", Long.class, team.getId());
-    }
-
     /** The subgroup the member fixture names, as team sync stores it. */
     private Team subgroupTeam() {
-        return team(SUBGROUP_ID, organization(GROUP_ID, GROUP), "test-subgroup");
+        return team(SUBGROUP_ID, GROUP, "test-subgroup");
     }
 
-    private Team team(long nativeId, Organization organization, String slug) {
+    private Team team(long nativeId, String organization, String slug) {
         Team team = new Team();
         team.setNativeId(nativeId);
-        team.setProviderId(organization.getProviderId());
+        team.setProviderId(Objects.requireNonNull(identityProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
+                .orElseThrow()
+                .getId()));
         team.setName(slug);
         team.setSlug(slug);
-        team.setHtmlUrl(SERVER_URL + "/" + organization.getLogin() + "/" + slug);
+        team.setHtmlUrl(SERVER_URL + "/" + organization + "/" + slug);
         team.setOrganization(organization);
         return teamRepository.save(team);
     }
@@ -2693,30 +2657,20 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         identityProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, SERVER_URL)));
     }
 
-    /** The stored row of a group, which the group sync writes. */
-    private Organization organization(long nativeId, String path) {
-        long providerId = gitLabProviderId();
-        return organizationRepository
-                .findByNativeIdAndProviderId(nativeId, providerId)
-                .orElseGet(() -> {
-                    Organization organization = new Organization();
-                    organization.setNativeId(nativeId);
-                    organization.setLogin(path);
-                    organization.setName(path);
-                    organization.setAvatarUrl("");
-                    organization.setHtmlUrl(SERVER_URL + "/" + path);
-                    organization.setCreatedAt(Instant.now());
-                    organization.setUpdatedAt(Instant.now());
-                    organization.setProviderId(providerId);
-                    return organizationRepository.save(organization);
-                });
-    }
-
     /** The rows GitLab project discovery writes for the group's one project. */
     private Repository discoveredRepository() {
         return repositoryRepository.findByNameWithOwner(REPOSITORY).orElseGet(() -> {
             IdentityProvider provider = gitLabProvider();
-            Organization organization = organization(GROUP_ID, GROUP);
+            Organization organization = new Organization();
+            organization.setNativeId(GROUP_ID);
+            organization.setLogin(GROUP);
+            organization.setName("HephaestusTest");
+            organization.setAvatarUrl("");
+            organization.setHtmlUrl(SERVER_URL + "/" + GROUP);
+            organization.setCreatedAt(Instant.now());
+            organization.setUpdatedAt(Instant.now());
+            organization.setProviderId(Objects.requireNonNull(provider.getId()));
+            organization = organizationRepository.save(organization);
 
             Repository repository = new Repository();
             repository.setNativeId(REPOSITORY_NATIVE_ID);

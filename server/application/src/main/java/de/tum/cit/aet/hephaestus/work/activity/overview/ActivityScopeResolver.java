@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScopeResolver;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.text.Collator;
@@ -28,6 +29,7 @@ class ActivityScopeResolver {
 
     private final WorkspaceActorSelector actorSelector;
     private final WorkspaceQueries workspaces;
+    private final WorkspaceTeamScopeResolver teamScopes;
     private final ActivityScmFacts scm;
 
     /** A member of the workspace by login, including one hidden from workspace activity. */
@@ -57,9 +59,10 @@ class ActivityScopeResolver {
     }
 
     private List<Team> workspaceTeams(long workspaceId) {
-        return workspaces
-                .organizationId(workspaceId)
-                .map(scm::organizationTeams)
+        var workspace = workspaces.organizationScope(workspaceId).orElseThrow();
+        return teamScopes
+                .resolve(workspace)
+                .map(scope -> scm.organizationTeams(scope.organizationLogin(), scope.providerId()))
                 .orElse(List.of());
     }
 }

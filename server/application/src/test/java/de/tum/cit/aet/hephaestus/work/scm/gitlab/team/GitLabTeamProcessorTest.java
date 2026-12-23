@@ -3,23 +3,24 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.team;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendantGroupResponse;
-import java.time.Instant;
-import java.util.Objects;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
+import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 
 class GitLabTeamProcessorTest extends BaseUnitTest {
@@ -30,106 +31,101 @@ class GitLabTeamProcessorTest extends BaseUnitTest {
     @Mock
     private TeamRepository teams;
 
+    @Mock
+    private OrganizationRepository organizations;
+
     private GitLabTeamProcessor processor;
 
     @BeforeEach
     void setUp() {
-        processor = new GitLabTeamProcessor(teams);
+        processor = new GitLabTeamProcessor(teams, organizations);
         lenient().when(teams.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        lenient().doCallRealMethod().when(teams).findOrCreateForWrite(anyLong(), any(), any());
+        for (String path : List.of("course/renamed", "course/intro", "renamed/intro")) {
+            lenient()
+                    .when(organizations.findByLoginIgnoreCaseAndProviderId(path, PROVIDER_ID))
+                    .thenReturn(Optional.of(new Organization()));
+        }
+        lenient().doCallRealMethod().when(teams).findOrCreateForWrite(anyLong(), anyLong(), anyString(), any());
+        lenient().doCallRealMethod().when(teams).moveForWrite(any(), anyLong(), anyString(), anyString());
+        lenient().doCallRealMethod().when(teams).releaseSlug(anyLong(), anyLong(), anyString(), anyString());
     }
 
     @Test
-    void shouldGiveATeamItsPresentLabelWhenItsGroupWasRenamed() {
-        Organization course = organization(1L, "course/renamed");
-        Team team = stored(TEAM_ID, course, "former");
+    void shouldStoreAndMoveNoTeamBeforeTheOrganizationOfTheGroupIsStored() {
+        Team team = stored(TEAM_ID, "course/intro", "alpha");
 
-        processor.process(reported("course/renamed/alpha"), course, null);
+        assertThat(processor.process(reported("course/new/alpha"), "course/new", PROVIDER_ID))
+                .isNull();
+        assertThat(processor.processRoot(
+                        new GitLabGroupResponse(
+                                "gid://gitlab/Group/" + TEAM_ID,
+                                "course/new",
+                                "New",
+                                null,
+                                "https://gitlab.example.com/course/new",
+                                null,
+                                "private",
+                                null),
+                        "course/new",
+                        PROVIDER_ID))
+                .isNull();
 
-        assertThat(team.getOrganization()).isSameAs(course);
+        assertThat(team.getOrganization()).isEqualTo("course/intro");
+        verify(teams, never()).save(any());
+        verify(teams, never()).insertIfAbsent(anyLong(), anyLong(), anyString());
+    }
+
+    @Test
+    void shouldMoveATeamFromAPathThatNoGroupHasNow() {
+        Team team = stored(TEAM_ID, "course/before", "alpha");
+
+        processor.process(reported("course/renamed/alpha"), "course/renamed", PROVIDER_ID);
+
+        assertThat(team.getOrganization()).isEqualTo("course/renamed");
         assertThat(team.getSlug()).isEqualTo("alpha");
     }
 
     @Test
-    void shouldReleaseTheSlugThatAnotherTeamOfTheOrganizationStillHas() {
-        Organization course = organization(1L, "course");
-        Team team = stored(TEAM_ID, course, "beta");
-        Team other = stored(42L, course, "alpha");
+    void shouldReleaseTheSlugOfAnotherTeamAtThePresentPath() {
+        Team team = stored(TEAM_ID, "course/before", "alpha");
+        Team other = stored(42L, "course/renamed", "alpha");
         other.setId(7L);
-        when(teams.findByOrganizationIdAndSlug(1L, "alpha")).thenReturn(Optional.of(other));
+        when(teams.findByOrganizationAndSlugAndProviderId("course/renamed", "alpha", PROVIDER_ID))
+                .thenReturn(Optional.of(other));
 
-        processor.process(reported("course/alpha"), course, null);
+        processor.process(reported("course/renamed/alpha"), "course/renamed", PROVIDER_ID);
 
-        assertThat(team.getSlug()).isEqualTo("alpha");
+        assertThat(team.getOrganization()).isEqualTo("course/renamed");
         assertThat(other.getSlug()).isEqualTo("RENAMED_7");
         verify(teams).saveAndFlush(other);
     }
 
-    @ParameterizedTest
-    @CsvSource(
-            nullValues = "null",
-            value = {"null,2,intro/alpha", "3,2,intro/alpha", "2,1,alpha"})
-    void shouldMoveATeamOnlyFromTheOrganizationThatItLeft(
-            @Nullable Long left, long expectedOrganization, String expectedSlug) {
-        Team team = stored(TEAM_ID, organization(2L, "course"), "former");
+    @Test
+    void shouldLeaveATeamToTheOtherGroupWhosePathItHas() {
+        Team team = stored(TEAM_ID, "course", "intro/alpha");
+        when(organizations.findByLoginIgnoreCaseAndProviderId("course", PROVIDER_ID))
+                .thenReturn(Optional.of(new Organization()));
 
-        processor.process(reported("course/intro/alpha"), organization(1L, "course/intro"), left);
+        // The other group has another path now too, and no sync has read it yet.
+        processor.process(reported("renamed/intro/alpha"), "renamed/intro", PROVIDER_ID);
 
-        assertThat(Objects.requireNonNull(team.getOrganization()).getId()).isEqualTo(expectedOrganization);
-        assertThat(team.getSlug()).isEqualTo(expectedSlug);
+        assertThat(team.getOrganization()).isEqualTo("course");
     }
 
     @Test
-    void shouldGiveATeamThatNoOrganizationHoldsToTheOneThatListsIt() {
-        Organization course = organization(1L, "course");
-        Team team = stored(TEAM_ID, null, "former");
-        team.setOrganizationMissingSince(Instant.now());
+    void shouldKeepATeamBelowAnotherConnectedGroupThatStillContainsIt() {
+        Team team = stored(TEAM_ID, "course", "alpha");
 
-        processor.process(reported("course/alpha"), course, null);
+        processor.process(reported("course/intro/alpha"), "course/intro", PROVIDER_ID);
 
-        assertThat(team.getOrganization()).isSameAs(course);
-        assertThat(team.getOrganizationMissingSince()).isNull();
-        assertThat(team.getSlug()).isEqualTo("alpha");
+        assertThat(team.getOrganization()).isEqualTo("course");
     }
 
-    @ParameterizedTest
-    @CsvSource(
-            nullValues = "null",
-            value = {"course/alpha,7", "course,null"})
-    void shouldForgetTheParentOnlyOfATopLevelGroupWhenGitLabNamesNone(String path, @Nullable Long expectedParent) {
-        Organization course = organization(1L, "course");
-        Team team = stored(TEAM_ID, course, "alpha");
-        team.setParentId(7L);
-
-        processor.process(reported(path), course, null);
-
-        assertThat(team.getParentId()).isEqualTo(expectedParent);
-    }
-
-    /** A path that does not lie in the stored group says that one of the two is out of date, not what the label is. */
-    @Test
-    void shouldKeepTheLabelWhenThePathLiesOutsideTheStoredGroup() {
-        Organization course = organization(1L, "course/former");
-        Team team = stored(TEAM_ID, course, "alpha");
-
-        processor.process(reported("course/renamed/beta"), course, null);
-
-        assertThat(team.getSlug()).isEqualTo("alpha");
-    }
-
-    private static Organization organization(long id, String login) {
-        Organization organization = new Organization();
-        organization.setId(id);
-        organization.setProviderId(PROVIDER_ID);
-        organization.setLogin(login);
-        return organization;
-    }
-
-    private Team stored(long nativeId, @Nullable Organization organization, String slug) {
+    private Team stored(long nativeId, String organization, String slug) {
         Team team = new Team();
         team.setNativeId(nativeId);
         team.setProviderId(PROVIDER_ID);
-        if (organization != null) team.setOrganization(organization);
+        team.setOrganization(organization);
         team.setSlug(slug);
         lenient().when(teams.findByNativeIdAndProviderId(nativeId, PROVIDER_ID)).thenReturn(Optional.of(team));
         return team;
@@ -146,17 +142,26 @@ class GitLabTeamProcessorTest extends BaseUnitTest {
                 null);
     }
 
-    @ParameterizedTest
-    @CsvSource(
-            nullValues = "null",
-            value = {
-                "workshop,workshop,workshop",
-                "program/workshop,program/workshop,workshop",
-                "program/Workshop,program/workshop/alpha,alpha",
-                "program/workshop,program/workshop/group1/alpha,group1/alpha",
-                "program/workshop,program/workshop-2,null"
-            })
-    void shouldLabelATeamByItsPathInTheGroup(String groupPath, String fullPath, @Nullable String label) {
-        assertThat(GitLabTeamProcessor.slugIn(groupPath, fullPath)).isEqualTo(label);
+    @Test
+    void rootSlug_usesLastSegment() {
+        assertThat(GitLabTeamProcessor.rootSlug("training.fixture.invalid/program/RUN01/Workshop.fixture.invalid"))
+                .isEqualTo("Workshop.fixture.invalid");
+        assertThat(GitLabTeamProcessor.rootSlug("workshop.fixture.invalid")).isEqualTo("workshop.fixture.invalid");
+    }
+
+    @Test
+    @DisplayName("rootSlug tolerates null and blank input")
+    void rootSlug_handlesEdgeCases() {
+        assertThat(GitLabTeamProcessor.rootSlug(null)).isEmpty();
+        assertThat(GitLabTeamProcessor.rootSlug("")).isEmpty();
+    }
+
+    @Test
+    void computeRelativePath_stripsRootPrefix() {
+        String root = "training.fixture.invalid/workshop";
+        assertThat(GitLabTeamProcessor.computeRelativePath(root + "/alpha", root))
+                .isEqualTo("alpha");
+        assertThat(GitLabTeamProcessor.computeRelativePath(root + "/group1/alpha", root))
+                .isEqualTo("group1/alpha");
     }
 }

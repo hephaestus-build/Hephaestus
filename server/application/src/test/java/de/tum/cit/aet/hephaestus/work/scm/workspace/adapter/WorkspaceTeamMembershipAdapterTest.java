@@ -77,7 +77,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
         workspace.setMembersSyncedAt(Instant.now());
         when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         lenient()
-                .when(teamMembershipRepository.findDistinctUserIdsOfTeams(anyLong()))
+                .when(teamMembershipRepository.findDistinctUserIdsOfTeams(any(), anyLong()))
                 .thenReturn(Set.of(7L));
         sync = mock(ProviderSync.class);
         lenient().when(sync.workspace()).thenReturn(workspace);
@@ -88,9 +88,9 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     void shouldAddNobodyFromTeamsTheWorkspaceMayNotTakeMembersFrom() {
         // The group grant authority withholds teams of another instance or root, and of a workspace that selected
         // its projects (WorkspaceOrganizationMembershipAdapterTest).
-        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, ROOT, PROVIDER_ID + 1, true));
-        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, ROOT, PROVIDER_ID + 1, false));
-        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, "course/other", PROVIDER_ID, false));
+        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, ROOT, PROVIDER_ID + 1, true));
+        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, ROOT, PROVIDER_ID + 1, false));
+        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, "course/other", PROVIDER_ID, false));
 
         verify(membershipService, never()).ensureMemberships(any(), any());
         verify(organizationAdapter, never()).reconcileWorkspaceMembers(any(), anyLong(), anyBoolean());
@@ -100,7 +100,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     void shouldOnlyAddMembersFromAPartialPassOfItsOwnTeams() {
         grantsOwnTeams();
 
-        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, ROOT, PROVIDER_ID, false));
+        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, ROOT, PROVIDER_ID, false));
 
         verify(membershipService).ensureMemberships(sync, Set.of(7L));
         verify(organizationAdapter, never()).reconcileWorkspaceMembers(any(), anyLong(), anyBoolean());
@@ -110,7 +110,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     void shouldReconcileTheWorkspaceAfterACompletePassOfItsOwnTeams() {
         grantsOwnTeams();
 
-        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, ROOT, PROVIDER_ID, true));
+        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, ROOT, PROVIDER_ID, true));
 
         verify(organizationAdapter).reconcileWorkspaceMembers(sync, 5L, true);
         verify(membershipService, never()).ensureMemberships(any(), any());

@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -56,25 +55,16 @@ public class GitHubTeamProcessor {
                 .orElse(null);
     }
 
-    /** The stored GitHub organization with this ID. */
-    public Optional<Organization> findOrganization(long nativeId, long providerId) {
-        return organizationRepository.findByNativeIdAndProviderId(nativeId, providerId);
-    }
-
-    /**
-     * Stores the team as one of {@code organization}, whose ID GitHub named together with the team.
-     */
     @Transactional
     public @Nullable Team process(
-            GitHubTeamEventDTO.GitHubTeamDTO dto, Organization organization, @NonNull EventContext context) {
+            GitHubTeamEventDTO.GitHubTeamDTO dto, String orgLogin, long providerId, @NonNull EventContext context) {
         if (dto == null || dto.id() == null) {
             log.warn("Skipped team processing: reason=nullOrMissingId");
             return null;
         }
 
         String slug = dto.slug() != null ? dto.slug() : dto.name();
-        Team team = teamRepository.findOrCreateForWrite(Objects.requireNonNull(dto.id()), organization, slug);
-        String orgLogin = organization.getLogin();
+        Team team = teamRepository.findOrCreateForWrite(Objects.requireNonNull(dto.id()), providerId, orgLogin, slug);
         boolean isNew = team.getName() == null;
 
         // Update fields
@@ -87,11 +77,11 @@ public class GitHubTeamProcessor {
         // htmlUrl is required - use DTO value or construct from org and team slug/name
         if (dto.htmlUrl() != null) {
             team.setHtmlUrl(dto.htmlUrl());
-        } else if (team.getHtmlUrl() == null && dto.slug() != null) {
+        } else if (team.getHtmlUrl() == null && orgLogin != null && dto.slug() != null) {
             // Construct htmlUrl from org and slug as fallback
             team.setHtmlUrl("https://github.com/orgs/" + orgLogin + "/teams/" + dto.slug());
             log.debug("Constructed htmlUrl from org and slug for team: teamSlug={}", dto.slug());
-        } else if (team.getHtmlUrl() == null && dto.name() != null) {
+        } else if (team.getHtmlUrl() == null && orgLogin != null && dto.name() != null) {
             // Fallback: use name if slug is not available
             team.setHtmlUrl("https://github.com/orgs/" + orgLogin + "/teams/" + dto.name());
             log.debug("Constructed htmlUrl from org and name for team: teamName={}", dto.name());
@@ -104,6 +94,9 @@ public class GitHubTeamProcessor {
         }
         if (dto.updatedAt() != null) {
             team.setUpdatedAt(dto.updatedAt());
+        }
+        if (isNew && orgLogin != null) {
+            team.setOrganization(orgLogin);
         }
 
         Team saved = teamRepository.save(team);

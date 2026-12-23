@@ -61,22 +61,15 @@ import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubR
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
@@ -149,8 +142,6 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private final List<Request> requests = new CopyOnWriteArrayList<>();
 
     private record Request(String thread, boolean inTransaction) {}
-
-    private static final long TEAM_OFFSET = 7_800_000L;
 
     /** GitHub's answers, in the order the sync asks. */
     private final Queue<String> answers = new ConcurrentLinkedQueue<>();
@@ -380,12 +371,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         repositoryId,
                         repositoryNativeId));
 
-        OptionalInt synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
+        int synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
-        assertThat(synced).hasValue(1);
+        assertThat(synced).isEqualTo(1);
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         long team = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
+                "SELECT id FROM team WHERE organization = ? AND slug = ?", Long.class, organization.getLogin(), slug));
         assertThat(jdbc.queryForObject("""
                         SELECT tm.role FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
                         WHERE tm.team_id = ? AND u.login = ?
@@ -450,11 +441,11 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                                         "nextPageWithoutFlag".equals(cut) ? "\"pageInfo\":{\"endCursor\":null}," : ""));
             }
         }
-        OptionalInt synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
+        int synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
-        assertThat(synced).hasValue(1);
+        assertThat(synced).isEqualTo(1);
         long team = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
+                "SELECT id FROM team WHERE organization = ? AND slug = ?", Long.class, organization.getLogin(), slug));
         assertSoftly(softly -> {
             softly.assertThat(jdbc.queryForList("""
                             SELECT u.login FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
@@ -497,13 +488,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(jdbc.queryForList("""
                         SELECT u.login FROM team t JOIN team_membership tm ON tm.team_id = t.id
-                        JOIN "user" u ON u.id = tm.user_id WHERE t.organization_id = ? AND t.slug = ?
-                        """, String.class, organization.getId(), slug))
+                        JOIN "user" u ON u.id = tm.user_id WHERE t.organization = ? AND t.slug = ?
+                        """, String.class, organization.getLogin(), slug))
                 .containsExactly(kept);
         assertThat(jdbc.queryForList("""
                         SELECT p.repository_id FROM team t JOIN team_repository_permission p ON p.team_id = t.id
-                        WHERE t.organization_id = ? AND t.slug = ?
-                        """, Long.class, organization.getId(), slug))
+                        WHERE t.organization = ? AND t.slug = ?
+                        """, Long.class, organization.getLogin(), slug))
                 .containsExactly(repositoryId);
     }
 
@@ -527,7 +518,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                     List.of(repositoryNativeId),
                     false));
             assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
-                    .hasValue(1);
+                    .isEqualTo(1);
         }
         long memberPageId = "members".equals(changedPage) ? replacementId : teamId;
         long repositoryPageId = "repositories".equals(changedPage) ? replacementId : teamId;
@@ -547,14 +538,14 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """.formatted(RATE_LIMIT, repositoryPageId, repositoryNativeId, repositoryNativeId));
 
         assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
-                .isEqualTo(sameTeam ? OptionalInt.of(1) : OptionalInt.empty());
+                .isEqualTo(sameTeam ? 1 : 0);
 
         // A mismatched page must abort before even checking whether a rate-limit wait is needed.
         verify(clients, times("members".equals(changedPage) ? 2 : 3)).isRateLimitCritical(workspaceId);
         long stored = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
+                "SELECT id FROM team WHERE organization = ? AND slug = ?", Long.class, organization.getLogin(), slug));
         assertThat(jdbc.queryForList(
-                        "SELECT native_id FROM team WHERE organization_id = ?", Long.class, organization.getId()))
+                        "SELECT native_id FROM team WHERE organization = ?", Long.class, organization.getLogin()))
                 .containsExactly(sameTeam ? teamId : replacementId);
         assertThat(jdbc.queryForList("""
                         SELECT u.login FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
@@ -587,7 +578,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         serve(teamListing(organization, slug, members, false, List.of(repositoryNativeId), false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         long team = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
+                "SELECT id FROM team WHERE organization = ? AND slug = ?", Long.class, organization.getLogin(), slug));
         jdbc.update("UPDATE team SET last_sync_at = now() - interval '1 day' WHERE id = ?", team);
         long staleUserId = Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT tm.user_id FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
@@ -606,7 +597,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
 
-        assertThat(sync.get(30, TimeUnit.SECONDS)).hasValue(1);
+        assertThat(sync.get(30, TimeUnit.SECONDS)).isEqualTo(1);
         assertThat(jdbc.queryForList("""
                         SELECT u.login FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
                         WHERE tm.team_id = ?
@@ -638,9 +629,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         long goneTeam = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?",
+                "SELECT id FROM team WHERE organization = ? AND slug = ?",
                 Long.class,
-                organization.getId(),
+                organization.getLogin(),
                 goneSlug));
         long goneMemberId = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT user_id FROM team_membership WHERE team_id = ?", Long.class, goneTeam));
@@ -666,21 +657,21 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
 
-        assertThat(sync.get(30, TimeUnit.SECONDS)).hasValue(1);
+        assertThat(sync.get(30, TimeUnit.SECONDS)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM team WHERE id = ?", Long.class, goneTeam))
                 .as("the stale team is deleted")
                 .isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT native_id FROM team WHERE organization_id = ? AND slug = ?",
+                        "SELECT native_id FROM team WHERE organization = ? AND slug = ?",
                         Long.class,
-                        organization.getId(),
+                        organization.getLogin(),
                         keptSlug))
                 .as("the listed team is a row of its own")
                 .isEqualTo(7_700_000L + gitHubId);
         assertThat(jdbc.queryForList("""
                         SELECT u.login FROM team_membership tm JOIN team t ON t.id = tm.team_id
-                        JOIN "user" u ON u.id = tm.user_id WHERE t.organization_id = ? AND t.slug = ?
-                        """, String.class, organization.getId(), keptSlug))
+                        JOIN "user" u ON u.id = tm.user_id WHERE t.organization = ? AND t.slug = ?
+                        """, String.class, organization.getLogin(), keptSlug))
                 .containsExactly(keptMember);
     }
 
@@ -742,258 +733,6 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         repositoryNativeIds.size() + (moreRepositories ? 1 : 0),
                         moreRepositories,
                         repositoryEdges);
-    }
-
-    /** GitHub gives a free name to another organization, and both can have a team with the same slug. */
-    @Test
-    void shouldKeepATeamWithItsSettingsWhenAnotherOrganizationTakesTheNameOfItsOwn() {
-        Organization renamed = organization();
-        String slug = "shared-slug-" + repositoryId;
-        String member = "renamed-member-" + repositoryId;
-        long team = syncedTeam(renamed, slug, member);
-        storeSettings(team);
-        Organization successor = renameAndPassOnTheName(renamed);
-        serve(teamListing(successor, slug, 7_900_000L + gitHubId, Map.of(), false, List.of(), false));
-
-        assertThat(teams().syncTeamsForOrganization(workspaceId, successor.getLogin()))
-                .hasValue(1);
-
-        assertTeamIsWhole(team, renamed, slug, member);
-        assertThat(jdbc.queryForObject(
-                        "SELECT slug FROM team WHERE organization_id = ?", String.class, successor.getId()))
-                .isEqualTo(slug);
-    }
-
-    @Test
-    void shouldRemoveADeletedTeamOfARenamedOrganizationAndKeepTheTeamThatHasItsFormerName() {
-        Organization renamed = organization();
-        String slug = "shared-slug-" + repositoryId;
-        long deleted = syncedTeam(renamed, slug, "renamed-member-" + repositoryId);
-        Organization successor = renameAndPassOnTheName(renamed);
-        serve(teamListing(successor, slug, 7_900_000L + gitHubId, Map.of(), false, List.of(), false));
-        teams().syncTeamsForOrganization(workspaceId, successor.getLogin());
-        serve(teamListing(renamed, "other-" + repositoryId, 7_910_000L + gitHubId, Map.of(), false, List.of(), false));
-
-        teams().syncTeamsForOrganization(workspaceId, renamed.getLogin());
-
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM team WHERE id = ?", Long.class, deleted))
-                .isZero();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM team WHERE organization_id = ? AND slug = ?",
-                        Long.class,
-                        successor.getId(),
-                        slug))
-                .isEqualTo(1);
-    }
-
-    /** A team keeps no organization while no ID proves one. Its own organization's sync finds it by its GitHub ID. */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldGiveATeamWithoutAnOrganizationToTheOneThatListsItWithItsSettings(boolean anotherSyncsFirst) {
-        Organization own = organization();
-        String slug = "unclaimed-" + repositoryId;
-        String member = "unclaimed-member-" + repositoryId;
-        long team = syncedTeam(own, slug, member);
-        storeSettings(team);
-        jdbc.update("UPDATE team SET organization_id = NULL, organization_missing_since = now() WHERE id = ?", team);
-        if (anotherSyncsFirst) {
-            Organization other = renameAndPassOnTheName(own);
-            jdbc.update("UPDATE repository SET organization_id = ? WHERE id = ?", other.getId(), repositoryId);
-            serve(teamListing(other, slug, 7_900_000L + gitHubId, Map.of(), false, List.of(), false));
-            teams().syncTeamsForOrganization(workspaceId, other.getLogin());
-            assertThat(jdbc.queryForObject("SELECT organization_id FROM team WHERE id = ?", Long.class, team))
-                    .isNull();
-            assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
-        }
-        serve(teamListing(
-                own,
-                slug,
-                TEAM_OFFSET + gitHubId,
-                Map.of(member, 8_700_000L + gitHubId),
-                false,
-                List.of(repositoryNativeId),
-                false));
-
-        teams().syncTeamsForOrganization(workspaceId, own.getLogin());
-
-        assertTeamIsWhole(team, own, slug, member);
-    }
-
-    /** The upgrade starts the 30 days. The last sync before it, however old, must not cost a team its settings. */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldDeleteATeamWithoutAnOrganizationOnlyWhenNoSyncClaimsItForThirtyDays(boolean listedOnDayFive) {
-        Organization own = organization();
-        String slug = "unclaimed-" + repositoryId;
-        String member = "unclaimed-member-" + repositoryId;
-        long team = teamThatTheUpgradeLeftWithoutAnOrganization(own, slug, member);
-        storeSettings(team);
-
-        deleteUnclaimedTeamsOnDay(1);
-        assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
-
-        if (listedOnDayFive) assertThat(syncedTeam(own, slug, member)).isEqualTo(team);
-        finishTeamSyncOnDay(5);
-        deleteUnclaimedTeamsOnDay(31);
-
-        if (listedOnDayFive) {
-            assertTeamIsWhole(team, own, slug, member);
-        } else {
-            assertThat(teamExists(team)).isFalse();
-            assertThat(settingsOf(team)).isEmpty();
-        }
-    }
-
-    @Test
-    void shouldDeleteATeamWithoutSettingsAfterThirtyDaysWithoutASync() {
-        String unique = "unclaimed-" + repositoryId;
-        long team = teamThatTheUpgradeLeftWithoutAnOrganization(organization(), unique, unique + "-member");
-
-        deleteUnclaimedTeamsOnDay(29);
-        assertThat(teamExists(team)).isTrue();
-        deleteUnclaimedTeamsOnDay(31);
-
-        assertThat(teamExists(team)).isFalse();
-    }
-
-    @Test
-    void shouldKeepTheSettingsOfAWorkspaceThatIsSuspendedForLongerThanTheRetention() {
-        Organization own = organization();
-        String slug = "unclaimed-" + repositoryId;
-        String member = "unclaimed-member-" + repositoryId;
-        long team = teamThatTheUpgradeLeftWithoutAnOrganization(own, slug, member);
-        storeSettings(team);
-        finishTeamSyncOnDay(-60);
-        var lifecycle = context.getBean(WorkspaceLifecycleService.class);
-        lifecycle.suspendWorkspace(workspaceSlug());
-
-        deleteUnclaimedTeamsOnDay(40);
-        assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
-
-        lifecycle.resumeWorkspace(workspaceSlug());
-        assertThat(syncedTeam(own, slug, member)).isEqualTo(team);
-        finishTeamSyncOnDay(41);
-        deleteUnclaimedTeamsOnDay(42);
-
-        assertTeamIsWhole(team, own, slug, member);
-    }
-
-    @Test
-    void shouldDeleteATeamWithTheNextRunWhenItsSuspendedWorkspaceIsPurged() {
-        String unique = "unclaimed-" + repositoryId;
-        long team = teamThatTheUpgradeLeftWithoutAnOrganization(organization(), unique, unique + "-member");
-        storeSettings(team);
-        var lifecycle = context.getBean(WorkspaceLifecycleService.class);
-        lifecycle.suspendWorkspace(workspaceSlug());
-        deleteUnclaimedTeamsOnDay(40);
-        assertThat(teamExists(team)).isTrue();
-
-        lifecycle.purgeWorkspace(workspaceSlug());
-        deleteUnclaimedTeamsOnDay(41);
-
-        assertThat(teamExists(team)).isFalse();
-    }
-
-    private long teamThatTheUpgradeLeftWithoutAnOrganization(Organization organization, String slug, String member) {
-        long team = syncedTeam(organization, slug, member);
-        jdbc.update("""
-                UPDATE team SET organization_id = NULL, organization_missing_since = now(),
-                    last_sync_at = now() - interval '60 days' WHERE id = ?
-                """, team);
-        return team;
-    }
-
-    private void finishTeamSyncOnDay(int day) {
-        context.getBean(SyncTargetProvider.class)
-                .updateTeamsSyncTimestamp(workspaceId, Instant.now().plus(Duration.ofDays(day)));
-    }
-
-    private void deleteUnclaimedTeamsOnDay(int day) {
-        var job = new UnclaimedTeamRetentionJob(
-                context.getBean(TeamRepository.class),
-                context.getBean(WorkspaceProviderAccounts.class),
-                Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());
-    }
-
-    private boolean teamExists(long team) {
-        return context.getBean(TeamRepository.class).existsById(team);
-    }
-
-    private String workspaceSlug() {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT slug FROM workspace WHERE id = ?", String.class, workspaceId));
-    }
-
-    /** A team that the sync stored, with one member and one repository. */
-    private long syncedTeam(Organization organization, String slug, String member) {
-        serve(teamListing(
-                organization,
-                slug,
-                TEAM_OFFSET + gitHubId,
-                Map.of(member, 8_700_000L + gitHubId),
-                false,
-                List.of(repositoryNativeId),
-                false));
-        teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
-    }
-
-    private Organization renameAndPassOnTheName(Organization organization) {
-        String name = organization.getLogin();
-        var organizations = context.getBean(OrganizationRepository.class);
-        organization.setLogin(name + "-renamed");
-        organizations.saveAndFlush(organization);
-        Organization successor = new Organization();
-        successor.setNativeId(3_900_000L + gitHubId);
-        successor.setLogin(name);
-        successor.setHtmlUrl("https://github.com/" + name);
-        successor.setProviderId(organization.getProviderId());
-        return organizations.saveAndFlush(successor);
-    }
-
-    /** What a person set for the team in the workspace: whether it is hidden, a hidden repository and a label. */
-    private void storeSettings(long team) {
-        serve(labelPage());
-        labels().syncLabelsForRepository(workspaceId, repositoryId);
-        jdbc.update(
-                "INSERT INTO workspace_team_settings (workspace_id, team_id, hidden) VALUES (?, ?, true)",
-                workspaceId,
-                team);
-        jdbc.update("""
-                INSERT INTO workspace_team_repository_settings
-                    (workspace_id, team_id, repository_id, hidden_from_contributions)
-                VALUES (?, ?, ?, true)
-                """, workspaceId, team, repositoryId);
-        jdbc.update("""
-                INSERT INTO workspace_team_label_filter (workspace_id, team_id, label_id)
-                SELECT ?, ?, id FROM label WHERE repository_id = ?
-                """, workspaceId, team, repositoryId);
-    }
-
-    private List<@Nullable String> settingsOf(long team) {
-        return jdbc.queryForList("""
-                SELECT 'label' FROM workspace_team_label_filter WHERE team_id = ?
-                UNION ALL SELECT 'repository' FROM workspace_team_repository_settings WHERE team_id = ?
-                UNION ALL SELECT 'team' FROM workspace_team_settings WHERE team_id = ?
-                ORDER BY 1
-                """, String.class, team, team, team);
-    }
-
-    private void assertTeamIsWhole(long team, Organization organization, String slug, String member) {
-        assertThat(jdbc.queryForMap("SELECT organization_id, slug FROM team WHERE id = ?", team))
-                .containsEntry("organization_id", organization.getId())
-                .containsEntry("slug", slug);
-        assertThat(jdbc.queryForList(
-                        "SELECT u.login FROM team_membership tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id = ?",
-                        String.class,
-                        team))
-                .containsExactly(member);
-        assertThat(jdbc.queryForList(
-                        "SELECT repository_id FROM team_repository_permission WHERE team_id = ?", Long.class, team))
-                .containsExactly(repositoryId);
-        assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
     }
 
     @Test
@@ -1660,13 +1399,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         serve(emptyPage(page, "organization", organization.getNativeId(), "teams"));
 
-        assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
-                .isEmpty();
+        teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
         assertThat(jdbc.queryForList("""
                         SELECT u.login FROM team t JOIN team_membership tm ON tm.team_id = t.id
-                        JOIN "user" u ON u.id = tm.user_id WHERE t.organization_id = ? AND t.slug = ?
-                        """, String.class, organization.getId(), slug))
+                        JOIN "user" u ON u.id = tm.user_id WHERE t.organization = ? AND t.slug = ?
+                        """, String.class, organization.getLogin(), slug))
                 .containsExactly(member);
     }
 

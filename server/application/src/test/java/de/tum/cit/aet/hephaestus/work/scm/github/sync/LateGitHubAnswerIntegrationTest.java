@@ -333,10 +333,11 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(() -> teamSync.syncTeamsForOrganization(workspaceId, login))
                     .isInstanceOf(ConnectionEndedException.class);
         } else {
-            assertThat(teamSync.syncTeamsForOrganization(workspaceId, login)).hasValue(1);
+            assertThat(teamSync.syncTeamsForOrganization(workspaceId, login)).isOne();
         }
 
-        assertThat(teams.findAllByOrganizationId(organizationId(login))).hasSize(disconnects ? 0 : 1);
+        assertThat(teams.findAllByOrganizationIgnoreCaseAndProviderId(login, repository.getProviderId()))
+                .hasSize(disconnects ? 0 : 1);
     }
 
     @Test
@@ -350,24 +351,17 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         List<Long> committed = new ArrayList<>();
         when(observed.ensureExists(any(), any())).thenAnswer(invocation -> {
             committed.add(Objects.requireNonNull(separately.execute(status -> jdbc.queryForObject(
-                    "SELECT count(*) FROM team_membership m JOIN team t ON t.id = m.team_id WHERE t.organization_id = ?",
+                    "SELECT count(*) FROM team_membership m JOIN team t ON t.id = m.team_id WHERE t.organization = ?",
                     Long.class,
-                    organizationId(login)))));
+                    login))));
             return users.ensureExists(invocation.getArgument(0), invocation.getArgument(1));
         });
 
         assertThat(teamSync(observed).syncTeamsForOrganization(workspaceId, login))
-                .hasValue(2);
+                .isEqualTo(2);
 
         // A disconnect waits for one team's write, not for those of the whole organization.
         assertThat(committed).containsExactly(0L, 1L);
-    }
-
-    private long organizationId(String login) {
-        return Objects.requireNonNull(organizations
-                .findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId())
-                .orElseThrow()
-                .getId());
     }
 
     private String storedOrganization() {
