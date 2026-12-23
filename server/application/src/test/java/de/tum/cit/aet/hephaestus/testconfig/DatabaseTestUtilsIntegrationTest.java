@@ -97,20 +97,24 @@ class DatabaseTestUtilsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCleanWhileAReaderKeepsItsTransactionOpen() {
-        JdbcTemplate administrator = administratorJdbc();
-        administrator.execute("INSERT INTO system_secret (name, sealed_value) VALUES ('cleanup-fixture', '')");
-        try (Connection reader = connect();
-                Statement statement = reader.createStatement()) {
-            reader.setAutoCommit(false);
-            statement.execute("SELECT 1 FROM system_secret");
+        withFixture(
+                """
+                CREATE TABLE cleanup_fixture (id bigint PRIMARY KEY);
+                GRANT SELECT ON cleanup_fixture TO %s;
+                INSERT INTO cleanup_fixture VALUES (1);
+                """.formatted(PostgreSQLTestContainer.application().username()), "DROP TABLE cleanup_fixture", () -> {
+                    try (Connection reader = connect();
+                            Statement statement = reader.createStatement()) {
+                        reader.setAutoCommit(false);
+                        statement.execute("SELECT 1 FROM cleanup_fixture");
 
-            databaseTestUtils.cleanDatabase();
+                        databaseTestUtils.cleanDatabase();
 
-            assertThat(rows(administrator, "system_secret WHERE name = 'cleanup-fixture'"))
-                    .isZero();
-        } catch (SQLException failure) {
-            throw new AssertionError(failure);
-        }
+                        assertThat(rows(administratorJdbc(), "cleanup_fixture")).isZero();
+                    } catch (SQLException failure) {
+                        throw new AssertionError(failure);
+                    }
+                });
     }
 
     @Test
