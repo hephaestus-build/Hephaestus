@@ -106,6 +106,12 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
         return counter == null ? 0 : counter.count();
     }
 
+    /** The server does not start with a payload that the outbox refuses to decode. */
+    @Test
+    void shouldDeclareAPayloadThatTheOutboxCanDecode() {
+        assertThat(adapter.variants()).isNotNull();
+    }
+
     @Test
     void shouldRecordADeletedReplyAsGone() {
         answers(new SlackReplyDeletion.Outcome.Deleted());

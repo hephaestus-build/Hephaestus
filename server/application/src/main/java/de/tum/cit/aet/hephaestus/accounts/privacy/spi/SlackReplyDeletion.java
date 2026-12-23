@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -42,7 +41,6 @@ public interface SlackReplyDeletion {
      * @param reply the reply record of a person's erasure, which holds the locator and gets the outcome
      * @param locator the reply to a question that the person deleted. No record waits for its outcome.
      */
-    @JsonInclude(JsonInclude.Include.NON_NULL)
     record Payload(@Nullable UUID reply, @Nullable String locator) {}
 
     /** The locator of a reply whose send recorded its DM. */

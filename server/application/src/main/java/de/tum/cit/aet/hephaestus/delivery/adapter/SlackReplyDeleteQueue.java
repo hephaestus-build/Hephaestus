@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyQueue;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -38,7 +37,7 @@ class SlackReplyDeleteQueue implements ErasureReplyQueue {
                 // every reply's 24 h cap runs at once.
                 LANE_PREFIX + request + ":" + reply,
                 KEY_PREFIX + reply,
-                mapper.valueToTree(new SlackReplyDeletion.Payload(reply, null)),
+                mapper.createObjectNode().put("reply", reply.toString()),
                 new ActionRequest.Options(null, MAX_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }
 }
