@@ -90,7 +90,7 @@ class SsrfGuardedResolverGroupTest extends BaseUnitTest {
         assertThat(SsrfGuardedResolverGroup.blockedReason(InetSocketAddress.createUnresolved("x", 1)))
                 .isNotNull();
         assertThat(SsrfGuardedResolverGroup.blockedReason(new InetSocketAddress(InetAddress.getLoopbackAddress(), 1)))
-                .isNotNull();
+                .isInstanceOf(BlockedAddressException.class);
         assertThat(SsrfGuardedResolverGroup.blockedReason(new InetSocketAddress(InetAddress.getByName("1.1.1.1"), 1)))
                 .isNull();
     }

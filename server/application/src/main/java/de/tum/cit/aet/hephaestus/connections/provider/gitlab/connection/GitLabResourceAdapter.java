@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.platform.http.BlockedAddressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
@@ -58,6 +59,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
         } catch (RuntimeException failure) {
             if (refusesCredential(failure)) return Removal.NEEDS_AUTHORIZATION;
             if (failure instanceof ProviderReply.ThrottleException) return Removal.LIMITED;
+            if (refusesAddress(failure)) return Removal.ADDRESS_REFUSED;
             if (isUnconfirmed(failure)) return Removal.AWAITING_CONFIRMATION;
             throw failure;
         }
@@ -68,6 +70,12 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
         return failure instanceof WebClientResponseException answer
                 && (answer.getStatusCode().value() == 401
                         || answer.getStatusCode().value() == 403);
+    }
+
+    /** A private address in the URL is refused before the call, and one behind a host name when the call connects. */
+    private static boolean refusesAddress(RuntimeException failure) {
+        return failure instanceof GitLabWebhookClient.NotSentException
+                || ProviderReply.causeOf(failure, BlockedAddressException.class) != null;
     }
 
     /**

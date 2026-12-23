@@ -54,6 +54,8 @@ public interface ProviderResourceAdapter {
         AWAITING_CONFIRMATION,
         /** A limit of the provider refused or held a call, so the resource is as it was. */
         LIMITED,
+        /** Hephaestus refuses the address of the provider, so the removal was not sent. */
+        ADDRESS_REFUSED,
         /** Hephaestus has no client or credential for the target, or the provider refuses the credential. */
         NEEDS_AUTHORIZATION,
         TERMINAL_SUCCESS,

@@ -106,10 +106,11 @@ public final class SsrfGuardedResolverGroup extends AddressResolverGroup<InetSoc
             return null;
         }
         if (privateHosts.isOwn(addr)) {
-            return new UnknownHostException("blocked address of this process (SSRF guard): " + addr.getHostAddress());
+            return new BlockedAddressException(
+                    "blocked address of this process (SSRF guard): " + addr.getHostAddress());
         }
         if (PrivateAddressGuard.isNonPublic(addr) && !privateHosts.permits(host, addr)) {
-            return new UnknownHostException("blocked non-public address (SSRF guard): " + addr.getHostAddress());
+            return new BlockedAddressException("blocked non-public address (SSRF guard): " + addr.getHostAddress());
         }
         return null;
     }
