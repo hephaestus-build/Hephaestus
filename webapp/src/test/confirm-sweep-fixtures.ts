@@ -41,6 +41,7 @@ import type {
 	ReviewResult,
 	ReviewSummary,
 	TeamDecision,
+	WorkspaceProviders,
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
@@ -303,7 +304,8 @@ export const instanceHandlers = [
 /**
  * The reader's account, workspace list and role, which every signed-in page reads. The reader owns
  * `acme`, has a passkey, a Slack identity and a product feedback report, and the instance runs research
- * and the weekly digest, so every section of User settings shows its controls.
+ * and the weekly digest, so every section of User settings shows its controls. A workspace can start with
+ * GitHub, or with the GitLab server where the reader has a linked account.
  */
 export const accountHandlers = [
 	http.get("*/workspaces", () =>
@@ -318,7 +320,15 @@ export const accountHandlers = [
 		]),
 	),
 	// Before the page's own `*/workspaces/:workspaceSlug`, which matches this path too.
-	http.get("*/workspaces/providers", () => HttpResponse.json({ available: [] })),
+	http.get("*/workspaces/providers", () =>
+		HttpResponse.json({
+			creationPolicy: "SELF_SERVICE",
+			available: [
+				{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
+				{ kind: "GITLAB", setupUrl: "https://gitlab.lrz.de" },
+			],
+		} satisfies WorkspaceProviders),
+	),
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
 	),

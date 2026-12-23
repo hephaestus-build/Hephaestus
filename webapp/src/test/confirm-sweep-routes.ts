@@ -41,7 +41,8 @@ export const ACCOUNT_ROUTES = {
 	},
 	"/_authenticated/workspaces/new/gitlab": {
 		url: "/workspaces/new/gitlab",
-		heading: "Create workspace",
+		// The form has this heading. Without a GitLab server or a linked account, the page has another.
+		heading: "Connect to GitLab",
 	},
 	"/_authenticated/mcp/authorize": {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
