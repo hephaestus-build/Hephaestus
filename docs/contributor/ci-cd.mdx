@@ -1011,6 +1011,9 @@ Each merge group runs on a new `gh-readonly-queue/*` branch, so no later run can
 Such entries filled the repository's 10 GB cache, and GitHub then evicted the `main` entries that every run restores.
 
 `cache-gradle.yml` is the only Gradle cache producer. Every other job is a read-only consumer.
+It removes the restored build outputs before it builds. The saved build cache then holds the outputs of one build only,
+because each server job downloads the whole entry.
+
 The producer runs after a main push changes a Gradle input. The inputs are the build scripts, the
 lockfiles, the version catalog, the wrapper, the generated-client sources and the JDK pin.
 It also runs once a day, so that an entry that GitHub evicted is back within a day.
