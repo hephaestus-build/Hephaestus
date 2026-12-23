@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.CopyEditState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -415,12 +416,18 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     /**
-     * Until an edit of the same review is on each comment, the card reads the copy that it edits: the links to all
-     * comments, and the withdrawal, also while the edit waits. An edit by a later review has a row of its own.
+     * Until an edit of the same review is on each comment, the card reads the copy that it edits, with the links to all
+     * comments and the withdrawal. It says how far the edit is.
      */
     @ParameterizedTest
-    @CsvSource({"UNCONFIRMED, PLANNED", "FAILED, FAILED", "DELIVERED, WITHHELD"})
-    void shouldReadTheEditedCopyWhenOnlyAPartOfTheEditIsOnTheWork(FeedbackState state, FeedbackCopyState other) {
+    @CsvSource({
+        "UNCONFIRMED, PLANNED, RUNNING",
+        "UNCONFIRMED, WRITE_STARTED, PARTIAL",
+        "FAILED, FAILED, PARTIAL",
+        "DELIVERED, WITHHELD, PARTIAL"
+    })
+    void shouldReadTheEditedCopyWhenOnlyAPartOfTheEditIsOnTheWork(
+            FeedbackState state, FeedbackCopyState other, CopyEditState expected) {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
         var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
@@ -438,7 +445,89 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .extracting(ref -> ref.path("id").asString())
                 .containsExactlyInAnyOrder(
                         summary.getId().toString(), note.getId().toString());
+        assertThat(card.path("edit").asString()).isEqualTo(expected.name());
         assertThat(allowed(card)).containsExactly("WITHDRAW");
+    }
+
+    /** The card of the later review reads the row of its edit. No command applies while the send of that row runs. */
+    @ParameterizedTest
+    @CsvSource({"READY, PLANNED", "UNCONFIRMED, POSTED"})
+    void shouldLinkAllCommentsWhileTheEditOfALaterReviewRuns(FeedbackState state, FeedbackCopyState first) {
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        var note = copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.POSTED);
+        UUID later = review();
+        var page = page(later, FeedbackState.DELIVERED, AT.plus(Duration.ofHours(1)));
+        var edit = laterEdit(later, state, onWork);
+        copy(edit, FeedbackCopyKind.SUMMARY, 0, first);
+        copy(edit, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
+        sendQueue.queue(edit, FeedbackSendAction.EDIT, FeedbackSendState.PENDING);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(card.path("edit").asString()).isEqualTo("RUNNING");
+        assertThat(card.path("copies"))
+                .hasSize(2)
+                .extracting(ref -> ref.path("id").asString())
+                .contains(note.getId().toString());
+        assertThat(allowed(card)).isEmpty();
+    }
+
+    /** A comment that failed early fails the whole row while the rest of the edit still waits. */
+    @ParameterizedTest
+    @CsvSource({"PENDING, RUNNING", "DONE, PARTIAL"})
+    void shouldSayHowFarTheEditOfALaterReviewIsAfterOneOfItsCommentsFailed(
+            FeedbackSendState send, CopyEditState expected) {
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.POSTED);
+        UUID later = review();
+        var page = page(later, FeedbackState.DELIVERED, AT.plus(Duration.ofHours(1)));
+        var edit = laterEdit(later, FeedbackState.FAILED, onWork);
+        var changed = copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        copy(edit, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.FAILED);
+        sendQueue.queue(edit, FeedbackSendAction.EDIT, send);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(card.path("edit").asString()).isEqualTo(expected.name());
+        assertThat(card.path("copies"))
+                .extracting(ref -> ref.path("id").asString())
+                .containsExactly(changed.getId().toString());
+    }
+
+    /** The withdrawal stops the edit, so what is still on the work waits only to be taken off. */
+    @ParameterizedTest
+    @EnumSource(names = {"PENDING", "DONE"})
+    void shouldNotNameTheEditOfAWithdrawnCopy(FeedbackSendState send) {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.RETRACTED);
+        var edit = edit(onWork, FeedbackState.UNCONFIRMED, AT.plus(Duration.ofHours(1)));
+        copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        copy(edit, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
+        sendQueue.queue(edit, FeedbackSendAction.EDIT, send);
+        withdraw(onWork, AT.plus(Duration.ofHours(2)), developerId);
+
+        var card = read(page);
+
+        assertPosted(card, AT, summary);
+        assertThat(card.has("edit")).isFalse();
+    }
+
+    /** Every comment keeps the same words, so the card has nothing to say about the edit. */
+    @Test
+    void shouldNotNameAnEditThatChangedNoComment() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        var edit = edit(onWork, FeedbackState.FAILED, AT.plus(Duration.ofHours(1)));
+        copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.FAILED);
+
+        assertPosted(read(page), AT, summary);
     }
 
     @Test
@@ -1221,6 +1310,15 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .createdAt(editedAt)
                 .deliveredAt(editedAt)
                 .build());
+    }
+
+    /** The edit of {@code target} that a later review made: it has the row of that review. */
+    private Feedback laterEdit(UUID later, FeedbackState state, Feedback target) {
+        return save(onWorkRow(later, state, null)
+                .composition(JsonNodeFactory.instance
+                        .objectNode()
+                        .put("editOf", target.getId().toString()))
+                .replacesId(target.getId()));
     }
 
     /** Marks a copy as planned by the send of {@code generation} in the test's copy lane, before it writes. */

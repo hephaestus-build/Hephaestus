@@ -3372,6 +3372,11 @@ export const ConversationVoteRequestSchema = {
 	required: ["vote"],
 } as const;
 
+export const CopyEditStateSchema = {
+	type: "string",
+	enum: ["RUNNING", "PARTIAL"],
+} as const;
+
 export const CopyNoteSchema = {
 	discriminator: {
 		mapping: {
@@ -10574,6 +10579,10 @@ export const PostedCardSchema = {
 		copyState: {
 			type: "string",
 			enum: ["POSTED"],
+		},
+		edit: {
+			$ref: "#/components/schemas/CopyEditState",
+			description: "Present only while an edit of the copy is not on each of its comments.",
 		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",

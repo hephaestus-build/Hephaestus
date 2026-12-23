@@ -26146,6 +26146,11 @@ components:
           $ref: "#/components/schemas/ConversationEntryVote"
       required:
       - vote
+    CopyEditState:
+      type: string
+      enum:
+      - RUNNING
+      - PARTIAL
     CopyNote:
       discriminator:
         mapping:
@@ -32231,6 +32236,10 @@ components:
           type: string
           enum:
           - POSTED
+        edit:
+          $ref: "#/components/schemas/CopyEditState"
+          description: Present only while an edit of the copy is not on each of its
+            comments.
         item:
           $ref: "#/components/schemas/ItemRef"
         pendingCommand:

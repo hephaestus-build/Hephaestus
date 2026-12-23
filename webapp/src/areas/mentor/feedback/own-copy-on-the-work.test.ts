@@ -25,6 +25,19 @@ describe("the card read as the copy on the work", () => {
 		expect(copy.allowedCommands).toStrictEqual(["WITHDRAW"]);
 	});
 
+	it("keeps how far an edit of a posted copy is", () => {
+		const posted = {
+			...read,
+			copyState: "POSTED",
+			postedAt: new Date("2026-12-01T10:00:00Z"),
+			copies: [],
+			problems: [],
+		} satisfies FeedbackCard;
+
+		expect(toCopyOnTheWork({ ...posted, edit: "PARTIAL" })).toMatchObject({ edit: "PARTIAL" });
+		expect(toCopyOnTheWork(posted)).toMatchObject({ edit: undefined });
+	});
+
 	it("offers no exclusion, since the card read does not say whether one applies", () => {
 		const copy = toCopyOnTheWork({
 			...read,

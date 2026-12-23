@@ -1794,6 +1794,8 @@ export type ConversationVoteRequest = {
 	vote: ConversationEntryVote;
 };
 
+export type CopyEditState = "RUNNING" | "PARTIAL";
+
 export type CopyNote =
 	| ({
 			kind: "LINE_NOTE";
@@ -5605,6 +5607,10 @@ export type PostedCard = {
 	allowedCommands: Array<CardCommandKind>;
 	copies: Array<OwnFeedbackCopyRef>;
 	copyState: "POSTED";
+	/**
+	 * Present only while an edit of the copy is not on each of its comments.
+	 */
+	edit?: CopyEditState;
 	item: ItemRef;
 	pendingCommand?: CardCommand;
 	postedAt: Date;

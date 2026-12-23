@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
@@ -172,6 +173,10 @@ class FeedbackSendServiceTest {
     }
 
     private ActionAttempt started() {
+        return started(2);
+    }
+
+    private ActionAttempt started(int attempt) {
         return new ActionAttempt(
                 owner.id(),
                 1L,
@@ -179,7 +184,7 @@ class FeedbackSendServiceTest {
                 "feedback:" + id + ":1:EDIT",
                 "v0:key",
                 payload,
-                2,
+                attempt,
                 2,
                 true,
                 null,
@@ -218,6 +223,16 @@ class FeedbackSendServiceTest {
 
         verify(transactions, never()).finish(anyLong(), any(), any());
         verify(transactions, never()).error(anyLong(), any(), any());
+    }
+
+    /** The finish decides the end from the copies. A reread would end it uncertain, which raises an alert. */
+    @Test
+    void shouldFinishAnEditThatWaitsAtItsLastAttempt() {
+        var last = started(FeedbackSendQueue.MAX_ATTEMPTS);
+        when(transactions.finish(1L, id, last)).thenReturn(new ActionResult.Done(null));
+
+        assertThat(edited(last, new ProviderReply.ThrottleException(Instant.now()), false))
+                .isEqualTo(new ActionResult.Done(null));
     }
 
     /**

@@ -490,8 +490,8 @@ public class FeedbackSendTransactions {
      * change. The same is true of a copy that a removed mark no longer withholds. A send that ended without settling, such as one whose lease ran out on its last attempt, projects its
      * copies. Restore proof covers the copies it found. Leave the planned copies for restore readback.
      *
-     * <p>An edit can use up its attempts while it waits between two comments. If each write that it started is known,
-     * its uncertain end holds nothing back, so the next send of the work can go on.
+     * <p>An edit can end uncertain between two comments, for example when it loses its lease. If each write that it
+     * started is known, this end holds nothing back, so the next send of the work can go on.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void ended(
