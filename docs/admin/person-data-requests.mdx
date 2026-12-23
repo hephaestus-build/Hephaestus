@@ -272,6 +272,10 @@ These limits apply:
   The erasure then keeps the commit of that person.
   It still removes the message and the file list if an author or co-author of the commit has no link.
   That can be the erased person.
+  In two cases, the erasure still removes the part of the other person.
+  In the first case, a sync, a push or a Git capture writes the commit before the correction.
+  The erasure has already started then.
+  In the second case, the correction is saved while the removal of the message waits for the same commit.
 - An earlier release set no marks.
   A sync, a push or a local Git capture can write the data of a commit that it erased again.
 - A write that started just before the erasure can store a link to the person after it.

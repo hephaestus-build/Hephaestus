@@ -237,7 +237,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "resolved_by_id=NULL",
                         200),
                 // A commit has a mark for its message, its author and its committer. The marks keep what each redaction
-                // removed out of every later write (#6850). So a commit that names another person by now gets none.
+                // removed out of every later write (#6850). So an author or committer who is another person by now gets
+                // none.
                 new CommitPersonDataStore(
                         jdbc,
                         mapper,

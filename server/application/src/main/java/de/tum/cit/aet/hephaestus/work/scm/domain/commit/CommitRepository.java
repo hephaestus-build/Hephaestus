@@ -224,8 +224,8 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
      * Only provider resolution may replace a linked actor.
      * Read counts from the nullable parameters on update. The insert has already converted missing counts to zero.
      * The database marks a proposed row that links an erased person, and empties its message. The update takes the
-     * mark, and the mark then empties the stored message. A stored-email match to an erased person marks only an
-     * unlinked actor: an existing link names somebody else, or the commit's trigger marks it.
+     * mark, and the mark then empties the stored message. A stored-email match to an erased person sets a mark
+     * only where no actor is linked. The trigger marks a stored link that itself names an erased person.
      */
     @Modifying
     @Transactional

@@ -33,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -243,7 +244,9 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         restrict();
         var erasure = new Erasure(erased);
         assertThat(capture(place)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
-        assertThat(filesOf(commit)).containsExactly("secret-plan.md");
+        assertThat(filesOf(commit))
+                .as("the capture writes the link of the author, so it already sets the mark of an erased one")
+                .isEqualTo(place == Place.AUTHOR ? List.of() : List.of("secret-plan.md"));
 
         erasure.run();
 
@@ -279,6 +282,73 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                         commit,
                         ERASED))
                 .containsExactly(live);
+    }
+
+    /** The correction moves one role at a time, so the first move finds the other link still at the erased person. */
+    @ParameterizedTest
+    @ValueSource(strings = {ERASED, "erased.work@example.com"})
+    void shouldKeepBothRolesWhenACorrectionMovesThemWhileTheErasureWaits(String committerEmail) {
+        long commit = commit(Place.AUTHOR);
+        assertThat(capture(Place.AUTHOR)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
+        long erased = link(commit, Place.AUTHOR);
+        jdbc.update(
+                "UPDATE git_commit SET committer_id = ?, committer_email = ? WHERE id = ?",
+                erased,
+                committerEmail,
+                commit);
+        jdbc.update(
+                "UPDATE commit_contributor SET user_id = ?, email = ? WHERE commit_id = ? AND role = 'COMMITTER'",
+                erased,
+                committerEmail,
+                commit);
+        restrict();
+        var erasure = new Erasure(erased);
+        long live = user(961_930_005L, "live");
+        correct(committerEmail, live);
+        correct(ERASED, live);
+
+        erasure.run();
+
+        assertThat(marksOf(commit)).isEqualTo("false false false");
+        assertThat(textOf(commit)).isEqualTo("Headline Body");
+        assertThat(filesOf(commit)).containsExactly("secret-plan.md");
+        assertThat(emailsOf(commit)).containsExactlyInAnyOrder(ERASED, committerEmail, ERASED, committerEmail);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM git_commit WHERE id = ? AND author_id = ? AND committer_id = ?",
+                        Long.class,
+                        commit,
+                        live,
+                        live))
+                .isEqualTo(1L);
+        assertThat(jdbc.queryForList("SELECT user_id FROM commit_contributor WHERE commit_id = ?", Long.class, commit))
+                .containsExactly(live, live);
+    }
+
+    /** An old wrong match can link the commit to the erased person, while the provider named somebody else. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldKeepTheContributorRowOfAnotherPersonInAnErasedRole(Place place) {
+        long commit = commit(place);
+        long erased = link(commit, place);
+        long live = user(961_930_005L, "live");
+        linkContributor(commit, live);
+        restrict();
+
+        eraseLinked(erased);
+        contributors.upsertContributor(commit, live, place.name(), "Live", "live@example.com", 0);
+        contributors.upsertContributor(commit, null, place.name(), "Unknown", "unknown@example.com", 0);
+
+        assertThat(marksOf(commit))
+                .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
+        assertThat(jdbc.queryForList(
+                        "SELECT email FROM commit_contributor WHERE commit_id = ? AND role = ?",
+                        String.class,
+                        commit,
+                        place.name()))
+                .as("the row that the other person had, and a later one")
+                .containsExactlyInAnyOrder(ERASED, "live@example.com");
     }
 
     /** A link that the provider's answer only cleared names nobody else, so the commit can still be the person's. */
