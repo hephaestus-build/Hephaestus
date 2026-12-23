@@ -616,7 +616,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .orElseThrow()
                         .token())
                 .isEqualTo("reconnected");
-        // The start and the new token also check the webhook, and nobody answers here.
+        // The start and the new token also ask for a webhook, and GitLab confirms none here.
         assertThat(ConnectionFixtures.problemsOf(after))
                 .doesNotContain(ConnectionProblemType.CREDENTIAL_EXPIRING, ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(uncertainties(connection)).isEqualTo(1L);

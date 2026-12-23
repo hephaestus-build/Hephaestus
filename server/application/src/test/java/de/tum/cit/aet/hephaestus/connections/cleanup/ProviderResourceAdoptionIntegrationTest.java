@@ -83,6 +83,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -156,6 +157,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PublicApiUrls publicApiUrls;
+
+    @Autowired
+    private GitLabWebhookClient gitLab;
 
     @Autowired
     private AccountRepository accounts;
@@ -840,10 +844,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheGroupHookAdoptableWhenAnAdminReplacesARefusedGitLabToken() {
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
         Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         long workspace = owner.getWorkspaceId();
+        // The new token starts a check of the webhook, and GitLab still has it.
+        when(gitLab.getGroupWebhook(workspace, 99L, provider.oldId))
+                .thenReturn(Optional.of(new WebhookInfo(provider.oldId, provider.hookUrl(false))));
         problem.observeCredential(IntegrationKind.GITLAB, workspace, provider.oldRemoteKey(), true);
         assertThat(ConnectionFixtures.problemsOf(current(owner)))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
@@ -858,7 +866,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         Connection replaced = current(owner);
         assertThat(replaced.getState()).isEqualTo(ConnectionState.ACTIVE);
-        // The new token also starts a check of the webhook. It has no address of this server, and nobody answers here.
+        // The webhook of this test posts to another address than the server's, and the connection says so.
         assertThat(ConnectionFixtures.problemsOf(replaced)).doesNotContain(ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
         assertThat(references.findByWorkspaceIdAndConnectionId(workspace, owner.getId()))
