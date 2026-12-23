@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -279,33 +280,65 @@ public class WorkspaceLifecycleService {
                 .toList();
     }
 
-    /** The owner's workspace removal: {@link #removeAtProvidersBeforePurge(long, BooleanSupplier)}, then the purge. */
+    /**
+     * The owner's workspace removal: {@link #removeAtProviders}, then the purge. The workspace carries the request
+     * from the first step on, so {@link #finishStoppedDeletion} ends a removal that failed or whose server stopped in
+     * between. A removal that is refused at the start changes nothing.
+     */
     public Workspace purgeWorkspace(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
         Workspace found = Objects.requireNonNull(transactions.execute(status -> workspaceRepository
                 .findByWorkspaceSlug(slug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))));
-        removeAtProvidersBeforePurge(found.getId(), () -> true);
-        return purgeTransaction.execute(found.getId(), status -> purgeWorkspaceInTransaction(slug));
+        long workspaceId = found.getId();
+        boolean started = startRemoval(workspaceId, () -> true, workspace -> workspace.requestDeletion(Instant.now()));
+        try {
+            if (started) removeAtProviders(workspaceId, () -> true);
+            return purgeTransaction.execute(workspaceId, status -> purgeWorkspaceInTransaction(slug));
+        } catch (RuntimeException failure) {
+            if (!started) throw failure;
+            log.warn(
+                    "Workspace deletion did not end, the job goes on with it: workspaceId={}, errorType={}",
+                    workspaceId,
+                    failure.getClass().getName(),
+                    failure);
+            throw new WorkspaceLifecycleViolationException(
+                    "Hephaestus could not finish the deletion yet. It tries again by itself. You do not have to delete the"
+                            + " workspace again.",
+                    failure);
+        }
     }
 
     /**
-     * Erases a closed workspace whose erasure date has passed, as {@link #purgeWorkspace(WorkspaceContext)} does. The
-     * purge checks again under the workspace lock, so a new installation that reopened the workspace meanwhile keeps it.
+     * Finishes an owner's deletion that started before {@code time} and did not end. A new installation does not stop
+     * it: the owner asked for the deletion, and only the closing of a workspace ends with a new installation.
+     *
+     * @return whether it erased the workspace
+     */
+    public boolean finishStoppedDeletion(long workspaceId, Instant time) {
+        return eraseWhile(workspaceId, workspace -> workspace.deletionStartedBefore(time));
+    }
+
+    /**
+     * Erases a closed workspace whose erasure date has passed, as {@link #purgeWorkspace(WorkspaceContext)} does. A new
+     * installation that reopened the workspace meanwhile keeps it.
      *
      * @return whether it erased the workspace
      */
     public boolean eraseClosedWorkspace(long workspaceId, Instant now) {
-        BooleanSupplier due = () -> Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
-                .findById(workspaceId)
-                .filter(workspace -> workspace.dueForErasure(now))
-                .isPresent()));
-        if (!due.getAsBoolean()) return false;
+        return eraseWhile(workspaceId, workspace -> workspace.dueForErasure(now));
+    }
+
+    /** Erases the workspace if {@code due} holds before each removal at a provider and again under the workspace lock. */
+    private boolean eraseWhile(long workspaceId, Predicate<Workspace> due) {
+        BooleanSupplier stillDue = () -> Boolean.TRUE.equals(transactions.execute(
+                status -> workspaceRepository.findById(workspaceId).filter(due).isPresent()));
+        if (!stillDue.getAsBoolean()) return false;
         // A reinstall or the owner's cancellation can come while the providers answer: each removal asks again.
-        removeAtProvidersBeforePurge(workspaceId, due);
+        if (startRemoval(workspaceId, stillDue, workspace -> {})) removeAtProviders(workspaceId, stillDue);
         return purgeTransaction.execute(workspaceId, status -> {
             var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
-            if (workspace == null || !workspace.dueForErasure(now)) return false;
+            if (workspace == null || !due.test(workspace)) return false;
             purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
             purge(workspace);
             return true;
@@ -313,31 +346,38 @@ public class WorkspaceLifecycleService {
     }
 
     /**
-     * The provider half of a workspace removal. Provider calls cannot run inside the purge's transaction, and the purge
-     * erases the credentials they need, so a caller runs this first, with no transaction open: the connections
-     * disconnect and send their removals at a provider, each in its own transaction. A purge without it, from inside a
-     * caller's transaction ({@link #purgeWorkspace(String)}), leaves each removal recorded for authorization instead.
-     * It does nothing for a purged workspace.
+     * The first step of a workspace removal: it is refused while work still runs, and it does nothing for a purged
+     * workspace.
      *
      * <p>A suspended workspace stays suspended until the purge, also if the server stops in between: the end of a
-     * connection ends the pause of its provider, so the removal first adds the pause of an admin. If the purge is refused
-     * later, an admin resumes the workspace. A closed workspace gets no such pause, because its closing already holds it
-     * and a new installation must be able to reopen it.
+     * connection ends the pause of its provider, so the removal first adds the pause of an admin. A closed workspace gets
+     * no such pause, because its closing already holds it and a new installation must be able to reopen it.
+     *
+     * @return whether the removal goes on
      */
-    private void removeAtProvidersBeforePurge(long workspaceId, BooleanSupplier stillRemoving) {
-        boolean pending = Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
+    private boolean startRemoval(long workspaceId, BooleanSupplier stillRemoving, Consumer<Workspace> onStart) {
+        return Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
                 .findByIdForUpdate(workspaceId)
                 .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED && stillRemoving.getAsBoolean())
                 .map(workspace -> {
                     purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
                     if (workspace.getStatus() == WorkspaceStatus.SUSPENDED && workspace.getClosingAt() == null) {
                         workspace.suspend();
-                        workspaceRepository.save(workspace);
                     }
+                    onStart.accept(workspace);
+                    workspaceRepository.save(workspace);
                     return true;
                 })
                 .orElse(false)));
-        if (!pending) return;
+    }
+
+    /**
+     * The provider half of a workspace removal. Provider calls cannot run inside the purge's transaction, and the purge
+     * erases the credentials they need, so a caller runs this first, with no transaction open: the connections
+     * disconnect and send their removals at a provider, each in its own transaction. A purge without it, from inside a
+     * caller's transaction ({@link #purgeWorkspace(String)}), leaves each removal recorded for authorization instead.
+     */
+    private void removeAtProviders(long workspaceId, BooleanSupplier stillRemoving) {
         providerResourceCleanups.forEach(removal -> removal.removeBeforePurge(workspaceId, stillRemoving));
     }
 

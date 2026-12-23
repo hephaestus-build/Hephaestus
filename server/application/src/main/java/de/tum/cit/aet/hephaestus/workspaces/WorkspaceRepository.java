@@ -339,6 +339,22 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     List<WorkspaceOwner> findOwnersOfOpenTeamWorkspaces();
 
+    /** The workspaces whose owner deleted them before {@code time} and that still exist, by the time of the deletion. */
+    @Query("""
+        SELECT w.id FROM Workspace w
+        WHERE w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+          AND w.deletionRequestedAt < :time
+        ORDER BY w.deletionRequestedAt, w.id
+        """)
+    List<Long> findStoppedDeletions(@Param("time") Instant time);
+
+    /** When the owner's deletion started that has waited longest. */
+    @Query("""
+        SELECT MIN(w.deletionRequestedAt) FROM Workspace w
+        WHERE w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+        """)
+    Optional<Instant> findEarliestDeletionRequest();
+
     /** The earliest erasure date of a closed workspace, passed or not. */
     @Query("""
         SELECT MIN(w.eraseAfter) FROM Workspace w

@@ -14,4 +14,8 @@ public class WorkspaceLifecycleViolationException extends RuntimeException {
     public WorkspaceLifecycleViolationException(String message) {
         super(message);
     }
+
+    public WorkspaceLifecycleViolationException(String message, Throwable cause) {
+        super(message, cause);
+    }
 }

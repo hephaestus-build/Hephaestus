@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -112,6 +113,63 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
     }
 
+    /** An error that no code catches stands for the end of the server: nothing after it runs. */
+    @Test
+    void shouldFinishTheOwnersDeletionLaterWhenItsServerStoppedInTheMiddle() {
+        var running = new AtomicBoolean();
+        var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
+            if (!running.getAndSet(true)) throw new ServerStopped();
+        }));
+        var started = Instant.now();
+
+        assertThatThrownBy(() -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .isInstanceOf(ServerStopped.class);
+
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
+        assertThat(service.finishStoppedDeletion(7L, started))
+                .as("a deletion that can still run")
+                .isFalse();
+        assertThat(service.finishStoppedDeletion(7L, Instant.now().plusSeconds(1)))
+                .isTrue();
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.PURGED);
+    }
+
+    @Test
+    void shouldTellTheOwnerThatAFailedDeletionGoesOnAndThenFinishIt() {
+        var running = new AtomicBoolean();
+        var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
+            if (!running.getAndSet(true)) throw new IllegalStateException("The lock was not free.");
+        }));
+
+        assertThatThrownBy(() -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .isInstanceOf(WorkspaceLifecycleViolationException.class)
+                .hasMessageContaining("tries again by itself");
+
+        assertThat(service.finishStoppedDeletion(7L, Instant.now().plusSeconds(1)))
+                .isTrue();
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.PURGED);
+    }
+
+    /** The refusal says that the workspace stays, so nothing may erase it later. */
+    @Test
+    void shouldNotFinishADeletionThatWasRefusedAtTheStart() {
+        WorkspacePurgeGuard refuses = workspaceId -> {
+            throw new WorkspaceLifecycleViolationException("A review runs.");
+        };
+        var service = service(List.of(refuses), List.of());
+
+        assertThatThrownBy(() -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .hasMessage("A review runs.");
+
+        assertThat(service.finishStoppedDeletion(7L, Instant.now().plusSeconds(1)))
+                .isFalse();
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
+    }
+
+    private static final class ServerStopped extends Error {
+        private static final long serialVersionUID = 1L;
+    }
+
     /** An admin's pause would keep the workspace suspended after a new installation reopens it. */
     @Test
     void shouldAddNoPauseToAClosedWorkspaceWhenItsRemovalStarts() {
@@ -162,7 +220,8 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         var service = service(List.of(), List.of(failingOnce(attempts, "55P03")), List.of());
 
         assertThatThrownBy(() -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
-                .isInstanceOf(CannotAcquireLockException.class);
+                .isInstanceOf(WorkspaceLifecycleViolationException.class)
+                .hasCauseInstanceOf(CannotAcquireLockException.class);
 
         assertThat(attempts).hasValue(1);
     }

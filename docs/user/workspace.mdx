@@ -393,7 +393,8 @@ A suspended workspace can be deleted too.
 Hephaestus also removes what it installed at each provider: the GitHub App installation, the GitLab webhooks and the Outline webhook subscription.
 It removes the Slack bot token too, if no other Hephaestus workspace uses the same Slack workspace.
 If a provider does not confirm a removal, an instance admin sees it under **Provider resource cleanup**.
-If Hephaestus then refuses the deletion, the integrations stay disconnected. Delete the workspace again.
+If Hephaestus cannot finish the deletion after that, it says so and tries again by itself. You do not have to delete the workspace again.
+A new installation of the GitHub App does not stop the deletion.
 
 These survive the deletion:
 

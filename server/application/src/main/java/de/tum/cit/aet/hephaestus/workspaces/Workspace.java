@@ -161,6 +161,13 @@ public class Workspace {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant eraseAfter;
 
+    /**
+     * When an owner deleted the workspace. It is set until the workspace is erased, so a deletion that failed or whose
+     * server stopped is found and finished.
+     */
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant deletionRequestedAt;
+
     /** Fixed at creation: the database refuses a change of kind or owner. */
     @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, length = 16, updatable = false)
@@ -361,6 +368,16 @@ public class Workspace {
                 && !eraseAfter.isAfter(now);
     }
 
+    /** An owner deletes the workspace. A repeated deletion counts from the last one. */
+    void requestDeletion(Instant now) {
+        deletionRequestedAt = now;
+    }
+
+    /** Whether an owner's deletion that started before {@code time} never ended. */
+    boolean deletionStartedBefore(Instant time) {
+        return status != WorkspaceStatus.PURGED && deletionRequestedAt != null && deletionRequestedAt.isBefore(time);
+    }
+
     private boolean activateIfUnpaused() {
         return suspendedByAdminAt == null
                 && suspendedByProviderAt == null
@@ -374,6 +391,7 @@ public class Workspace {
         suspendedByProviderAt = null;
         closingAt = null;
         eraseAfter = null;
+        deletionRequestedAt = null;
         return moveTo(WorkspaceStatus.PURGED, "purge");
     }
 
