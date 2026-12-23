@@ -43,9 +43,7 @@ const CARDS = [
 		note: (
 			<>
 				<LandingGoingWell />
-				<p className="mt-1.5">
-					I’m glad you mentioned the two windows. Now a teammate can try it, too.
-				</p>
+				<p className="mt-1.5">You mentioned both windows, so a teammate can try the same steps.</p>
 			</>
 		),
 	},
@@ -63,17 +61,18 @@ const CARDS = [
 		card: (
 			<div className="p-3.5">
 				<LandingMessage from="you">
-					<p className="text-base leading-snug">My first talk is tomorrow. How do I start?</p>
+					<p className="text-base leading-snug">
+						My first talk is tomorrow. How do I open with the booking bug?
+					</p>
 				</LandingMessage>
 			</div>
 		),
 		note: (
-			<LandingMessage from="hephaestus">
-				<p>
-					Remember the two windows in <span className="underline underline-offset-2">#412</span>?
-					Imagine both ticket holders show up. What happens next?
-				</p>
-			</LandingMessage>
+			<p>
+				I’d start with the two windows in issue{" "}
+				<span className="underline underline-offset-2">#412</span>. Imagine both ticket holders show
+				up. What happens next?
+			</p>
 		),
 	},
 	{
@@ -168,8 +167,10 @@ export function LandingHeroSection() {
 								className={styles.cluster}
 								data-side={side}
 								data-about={about}
-								onPointerEnter={() => {
-									setMood(reaction);
+								onPointerEnter={(event) => {
+									if (event.pointerType !== "touch") {
+										setMood(reaction);
+									}
 								}}
 								onPointerLeave={() => {
 									setMood("calm");
@@ -177,7 +178,7 @@ export function LandingHeroSection() {
 							>
 								<LandingCard tilt={index === 0 || index === 3 ? -2.5 : 2.5}>{card}</LandingCard>
 								<LandingNote tilt={index === 0 || index === 3 ? 2 : -2} side={side}>
-									<LandingNoteText>{note}</LandingNoteText>
+									<LandingNoteText answer={about === "question"}>{note}</LandingNoteText>
 								</LandingNote>
 							</li>
 						))}

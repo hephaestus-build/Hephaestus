@@ -5,8 +5,10 @@
   </h1>
   <!-- The headline, the lead, the work line and the scope line: docs/contributor/practice-feedback-language.mdx § The product message. -->
   <h3>Your personal AI mentor.</h3>
+  <!-- vale STE.Contractions = NO -->
   <p><strong>Let’s start with what you do well.</strong> I can show you examples from your own work and help you decide what to try next.</p>
   <p>I give feedback on pull requests, merge requests, issues and reviews from GitHub and GitLab.</p>
+  <!-- vale STE.Contractions = YES -->
   <p>Open source · Developed at the Technical University of Munich</p>
 
   <p>

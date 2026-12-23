@@ -96,11 +96,12 @@ describe("contextual sign-in", () => {
 		renderRouteAtWithRouter("/");
 		await screen.findAllByRole("button", { name: "Sign in" }, ROUTE_RENDER_WAIT);
 		await userEvent.click(
-			within(
-				screen.getByRole("region", { name: "Start with the work in front of you." }),
-			).getByRole("button", {
-				name: "Sign in",
-			}),
+			within(screen.getByRole("region", { name: "What shall we look at together?" })).getByRole(
+				"button",
+				{
+					name: "Sign in",
+				},
+			),
 		);
 		const dialog = await screen.findByRole("dialog");
 		within(dialog).getByRole("button", { name: "Continue with GitHub" });

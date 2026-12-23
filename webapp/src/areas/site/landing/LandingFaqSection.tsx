@@ -15,7 +15,7 @@ const faqItems = [
 	{
 		key: "reviews",
 		q: "What do you review?",
-		a: "I can review your pull or merge requests, issues and the reviews you write.",
+		a: "I can review your pull or merge requests, issues and code reviews. I can also review your documents in connected Outline collections and your messages in monitored Slack channels.",
 	},
 	{
 		key: "feedback-location",
@@ -31,7 +31,7 @@ const faqItems = [
 		// The release owner compares this answer with the privacy page (release-management.mdx).
 		key: "who-sees-feedback",
 		q: "Who sees my feedback?",
-		a: "My feedback is about your work, without scores, grades or ranks. The feedback on your Practice profile stays private. Workspace admins see practice results without names. Each result links to the work, and that link can identify you. They can also read comments I prepared for that work, including some unpublished ones. Our conversation stays out of workspace admin pages. Instance admins cannot open your pages, your Practice profile or our conversation. They can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name. They can also export scan reports that quote repository files. Your instance operator can reach stored data to run the service and answer privacy requests. A comment on the work is visible to everyone who can see that work.",
+		a: "My feedback is about your work, without scores, grades or ranks. The feedback on your Practice profile stays private. Workspace admins see practice results without names. Each result links to the work, and that link can identify you. They can also read comments I prepared for that work, including some unpublished ones. Our conversation stays out of workspace admin pages. Instance admins cannot open your pages, your Practice profile or our conversation. They see a question from our conversation only when you share it with support. They can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name. They can also export scan reports that quote repository files. Your instance operator can reach stored data to run the service and answer privacy requests. A comment on the work is visible to everyone who can see that work.",
 	},
 	{
 		key: "goal",

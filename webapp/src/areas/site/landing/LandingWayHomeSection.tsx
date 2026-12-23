@@ -91,14 +91,15 @@ export function LandingWayHomeSection() {
 							</div>
 						</LandingCard>
 						<LandingNote tilt={1}>
-							<LandingNoteText>
-								<LandingMessage from="hephaestus">
-									<p className="text-lg leading-snug sm:text-xl">
-										Now I’m curious. Did they decide who gets to sit down?
-									</p>
-								</LandingMessage>
+							<LandingNoteText answer>
+								<p className="text-lg leading-snug sm:text-xl">
+									You turned a bug report into a story people took home.
+								</p>
 							</LandingNoteText>
 						</LandingNote>
+						<p className="mt-5 text-right text-sm text-muted-foreground">
+							Example · On the way home
+						</p>
 					</div>
 				</div>
 				<div className={styles.street}>

@@ -5,7 +5,6 @@ import {
 	LandingCard,
 	LandingGoal,
 	LandingGoingWell,
-	LandingMessage,
 	LandingNextStep,
 	LandingNote,
 	LandingNoteText,
@@ -84,10 +83,8 @@ export const Goal = meta.story({
 export const Conversation = meta.story({
 	render: () => (
 		<LandingNote>
-			<LandingNoteText>
-				<LandingMessage from="hephaestus">
-					<p>I’d open with your story.</p>
-				</LandingMessage>
+			<LandingNoteText answer>
+				<p>I’d open with your story.</p>
 			</LandingNoteText>
 		</LandingNote>
 	),

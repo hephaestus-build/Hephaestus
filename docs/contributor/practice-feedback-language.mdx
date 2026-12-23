@@ -19,10 +19,12 @@ Use item only in contributor documentation, code and API contracts.
 
 This section owns the product's message.
 It is the canonical source of public messaging, and the [public surfaces](./documentation-guide.mdx#public-surfaces) table lists where the message appears.
-The message starts with the headline, the lead and the scope line.
+The message starts with the headline, the lead, the work line and the scope line.
 The category line and the description serve short places.
 The three steps, the guarantees and the audience lines complete it.
 Every public surface uses them, shortened to fit its space.
+
+{/* vale STE.Contractions = NO */}
 
 | Name | Text |
 | --- | --- |
@@ -34,32 +36,35 @@ Every public surface uses them, shortened to fit its space.
 | **Description** | Hephaestus is an open-source AI mentor for software teams. It uses examples from your work to show what you do well and suggest what to try next. |
 | **Practice, first use** | A practice is a way of working that your team agrees on, such as writing an issue someone can act on or testing a change. |
 
+{/* vale STE.Contractions = YES */}
+
 **Who speaks**
 
 Hephaestus introduces itself.
 Its picture and its words belong together:
 
 - Where the picture of Hephaestus stands beside the text, Hephaestus speaks and says "I".
-  These places are the start page, the top of the README, the docs home, the start of About and the share card.
+- It speaks on the start page, on the docs home and on the share card.
+  It also speaks at the top of the README and of About.
 - In all other text, write "Hephaestus" and use the third person.
   This applies to the guides, the descriptions, the sign-in page and the store listings.
-- Do not change the voice inside a section.
+- In a first-person section, use the name only for the software, such as "Hephaestus is free under the MIT license."
 - In the first person, Hephaestus says only what the product does.
-  It can react to the work in an example, such as "I'm glad you mentioned the two windows."
-  It does not say how it feels about the reader.
+  Its lines in an example follow the [rules for a conversation](./mentoring-behaviour.mdx#tone-rules).
+  It claims no feeling, and it writes no text that the person submits.
 - Show Hephaestus and the work. Do not draw a person.
 
 **Where each part goes**
 
 - On the README, the docs home and the start page, start with the headline. The lead follows it.
   On the docs home, the short label of the scope line can stand above the headline.
-- The scope line, or a section that says the same, names the open-source license, the university and the supported services.
+- The work line names the work and the services that send it. The scope line says that Hephaestus is open source and names the university.
+  A section of the start page can say the same.
 - In the site description, share previews and other short places, use the **Description**.
 - In a page paragraph, write: Hephaestus is an open-source AI mentor for teams that build software.
   Then write: It uses examples from your work to explain what you did well and suggest what to try next.
 - The **Category line** names the general category. The Helm chart and `AGENTS.md` use it.
 - Define *practice* where a first-contact surface first uses the word on its own.
-  The start page can say it with the name of one practice in an example.
 - A browser title can be shorter. So can a place that cannot hold the description.
 - A page description describes its page.
 - Wording about developers is audience copy. Never use it to define the product.
@@ -68,7 +73,8 @@ Its picture and its words belong together:
 **The first use is software engineering**
 
 Software engineering is the first supported use case, and public copy claims no other.
-An example can show the whole working day of a person who builds software: a bug report, a review for a teammate, a decision, a meeting or a talk.
+An example can show the whole working day of a person who builds software.
+The day can include a bug report, a review for a teammate, a decision, a meeting or a talk.
 In such an example, Hephaestus answers a question, and it uses only work, documents and conversations that the current release can read.
 Do not write or show that Hephaestus reviews a talk or a meeting, or that it supports a different field.
 
@@ -77,7 +83,8 @@ Do not write or show that Hephaestus reviews a talk or a meeting, or that it sup
 - Use one made-up story on all surfaces: a theater sold its last seat twice (#412 and #418).
   The [worked example](/user/practice-feedback-example) is a second, longer example.
 - Label an example as an example. Do not name a real customer, a real person or a measured result.
-- Show what goes well in the work first. Then show a suggestion with its next step, and the second look after the change.
+- Show what goes well in the work, and not only what to improve. The first screen starts with it.
+- Show a suggestion with its next step, and then the second look after the change.
 
 **How it works**
 
@@ -124,7 +131,7 @@ Public copy follows these rules:
 - Never say what Hephaestus is not.
 - Compare Hephaestus with no other tool or product.
 - Promise only what the current release does, and claim no outcome.
-  One section of the start page, **Where I’m headed**, tells the direction.
+  One section of the start page tells the direction, below the label `Where I’m headed`.
   Keep that label, write in the conditional form, and give no date.
 - State a limit only where a reader needs it to decide or act. Write it in positive form, such as "AI writes the feedback and can make mistakes."
 

@@ -13,7 +13,7 @@ const BETWEEN_US = [
 	{
 		Icon: MessageSquareText,
 		name: "Our chats in the app",
-		shows: "My first talk is tomorrow. How do I start?",
+		shows: "My first talk is tomorrow. How do I open with the booking bug?",
 		tilt: -1,
 	},
 	{
@@ -25,7 +25,7 @@ const BETWEEN_US = [
 	{
 		Icon: Compass,
 		name: "Your Practice profile",
-		shows: "I’m glad you mentioned the two windows.",
+		shows: "You mentioned both windows, so a teammate can try the same steps.",
 		tilt: -1,
 	},
 ];

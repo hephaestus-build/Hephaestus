@@ -1,5 +1,10 @@
 import { type RefObject, useEffect } from "react";
 
+import { useMediaQuery } from "@/hooks/use-media-query";
+
+const POINTS_AND_MOVES =
+	"(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
+
 /** Pixels at which the glance is at its widest. */
 const REACH = 420;
 
@@ -13,12 +18,10 @@ function clamp(value: number): number {
  * figure's own glance.
  */
 export function useGaze(ref: RefObject<HTMLElement | null>, follows: boolean) {
+	const wanted = useMediaQuery(POINTS_AND_MOVES);
 	useEffect(() => {
 		const figure = ref.current;
-		const wanted = window.matchMedia(
-			"(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
-		);
-		if (figure === null || !follows || !wanted.matches) {
+		if (figure === null || !follows || !wanted) {
 			return;
 		}
 		let frame = 0;
@@ -36,6 +39,8 @@ export function useGaze(ref: RefObject<HTMLElement | null>, follows: boolean) {
 		return () => {
 			cancelAnimationFrame(frame);
 			window.removeEventListener("pointermove", look);
+			figure.style.removeProperty("--look-x");
+			figure.style.removeProperty("--look-y");
 		};
-	}, [ref, follows]);
+	}, [ref, follows, wanted]);
 }

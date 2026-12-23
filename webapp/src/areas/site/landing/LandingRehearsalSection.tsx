@@ -44,9 +44,9 @@ const TRIES: readonly Try[] = [
 	{
 		label: "Give feedback",
 		mood: "quiet",
-		you: "The new seat map is hard to read. How do I say that kindly?",
+		you: "I lost row G as I scrolled the seat map. How do I say that kindly?",
 		hephaestus:
-			"I’d tell them where you got stuck. “I lost track of row G as I scrolled. Could we keep the row letters in view?”",
+			"I’d focus on your experience with the map. What would have helped you keep row G in view?",
 	},
 ];
 
@@ -100,14 +100,15 @@ export function LandingRehearsalSection() {
 									</div>
 								</LandingCard>
 								<LandingNote tilt={-1} className={styles.answer}>
-									<LandingNoteText>
-										<LandingMessage from="hephaestus">
-											<p className="text-lg leading-snug sm:text-xl">{hephaestus}</p>
-										</LandingMessage>
+									<LandingNoteText answer>
+										<p className="text-lg leading-snug sm:text-xl">{hephaestus}</p>
 									</LandingNoteText>
 								</LandingNote>
 							</TabsContent>
 						))}
+						<p className="text-right text-sm text-muted-foreground">
+							Example · The night before your first talk
+						</p>
 					</Tabs>
 				</div>
 				<div className={styles.stalls}>

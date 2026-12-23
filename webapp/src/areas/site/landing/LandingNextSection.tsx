@@ -31,8 +31,8 @@ export function LandingNextSection() {
 					</h2>
 				</div>
 				<p className="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
-					I’d love to check in after your first talk on a day you choose. Years later, you take my
-					seat in the front row as a teammate practices for their first talk.
+					You could choose a day for me to ask how your first talk went. Years later, you might take
+					my seat in the front row as a teammate practices for their first talk.
 				</p>
 			</div>
 			<div className={styles.turn}>

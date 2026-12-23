@@ -103,8 +103,8 @@ export function LandingLastSeatIllustration() {
 					</LandingNote>
 				</div>
 			</HephaestusHolds>
-			<figcaption className="mt-5 text-right text-sm text-muted-foreground">
-				Example · A fix for double bookings
+			<figcaption className="mt-5 text-right text-sm text-balance text-muted-foreground">
+				Example · A fix for double bookings. The second note appears on your Practice profile.
 			</figcaption>
 		</figure>
 	);
@@ -122,8 +122,8 @@ export function LandingLastSeatSection() {
 						Can we still buy the last seat twice?
 					</h2>
 					<p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
-						Your team chooses what I look for, like a clear explanation or a test for a fix. On
-						GitHub and GitLab, I can leave a suggestion right beside your change.
+						A practice is a way of working your team agrees on, like adding a test when you fix a
+						bug. On GitHub and GitLab, I can suggest a next step right beside your change.
 					</p>
 				</div>
 				<LandingLastSeatIllustration />

@@ -67,11 +67,26 @@ export function LandingBubble({ tail, speaker, className, children }: LandingBub
 	);
 }
 
-export function LandingNoteText({ children }: { children: ReactNode }) {
+interface LandingNoteTextProps {
+	/** An answer in a conversation: the line that names the speaker is visible, as in the app. */
+	answer?: boolean;
+	children: ReactNode;
+}
+
+export function LandingNoteText({ answer = false, children }: LandingNoteTextProps) {
 	return (
 		<div className="flex items-start gap-2.5 p-3.5">
 			<HephaestusLogoMark className="size-7" />
-			<div className="min-w-0 text-sm leading-snug text-pretty text-foreground">{children}</div>
+			<div className="min-w-0 text-sm leading-snug text-pretty text-foreground">
+				{answer ? (
+					<LandingMessage from="hephaestus">{children}</LandingMessage>
+				) : (
+					<>
+						<p className="sr-only">Hephaestus says:</p>
+						{children}
+					</>
+				)}
+			</div>
 		</div>
 	);
 }
