@@ -34,8 +34,10 @@ class ServingRequestTest extends BaseUnitTest {
     private static final Belonging MEMBER = new Belonging(true, null);
     private static final Belonging OUTSIDE = new Belonging(false, null);
     private static final Belonging LEFT_BEFORE = new Belonging(true, REQUESTED.minusNanos(1));
-    private static final Belonging LEFT_SINCE = new Belonging(true, REQUESTED);
-    private static final List<Belonging> BELONGINGS = List.of(MEMBER, OUTSIDE, LEFT_BEFORE, LEFT_SINCE);
+    private static final Belonging LEFT_AT_REQUEST = new Belonging(true, REQUESTED);
+    private static final Belonging LEFT_SINCE = new Belonging(true, REQUESTED.plusSeconds(60));
+    private static final List<Belonging> BELONGINGS =
+            List.of(MEMBER, OUTSIDE, LEFT_BEFORE, LEFT_AT_REQUEST, LEFT_SINCE);
     private static final Person PLAIN = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.CLOUD, false);
 
     @ParameterizedTest(name = "{0} {1}: {6}")
@@ -90,6 +92,7 @@ class ServingRequestTest extends BaseUnitTest {
                     case "member" -> MEMBER;
                     case "outside" -> OUTSIDE;
                     case "left_before" -> LEFT_BEFORE;
+                    case "left_at_request" -> LEFT_AT_REQUEST;
                     case "left_since" -> LEFT_SINCE;
                     default -> throw new IllegalArgumentException(cell);
                 },
@@ -127,9 +130,11 @@ class ServingRequestTest extends BaseUnitTest {
                     var request = new ServingRequest(space, audience, use, REQUESTED);
                     if (request.answer() instanceof ServingAnswer.Go(var models)) {
                         var people = named(audience);
-                        assertThat(space.state()).as("%s", request).isEqualTo(SpaceState.ACTIVE);
+                        var shown = request + " for "
+                                + people.stream().map(ServingRequestTest::facts).toList();
+                        assertThat(space.state()).as(shown).isEqualTo(SpaceState.ACTIVE);
                         assertThat(people)
-                                .as("%s", request)
+                                .as(shown)
                                 .noneMatch(person -> person.aiChoice() == AiChoice.NO_AI
                                         || person.heldNow()
                                         || person.account() == Account.Status.BLOCKED
@@ -137,12 +142,12 @@ class ServingRequestTest extends BaseUnitTest {
                                         || person.account() == Account.Status.DELETED);
                         if (use != ServingUse.WROTE_IN)
                             assertThat(people)
-                                    .as("%s", request)
+                                    .as(shown)
                                     .allMatch(person -> person.workspace().now());
                         if (space.kind() == WorkspaceKind.PERSONAL
                                 || use == ServingUse.PERSONAL_QUESTION
                                 || use == ServingUse.TEAM_QUESTION)
-                            assertThat(models).as("%s", request).doesNotContain(DataHandlingTier.UNDECLARED);
+                            assertThat(models).as(shown).doesNotContain(DataHandlingTier.UNDECLARED);
                     }
                 }
             }
@@ -152,9 +157,9 @@ class ServingRequestTest extends BaseUnitTest {
     /** The added people differ from a plain member in one fact each, which is enough because the rule reads each alone. */
     @Test
     void shouldNeverWeakenAnAnswerWhenAPersonIsAdded() {
-        var added = persons().filter(person -> factsUnlikePlain(person) <= 1).toList();
+        var added = persons(2).filter(person -> factsUnlikePlain(person) <= 1).toList();
         for (var space : spaces()) {
-            for (var use : List.of(ServingUse.REVIEW, ServingUse.PERSONAL_QUESTION, ServingUse.WROTE_IN)) {
+            for (var use : List.of(ServingUse.REVIEW, ServingUse.PERSONAL_QUESTION)) {
                 for (var first : persons().toList()) {
                     var before = new ServingRequest(space, new People(List.of(first)), use, REQUESTED).answer();
                     for (var second : added) {
@@ -185,6 +190,7 @@ class ServingRequestTest extends BaseUnitTest {
         assertRefused(team, new Nobody(), ServingUse.PERSONAL_QUESTION);
         assertRefused(team, new Nobody(), ServingUse.WROTE_IN);
         assertRefused(team, new People(List.of(PLAIN)), ServingUse.TEAM_QUESTION);
+        assertRefused(team, new People(List.of(PLAIN, PLAIN)), ServingUse.WROTE_IN);
         assertRefused(team, new Team(null), ServingUse.TEAM_QUESTION);
         assertRefused(team, asker, ServingUse.REVIEW);
         assertRefused(personal, new Team(null), ServingUse.REVIEW);
@@ -204,7 +210,7 @@ class ServingRequestTest extends BaseUnitTest {
         assertThat(request.answer())
                 .isInstanceOf(ServingAnswer.PrivateEnd.class)
                 .hasToString("PrivateEnd");
-        assertThat(request.toString()).contains("accountId=1").doesNotContain("NO_AI");
+        assertThat(request.toString()).doesNotContain("NO_AI", "accountId");
     }
 
     private static List<Space> spaces() {
@@ -243,6 +249,10 @@ class ServingRequestTest extends BaseUnitTest {
     }
 
     private static Stream<Person> persons() {
+        return persons(1);
+    }
+
+    private static Stream<Person> persons(long id) {
         var choices = Arrays.asList(null, AiChoice.NO_AI, AiChoice.IN_HOUSE_ONLY, AiChoice.CLOUD);
         var persons = new ArrayList<Person>();
         for (var account : Account.Status.values())
@@ -250,7 +260,7 @@ class ServingRequestTest extends BaseUnitTest {
                 for (var hidden : List.of(true, false))
                     for (var choice : choices)
                         for (var held : List.of(true, false))
-                            persons.add(new Person(1, account, belonging, hidden, choice, held));
+                            persons.add(new Person(id, account, belonging, hidden, choice, held));
         return persons.stream();
     }
 

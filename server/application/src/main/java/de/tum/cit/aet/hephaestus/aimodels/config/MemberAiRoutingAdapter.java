@@ -209,6 +209,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         // Routing chose the kind of a model that serves no person.
         if (developerId == null) return models.dataHandlingTier(model).isPresent();
         var allowed = scope.models(preferences.forDeveloper(developerId).choice());
+        if (allowed.isEmpty()) return false;
         return models.dataHandlingTier(model).filter(allowed::contains).isPresent();
     }
 

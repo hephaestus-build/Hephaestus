@@ -26,19 +26,25 @@ P22	a writer who chose No AI	TEAM	ACTIVE	-	people	WROTE_IN	ACTIVE outside NO_AI	
 P23	a writer who never signed in	TEAM	ACTIVE	-	people	WROTE_IN	UNCLAIMED outside no_choice	GO	-	any
 P24	a writer whose account is being removed	TEAM	ACTIVE	-	people	WROTE_IN	DELETING outside CLOUD	END	PERSON_GONE	-
 P25	a blocked account	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	BLOCKED member CLOUD	END	NOT_ACTIVE	-
+P25	a blocked account that chose No AI	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	BLOCKED member NO_AI	END	NOT_ACTIVE	-
 P26	an account that is being removed	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	DELETING member CLOUD	END	PERSON_GONE	-
 P27	a removed account	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	DELETED member CLOUD	END	PERSON_GONE	-
-P28	not a member	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION	ACTIVE outside CLOUD	END	NOT_A_MEMBER	-
-P29	left after the request and joined again	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION	ACTIVE left_since CLOUD	END	LEFT_SINCE	-
+P28	not a member	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE outside CLOUD	END	NOT_A_MEMBER	-
+P29	left after the request and joined again	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE left_since CLOUD	END	LEFT_SINCE	-
+P29	left at the moment of the request and joined again	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE left_at_request CLOUD	END	LEFT_SINCE	-
 P30	left and joined again before the request	TEAM	ACTIVE	-	people	REVIEW	ACTIVE left_before CLOUD	GO	-	any
 P30	left and joined again before the request	TEAM	ACTIVE	-	people	PERSONAL_QUESTION	ACTIVE left_before CLOUD	GO	-	IN_HOUSE,CLOUD
 P31	left the team after the request and joined it again	TEAM	ACTIVE	-	team	TEAM_QUESTION	ACTIVE member CLOUD left_team_since	END	LEFT_SINCE	-
 P32	a paused workspace	TEAM	PAUSED	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD	WAIT	PAUSED	-
+P32	a paused workspace while somebody holds the row	TEAM	PAUSED	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD held	WAIT	PAUSED	-
 P33	a workspace that is closing	TEAM	CLOSING	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD	WAIT	CLOSING	-
 P34	a workspace that is being removed or is removed	TEAM	GONE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD	END	WORKSPACE_GONE	-
 P34	a workspace that is being removed or is removed	TEAM	GONE	-	team	REVIEW	-	END	WORKSPACE_GONE	-
 P34	a workspace that is being removed or is removed	TEAM	GONE	-	nobody	REVIEW	-	END	WORKSPACE_GONE	-
+P34	a workspace that is gone is the strongest reason	TEAM	GONE	practices	people	REVIEW	BLOCKED outside NO_AI hidden	END	WORKSPACE_GONE	-
 P35	a review while practices are off	TEAM	ACTIVE	practices	people	REVIEW	ACTIVE member CLOUD	END	SWITCHED_OFF	-
+P35	a review while practices are off	TEAM	ACTIVE	practices	team	REVIEW	-	END	SWITCHED_OFF	-
+P35	a review while practices are off	TEAM	ACTIVE	practices	nobody	REVIEW	-	END	SWITCHED_OFF	-
 P36	a question while practices are off	TEAM	ACTIVE	practices	people	PERSONAL_QUESTION	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
 P37	a trial in a team workspace	TEAM	ACTIVE	-	nobody	REVIEW	-	GO	-	any
 P38	a trial in a personal space	PERSONAL	ACTIVE	-	nobody	REVIEW	-	GO	-	IN_HOUSE,CLOUD
@@ -56,3 +62,4 @@ P46	hidden before they were a member, and shown again since: that is no leave	TE
 P47	team work asks for no choice of a member	TEAM	ACTIVE	-	team	REVIEW	-	GO	-	any
 P48	team work while the team mentor is off	TEAM	ACTIVE	team_mentor	team	REVIEW	-	END	TEAM_AI_OFF	-
 P49	the choice of a colleague who is only quoted is not asked	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	any
+P50	the admin who started a batch left: the review asks for the person it is about	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	any

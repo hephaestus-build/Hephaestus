@@ -25,7 +25,9 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
     public ServingRequest {
         boolean fits = switch (audience) {
             case Nobody _ -> use == ServingUse.REVIEW;
-            case People _ -> use != ServingUse.TEAM_QUESTION;
+            // The end for one writer leaves out only their words, so each writer is asked for alone.
+            case People(var people) ->
+                use != ServingUse.TEAM_QUESTION && (use != ServingUse.WROTE_IN || people.size() == 1);
             // A personal space belongs to no team.
             case Team(var asker) ->
                 space.kind() == WorkspaceKind.TEAM
@@ -78,10 +80,10 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
             boolean hidden,
             @Nullable AiChoice aiChoice,
             boolean heldNow) {
-        /** Leaves the AI choice out, because a log line can hold it. */
+        /** Says nothing about the person. A log line can hold it beside the answer, which would tell their AI choice. */
         @Override
         public String toString() {
-            return "Person[accountId=" + accountId + "]";
+            return "Person";
         }
     }
 
