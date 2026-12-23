@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-/** A command has one answer even if the event, the attempt or the provider's response is lost. */
+/** After a write that may have reached the provider, an attempt only reads. A restore check can allow a new write. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

@@ -34,7 +34,7 @@ An incomplete read prevents the write. A complete read without the command cance
 If an earlier attempt may have written, the adapter reads again and does not write a second time.
 Somebody can have deleted the reply, so a complete read without it does not prove that nothing was posted.
 If no read finds the reply, the action ends `UNCERTAIN` at its last attempt.
-After a database restore, the [restore check](#the-restore-barrier) decides.
+The exception is a [restore check](#the-restore-barrier) that ends `ABSENT`: if the action has no write marker then, the reply is posted.
 GitLab replies stay in the original discussion.
 
 Slack answers use `SLACK_POST`.
