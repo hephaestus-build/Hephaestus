@@ -136,6 +136,17 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
         verify(sourceConnection, never()).syncCredential(9);
     }
 
+    /** An administrator can disconnect the source after the start found the workspace connected. */
+    @Test
+    void shouldStartNoSyncOfAnyToolForAWorkspaceWithoutASource() {
+        when(sourceConnection.activeKind(9)).thenReturn(Optional.empty());
+
+        service.activateWorkspace(workspace(9));
+
+        verify(gitHubTrigger, never()).syncOnStartup(anyLong(), anyBoolean());
+        verify(gitLabTrigger, never()).syncOnStartup(anyLong(), anyBoolean());
+    }
+
     @Test
     void shouldFindOnlyTheWorkspacesWithAnActiveSourceConnection() {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(9), workspace(12)));
