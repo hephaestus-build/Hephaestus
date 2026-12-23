@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
@@ -92,7 +93,7 @@ public class WorkspaceQueryService {
                     return WorkspaceListItemDTO.from(
                             workspace,
                             listing.map(WorkspaceConnectionSummaries.Listing::sourceKind)
-                                    .map(IdentityProviderType::from)
+                                    .map(IntegrationKind::scmProviderType)
                                     .orElse(null),
                             workspaceAddress(workspace.workspaceSlug()),
                             publicActivityAllowed,
@@ -106,7 +107,7 @@ public class WorkspaceQueryService {
     public @Nullable IdentityProviderType scmProviderType(Workspace workspace) {
         return sourceConnection
                 .activeKind(workspace.getId())
-                .map(IdentityProviderType::from)
+                .map(IntegrationKind::scmProviderType)
                 .orElse(null);
     }
 

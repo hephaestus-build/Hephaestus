@@ -881,7 +881,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             comment.setBody("Use the shared helper here.");
             mirroredComments = List.of(comment);
             var context = ScmCaptureFixtures.context(
-                    sampleMetadata(), WORKSPACE_ID, false, Objects.requireNonNull(type.kind()));
+                    sampleMetadata(), WORKSPACE_ID, false, Objects.requireNonNull(IntegrationKind.of(type)));
 
             JsonNode captured = objectMapper.readTree(
                     provider.capture(context, Set.of(COMMENTS)).files().get("context/comments.json"));

@@ -60,7 +60,7 @@ public class ScmRepositoryAccess {
     private SourceConnection connection(
             long workspaceId, Repository repository, IdentityProviderLookup.Provider provider) {
         if (provider.id() != repository.getProviderId()) throw unavailable("Repository provider changed");
-        var kind = provider.kind();
+        var kind = IntegrationKind.of(provider.type());
         if (kind != IntegrationKind.GITHUB && kind != IntegrationKind.GITLAB)
             throw unavailable("Repository does not belong to an SCM provider");
         if (!repositories.isMonitored(workspaceId, repository.getId()))

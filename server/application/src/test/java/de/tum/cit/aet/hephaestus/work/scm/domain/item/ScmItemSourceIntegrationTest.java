@@ -1868,7 +1868,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(sourceAccess.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         var connection = connections
-                .findActive(workspaceId, Objects.requireNonNull(type.kind()))
+                .findActive(workspaceId, Objects.requireNonNull(IntegrationKind.of(type)))
                 .orElseThrow();
 
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
