@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLog;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -40,7 +42,7 @@ public class GitLabStoppedProjectService {
 
     private final ConnectionLocks locks;
     private final ActiveGitLabStops stops;
-    private final ConnectionChangeLog changes;
+    private final ConfigAuditPort audit;
     private final ScmItemQueryRepository items;
     private final UnusedRepositories unusedRepositories;
     private final ApplicationEventPublisher eventPublisher;
@@ -57,7 +59,7 @@ public class GitLabStoppedProjectService {
     }
 
     @Transactional
-    public void removeStoppedProject(long workspaceId, long repositoryItemId, UUID stopReceipt, long actorAccountId) {
+    public void removeStoppedProject(long workspaceId, long repositoryItemId, UUID stopReceipt) {
         // Taking the lock first: Stop rotates and Add clears the receipt while they hold it.
         var current = locks.holdActive(workspaceId, IntegrationKind.GITLAB).flatMap(held -> stops.find(workspaceId));
         if (journal.confirmIfRecorded(
@@ -100,13 +102,11 @@ public class GitLabStoppedProjectService {
                         project.nativeId(),
                         "connectionId",
                         stopped.connectionId()));
-        changes.recordAdministrativeChange(
+        audit.record(ConfigAuditEntry.deleted(
+                ConfigAuditEntityType.STOPPED_PROJECT_WORK,
+                project.nativeId(),
                 workspaceId,
-                stopped.connectionId(),
-                "STOPPED_PROJECT_WORK_REMOVED",
-                actorAccountId,
-                stopReceipt.toString(),
-                project.nameWithOwner());
+                new StoppedProjectWorkAuditSnapshot(project.nativeId())));
         log.info(
                 "Removed kept work of stopped GitLab project: repositoryId={}, workspaceId={}",
                 project.repositoryId(),

@@ -3,15 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -42,9 +39,6 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private AccountRepository accounts;
-
-    @Autowired
     private PlatformTransactionManager transactions;
 
     @Autowired
@@ -55,68 +49,10 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void shouldKeepAdministrativeAuditFieldsAndRollBackTheAuditWithTheCaller() {
-        var connection = activeConnection();
-        long workspaceId = connection.getWorkspaceId();
-        long actor = Objects.requireNonNull(accounts.saveAndFlush(new Account("command-" + UUID.randomUUID()))
-                .getId());
-        String correlation = UUID.randomUUID().toString();
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            service.recordAdministrativeChange(
-                    workspaceId, connection.getId(), "PROJECT_SELECTION_CHANGED", actor, correlation, "ALL → SELECTED");
-            var audit = jdbc.queryForMap(
-                    "SELECT connection_id, from_state, to_state, actor_kind, actor_account_id, correlation_id, detail"
-                            + " FROM connection_audit WHERE workspace_id = ? AND connection_id = ? AND correlation_id = ?",
-                    workspaceId,
-                    connection.getId(),
-                    correlation);
-            assertThat(audit)
-                    .containsEntry("connection_id", connection.getId())
-                    .containsEntry("from_state", "ACTIVE")
-                    .containsEntry("to_state", "ACTIVE")
-                    .containsEntry("actor_kind", "ADMIN")
-                    .containsEntry("actor_account_id", actor)
-                    .containsEntry("correlation_id", correlation)
-                    .containsEntry("detail", "ALL → SELECTED");
-            status.setRollbackOnly();
-        });
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM connection_audit WHERE workspace_id = ? AND correlation_id = ?",
-                        Integer.class,
-                        workspaceId,
-                        correlation))
-                .isZero();
-    }
-
-    @Test
-    void shouldRecordNoChangeOnTheConnectionOfAnotherWorkspace() {
-        var mine = activeConnection();
-        var foreign = activeConnection();
-
-        assertThatThrownBy(() -> service.recordAdministrativeChange(
-                        mine.getWorkspaceId(),
-                        foreign.getId(),
-                        "PROJECT_SELECTION_CHANGED",
-                        0L,
-                        UUID.randomUUID().toString(),
-                        "ALL → SELECTED"))
-                .isInstanceOf(NoSuchElementException.class);
-    }
-
-    @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldRefuseConsumerCommandsWithoutTheCallersTransaction() {
         var connection = activeConnection();
         long workspaceId = connection.getWorkspaceId();
         assertThatThrownBy(() -> installations.fenceActiveInstallation(workspaceId, 123L))
-                .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> service.recordAdministrativeChange(
-                        workspaceId,
-                        connection.getId(),
-                        "PROJECT_SELECTION_CHANGED",
-                        0L,
-                        UUID.randomUUID().toString(),
-                        "ALL → SELECTED"))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> service.holdLifecycleLock(workspaceId, connection.getId()))
                 .isInstanceOf(IllegalTransactionStateException.class);

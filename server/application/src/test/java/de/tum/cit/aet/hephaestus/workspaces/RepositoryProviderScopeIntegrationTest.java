@@ -464,12 +464,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .singleElement()
                 .satisfies(project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(root)));
 
-        stoppedProjects.removeStoppedProject(
-                own.getId(),
-                root,
-                kept.getFirst().stopReceipt(),
-                Objects.requireNonNull(persistAccount("kept-reinclude-admin-" + UUID.randomUUID())
-                        .getId()));
+        stoppedProjects.removeStoppedProject(own.getId(), root, kept.getFirst().stopReceipt());
         assertThat(repositories.findById(stopped.getId())).isEmpty();
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
         when(clients.forScope(own.getId())).thenReturn(projectClient(origin, answers));
@@ -561,9 +556,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             try {
                 assertThat(loaded.await(10, TimeUnit.SECONDS)).isTrue();
                 assertThat(selectionService.updateGitLabRepositorySelection(
-                                WorkspaceContext.fromWorkspace(own, null, null),
-                                RepositorySelection.SELECTED,
-                                accountId(owner)))
+                                WorkspaceContext.fromWorkspace(own, null, null), RepositorySelection.SELECTED))
                         .isEqualTo(RepositorySelection.SELECTED);
                 assertThat(workspaces
                                 .findMonitorPolicy(own.getId())

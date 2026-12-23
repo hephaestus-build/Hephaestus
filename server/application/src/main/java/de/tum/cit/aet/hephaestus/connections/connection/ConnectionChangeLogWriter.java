@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** The one place that writes the history of a connection, always in the transaction of the change that it records. */
 @Service
 @RequiredArgsConstructor
-public class ConnectionChangeLogWriter implements ConnectionChangeLog {
+public class ConnectionChangeLogWriter {
     private final ConnectionRepository connectionRepository;
     private final ConnectionAuditRepository auditRepository;
 
@@ -28,19 +28,6 @@ public class ConnectionChangeLogWriter implements ConnectionChangeLog {
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(Connection connection, @Nullable ConnectionState from, ConnectionState to, Cause cause) {
         save(connection, from, to, cause);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void recordAdministrativeChange(
-            long workspaceId,
-            long connectionId,
-            String eventType,
-            long actorAccountId,
-            String correlationId,
-            String detail) {
-        saveInPresentState(
-                workspaceId, connectionId, Cause.byAccount(eventType, "ADMIN", actorAccountId, correlationId, detail));
     }
 
     /** Records a provider outcome that no administrator caused, in the transaction that decided it. */

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRows;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -14,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -762,8 +762,19 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         // The repeated narrowing changed nothing, so it recorded nothing.
         AuditedRequestCheck.acceptUnchanged(ScmWorkspaceController.class, "updateGitLabRepositorySelection");
         assertThat(selectionChanges(workspace))
-                .extracting(ConnectionAuditRows.Row::detail, ConnectionAuditRows.Row::actorAccountId)
-                .containsExactlyInAnyOrder(tuple("ALL → SELECTED", actor), tuple("SELECTED → ALL", actor));
+                .containsExactly(
+                        new ConfigAuditRows.Row(
+                                workspace.getId().toString(),
+                                "UPDATED",
+                                "{\"projects\":\"ALL\"}",
+                                "{\"projects\":\"SELECTED\"}",
+                                actor),
+                        new ConfigAuditRows.Row(
+                                workspace.getId().toString(),
+                                "UPDATED",
+                                "{\"projects\":\"SELECTED\"}",
+                                "{\"projects\":\"ALL\"}",
+                                actor));
     }
 
     @ParameterizedTest
@@ -873,7 +884,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .getRepositorySelection())
                 .isEqualTo(RepositorySelection.SELECTED);
         assertThat(selectionChanges(administered))
-                .extracting(ConnectionAuditRows.Row::actorAccountId)
+                .extracting(ConfigAuditRows.Row::actorAccountId)
                 .containsExactly(accountId(mentor));
     }
 
@@ -1044,8 +1055,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .containsExactly(Objects.requireNonNull(repositoryId).toString());
         assertThat(kept(joined, joinedRoot)).isTrue();
         assertThat(stoppedProjectRemovals(administered))
-                .extracting(ConnectionAuditRows.Row::detail, ConnectionAuditRows.Row::actorAccountId)
-                .containsExactly(tuple("stopped-administered/kept-project", accountId(mentor)));
+                .containsExactly(new ConfigAuditRows.Row(
+                        "7702", "DELETED", "{\"gitlabProjectId\":7702}", null, accountId(mentor)));
     }
 
     @Test
@@ -1162,20 +1173,12 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .stopReceipt();
     }
 
-    private List<ConnectionAuditRows.Row> stoppedProjectRemovals(Workspace workspace) {
-        return gitLabAudit(workspace, "STOPPED_PROJECT_WORK_REMOVED");
+    private List<ConfigAuditRows.Row> stoppedProjectRemovals(Workspace workspace) {
+        return ConfigAuditRows.of(jdbc, workspace.getId(), "STOPPED_PROJECT_WORK");
     }
 
-    private List<ConnectionAuditRows.Row> selectionChanges(Workspace workspace) {
-        return gitLabAudit(workspace, "PROJECT_SELECTION_CHANGED");
-    }
-
-    private List<ConnectionAuditRows.Row> gitLabAudit(Workspace workspace, String eventType) {
-        long connectionId = connectionRepository
-                .findActive(workspace.getId(), IntegrationKind.GITLAB)
-                .orElseThrow()
-                .getId();
-        return ConnectionAuditRows.of(jdbc, workspace.getId(), connectionId, eventType);
+    private List<ConfigAuditRows.Row> selectionChanges(Workspace workspace) {
+        return ConfigAuditRows.of(jdbc, workspace.getId(), "PROJECT_SELECTION");
     }
 
     // GitLab creation follows every project of the group unless the creator selects projects.

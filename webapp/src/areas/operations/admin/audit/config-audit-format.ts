@@ -29,6 +29,8 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 	TEAM_WORK_RETENTION: "Team work end",
 	TEAM_PROJECT_WORK_END: "Team project work end",
 	WORKSPACE_SUPPORT_RESOURCES: "Support resources",
+	PROJECT_SELECTION: "Followed GitLab projects",
+	STOPPED_PROJECT_WORK: "Work of a stopped GitLab project",
 	WORKSPACE_STATUS: "Workspace status",
 	WORKSPACE_TOKEN: "Access token",
 	WORKSPACE_VISIBILITY: "Visibility",
