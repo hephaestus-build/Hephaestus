@@ -636,14 +636,8 @@ public class CommitAuthorEnrichmentService {
         }
         for (int i = 0; i < batch.size(); i++) {
             if (spoiled.contains("commit" + i)) continue;
-            ClientResponseField field = response.field("repository.commit" + i);
-            if (field.getValue() == null) {
-                continue;
-            }
-            Map<String, Object> commitData = field.toEntity(MAP_TYPE_REF);
-            if (commitData == null) {
-                continue;
-            }
+            // The value as GitHub sent it. The mapper of the client leaves out each null, and a null user is an answer.
+            if (!(response.field("repository.commit" + i).getValue() instanceof Map<?, ?> commitData)) continue;
             List<Object> found = new ArrayList<>();
             found.add(commitData.get("author"));
             found.add(commitData.get("committer"));

@@ -71,6 +71,7 @@ To resume it, set the value to `true` again.
 ### Ask again for emails that ended unanswered
 
 **Cause:** The provider replied to 5 attempts without an answer, or no connection could read the repository. So the emails left the queue as `UNANSWERED`.
+In 1.0.0-rc.31 and earlier, each email that no GitHub account owns also ended this way. Its links were not cleared.
 `HephaestusCommitIdentityResolutionUnanswered` fires.
 A 5xx reply, a timeout, or a failed connection does not end an email: the email stays in the queue as `deferred`.
 

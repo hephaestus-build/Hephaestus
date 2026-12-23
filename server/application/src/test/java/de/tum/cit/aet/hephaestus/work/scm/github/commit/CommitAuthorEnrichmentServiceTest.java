@@ -43,7 +43,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
@@ -139,10 +138,6 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(response.getErrors()).thenReturn(errors);
             lenient().when(response.field("repository.commit0")).thenReturn(field);
             lenient().doReturn(commit).when(field).getValue();
-            lenient()
-                    .doReturn(commit)
-                    .when(field)
-                    .toEntity(ArgumentMatchers.<ParameterizedTypeReference<Map<String, Object>>>any());
             return service.fetchCommitActors("owner/repo", 1L, credential, List.of(SHA))
                     .bySha();
         }
@@ -208,6 +203,18 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.just(GitHubGraphQlTestResponses.decode(body)));
             return service.fetchCommitActors("owner/repo", 1L, credential, shas);
+        }
+
+        @Test
+        void shouldReadANullUserInTheAnswerOfGitHubAsAnEmailWithoutAnAccount() {
+            var actors = readBody("""
+                    {"data":{"repository":{
+                      "commit0":{"author":{"email":"a@example.com","user":null},"committer":null,"authors":{"nodes":[]}}}}}
+                    """, List.of(SHA));
+
+            var nobody = Objects.requireNonNull(actors.bySha().get(SHA)).getFirst();
+            assertThat(nobody.answered()).isTrue();
+            assertThat(nobody.user()).isNull();
         }
 
         @Test
