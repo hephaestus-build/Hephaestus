@@ -401,7 +401,8 @@ public class Workspace {
 
     /**
      * Workspace lifecycle states. A suspended workspace runs no sync and processes no webhook, except a notice that a
-     * provider removed its app. A purged workspace has lost its data and stays purged: the {@code guard_workspace} trigger refuses any change of its status as well.
+     * provider removed its app and the control events of its GitHub App installation. A purged workspace has lost its data and
+     * stays purged: the {@code guard_workspace} trigger refuses any change of its status as well.
      */
     public enum WorkspaceStatus implements Lifecycle<WorkspaceStatus> {
         /** Workspace is fully operational */

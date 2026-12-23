@@ -211,6 +211,21 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldTakeANewRepositorySelectionWhileAnAdminPausesTheWorkspace() throws IOException {
+        var event = loadPayload("installation.created");
+        Workspace workspace = createWorkspaceFor(event);
+        workspace.setRepositorySelection(RepositorySelection.SELECTED);
+        workspace.suspend();
+        workspaceRepository.saveAndFlush(workspace);
+
+        handle(handler, new GitHubInstallationEventDTO("new_permissions_accepted", event.installation(), List.of()));
+
+        Workspace paused = persistedWorkspace(event);
+        assertThat(paused.getRepositorySelection()).isEqualTo(RepositorySelection.ALL);
+        assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+    }
+
+    @Test
     void shouldActivateWorkspaceWhenSuspendEventIsStale() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.suspend");
         Workspace workspace = createWorkspaceFor(event);

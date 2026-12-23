@@ -249,7 +249,9 @@ public class WorkspaceRepositoryMonitorService {
      */
     @Transactional
     public void removeRepositoryMonitorsForInstallation(long installationId, List<RepositoryRemoval> repositories) {
-        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
+        // It can be suspended: the inbox does not keep an event of the installation for the resume. A purged one has no
+        // active installation, which the fence below needs.
+        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lock);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -356,6 +358,7 @@ public class WorkspaceRepositoryMonitorService {
         return workspaceOpt;
     }
 
+    /** Monitors a repository that GitHub added to the installation in use, also while the workspace is suspended. */
     @Transactional
     public void ensureRepositoryAndMonitorFromSnapshot(
             long installationId, InstallationRepositoryListing.InstallationRepository snapshot, Instant observedAt) {
@@ -363,7 +366,7 @@ public class WorkspaceRepositoryMonitorService {
             return;
         }
 
-        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
+        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lock);
         if (workspaceOpt.isEmpty()) {
             return;
         }

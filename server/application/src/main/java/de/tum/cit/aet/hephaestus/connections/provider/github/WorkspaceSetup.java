@@ -36,7 +36,7 @@ public interface WorkspaceSetup {
 
     /**
      * The provider reported the installation's account and repository selection. The organization is stored also when
-     * no workspace uses the installation. Only an active workspace takes the selection.
+     * no workspace uses the installation. A suspended workspace takes the selection too.
      */
     void update(InstallationData installation, String repositorySelection);
 

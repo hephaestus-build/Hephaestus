@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -31,18 +34,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * What a workspace purge leaves: one privacy fact, and a pause that stays until the purge is complete. A purge that
- * PostgreSQL rolls back to end a deadlock runs again.
+ * What a purge and a resume of a workspace do: a purge leaves one privacy fact and keeps the pause until it is complete.
+ * A purge that PostgreSQL rolls back to end a deadlock runs again.
  */
 class WorkspaceLifecycleServiceTest extends BaseUnitTest {
 
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
     private final MembershipRepository memberships = mock(MembershipRepository.class);
     private final WorkspacePurgeAdmission admission = mock(WorkspacePurgeAdmission.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private final Workspace workspace = new Workspace();
 
@@ -175,6 +180,18 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         return contributor;
     }
 
+    @Test
+    void shouldAnnounceAResumeOnlyWhenItEndsAPause() {
+        var service = service(List.of(), List.of());
+
+        service.resumeWorkspace("purged-workspace");
+        verify(events, never()).publishEvent(any(Object.class));
+
+        service.suspendWorkspace("purged-workspace");
+        service.resumeWorkspace("purged-workspace");
+        verify(events).publishEvent(new WorkspaceResumedEvent(7L));
+    }
+
     private WorkspaceLifecycleService service(
             List<WorkspacePurgeGuard> purgeGuards, List<WorkspaceProviderResourceCleanup> removals) {
         return service(purgeGuards, List.of(), removals);
@@ -191,7 +208,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                 mock(WorkspaceSlugService.class),
                 purgeGuards,
                 contributors,
-                List.of(),
+                new WorkspaceResumption(List.of(), events),
                 removals,
                 mock(PlatformTransactionManager.class),
                 mock(ConfigAuditPort.class),
