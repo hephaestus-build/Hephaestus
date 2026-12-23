@@ -1227,29 +1227,40 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<UUID> findQuestionsWithEveryAnswerRedacted(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    interface DeletedQuestion {
-        UUID getId();
-
-        long getAccountId();
-
-        String getTeamId();
-    }
+    /**
+     * An erased question whose Slack reply goes too.
+     *
+     * @param answerTs the Slack timestamp of its answer, which outlives the outbox row; null when only that row knows it
+     */
+    record DeletedQuestion(
+            UUID id,
+            long accountId,
+            String teamId,
+            String channelId,
+            @Nullable String answerTs) {}
 
     /**
      * The erased questions among these whose Slack reply goes too: no answer of the turn is left, and the conversation
-     * still knows its Slack DM, which a disconnect clears. The team is the one that the send of the reply recorded.
+     * still knows its Slack DM, which a disconnect clears. The DM is the one that the send of the reply recorded.
      */
-    @Query(value = """
-            SELECT q.id AS "id", c.account_id AS "accountId", q.slack_post_team_id AS "teamId"
-            FROM conversation_entry q
-            JOIN conversation c ON c.id = q.conversation_id AND c.workspace_id = q.workspace_id
-            JOIN conversation m ON m.id = COALESCE(c.parent_conversation_id, c.id) AND m.workspace_id = c.workspace_id
-            WHERE q.workspace_id = :workspaceId AND q.id IN (:ids) AND q.kind = 'USER' AND q.redacted_at IS NOT NULL
-              AND q.slack_post_team_id IS NOT NULL AND m.slack_channel_id IS NOT NULL
-              AND NOT EXISTS (SELECT 1 FROM conversation_entry a
-                  WHERE a.workspace_id = q.workspace_id AND a.turn_id = q.turn_id AND a.kind = 'ANSWER'
-                    AND a.redacted_at IS NULL)
-            """, nativeQuery = true)
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DeletedQuestion(
+                q.id, q.accountId, q.slackPostTeamId, q.slackPostChannelId,
+                (SELECT MAX(p.slackTs) FROM ConversationEntry p
+                 WHERE p.workspaceId = q.workspaceId AND p.turnId = q.turnId
+                   AND p.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER))
+            FROM ConversationEntry q, Conversation c, Conversation m
+            WHERE q.workspaceId = :workspaceId AND q.id IN :ids
+              AND q.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER
+              AND q.redactedAt IS NOT NULL
+              AND q.slackPostTeamId IS NOT NULL AND q.slackPostChannelId IS NOT NULL
+              AND c.id = q.conversationId AND c.workspaceId = q.workspaceId
+              AND m.id = COALESCE(c.parentConversationId, c.id) AND m.workspaceId = c.workspaceId
+              AND m.slackChannelId IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM ConversationEntry a
+                  WHERE a.workspaceId = q.workspaceId AND a.turnId = q.turnId AND a.redactedAt IS NULL
+                    AND a.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER)
+            """)
     List<DeletedQuestion> findDeletedSlackQuestions(
             @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 

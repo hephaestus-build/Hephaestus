@@ -165,8 +165,8 @@ public class ConversationSlackReplies {
     /**
      * A reply is keyed by its question, so a redacted answer forgets the reply of its question once no answer of the
      * turn is left. An older redacted answer beside a live one keeps the reply. An erased question also takes the reply
-     * out of Slack: {@link AgentActions#forgetEnded} waits for a send that is ending, so either this finds its receipt,
-     * or the send ends later and finds the question erased.
+     * out of Slack: {@link AgentActions#forgetEnded} waits for a send that is ending, so either this finds the
+     * timestamp of the reply, or the send ends later and finds the question erased.
      */
     private void forget(long workspaceId, Collection<UUID> ids) {
         if (ids.isEmpty()) return;
@@ -179,25 +179,27 @@ public class ConversationSlackReplies {
                         takenBack.stream().map(ConversationSlackReplies::replyKey))
                 .distinct()
                 .toList();
+        if (keys.isEmpty()) return;
         var receipts = actions.forgetEnded(workspaceId, keys);
-        if (receipts.isEmpty()) return;
-        for (var question : entries.findDeletedSlackQuestions(workspaceId, ids)) {
-            String receipt = receipts.get(replyKey(question.getId()));
-            if (receipt != null) deleteFromSlack(workspaceId, question, mapper.readTree(receipt));
+        // An event can name the answer without its question: one event holds at most 100 entries of a deletion.
+        var questions =
+                Stream.concat(ids.stream(), takenBack.stream()).distinct().toList();
+        for (var question : entries.findDeletedSlackQuestions(workspaceId, questions)) {
+            String receipt = receipts.get(replyKey(question.id()));
+            String ts = question.answerTs();
+            // The note of a failed turn has no answer that keeps its timestamp.
+            if (ts == null && receipt != null)
+                ts = mapper.readTree(receipt).path("ts").asString("");
+            if (ts != null) deleteFromSlack(workspaceId, question, ts);
         }
     }
 
-    private void deleteFromSlack(
-            long workspaceId, ConversationEntryRepository.DeletedQuestion question, JsonNode receipt) {
-        String ts = receipt.path("ts").asString("");
+    private void deleteFromSlack(long workspaceId, ConversationEntryRepository.DeletedQuestion question, String ts) {
         Instant posted = SlackMessageTime.toInstant(ts);
         if (posted == null || posted.plus(DELETED_WITH_QUESTION).isBefore(clock.instant())) return;
-        String key = REPLY_DELETE + question.getId();
+        String key = REPLY_DELETE + question.id();
         String locator = SlackReplyDeletion.locator(
-                question.getTeamId(),
-                receipt.path("channelId").asString(""),
-                ts,
-                question.getId().toString());
+                question.teamId(), question.channelId(), ts, question.id().toString());
         actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.SLACK_REPLY_DELETE,
                 workspaceId,
@@ -205,7 +207,7 @@ public class ConversationSlackReplies {
                 key,
                 mapper.valueToTree(new SlackReplyDeletion.Payload(null, locator)),
                 new ActionRequest.Options(
-                        question.getAccountId(), MAX_DELETE_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
+                        question.accountId(), MAX_DELETE_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }
 
     private ActionRequest request(

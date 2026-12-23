@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -84,6 +86,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -141,6 +144,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ConversationEntryService entries;
+
+    @Autowired
+    private ConversationContextPathBuilder paths;
 
     @Autowired
     private ConversationSearch searches;
@@ -294,8 +300,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void posts(String ts) {
-        when(slack.postAdmitted(anyLong(), any(), any()))
-                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted("D9", ts)));
+        doAnswer(admittedPost(invocation -> new SlackMessageService.Posted("D9", ts)))
+                .when(slack)
+                .postAdmitted(anyLong(), any(), any());
     }
 
     /**
@@ -1427,12 +1434,31 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(deletions(other)).containsExactly(locator(other, otherTs));
     }
 
+    /** A long conversation is deleted in several events, and the answer can be in an earlier one than its question. */
+    @Test
+    void shouldDeleteTheAnswerFromSlackWhenAnEventNamesOnlyTheAnswer() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        String ts = answered(asked, slackTime(Duration.ofMinutes(1), 1));
+        UUID answer = jdbc.queryForObject(
+                "SELECT id FROM conversation_entry WHERE turn_id=? AND kind='ANSWER'",
+                UUID.class,
+                asked.turn().getId());
+        jdbc.update(
+                "UPDATE conversation_entry SET redacted_at=now(),text='' WHERE turn_id=?",
+                asked.turn().getId());
+
+        transactions.executeWithoutResult(
+                _ -> replies.forgetRedacted(workspace.getId(), List.of(Objects.requireNonNull(answer))));
+
+        assertThat(deletions(asked)).containsExactly(locator(asked, ts));
+    }
+
     /** The delete commits after Slack got the post: its receipt, or the read after a lost response, names the reply. */
     @ParameterizedTest(name = "lost response: {0}")
     @ValueSource(booleans = {false, true})
     void shouldDeleteTheAnswerFromSlackWhenItsQuestionIsDeletedDuringThePost(boolean lost) {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
-        end(claims.claim(asked.turn()), "Complete");
+        answer(asked);
         String ts = slackTime(Duration.ZERO, 1);
         when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
             entries.deleteMessage(workspace.getId(), asked.question().getId());
@@ -1493,9 +1519,16 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         return Instant.now().minus(ago).getEpochSecond() + ".%06d".formatted(micros);
     }
 
+    /** Answers the question from its context, so that the answer derives from what the attempt read. */
+    private void answer(ConversationTurnService.Submission asked) {
+        var running = claims.claim(asked.turn());
+        paths.forTurn(workspace.getId(), running.getId(), ZoneOffset.UTC);
+        end(running, "An answer");
+    }
+
     /** Posts the answer to the question in Slack at {@code ts}. */
     private String answered(ConversationTurnService.Submission asked, String ts) {
-        end(claims.claim(asked.turn()), "An answer");
+        answer(asked);
         posts(ts);
         attempt(asked);
         assertThat(replies.delivery(workspace.getId(), key(asked)))
