@@ -434,7 +434,6 @@ What each fact does:
   Recovery ends the sessions of each person whom no other enabled login provider signs in.
   For an OpenID Connect provider, it also clears the stored identifiers. The next sign-in stores them again.
   Recovery keeps the provider, so an instance admin can turn it on again or delete it.
-  Team placements of the provider also come back with the restore. They have no effect while the provider is off, and they go when an admin deletes the provider again.
   If the admin added the provider again before the backup, the new one has another ID and stays on.
   If no login provider is left that signs people in, see [No login provider is left after the recovery](#no-login-provider-is-left-after-the-recovery).
 - A consent withdrawal withdraws research participation again.
@@ -871,7 +870,6 @@ Run each statement as in step 5 of that procedure.
    DELETE FROM login_provider WHERE registration_id = '<registration id>' AND NOT enabled;
    ```
 
-   This also deletes the team placements of that provider.
 3. Set the login provider in your site values and its client secret in the release Secret.
    Follow [Configure a login provider](./first-steps#1-configure-a-login-provider), [Connect GitLab](./connect-gitlab) or [Sign in with OpenID Connect](./sign-in-with-openid-connect).
 4. If no instance admin signed in through this provider before the backup, name one in `config.auth.bootstrapAdmins`.
