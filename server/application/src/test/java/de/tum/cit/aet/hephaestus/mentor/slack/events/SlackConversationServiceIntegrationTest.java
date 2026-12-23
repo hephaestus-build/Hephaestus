@@ -538,11 +538,14 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldAnswerTheOriginalQuestionWhenSlackRecovers() {
-        lookupResponses.add(new MockResponse.Builder().code(503).build());
+        // A read repeats after an outage, so this one lasts longer than the read.
+        membership.set(new MockResponse.Builder().code(503).build());
         var claimed = claimedDm();
 
         failMembershipLookup(claimed);
         assertQueuedForRetry(claimed, 0);
+
+        membership.set(slackJson(FULL_MEMBER));
         var retry = claimRetry(claimed.id());
         dispatchDm(retry);
         assertThat(providerEvents.complete(retry.id(), retry.leaseEpoch())).isTrue();
