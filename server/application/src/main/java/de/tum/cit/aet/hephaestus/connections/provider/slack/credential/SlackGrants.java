@@ -66,7 +66,11 @@ public class SlackGrants implements SlackAccess {
     /** @throws ConnectionEndedException when the connection is no longer the one of the grant, or its workspace stopped */
     public BearerToken token(Grant grant) {
         var stored = credentials.follow(
-                grant.workspaceId(), grant.connectionId(), grant.lifecycleGeneration(), grant.purpose());
+                grant.workspaceId(),
+                IntegrationKind.SLACK,
+                grant.connectionId(),
+                grant.lifecycleGeneration(),
+                grant.purpose());
         return Objects.requireNonNull(stored.token(), "A grant names a connection that stores a token");
     }
 

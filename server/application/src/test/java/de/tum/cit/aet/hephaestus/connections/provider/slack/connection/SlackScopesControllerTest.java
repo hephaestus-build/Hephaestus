@@ -1,0 +1,44 @@
+package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.Test;
+
+class SlackScopesControllerTest extends BaseUnitTest {
+
+    @Test
+    void shouldAskTheAdminToReconnectWhenTheConnectionEndsBeforeItsTokenIsRead() {
+        var workspaces = new ConnectedWorkspaces();
+        var lifecycle = new AtomicLong();
+        workspaces.connect(
+                17L,
+                () -> new Row(
+                        new ConnectionFencingToken(42L, IntegrationKind.SLACK, lifecycle.incrementAndGet(), 1L),
+                        new SlackConfig("T1", null, null),
+                        new BearerToken("synthetic-token", null)));
+        var slack = mock(SlackOAuthClient.class);
+        var answers = mock(SlackTokenAnswers.class);
+        var controller = new SlackScopesController(new SlackGrants(workspaces.query(), workspaces), answers, slack);
+        var workspace = new WorkspaceContext(17L, "workspace", "Workspace", null, null, Set.of());
+
+        var refusal = catchThrowableOfType(SlackOAuthException.class, () -> controller.getSlackScopes(workspace));
+
+        assertThat(refusal.error()).isEqualTo("no_active_slack_connection");
+        verifyNoInteractions(slack, answers);
+    }
+}
