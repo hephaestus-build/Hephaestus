@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -114,6 +115,9 @@ public class GitLabIssueDependencySyncService {
                         safeProjectPath,
                         limited.until());
                 return admission.current(read) ? SyncResult.abortedRateLimit(totalDeps) : SyncResult.completed(0);
+            } catch (ConnectionEndedException ended) {
+                log.info("GitLab dependency sync stopped, its connection ended: project={}", safeProjectPath);
+                return admission.current(read) ? SyncResult.abortedError(totalDeps) : SyncResult.completed(0);
             } catch (Exception e) {
                 unread++;
                 log.debug(

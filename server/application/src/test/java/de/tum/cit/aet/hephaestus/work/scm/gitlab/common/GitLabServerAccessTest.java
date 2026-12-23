@@ -88,9 +88,10 @@ class GitLabServerAccessTest extends BaseUnitTest {
     void shouldReadTheLinksOfNoFurtherIssueAfterAReplacement() {
         connect(1);
 
-        dependencies(replacedAfterEachAnswer(json("[]")))
+        var result = dependencies(replacedAfterEachAnswer(json("[]")))
                 .syncDependenciesForRepository(WORKSPACE, repository(), mock(ProjectRead.class));
 
+        assertThat(result).isEqualTo(SyncResult.abortedError(0));
         assertThat(requests).containsExactly(pair(1));
     }
 
@@ -201,12 +202,11 @@ class GitLabServerAccessTest extends BaseUnitTest {
                             return issue;
                         })
                         .toList());
+        var admission = mock(GitLabProjectAdmission.class);
+        // The project is still in the workspace, so the result tells how the run ended.
+        lenient().when(admission.current(any())).thenReturn(true);
         return new GitLabIssueDependencySyncService(
-                issues,
-                mock(RepositoryRepository.class),
-                gitlab,
-                mock(GitLabRateLimitTracker.class),
-                mock(GitLabProjectAdmission.class));
+                issues, mock(RepositoryRepository.class), gitlab, mock(GitLabRateLimitTracker.class), admission);
     }
 
     private static Repository repository() {
