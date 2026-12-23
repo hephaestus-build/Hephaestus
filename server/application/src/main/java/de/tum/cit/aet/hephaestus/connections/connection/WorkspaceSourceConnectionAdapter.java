@@ -15,17 +15,17 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     private final SourceConnections sources;
     private final IdentityProviderLookup identityProviders;
     private final ConnectionQueries connectionQueries;
-    private final ConnectionActivationQuery metadata;
+    private final ConnectionRepository connections;
 
     WorkspaceSourceConnectionAdapter(
             SourceConnections sources,
             IdentityProviderLookup identityProviders,
             ConnectionQueries connectionQueries,
-            ConnectionActivationQuery metadata) {
+            ConnectionRepository connections) {
         this.sources = sources;
         this.identityProviders = identityProviders;
         this.connectionQueries = connectionQueries;
-        this.metadata = metadata;
+        this.connections = connections;
     }
 
     @Override
@@ -67,7 +67,7 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     @Override
     public Optional<Instant> activeCreatedAt(long workspaceId) {
         return sources.findActive(workspaceId)
-                .flatMap(source -> metadata.createdAt(workspaceId, source.connectionId()));
+                .flatMap(source -> connections.findCreatedAt(source.connectionId(), workspaceId));
     }
 
     @Override

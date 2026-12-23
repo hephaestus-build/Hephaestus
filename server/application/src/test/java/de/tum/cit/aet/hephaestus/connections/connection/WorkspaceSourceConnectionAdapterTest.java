@@ -43,13 +43,13 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     private ConnectionQueries connectionQueries;
 
     @Mock
-    private ConnectionActivationQuery metadata;
+    private ConnectionRepository connections;
 
     private WorkspaceSourceConnectionAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new WorkspaceSourceConnectionAdapter(sources, identityProviders, connectionQueries, metadata);
+        adapter = new WorkspaceSourceConnectionAdapter(sources, identityProviders, connectionQueries, connections);
     }
 
     @Test
@@ -107,7 +107,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
         active(gitHubApp(1L, 7L));
         var made = Instant.parse("2026-03-01T00:00:00Z");
-        when(metadata.createdAt(WORKSPACE, 1L)).thenReturn(Optional.of(made));
+        when(connections.findCreatedAt(1L, WORKSPACE)).thenReturn(Optional.of(made));
         assertThat(adapter.activeCreatedAt(WORKSPACE)).contains(made);
     }
 

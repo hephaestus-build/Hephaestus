@@ -143,9 +143,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         return findAndLockLifecycleConnection(id, workspaceId).orElseThrow(() -> new EmptyResultDataAccessException(1));
     }
 
-    @Query("SELECT c.activatedAt FROM Connection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
-    Optional<Instant> findActivatedAt(@Param("id") long id, @Param("workspaceId") long workspaceId);
-
+    /** When the connection was made. A reconnect keeps this time. */
     @Query("SELECT c.createdAt FROM Connection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
     Optional<Instant> findCreatedAt(@Param("id") long id, @Param("workspaceId") long workspaceId);
 
