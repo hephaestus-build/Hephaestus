@@ -22,6 +22,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 
 class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
@@ -33,6 +34,9 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Autowired
     private OutlineWebhookSigningSecret routes;
+
+    @Value("${hephaestus.webhook.routing.secret}")
+    private String presentKey;
 
     @Autowired
     private CredentialBundleConverter credentials;
@@ -73,8 +77,23 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Override
-    Delivery delivery(Connection connection, String event, String id) {
-        return signed(connection, Objects.requireNonNull(held(connection).route()), event, id, PAYLOAD);
+    String presentKey() {
+        return presentKey;
+    }
+
+    @Override
+    String retiredKey() {
+        return "test-retired-routing-key-not-real-0123456789";
+    }
+
+    /** The address names the key, and the signing secret of the subscription is derived from it. */
+    @Override
+    Delivery delivery(Connection connection, String event, String id, String key) {
+        String held = Objects.requireNonNull(held(connection).route());
+        String routeId = held.substring(held.indexOf('/') + 1);
+        String keyId = routingMac(key, "hephaestus-outline-route-key").substring(0, 16);
+        String secret = routingMac(key, "hephaestus-outline-signing-secret\n" + routeId);
+        return signed(connection, keyId + "/" + routeId, secret, event, id, PAYLOAD);
     }
 
     @Override
@@ -119,12 +138,17 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     private Delivery signed(Connection connection, String route, String event, String id, String payload) {
-        String body = """
-                {"id":"%s","webhookSubscriptionId":"%s","event":"%s","payload":%s}
-                """.formatted(id, held(connection).single().orElseThrow().nativeId(), event, payload);
         String[] segments = route.split("/", 2);
         String secret =
                 new String(routes.signingSecret(segments[0], segments[1]).orElseThrow(), StandardCharsets.UTF_8);
+        return signed(connection, route, secret, event, id, payload);
+    }
+
+    private Delivery signed(
+            Connection connection, String route, String secret, String event, String id, String payload) {
+        String body = """
+                {"id":"%s","webhookSubscriptionId":"%s","event":"%s","payload":%s}
+                """.formatted(id, held(connection).single().orElseThrow().nativeId(), event, payload);
         String time = Long.toString(Instant.now().toEpochMilli());
         return new Delivery(
                 "/webhooks/outline/" + route,

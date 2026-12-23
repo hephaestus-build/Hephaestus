@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -64,15 +65,19 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
+import java.security.GeneralSecurityException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,8 +86,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.TransientDataAccessException;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -187,6 +196,15 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder events;
+
+    @Autowired
+    private WebTestClient http;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Value("${hephaestus.integration.slack.signing-secret}")
+    private String signingSecret;
 
     private long workspaceId;
     private long memberId;
@@ -354,6 +372,39 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ConnectionState.ACTIVE);
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(neighbour.getId(), CHANNEL, TS))
                 .isTrue();
+    }
+
+    /** The way in of the notice, and the erasure on its date while the workspace stays suspended. */
+    @Test
+    void shouldStoreAndHandleTheSignedRemovalNoticeDuringAPause() throws GeneralSecurityException {
+        BoundConversation conversation = seedConversation();
+        long waiting = StoredEventHandling.stored(eventStore, jdbcTemplate, workspaceId, "github.acme.app.push");
+        var paused = workspaceRepository.findById(workspaceId).orElseThrow();
+        paused.suspend();
+        workspaceRepository.saveAndFlush(paused);
+
+        postSignedRemoval("EvSigned");
+
+        assertThat(eventState("slack-EvSigned")).isEqualTo("QUEUED");
+        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(consumer.claimAndHandle())
+                .as("the pause holds every other event")
+                .isFalse();
+        assertThat(eventState("slack-EvSigned")).isEqualTo("DONE");
+        assertThat(jdbcTemplate.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, waiting))
+                .isEqualTo("QUEUED");
+        assertRemovedWithItsData(conversation);
+        assertThat(Objects.requireNonNull(stored().getEraseAfter()))
+                .isCloseTo(Instant.now().plus(Duration.ofDays(7)), within(Duration.ofMinutes(5)));
+
+        makeDue();
+        sweeper.sweepNow();
+
+        assertErased(conversation);
+        assertThat(workspaceRepository.findById(workspaceId))
+                .get()
+                .extracting(Workspace::getStatus)
+                .isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
     @Test
@@ -664,6 +715,35 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 {"type":"event_callback","team_id":"TERASE","event_id":"%s",
                  "event":{"type":"app_uninstalled"}}
                 """.formatted(eventId).getBytes(UTF_8));
+    }
+
+    /** Sends the removal notice as Slack does. */
+    private void postSignedRemoval(String eventId) throws GeneralSecurityException {
+        String body = """
+                {"type":"event_callback","team_id":"TERASE","event_id":"%s","event":{"type":"app_uninstalled"}}
+                """.formatted(eventId);
+        String time = Long.toString(Instant.now().getEpochSecond());
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(signingSecret.getBytes(UTF_8), "HmacSHA256"));
+        String signature = HexFormat.of().formatHex(mac.doFinal(("v0:" + time + ":" + body).getBytes(UTF_8)));
+        http.post()
+                .uri(ApiWebTestClient.root(context, "/webhooks/slack"))
+                .header("X-Slack-Request-Timestamp", time)
+                .header("X-Slack-Signature", "v0=" + signature)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body.getBytes(UTF_8))
+                .exchange()
+                .expectStatus()
+                .isAccepted()
+                .expectBody(Void.class);
+    }
+
+    private @Nullable String eventState(String deliveryKey) {
+        return jdbcTemplate.queryForObject(
+                "SELECT state FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                String.class,
+                workspaceId,
+                deliveryKey);
     }
 
     /** The consumer runs each event in the scope of its workspace. */

@@ -117,6 +117,9 @@ hephaestus:
         slack:
             enabled: true
             signing-secret: test-slack-signing-secret-not-real
+            # A finished rotation: a server that starts after the end time accepts only the present secret.
+            previous-signing-secret: test-retired-slack-signing-secret-not-real
+            previous-signing-secret-until: "2026-01-01T00:00:00Z"
         # A bound installation names its App. Without a signing key, the App stays unconfigured and calls nothing.
         github:
             app:
@@ -134,6 +137,9 @@ hephaestus:
                 github: 128MB
             storage-budget: 512MB
         secret: test-github-webhook-secret-not-real-0123456789
+        # A finished rotation, as for Slack above.
+        previous-secret: test-retired-github-webhook-secret-not-real-0123456789
+        previous-secret-until: "2026-01-01T00:00:00Z"
         routing:
             secret: test-gitlab-routing-key-not-real-0123456789
     cors:

@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -25,24 +28,31 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatus;
@@ -53,9 +63,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -66,6 +81,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,7 +90,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -154,6 +173,21 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private OutlineWebhookSigningSecret routes;
+
+    @Autowired
+    private OutlineWebhookSubscriptions subscriptions;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    @Autowired
+    private ApplicationContext context;
 
     private Workspace workspace;
 
@@ -723,7 +757,200 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         verify(outlineApiClient).validateToken(SERVER_URL, "outline-token");
     }
 
+    /** The removal at Outline is still open, so the old subscription goes on sending. */
+    @Test
+    @WithAdminUser
+    void shouldStoreOnlyDeliveriesOfTheNewSubscriptionAfterTheTeamConnectsAgain() throws GeneralSecurityException {
+        ensureAdminMembership(workspace);
+        String oldRoute = routes.issue().route();
+        holdSubscription(oldRoute);
+        lenient()
+                .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-token"))
+                .thenThrow(new OutlineApiException("no answer"));
+        disconnectRequest();
+        acceptTeam("team-1");
+        double refused = deliveriesWithoutSubscription();
+        var whileRegistering = new AtomicReference<HttpStatusCode>();
+        doAnswer(call -> {
+                    // The connection is active again and holds no subscription yet.
+                    whileRegistering.set(deliver("subscription-1", oldRoute, "old-1"));
+                    return "subscription-2";
+                })
+                .when(outlineWebhookClient)
+                .createWebhookSubscription(anyString(), anyString(), anyString(), anyString(), anyString(), anyList());
+
+        connectRequest("team-1").expectStatus().isOk().expectBody(Void.class);
+        // Tests run the listener of the new connection inside its commit, where it may not call Outline.
+        subscriptions.ensureSubscription(workspace.getId());
+        assertThat(ConnectionWebhookFixtures.nativeIds(connectionWebhooks.find(workspace.getId(), connection.getId())))
+                .containsExactly("subscription-2");
+        String newRoute = Objects.requireNonNull(
+                connectionWebhooks.find(workspace.getId(), connection.getId()).route());
+
+        assertThat(whileRegistering.get()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(deliver("subscription-1", oldRoute, "old-2")).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(deliveriesWithoutSubscription()).isEqualTo(refused + 2);
+        assertThat(storedEvents()).isEmpty();
+
+        assertThat(deliver("subscription-2", newRoute, "new-1")).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(storedEvents()).containsExactly("new-1");
+    }
+
+    /** A suspended workspace hides its connections and keeps their data, so an admin resumes it before a disconnect. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB", "OUTLINE"})
+    @WithAdminUser
+    void shouldRefuseADisconnectUntilTheSuspendedWorkspaceIsResumed(IntegrationKind disconnected) {
+        ensureAdminMembership(workspace);
+        mirrorOldDocument();
+        monitorRepository(workspace);
+        IntegrationKind sourceKind =
+                disconnected == IntegrationKind.GITLAB ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
+        Connection source = seedSourceConnection(workspace, sourceKind);
+        Workspace neighbour = createWorkspace(
+                "outline-neighbour-" + System.nanoTime(),
+                "Neighbour",
+                "outline-neighbour-org",
+                AccountType.ORG,
+                persistUser("outline-neighbour-owner-" + System.nanoTime()));
+        mirrorDocument(seedActiveOutlineConnection(neighbour, NEW_SERVER_URL, "team-2"));
+        seedSourceConnection(neighbour, sourceKind);
+        monitorRepository(neighbour);
+        Connection target = disconnected == IntegrationKind.OUTLINE ? connection : source;
+        String etag = etag(target);
+        changeStatus("SUSPENDED");
+
+        disconnectRequest(target, etag).expectStatus().isNotFound().expectBody(Void.class);
+
+        assertThat(connectionRepository.findById(target.getId())).hasValueSatisfying(kept -> {
+            assertThat(kept.getState()).isEqualTo(ConnectionState.ACTIVE);
+            assertThat(kept.getCredentialsEncrypted()).isEqualTo(target.getCredentialsEncrypted());
+            assertThat(kept.getEraseAfter()).isNull();
+        });
+        assertThat(documentsOf(workspace)).isOne();
+        assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);
+
+        changeStatus("ACTIVE");
+        disconnectRequest(target, etag).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(connectionRepository.findById(target.getId()))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(ConnectionState.DISCONNECTED);
+        boolean outline = disconnected == IntegrationKind.OUTLINE;
+        assertThat(documentsOf(workspace)).isEqualTo(outline ? 0 : 1);
+        assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(outline ? 1 : 0);
+        assertThat(documentsOf(neighbour)).isOne();
+        assertThat(monitors.findByWorkspaceId(neighbour.getId())).hasSize(1);
+        assertThat(connectionRepository.findByWorkspaceId(neighbour.getId()))
+                .extracting(Connection::getState)
+                .containsExactly(ConnectionState.ACTIVE, ConnectionState.ACTIVE);
+    }
+
+    /** While GitHub suspends the app, an admin cannot resume the workspace. An owner can still delete it. */
+    @Test
+    @WithAdminUser
+    void shouldDeleteTheWorkspaceAndItsDataWhileGitHubSuspendsTheApp() {
+        ensureOwnerMembership(workspace);
+        mirrorOldDocument();
+        seedSourceConnection(workspace, IntegrationKind.GITHUB);
+        jdbc.update(
+                "UPDATE workspace SET status = 'SUSPENDED', suspended_by_provider_at = now() WHERE id = ?",
+                workspace.getId());
+        statusRequest("ACTIVE").expectStatus().isEqualTo(HttpStatus.CONFLICT).expectBody(Void.class);
+
+        webTestClient
+                .delete()
+                .uri("/workspaces/{slug}", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()))
+                .isEqualTo("PURGED");
+        assertThat(documentsOf(workspace)).isZero();
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId())).noneMatch(Connection::hasCredentials);
+    }
+
     // --- helpers ---
+
+    /** Sends an event as the subscription does that posts to {@code route}. */
+    private HttpStatusCode deliver(String subscription, String route, String eventId) throws GeneralSecurityException {
+        String[] segments = route.split("/", 2);
+        String body = """
+                {"id":"%s","webhookSubscriptionId":"%s","event":"documents.update","payload":{"id":"document-1"}}
+                """.formatted(eventId, subscription);
+        String time = Long.toString(Instant.now().toEpochMilli());
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(
+                new SecretKeySpec(routes.signingSecret(segments[0], segments[1]).orElseThrow(), "HmacSHA256"));
+        String signature = HexFormat.of().formatHex(mac.doFinal((time + "." + body).getBytes(StandardCharsets.UTF_8)));
+        return webTestClient
+                .post()
+                .uri(ApiWebTestClient.root(context, "/webhooks/outline/" + route))
+                .header("Outline-Signature", "t=" + time + ",s=" + signature)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body.getBytes(StandardCharsets.UTF_8))
+                .exchange()
+                .expectBody(Void.class)
+                .returnResult()
+                .getStatus();
+    }
+
+    private double deliveriesWithoutSubscription() {
+        return meters.counter(
+                        ConnectionMetricNames.WEBHOOK_REJECTED, "provider", "outline", "reason", "no-subscription")
+                .count();
+    }
+
+    private List<String> storedEvents() {
+        return jdbc
+                .queryForList(
+                        "SELECT convert_from(payload, 'UTF8')::jsonb ->> 'id' FROM provider_event WHERE workspace_id = ?",
+                        String.class,
+                        workspace.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
+    private Connection seedSourceConnection(Workspace owner, IntegrationKind kind) {
+        ConnectionConfig config = kind == IntegrationKind.GITLAB
+                ? new GitLabConfig("https://gitlab.example.test", 42L, null)
+                : new GitHubAppConfig(System.nanoTime(), "https://github.com");
+        var source = new Connection(owner.getId(), kind, config);
+        source.setCredentials(new BearerToken("source-token-" + owner.getId(), null), credentialConverter);
+        ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
+        return connectionRepository.saveAndFlush(source);
+    }
+
+    private void monitorRepository(Workspace owner) {
+        monitors.saveAndFlush(
+                WorkspaceTestFixtures.repositoryMonitor(owner, owner.getAccountLogin() + "/app", System.nanoTime()));
+    }
+
+    private long documentsOf(Workspace owner) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM outline_document WHERE workspace_id = ?", Long.class, owner.getId()));
+    }
+
+    private void changeStatus(String status) {
+        statusRequest(status).expectStatus().isOk().expectBody(Void.class);
+    }
+
+    private WebTestClient.ResponseSpec statusRequest(String status) {
+        return webTestClient
+                .patch()
+                .uri("/workspaces/{slug}/status", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("status", status))
+                .exchange();
+    }
 
     /** The connection holds the webhook {@code subscription-1}, which posts to {@code route}. */
     private WebhookSet holdSubscription(String route) {
@@ -772,16 +999,20 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private void mirrorOldDocument() {
+        mirrorDocument(connection);
+    }
+
+    private void mirrorDocument(Connection owner) {
         var collection = new OutlineCollection();
-        collection.setWorkspaceId(workspace.getId());
-        collection.setConnectionId(connection.getId());
+        collection.setWorkspaceId(owner.getWorkspaceId());
+        collection.setConnectionId(owner.getId());
         collection.setCollectionId(COLLECTION);
         collection.setState(MirrorState.ENABLED);
         collection.setSyncStatus(SyncStatus.COMPLETE);
         collectionRepository.save(collection);
         var document = new OutlineDocument();
-        document.setWorkspaceId(workspace.getId());
-        document.setConnectionId(connection.getId());
+        document.setWorkspaceId(owner.getWorkspaceId());
+        document.setConnectionId(owner.getId());
         document.setCollectionId(COLLECTION);
         document.setDocumentId(DOCUMENT);
         document.setTitle("Old");
@@ -838,26 +1069,32 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     /** The removal at a provider and the erasure both run before the answer. */
     private void disconnectRequest() {
+        disconnectRequest(connection, etag(connection))
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+    }
+
+    private String etag(Connection target) {
         var read = webTestClient
                 .get()
-                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), connection.getId())
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), target.getId())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody(ConnectionDetailDTO.class)
                 .returnResult();
-        webTestClient
+        return Objects.requireNonNull(read.getResponseBody()).etag();
+    }
+
+    private WebTestClient.ResponseSpec disconnectRequest(Connection target, String etag) {
+        return webTestClient
                 .delete()
-                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), connection.getId())
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), target.getId())
                 .headers(TestAuthUtils.withCurrentUser())
-                .header(
-                        HttpHeaders.IF_MATCH,
-                        Objects.requireNonNull(read.getResponseBody()).etag())
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
+                .header(HttpHeaders.IF_MATCH, etag)
+                .exchange();
     }
 
     private void acceptTeam(String team) {
@@ -913,8 +1150,11 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private Connection seedActiveOutlineConnection(Workspace ws) {
-        Connection seeded =
-                new Connection(ws.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, "team-1"));
+        return seedActiveOutlineConnection(ws, SERVER_URL, "team-1");
+    }
+
+    private Connection seedActiveOutlineConnection(Workspace ws, String serverUrl, String team) {
+        Connection seeded = new Connection(ws.getId(), IntegrationKind.OUTLINE, new OutlineConfig(serverUrl, team));
 
         seeded.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(seeded, ConnectionState.ACTIVE);
