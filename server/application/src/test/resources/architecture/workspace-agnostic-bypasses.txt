@@ -134,7 +134,7 @@ de.tum.cit.aet.hephaestus.aimodels.usage.UnknownCostSampler
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateRepository
 de.tum.cit.aet.hephaestus.work.contributors.ContributorController
-de.tum.cit.aet.hephaestus.work.contributors.ContributorService
+de.tum.cit.aet.hephaestus.work.contributors.github.ContributorService
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.countChangedSinceInCoverage(java.util.UUID, long, long, java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.dropReasoningInTreesOf([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findDueForRetention(long, de.tum.cit.aet.hephaestus.accounts.privacy.spi.DueWorkKind, java.lang.Long, de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DuePage, int)

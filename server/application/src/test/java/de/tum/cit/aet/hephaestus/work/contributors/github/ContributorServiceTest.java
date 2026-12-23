@@ -1,8 +1,10 @@
-package de.tum.cit.aet.hephaestus.work.contributors;
+package de.tum.cit.aet.hephaestus.work.contributors.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties;
 import java.net.URI;
 import java.util.ArrayList;
 import org.jspecify.annotations.Nullable;
@@ -24,7 +26,8 @@ class ContributorServiceTest extends BaseUnitTest {
         var builder = WebClient.builder().exchangeFunction(request -> {
             throw new AssertionError("Contributor fetching must be disabled without a token");
         });
-        var service = new ContributorService(builder, new ContributorProperties(token));
+        var service =
+                new ContributorService(GitHubCallsFixture.over(builder, "unused"), new ContributorProperties(token));
 
         assertThat(service.getGlobalContributors()).isEmpty();
     }
@@ -39,7 +42,8 @@ class ContributorServiceTest extends BaseUnitTest {
                     .body("[]")
                     .build());
         });
-        var service = new ContributorService(builder, new ContributorProperties("test-token"));
+        var service = new ContributorService(
+                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties("test-token"));
 
         assertThat(service.getGlobalContributors()).isEmpty();
         assertThat(requests)

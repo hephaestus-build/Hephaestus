@@ -1,8 +1,14 @@
-package de.tum.cit.aet.hephaestus.work.contributors;
+package de.tum.cit.aet.hephaestus.work.contributors.github;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.contributors.ContributorDTO;
+import de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties;
+import de.tum.cit.aet.hephaestus.work.contributors.ProjectContributors;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -15,10 +21,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.http.HttpHeaders;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
@@ -29,29 +33,21 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  */
 @Service
 @WorkspaceAgnostic("Fetches Hephaestus project contributors - meta info, not tenant data")
-public class ContributorService {
+public class ContributorService implements ProjectContributors {
 
     private static final Logger log = LoggerFactory.getLogger(ContributorService.class);
-    private static final String GITHUB_API_BASE = "https://api.github.com";
+    private static final Duration LONGEST_READ = Duration.ofSeconds(30);
 
-    private final WebClient webClient;
+    private final GitHubCalls calls;
     private final @Nullable String githubAuthToken;
 
-    public ContributorService(WebClient.Builder webClientBuilder, ContributorProperties contributorProperties) {
-        this.webClient = webClientBuilder
-                .baseUrl(GITHUB_API_BASE)
-                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
-                .build();
+    public ContributorService(GitHubCalls calls, ContributorProperties contributorProperties) {
+        this.calls = calls;
         this.githubAuthToken = contributorProperties.authToken();
     }
 
-    /**
-     * Get all contributors to the Hephaestus project.
-     * Results are cached to avoid excessive GitHub API calls.
-     *
-     * @return list of contributors sorted by contribution count (descending)
-     */
+    /** Cached, to avoid excessive calls. */
+    @Override
     @Cacheable(value = "contributors", key = "'global'")
     public List<ContributorDTO> getGlobalContributors() {
         log.info("Fetching global contributors from GitHub.");
@@ -61,48 +57,34 @@ public class ContributorService {
             return new ArrayList<>();
         }
 
-        try {
-            Map<Long, ContributorDTO> uniqueContributors = new LinkedHashMap<>();
-            collectContributorsForRepository("hephaestus-build", "Hephaestus", uniqueContributors);
-            return sortContributors(uniqueContributors);
-        } catch (WebClientResponseException e) {
-            log.error(
-                    "HTTP error fetching global contributors: status={}, errorType={}",
-                    e.getStatusCode().value(),
-                    e.getClass().getName(),
-                    e);
-            return new ArrayList<>();
-        }
+        Map<Long, ContributorDTO> uniqueContributors = new LinkedHashMap<>();
+        collectContributorsForRepository(
+                calls.ofToken(githubAuthToken), "hephaestus-build", "Hephaestus", uniqueContributors);
+        return sortContributors(uniqueContributors);
     }
 
     @CacheEvict(value = "contributors", allEntries = true)
     @Scheduled(fixedRateString = "${hephaestus.cache.contributors.evict-rate:3600000}")
     public void evictContributorsCache() {}
 
-    private void collectContributorsForRepository(String owner, String repo, Map<Long, ContributorDTO> accumulator) {
+    private void collectContributorsForRepository(
+            GitHubCalls.Access github, String owner, String repo, Map<Long, ContributorDTO> accumulator) {
         try {
-            List<ContributorDTO.GitHubContributorResponse> contributors = webClient
-                    .get()
-                    .uri("/repos/{owner}/{repo}/contributors?per_page=100", owner, repo)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + githubAuthToken)
-                    .retrieve()
-                    .bodyToFlux(ContributorDTO.GitHubContributorResponse.class)
-                    .collectList()
-                    .block();
+            var contributors = github.read(
+                            LONGEST_READ,
+                            ContributorDTO.GitHubContributorResponse[].class,
+                            "/repos/{owner}/{repo}/contributors?per_page=100",
+                            owner,
+                            repo)
+                    .getBody();
 
             if (contributors != null) {
                 for (var contributor : contributors) {
-                    safelyAddContributor(contributor, accumulator);
+                    safelyAddContributor(github, contributor, accumulator);
                 }
             }
-        } catch (WebClientResponseException e) {
-            log.warn(
-                    "HTTP error fetching contributors for repository {}/{}: status={}, errorType={}",
-                    owner,
-                    repo,
-                    e.getStatusCode().value(),
-                    e.getClass().getName(),
-                    e);
+        } catch (WebClientResponseException | ProviderReply.ThrottleException e) {
+            log.warn("GitHub refused the contributors of repository {}/{}", owner, repo, e);
         }
     }
 
@@ -110,7 +92,9 @@ public class ContributorService {
             Set.of("semantic-release-bot", "dependabot[bot]", "github-actions[bot]", "renovate[bot]");
 
     private void safelyAddContributor(
-            ContributorDTO.GitHubContributorResponse contributor, Map<Long, ContributorDTO> accumulator) {
+            GitHubCalls.Access github,
+            ContributorDTO.GitHubContributorResponse contributor,
+            Map<Long, ContributorDTO> accumulator) {
         try {
             String login = contributor.login();
             if (login != null && EXCLUDED_LOGINS.contains(login.toLowerCase(Locale.ROOT))) {
@@ -119,7 +103,7 @@ public class ContributorService {
             }
 
             // Fetch full user details to get the name
-            String fullName = fetchUserFullName(login, contributor.id());
+            String fullName = fetchUserFullName(github, login, contributor.id());
             ContributorDTO dto = contributor.toContributorDTO(fullName);
             accumulator.putIfAbsent(dto.id(), dto);
         } catch (IllegalArgumentException e) {
@@ -127,25 +111,20 @@ public class ContributorService {
         }
     }
 
-    private @Nullable String fetchUserFullName(@Nullable String login, @Nullable Long githubUserId) {
+    private @Nullable String fetchUserFullName(
+            GitHubCalls.Access github, @Nullable String login, @Nullable Long githubUserId) {
         if (login == null) {
             return null;
         }
         try {
-            GitHubUserResponse user = webClient
-                    .get()
-                    .uri("/users/{login}", login)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + githubAuthToken)
-                    .retrieve()
-                    .bodyToMono(GitHubUserResponse.class)
-                    .block();
+            var user = github.read(LONGEST_READ, GitHubUserResponse.class, "/users/{login}", login)
+                    .getBody();
             return user != null ? user.name() : null;
-        } catch (WebClientResponseException e) {
+        } catch (WebClientResponseException | ProviderReply.ThrottleException e) {
             log.debug(
-                    "HTTP error fetching full name: githubUserId={}, status={}, errorType={}",
+                    "GitHub refused the full name: githubUserId={}, errorType={}",
                     githubUserId,
-                    e.getStatusCode().value(),
-                    e.getClass().getName());
+                    e.getClass().getSimpleName());
             return null;
         }
     }
