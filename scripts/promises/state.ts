@@ -2,7 +2,8 @@
  * THE PART THAT A REWRITE OF THE SERVER REPLACES. Everything else in this tree knows HTTP only.
  *
  * It writes the states that no request can prepare: a team workspace with members and synchronized work, and the output
- * of a finished practice review, which a sandbox and a model make. `pg` reads the address and the administrator from the
+ * of a finished practice review, which a sandbox and a model make. It also searches the database for a text, because a
+ * copy that no answer shows is still a copy. `pg` reads the address and the administrator from the
  * `PG*` variables.
  */
 import { createHash, randomUUID } from "node:crypto";
@@ -35,6 +36,37 @@ export async function accountOf(person: Person): Promise<string> {
 		throw new Error(`no account of ${person.name}`);
 	}
 	return String(row.id);
+}
+
+/**
+ * The names of the texts that stand in the database, each with its table. It looks at every column of every table, also
+ * at bytes. It does not find a text that is encrypted or compressed.
+ */
+export async function stored(texts: Readonly<Record<string, string>>): Promise<string[]> {
+	const tables = await query(
+		`SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
+		WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`,
+	);
+	const names = Object.keys(texts);
+	const patterns = Object.values(texts).map((text) => [
+		`%${text}%`,
+		`%${Buffer.from(text).toString("hex")}%`,
+	]);
+	const search = tables
+		.map(
+			({
+				name,
+			}) => `SELECT DISTINCT '${String(name)}' AS place, text.name FROM ${String(name)} AS record
+				JOIN unnest($1::text[], $2::text[], $3::text[]) AS text(name, plain, bytes)
+				ON record::text LIKE text.plain OR record::text LIKE text.bytes`,
+		)
+		.join(" UNION ALL ");
+	const found = await query(`${search} ORDER BY 1, 2`, [
+		names,
+		patterns.map(([plain]) => plain),
+		patterns.map(([, bytes]) => bytes),
+	]);
+	return found.map(({ place, name }) => `${String(name)}: ${String(place)}`);
 }
 
 export interface TeamWorkspace {

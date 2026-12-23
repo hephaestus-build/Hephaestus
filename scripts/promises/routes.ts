@@ -18,6 +18,8 @@ export type Values = Readonly<Record<string, string>>;
 
 export interface Read extends Answer {
 	route: string;
+	/** The address with its values. */
+	at: string;
 }
 
 const AT_ONCE = 8;
@@ -83,7 +85,7 @@ export async function readEverything(
 	}
 	const answers: Read[] = [];
 	await each(requests, async ({ route, at }) => {
-		answers.push({ route, ...(await ask(person, "GET", { at })) });
+		answers.push({ route, at, ...(await ask(person, "GET", { at })) });
 	});
 	return { answers, notAsked };
 }

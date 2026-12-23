@@ -169,7 +169,7 @@ Thus, a test stays valid when a module of the server is written again.
 | `reviewed-workspace.ts` | Makes a workspace with people, a merge request and its finished review. Each private text in it has a marker.                         |
 | `every-record.ts` | Adds one record of each other kind to that workspace.                                                                                       |
 | `workspace-inputs.ts` | Says which kind of record each input of a workspace route names.                                                                        |
-| `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review. A rewrite of the server replaces only this file. |
+| `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review, and it searches the database for a text. A rewrite of the server replaces only this file. |
 
 The job **Browser tests / Extension** runs them after the extension's tests, on the same packaged server.
 A test starts no server, no Spring context and no database.
@@ -197,6 +197,15 @@ If the test does not know the name of a new input, `vp run gate:promise-inputs` 
 - `NOT_COVERED`, if this server cannot make the record, below its reason. The test does not ask such an input, so an entry there is work that is left.
 
 `Signed out means out` ends all other sessions of a person, and then uses each of them again: in the browser, the extension and the editor.
+
+`The export has everything` and `Deleted means gone` put a marker into a question, a goal, a report, a review result and its feedback.
+The first test finds each marker in the export of the developer or in the records that an instance admin sends them.
+After the deletion of the account, the second test finds none of them, and no name, in the answers and in the database.
+The search of the database reads every column of every table. It does not find a text that is encrypted or compressed.
+For a new store of personal text, add its marker to both tests.
+
+`A deleted workspace is gone` finds nothing of a workspace that its owner deleted, also not in the database or in what the server holds about a person.
+Another workspace keeps all of its texts.
 
 To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN=http://127.0.0.1:8099`.
 Set the `PG*` variables for the database, then run the command of the job.
