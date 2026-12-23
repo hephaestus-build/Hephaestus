@@ -2526,6 +2526,8 @@ The required docs build still runs in the tooling leg, and `vp run docs:dev` ser
 
 **Webapp stories** checks the built components without a preview service.
 It follows imports in the current build and opens up to 150 affected stories.
+In a merge group, the changed files of the entries ahead of it count too.
+
 The plain frame check uses the viewport that the story names, or 1440 × 900 pixels if it names none.
 A render or interaction error fails this required job.
 The light tier defers these checks to the merge group, and the [draft tier](#draft-tier) to the ready run.
