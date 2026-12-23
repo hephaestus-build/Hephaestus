@@ -309,7 +309,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .when(outlineApiClient.exportDocument(eq(SERVER_URL), eq("token"), anyString()))
                 .thenReturn("# body");
 
-        service(200).syncWorkspace(REF);
+        service(200).syncWorkspace(REF, null, SyncJobType.RECONCILIATION);
 
         return Stream.of(listed, unlisted)
                 .filter(OutlineDocument::isDeleted)
