@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -44,7 +45,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
@@ -113,29 +113,30 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         when(tokens.access(workspace.getId()))
                 .thenReturn(new ServerAccess("https://gitlab.example.test", "synthetic-token"));
         var reads = new AtomicInteger();
-        var reader = new GitLabDiffVersionReader(
-                tokens,
-                () -> WebClient.builder().exchangeFunction(request -> {
-                    assertThat(request.url().getRawPath()).contains("group%2Fproject/merge_requests/42/versions");
-                    String version = "{\"id\":1,\"state\":\"collected\",\"base_commit_sha\":\"" + base
-                            + "\",\"head_commit_sha\":\"" + head
-                            + "\",\"start_commit_sha\":\"" + start
-                            + "\",\"diffs\":[{\"old_path\":\"src/A.java\",\"new_path\":\"src/Renamed.java\",\"renamed_file\":true,\"diff\":\"@@ -10,3 +10,3 @@\\n context\\n-old\\n+new\\n last\\n\"}]}";
-                    reads.incrementAndGet();
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header("Content-Type", "application/json")
-                            .body(
-                                    request.url().getPath().endsWith("/1")
-                                            ? version
-                                            : "[{\"id\":2,\"base_commit_sha\":\"" + base + "\",\"head_commit_sha\":\""
-                                                    + "d".repeat(40) + "\",\"start_commit_sha\":\"" + start + "\"},"
-                                                    + version
-                                                    + "]")
-                            .build());
-                }));
+        var connections =
+                GitLabCallsFixture.connected(workspace.getId(), "https://gitlab.example.test", "synthetic-token");
+        var reader = new GitLabDiffVersionReader(GitLabCallsFixture.answeredBy(connections, request -> {
+            assertThat(request.url().getRawPath()).contains("group%2Fproject/merge_requests/42/versions");
+            String version = "{\"id\":1,\"state\":\"collected\",\"base_commit_sha\":\"" + base
+                    + "\",\"head_commit_sha\":\"" + head
+                    + "\",\"start_commit_sha\":\"" + start
+                    + "\",\"diffs\":[{\"old_path\":\"src/A.java\",\"new_path\":\"src/Renamed.java\",\"renamed_file\":true,\"diff\":\"@@ -10,3 +10,3 @@\\n context\\n-old\\n+new\\n last\\n\"}]}";
+            reads.incrementAndGet();
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json")
+                    .body(
+                            request.url().getPath().endsWith("/1")
+                                    ? version
+                                    : "[{\"id\":2,\"base_commit_sha\":\"" + base + "\",\"head_commit_sha\":\""
+                                            + "d".repeat(40) + "\",\"start_commit_sha\":\"" + start + "\"},"
+                                            + version
+                                            + "]")
+                    .build());
+        }));
         var writer = new GitLabLineNoteWriter(
                 gitlab.provider(),
-                new GitLabNotesApi(gitlab.provider(), () -> gitlab.rest(), guard),
+                GitLabCallsFixture.answeredBy(connections, gitlab::exchange),
+                new GitLabNotesApi(gitlab.provider(), guard),
                 tokens,
                 guard,
                 targets,

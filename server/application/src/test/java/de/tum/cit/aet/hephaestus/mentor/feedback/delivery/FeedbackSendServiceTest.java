@@ -316,6 +316,36 @@ class FeedbackSendServiceTest {
         verify(transactions, never()).finish(anyLong(), any(), any());
     }
 
+    @Test
+    void shouldSpendNoAttemptWhileTheProviderLimitsTheSendBeforeItsFirstWrite() {
+        var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
+        when(notes.liveHead(target)).thenReturn(LiveHead.RATE_LIMITED);
+        assertThat(sender.send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.LIMITED));
+        verify(notes, never()).postPackage(any(), any(), any());
+
+        when(notes.liveHead(target)).thenReturn(LiveHead.CURRENT);
+        var limited = List.of(
+                CopyReceipt.notSent(copyId, CopyNotSentReason.RATE_LIMITED),
+                CopyReceipt.notSent(noteId, CopyNotSentReason.RATE_LIMITED));
+        when(notes.postPackage(eq(target), any(), any())).thenReturn(CopyWriteResult.of(limited));
+        assertThat(sender.send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.LIMITED));
+        verify(transactions).receipt(1L, id, owner, limited);
+        verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldSettleASendThatTheProviderLimitedAfterAPostedCopy() {
+        var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
+        when(notes.postPackage(eq(target), any(), any()))
+                .thenReturn(CopyWriteResult.of(List.of(
+                        new CopyReceipt(copyId, CopyDisposition.POSTED, "PRR_1", null, true, null),
+                        CopyReceipt.notSent(noteId, CopyNotSentReason.RATE_LIMITED))));
+
+        sender.send(owner);
+
+        verify(transactions).finish(1L, id, owner);
+    }
+
     @ParameterizedTest(name = "reconciling: {0}")
     @ValueSource(booleans = {false, true})
     void shouldDeferBeforeTargetResolutionWhenSilentModeHoldsReadback(boolean reconciling) {

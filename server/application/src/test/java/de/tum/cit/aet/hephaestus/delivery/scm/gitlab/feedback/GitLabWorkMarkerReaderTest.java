@@ -10,8 +10,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
@@ -27,9 +29,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 @Tag("unit")
@@ -72,7 +74,7 @@ class GitLabWorkMarkerReaderTest {
                                 "gid://gitlab/Note/12", "gid://gitlab/User/17", "<!-- hephaestus:v1 -->")))));
         var gitlab = mock(GitLabGraphQlClientProvider.class);
         when(gitlab.forRestoreRead(credential)).thenReturn(client);
-        var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabWebClients.class));
+        var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabCalls.class));
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
         var target = new WorkMarkerReader.Target("group/project", 123L, 31, false);
         reader.read(credential, target, parts::add);
@@ -123,13 +125,15 @@ class GitLabWorkMarkerReaderTest {
         position.put("newLine", null);
         var note = note("gid://gitlab/Note/7", "gid://gitlab/User/17", "body", onLine ? position : null);
         when(request.execute()).thenReturn(Mono.just(gitLabNotesPage(Map.of("hasPreviousPage", false), List.of(note))));
+        var asked = new ArrayList<String>();
         var reader = new GitLabWorkMarkerReader(
-                gitlab,
-                () -> WebClient.builder()
-                        .exchangeFunction(call -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                                .header("Content-Type", "application/json")
-                                .body("[]")
-                                .build())));
+                gitlab, GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), call -> {
+                    asked.add(call.url() + " " + call.headers().getFirst(HttpHeaders.AUTHORIZATION));
+                    return Mono.just(ClientResponse.create(HttpStatus.OK)
+                            .header("Content-Type", "application/json")
+                            .body("[]")
+                            .build());
+                }));
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
 
         reader.read(credential, new WorkMarkerReader.Target("group/project", 123L, 31, true), parts::add);
@@ -137,6 +141,9 @@ class GitLabWorkMarkerReaderTest {
         assertThat(parts)
                 .containsExactly(new WorkMarkerReader.NativePart(
                         "gid://gitlab/Note/7", "gid://gitlab/Discussion/1", "body", true, false, onLine));
+        assertThat(asked)
+                .containsExactly("https://gitlab.example.test/api/v4/projects/123/merge_requests/31/draft_notes"
+                        + " Bearer synthetic-token");
     }
 
     private static Map<String, @Nullable Object> note(

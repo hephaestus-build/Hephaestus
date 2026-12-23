@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
-import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection.pair;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
@@ -9,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.FeedbackReadbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -69,22 +69,24 @@ class GitLabFeedbackCopyReaderTest {
     }
 
     @Test
-    void shouldReadTheNotesAndTheirPositionsWithOneConnection() {
+    void shouldNotReadThePositionsFromAnotherConnection() {
         var connection = new ReplacedGitLabConnection(1L);
         var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(1L, ReplacedGitLabConnection.token(1), ReplacedGitLabConnection.server(1)))
+        when(provider.forScope(1L, ReplacedGitLabConnection.token(2), ReplacedGitLabConnection.server(2)))
                 .thenReturn(FeedbackReadbackFixtures.client("gitlab", data(note())));
         var reader = new GitLabFeedbackCopyReader(
                 provider,
                 ScmFeedbackFixtures.resolver(),
                 connection.tokens(),
-                () -> connection.recorded(WebClient.builder().exchangeFunction(request -> Mono.just(answer(rest())))),
-                MAPPER);
+                GitLabCallsFixture.over(
+                        connection.credentials(),
+                        () -> connection.recorded(
+                                WebClient.builder().exchangeFunction(request -> Mono.just(answer(rest()))))));
 
         assertThat(reader.read(target(false), List.of(request(COPY, 1, CITED))))
                 .singleElement()
-                .satisfies(copy -> assertThat(copy.status()).isEqualTo(CopyReadback.Status.FOUND));
-        assertThat(connection.requests()).containsExactly(pair(1));
+                .satisfies(copy -> assertThat(copy.status()).isEqualTo(CopyReadback.Status.UNAVAILABLE));
+        assertThat(connection.requests()).isEmpty();
     }
 
     @Test
@@ -240,7 +242,9 @@ class GitLabFeedbackCopyReaderTest {
                 }))
                 .hasSize(31)
                 .containsOnly(CopyReadback.Status.UNAVAILABLE);
-        assertThat(requests).hasValueLessThanOrEqualTo(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS);
+        // An outage is asked again, a limit is not.
+        int attempts = failure == HttpStatus.SERVICE_UNAVAILABLE ? 3 : 1;
+        assertThat(requests).hasValueLessThanOrEqualTo(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS * attempts);
     }
 
     @Test
@@ -389,8 +393,11 @@ class GitLabFeedbackCopyReaderTest {
                 .thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
         var tokens = mock(GitLabTokenService.class);
         when(tokens.access(1L)).thenReturn(new ServerAccess(SERVER, "synthetic-test-credential"));
-        var client = WebClient.builder().exchangeFunction(rest);
-        return new GitLabFeedbackCopyReader(provider, ScmFeedbackFixtures.resolver(), tokens, () -> client, MAPPER);
+        return new GitLabFeedbackCopyReader(
+                provider,
+                ScmFeedbackFixtures.resolver(),
+                tokens,
+                GitLabCallsFixture.answeredBy(1L, SERVER, "synthetic-test-credential", rest));
     }
 
     private static ObjectNode data(ObjectNode note) {

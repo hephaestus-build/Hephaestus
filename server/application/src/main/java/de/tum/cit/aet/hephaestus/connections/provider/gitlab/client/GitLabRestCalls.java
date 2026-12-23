@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
@@ -19,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -123,22 +125,50 @@ class GitLabRestCalls implements GitLabCalls {
                         longest,
                         () -> {
                             var credential = credentials.get();
-                            limits.check(names(credential, uri));
+                            limits.check(names(credential, HttpMethod.GET, uri));
                             current.set(credential);
                         },
-                        left -> exchange(Objects.requireNonNull(current.get()), left, body, uri, variables));
+                        left -> {
+                            var credential = Objects.requireNonNull(current.get());
+                            return exchange(
+                                    credential,
+                                    names(credential, HttpMethod.GET, uri),
+                                    left,
+                                    body,
+                                    http.get().uri(address(credential, uri), variables));
+                        });
+            }
+
+            @Override
+            public <T> ResponseEntity<T> send(
+                    Duration longest,
+                    ProviderWriteGuard guard,
+                    String operation,
+                    HttpMethod method,
+                    @Nullable Object payload,
+                    Class<T> body,
+                    String uri,
+                    Object... variables) {
+                var credential = credentials.get();
+                var names = names(credential, method, uri);
+                limits.check(names);
+                var request = http.method(method).uri(address(credential, uri), variables);
+                if (payload != null) request.bodyValue(payload);
+                guard.requireAllowed(operation);
+                return exchange(credential, names, longest, ParameterizedTypeReference.forType(body), request);
             }
         };
     }
 
     private <T> ResponseEntity<T> exchange(
-            Credential credential, Duration left, ParameterizedTypeReference<T> body, String uri, Object... variables) {
-        var names = names(credential, uri);
+            Credential credential,
+            GitLabLimits.Names names,
+            Duration left,
+            ParameterizedTypeReference<T> body,
+            WebClient.RequestHeadersSpec<?> request) {
         Instant askedAt = limits.now();
         try {
-            var answer = Objects.requireNonNull(http.get()
-                    .uri(credential.serverUrl() + "/api/v4" + uri, variables)
-                    .headers(headers -> {
+            var answer = Objects.requireNonNull(request.headers(headers -> {
                         if (credential.token() != null) headers.setBearerAuth(credential.token());
                     })
                     .retrieve()
@@ -155,8 +185,12 @@ class GitLabRestCalls implements GitLabCalls {
         }
     }
 
-    private static GitLabLimits.Names names(Credential credential, String uri) {
-        return GitLabLimits.names(credential.serverUrl(), credential.token(), "GET", uri);
+    private static String address(Credential credential, String uri) {
+        return credential.serverUrl() + "/api/v4" + uri;
+    }
+
+    private static GitLabLimits.Names names(Credential credential, HttpMethod method, String uri) {
+        return GitLabLimits.names(credential.serverUrl(), credential.token(), method.name(), uri);
     }
 
     private void observe(Credential credential, boolean refused) {

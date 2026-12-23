@@ -1,34 +1,33 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
-import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection.pair;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.IOException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mock;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
 
 class GitLabDiffVersionReaderTest extends BaseUnitTest {
 
@@ -40,20 +39,18 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
     private static final GitLabMrResolver.MrCoordinates MR = new GitLabMrResolver.MrCoordinates("group/project", 42);
     private static final ItemVersion PINNED = ScmVersion.pullRequest(BASE, HEAD, "title", null);
 
-    @Mock
-    private GitLabTokenService tokenService;
-
     private MockWebServer gitlab;
-    private ServerAccess access;
+    private GitLabCalls.Access access;
     private GitLabDiffVersionReader reader;
 
     @BeforeEach
     void setUp() throws IOException {
         gitlab = new MockWebServer();
         gitlab.start();
-        access = new ServerAccess(gitlab.url("/").toString(), "glpat-secret");
-        lenient().when(tokenService.access(1L)).thenReturn(access);
-        reader = new GitLabDiffVersionReader(tokenService, () -> WebClient.builder());
+        var calls = GitLabCallsFixture.over(
+                GitLabCallsFixture.connected(1L, gitlab.url("/").toString(), "glpat-secret"), WebClient::builder);
+        access = calls.ofWorkspace(1L);
+        reader = new GitLabDiffVersionReader(calls);
     }
 
     @AfterEach
@@ -73,26 +70,29 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReadEveryPageWithOneConnection() {
-        var connection = new ReplacedGitLabConnection(1L);
-        var replaced = new GitLabDiffVersionReader(
-                connection.tokens(),
-                () -> connection.recorded(WebClient.builder()
-                        .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                                .header("Content-Type", "application/json")
-                                .body(
-                                        request.url().getQuery().endsWith("&page=1")
-                                                ? page(100, OTHER)
-                                                : "[" + entry(7, HEAD) + "]")
-                                .build()))));
+    void shouldNotReadTheNextPageFromAnotherConnection() {
+        var connections = GitLabCallsFixture.connected(1L, gitlab.url("/").toString(), "glpat-secret");
+        var calls = GitLabCallsFixture.over(connections, WebClient::builder);
+        gitlab.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                when(connections.withToken(1L)).thenReturn(Optional.empty());
+                return new MockResponse.Builder()
+                        .addHeader("Content-Type", "application/json")
+                        .body(page(100, OTHER))
+                        .build();
+            }
+        });
 
-        assertThat(replaced.capture(1L, "group/project", 42, BASE, HEAD).id()).isEqualTo(7);
-        assertThat(connection.requests()).containsExactly(pair(1), pair(1));
+        assertThatThrownBy(() -> new GitLabDiffVersionReader(calls).capture(1L, "group/project", 42, BASE, HEAD))
+                .isInstanceOf(ItemCaptureException.class);
+        assertThat(gitlab.getRequestCount()).isOne();
     }
 
     @Test
     void shouldSendNothingWithoutAnActiveGitLabConnection() {
-        when(tokenService.access(1L)).thenThrow(new IllegalStateException("Scope 1 has no active GitLab connection."));
+        var reader =
+                new GitLabDiffVersionReader(GitLabCallsFixture.over(mock(SourceCredentials.class), WebClient::builder));
 
         assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
                 .isInstanceOf(ItemCaptureException.class);
@@ -143,9 +143,19 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
 
     @Test
     void shouldFailWhenTheProviderAnswersWithAnError() {
-        gitlab.enqueue(new MockResponse.Builder().code(503).build());
+        for (int attempt = 0; attempt < 3; attempt++)
+            gitlab.enqueue(new MockResponse.Builder().code(503).build());
 
         assertThatThrownBy(() -> reader.read(1L, access, MR, PINNED)).isInstanceOf(FeedbackDeliveryException.class);
+    }
+
+    @Test
+    void shouldKeepALimitOfGitLabAsTheCause() {
+        gitlab.enqueue(new MockResponse.Builder().code(429).build());
+
+        assertThatThrownBy(() -> reader.read(1L, access, MR, PINNED))
+                .isInstanceOf(FeedbackDeliveryException.class)
+                .hasCauseInstanceOf(ProviderReply.ThrottleException.class);
     }
 
     @Test

@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
@@ -16,8 +16,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient.Request;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,7 +35,6 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /**
@@ -87,6 +84,7 @@ public final class ScriptedGitLabNotes {
     private boolean publishOnDraftRead;
     private boolean losePublish;
     private int bulkPublications;
+    private @Nullable String limited;
 
     /**
      * Sets a merge request's head on GitLab, as a push does, whether or not a webhook tells this server. A merge
@@ -182,6 +180,11 @@ public final class ScriptedGitLabNotes {
         losePublish = lose;
     }
 
+    /** The next reads at this address below the merge request are limited, and GitLab names no time. */
+    void limit(String address) {
+        limited = address;
+    }
+
     int bulkPublications() {
         return bulkPublications;
     }
@@ -244,15 +247,11 @@ public final class ScriptedGitLabNotes {
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             ScriptedGitLabRest rest) {
-        var tokens = mock(GitLabTokenService.class);
-        // Only a refused edit reads it.
-        lenient()
-                .when(tokens.access(anyLong()))
-                .thenReturn(new ServerAccess("https://gitlab.example.test", "fixture-token"));
         return new GitLabSummaryWriter(
                 provider,
-                new GitLabNotesApi(provider, () -> rest.builder(), egressGuard),
-                tokens,
+                new GitLabNotesApi(provider, egressGuard),
+                GitLabCallsFixture.answeredBy(
+                        GitLabCallsFixture.connectedEverywhere("https://gitlab.example.test", "fixture-token"), rest),
                 egressGuard,
                 targets,
                 ScmFeedbackFixtures.formatter());
@@ -292,10 +291,6 @@ public final class ScriptedGitLabNotes {
             return Mono.just(
                     GraphQlResponses.of(Map.of("currentUser", Map.of("id", BOT), "project", project), List.of()));
         });
-    }
-
-    WebClient.Builder rest() {
-        return rest.builder();
     }
 
     List<ScriptedGitLabRest.Call> calls() {
@@ -366,6 +361,10 @@ public final class ScriptedGitLabNotes {
     // GitLab's REST discussions API: a diff thread with the asked position, or an overview thread without one.
     @SuppressWarnings("unchecked")
     private Mono<ClientResponse> discuss(ScriptedGitLabRest.Call call) {
+        if (limited != null
+                && HttpMethod.GET.equals(call.method())
+                && call.path().endsWith(limited))
+            return ScriptedGitLabRest.respond(429, Map.of("message", "Retry later"));
         var pending = Pattern.compile(".*/merge_requests/(\\d+)/(draft_notes(?:/bulk_publish|/\\d+)?|notes)")
                 .matcher(call.path());
         if (pending.matches()) return drafts(call, Integer.parseInt(pending.group(1)), pending.group(2));

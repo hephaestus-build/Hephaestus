@@ -20,10 +20,14 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class ProviderCallsArchTest extends HephaestusArchitectureTest {
 
-    private static final Path GITLAB_IN_WORK = Path.of("src/main/java/de/tum/cit/aet/hephaestus/work/scm/gitlab");
+    private static final Path SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
+
+    private static final List<Path> GITLAB_CALLERS =
+            List.of(SOURCES.resolve("work/scm/gitlab"), SOURCES.resolve("delivery/scm/gitlab"));
 
     /** The GraphQL client is still here. */
-    private static final Set<String> GRAPHQL = Set.of("common", "credentials");
+    private static final Set<Path> GRAPHQL =
+            Set.of(SOURCES.resolve("work/scm/gitlab/common"), SOURCES.resolve("work/scm/gitlab/credentials"));
 
     private static final Pattern OWN_CLIENT = Pattern.compile(
             "\\b(?:GitLabWebClients|WebClient|RestClient|RestTemplate|HttpClient)\\b"
@@ -32,16 +36,18 @@ class ProviderCallsArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldCallGitLabOnlyThroughTheClientOfConnections() throws IOException {
         var violations = new ArrayList<String>();
-        try (var files = Files.walk(GITLAB_IN_WORK)) {
-            for (Path file :
-                    files.filter(path -> path.toString().endsWith(".java")).toList()) {
-                if (GRAPHQL.contains(GITLAB_IN_WORK.relativize(file).getName(0).toString())) continue;
-                ownClients(Files.readString(file))
-                        .forEach(found -> violations.add(file.getFileName() + " uses " + found));
+        for (Path callers : GITLAB_CALLERS) {
+            try (var files = Files.walk(callers)) {
+                for (Path file :
+                        files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                    if (GRAPHQL.stream().anyMatch(file::startsWith)) continue;
+                    ownClients(Files.readString(file))
+                            .forEach(found -> violations.add(file.getFileName() + " uses " + found));
+                }
             }
         }
         assertThat(violations)
-                .as("a read of GitLab goes through GitLabCalls, which knows the token and the limits")
+                .as("a call to GitLab goes through GitLabCalls, which knows the token and the limits")
                 .isEmpty();
     }
 

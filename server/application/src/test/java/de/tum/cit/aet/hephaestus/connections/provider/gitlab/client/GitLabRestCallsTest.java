@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
@@ -29,12 +30,14 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -218,6 +221,53 @@ class GitLabRestCallsTest extends BaseUnitTest {
         assertThat(asked).hasSize(5);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {502, 503})
+    void shouldSendAWriteOnceAlsoAfterAnOutage(int status) {
+        connect(1L, token(10L, 0L, GITLAB, "stored"));
+        answers.add(answer(HttpStatus.valueOf(status), "{}").build());
+
+        assertThatThrownBy(() -> write(calls.ofWorkspace(1L), operation -> {}))
+                .isInstanceOf(WebClientResponseException.class);
+
+        assertThat(asked).containsExactly(GITLAB + "/api/v4/projects/7/notes Bearer stored");
+    }
+
+    @Test
+    void shouldAskTheWriterLastAndSendNothingWhenItRefuses() {
+        var refusal = new IllegalStateException("Silent Mode");
+        var gitlab = calls.ofToken(GITLAB, "token");
+
+        assertThatThrownBy(() -> write(gitlab, operation -> {
+                    assertThat(operation).isEqualTo("note");
+                    throw refusal;
+                }))
+                .isSameAs(refusal);
+
+        answers.add(answer(HttpStatus.TOO_MANY_REQUESTS, "{}").build());
+        assertThatThrownBy(() -> write(gitlab, operation -> {})).isInstanceOf(ProviderReply.ThrottleException.class);
+        assertThatThrownBy(() -> write(gitlab, operation -> {
+                    throw refusal;
+                }))
+                .as("a limit holds the write before its writer is asked")
+                .isInstanceOf(ProviderReply.ThrottleException.class);
+        assertThat(asked).hasSize(1);
+        assertThat(gitlab.read(LONGEST, String.class, "/projects/{id}/notes", 7).getBody())
+                .as("reads at the address have their own limit")
+                .isEqualTo("{}");
+    }
+
+    @Test
+    void shouldSendNoWriteAfterAReconnect() {
+        connect(1L, token(10L, 0L, GITLAB, "first"));
+        var gitlab = calls.ofWorkspace(1L);
+        connect(1L, token(10L, 1L, "https://other.example.test", "second"));
+
+        assertThatThrownBy(() -> write(gitlab, operation -> {})).isInstanceOf(ConnectionEndedException.class);
+
+        assertThat(asked).isEmpty();
+    }
+
     @Test
     void shouldReportTheStoredTokenThatGitLabRefuses() {
         connect(1L, token(10L, 0L, GITLAB, "stored"));
@@ -253,6 +303,18 @@ class GitLabRestCallsTest extends BaseUnitTest {
                 .isInstanceOf(WebClientResponseException.Unauthorized.class);
 
         verifyNoInteractions(problems);
+    }
+
+    private static void write(GitLabCalls.Access gitlab, ProviderWriteGuard guard) {
+        gitlab.send(
+                LONGEST,
+                guard,
+                "note",
+                HttpMethod.POST,
+                Map.of("body", "text"),
+                String.class,
+                "/projects/{id}/notes",
+                7);
     }
 
     private static String read(GitLabCalls.Access gitlab) {

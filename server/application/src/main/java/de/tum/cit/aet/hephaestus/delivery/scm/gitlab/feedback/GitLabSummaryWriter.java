@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -40,7 +40,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
 
     private final GitLabGraphQlClientProvider gitLabProvider;
     private final GitLabNotesApi http;
-    private final GitLabTokenService tokenService;
+    private final GitLabCalls gitlab;
     private final OutboundEgressGuard egressGuard;
     private final ScmFeedbackTargetResolver targets;
     private final ScmFeedbackFormatter formatter;
@@ -48,13 +48,13 @@ public class GitLabSummaryWriter implements SummaryWriter {
     public GitLabSummaryWriter(
             GitLabGraphQlClientProvider gitLabProvider,
             GitLabNotesApi http,
-            GitLabTokenService tokenService,
+            GitLabCalls gitlab,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             ScmFeedbackFormatter formatter) {
         this.gitLabProvider = gitLabProvider;
         this.http = http;
-        this.tokenService = tokenService;
+        this.gitlab = gitlab;
         this.egressGuard = egressGuard;
         this.targets = targets;
         this.formatter = formatter;
@@ -151,18 +151,18 @@ public class GitLabSummaryWriter implements SummaryWriter {
         if (!ref.matches()) return CopyUpdateReceipt.transientFailure(copyId, "The summary has no GitLab note id");
         long noteId = Long.parseLong(ref.group(2));
         try {
-            var access = tokenService.access(scopeId);
+            var access = gitlab.ofWorkspace(scopeId);
             boolean issue = GitLabMrResolver.isIssueSubject(subject);
             var item = issue
                     ? GitLabMrResolver.parseIssueSubjectExternalId(subject)
                     : GitLabMrResolver.parseSubjectExternalId(subject);
-            String itemApi = issue
-                    ? GitLabDiffVersionReader.issueApi(access.serverUrl(), item)
-                    : GitLabDiffVersionReader.mergeRequestApi(access.serverUrl(), item);
-            var read = http.exchange(
-                    scopeId, HttpMethod.GET, GitLabNotesApi.authorized(access, itemApi + "/notes/" + noteId), null);
+            var summary = issue
+                    ? GitLabNotesApi.issue(access, item, "/notes/{note}", noteId)
+                    : GitLabNotesApi.mergeRequest(access, item, "/notes/{note}", noteId);
+            var parent = issue ? GitLabNotesApi.issue(access, item, "") : GitLabNotesApi.mergeRequest(access, item, "");
+            var read = http.exchange(scopeId, HttpMethod.GET, summary, null);
             if (GitLabNotesApi.notFound(read))
-                return http.readable(scopeId, GitLabNotesApi.authorized(access, itemApi), item.iid())
+                return http.readable(scopeId, parent, item.iid())
                         ? CopyUpdateReceipt.gone(copyId, "The summary no longer exists")
                         : CopyUpdateReceipt.transientFailure(copyId, "The merge request or issue could not be read");
             JsonNode note = read.status() == 200 ? read.json() : null;

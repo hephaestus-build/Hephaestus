@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -27,8 +28,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,9 +53,6 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     @Mock
     private OutboundEgressGuard egressGuard;
 
-    @Mock
-    private GitLabTokenService tokenService;
-
     private final ScriptedGitLabRest rest = new ScriptedGitLabRest();
     private GitLabSummaryWriter channel;
 
@@ -64,14 +60,11 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     void setUp() {
         channel = new GitLabSummaryWriter(
                 gitLabProvider,
-                new GitLabNotesApi(gitLabProvider, () -> rest.builder(), egressGuard),
-                tokenService,
+                new GitLabNotesApi(gitLabProvider, egressGuard),
+                GitLabCallsFixture.answeredBy(1L, "https://gitlab.example.com", "glpat-test", rest),
                 egressGuard,
                 ScmFeedbackFixtures.resolver(),
                 ScmFeedbackFixtures.formatter());
-        lenient()
-                .when(tokenService.access(1L))
-                .thenReturn(new ServerAccess("https://gitlab.example.com", "glpat-test"));
     }
 
     @Test

@@ -2,20 +2,24 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import java.time.Duration;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
 /**
  * GitLab's REST API. The caller names whose access it uses and never gets the token.
  *
  * <p>A read repeats after an outage and waits for no limit: it ends with {@link ProviderReply.ThrottleException}, and
- * the job waits. Every other refusal ends it with a {@code WebClientResponseException}.
+ * the job waits. Every other refusal ends it with a {@code WebClientResponseException}. A write ends in the same two
+ * ways, but leaves at most once.
  */
 public interface GitLabCalls {
     /**
      * The access of the workspace's active connection. A renewed token goes on with it. After a disconnect or a
-     * reconnect each read ends with {@link ConnectionEndedException} and sends nothing, so take it once for reads that
+     * reconnect each call ends with {@link ConnectionEndedException} and sends nothing, so take it once for calls that
      * belong together.
      *
      * @throws IllegalStateException if the workspace has no active GitLab connection or no stored token
@@ -44,5 +48,23 @@ public interface GitLabCalls {
 
         <T> ResponseEntity<T> read(
                 Duration longest, ParameterizedTypeReference<T> body, String uri, Object... variables);
+
+        /**
+         * Sends a write once. After an outage it may have arrived, so only its writer can read GitLab and decide.
+         *
+         * @param longest for the answer, once the request leaves
+         * @param guard asked with {@code operation} as the last step before the request leaves. What it throws comes
+         *     out as it is
+         * @param uri as for {@link #read}
+         */
+        <T> ResponseEntity<T> send(
+                Duration longest,
+                ProviderWriteGuard guard,
+                String operation,
+                HttpMethod method,
+                @Nullable Object payload,
+                Class<T> body,
+                String uri,
+                Object... variables);
     }
 }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
 
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
@@ -51,10 +52,18 @@ public final class GitLabCallsFixture {
 
     public static SourceCredentials connected(long workspaceId, String serverUrl, String token) {
         var connections = mock(SourceCredentials.class);
-        lenient()
-                .when(connections.withToken(workspaceId))
-                .thenReturn(Optional.of(new SourceAccess(
-                        SourceConnectionFixtures.gitLab(5L, 41L, serverUrl), new BearerToken(token, null))));
+        lenient().when(connections.withToken(workspaceId)).thenReturn(Optional.of(access(serverUrl, token)));
         return connections;
+    }
+
+    /** Each workspace has the same connection. */
+    public static SourceCredentials connectedEverywhere(String serverUrl, String token) {
+        var connections = mock(SourceCredentials.class);
+        lenient().when(connections.withToken(anyLong())).thenReturn(Optional.of(access(serverUrl, token)));
+        return connections;
+    }
+
+    private static SourceAccess access(String serverUrl, String token) {
+        return new SourceAccess(SourceConnectionFixtures.gitLab(5L, 41L, serverUrl), new BearerToken(token, null));
     }
 }

@@ -1,16 +1,18 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
-import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection.pair;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -20,8 +22,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,9 +47,6 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     private GitLabGraphQlClientProvider gitLabProvider;
 
     @Mock
-    private GitLabTokenService tokenService;
-
-    @Mock
     private OutboundEgressGuard egressGuard;
 
     private final ScriptedGitLabRest rest = new ScriptedGitLabRest();
@@ -58,14 +55,11 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         writer = new GitLabThreadResolutionWriter(
-                new GitLabNotesApi(gitLabProvider, () -> rest.builder(), egressGuard),
+                new GitLabNotesApi(gitLabProvider, egressGuard),
                 gitLabProvider,
-                tokenService,
+                GitLabCallsFixture.answeredBy(1L, "https://gitlab.example.com", "glpat-test", rest),
                 egressGuard,
                 ScmFeedbackFixtures.resolver());
-        lenient()
-                .when(tokenService.access(1L))
-                .thenReturn(new ServerAccess("https://gitlab.example.com", "glpat-test"));
         lenient().when(egressGuard.deliveryAllowed(anyString())).thenReturn(true);
     }
 
@@ -87,28 +81,39 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSendAllRequestsOfOneChangeWithOneConnection() {
-        var connection = new ReplacedGitLabConnection(1L);
-        var replaced = new GitLabThreadResolutionWriter(
-                new GitLabNotesApi(gitLabProvider, () -> connection.recorded(rest.builder()), egressGuard),
-                gitLabProvider,
-                connection.tokens(),
-                egressGuard,
-                ScmFeedbackFixtures.resolver());
-        rest.answer(200, Map.of("id", BOT));
-        rest.answer(200, discussion(false, BOT));
-        assertThat(replaced.readResolved(TARGET, copy())).isFalse();
+    void shouldSendNothingToAConnectionThatReplacedTheOneOfTheChange() {
+        var replaced = writer(new ReplacedGitLabConnection(1L).credentials());
 
-        rest.answer(200, discussion(false, BOT));
-        rest.answer(200, discussion(true, BOT));
-        assertThat(replaced.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.DONE);
+        assertThat(replaced.readResolved(TARGET, copy())).isNull();
+        assertThat(replaced.resolveThread(TARGET, copy(), true, "1").outcome())
+                .isEqualTo(ThreadChange.Outcome.TRANSIENT);
 
-        assertThat(connection.requests()).containsExactly(pair(1), pair(1), pair(2), pair(2));
+        assertThat(rest.calls()).isEmpty();
+    }
+
+    @Test
+    void shouldDeferTheChangeWhileGitLabLimitsTheRead() {
+        rest.answer(429, Map.of());
+
+        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
+        assertThat(writer.readResolved(TARGET, copy()))
+                .as("the state is unknown")
+                .isNull();
+        assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
+    }
+
+    @Test
+    void shouldDeferAChangeThatGitLabLimited() {
+        rest.answer(200, discussion(false, BOT));
+        rest.answer(429, Map.of());
+
+        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
+        assertThat(rest.calls()).as("the change leaves once").hasSize(2);
     }
 
     @Test
     void shouldSendNothingWithoutAnActiveGitLabConnection() {
-        when(tokenService.access(1L)).thenThrow(new IllegalStateException("Scope 1 has no active GitLab connection."));
+        var writer = writer(mock(SourceCredentials.class));
 
         assertThat(writer.actor(TARGET)).isNull();
         assertThat(writer.readResolved(TARGET, copy())).isNull();
@@ -268,6 +273,15 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     void shouldDeclareWhetherItReopensThreads() {
         // GitLab does not name the account that reopened a discussion.
         assertThat(writer.reopensThreads()).isFalse();
+    }
+
+    private GitLabThreadResolutionWriter writer(SourceCredentials connections) {
+        return new GitLabThreadResolutionWriter(
+                new GitLabNotesApi(gitLabProvider, egressGuard),
+                gitLabProvider,
+                GitLabCallsFixture.answeredBy(connections, rest),
+                egressGuard,
+                ScmFeedbackFixtures.resolver());
     }
 
     private static CopyReceipt copy() {
