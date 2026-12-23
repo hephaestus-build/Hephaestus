@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
@@ -212,16 +211,15 @@ class ProviderWaitRetryTest extends BaseUnitTest {
     }
 
     private static Throwable longRateLimit() {
-        var throttle = new ProviderGraphQlThrottle(Clock.systemUTC(), () -> {});
-        var client = HttpGraphQlClient.builder(WebClient.builder()
-                        .baseUrl("https://gitlab.example.com/api/graphql")
-                        .filter(throttle.capture("caller"))
-                        .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+        var client = GitLabCallsFixture.answeredBy(
+                        1L,
+                        "https://gitlab.example.com",
+                        "token",
+                        request -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
                                 .header(HttpHeaders.RETRY_AFTER, "2400")
                                 .build()))
-                        .build())
-                .interceptor(throttle)
-                .build();
+                .ofWorkspace(1L)
+                .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS);
         return failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"), Duration.ofSeconds(5)));
     }
 

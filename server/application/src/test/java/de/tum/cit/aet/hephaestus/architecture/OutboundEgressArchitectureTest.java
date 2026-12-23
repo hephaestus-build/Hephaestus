@@ -35,8 +35,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.work.scm.common.MutationGuardInterceptor;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.time.Duration;
@@ -384,11 +382,9 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     private record OnlyHoldsTheGuard(ProviderWriteGuard guard) {}
 
     @Test
-    void shouldBuildGraphQlClientsOnlyWithFailClosedFactory() {
+    void shouldBuildAGraphQlClientOnlyWhereTheWriteGuardIsAsked() {
         noClasses()
                 .that(DescribedPredicate.not(ASKS_THE_WRITER))
-                .and()
-                .doNotHaveFullyQualifiedName(ProviderGraphQlClientFactory.class.getName())
                 .should()
                 .callMethod(HttpGraphQlClient.class, "builder")
                 .orShould()
@@ -415,8 +411,6 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that(DescribedPredicate.not(ASKS_THE_WRITER))
-                .and()
-                .doNotHaveFullyQualifiedName(ProviderGraphQlClientFactory.class.getName())
                 .should()
                 .callMethod(HttpGraphQlClient.class, "mutate")
                 .orShould()
@@ -426,23 +420,11 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that(DescribedPredicate.not(ASKS_THE_WRITER))
-                .and()
-                .doNotHaveFullyQualifiedName(ProviderGraphQlClientFactory.class.getName())
                 .should()
                 .callMethod(HttpGraphQlClient.Builder.class, "interceptor", GraphQlClientInterceptor[].class)
                 .orShould()
                 .callMethod(HttpGraphQlClient.Builder.class, "interceptors", Consumer.class)
                 .because("only the client that asks the writer may configure the GraphQL interceptor chain")
-                .check(classes);
-
-        classes()
-                .that()
-                .haveFullyQualifiedName(ProviderGraphQlClientFactory.class.getName())
-                .should()
-                .callMethod(MutationGuardInterceptor.class, "httpAttemptFilter")
-                .andShould()
-                .callMethod(HttpGraphQlClient.Builder.class, "interceptor", GraphQlClientInterceptor[].class)
-                .because("the client factory must install both mutation tagging and its enforcement")
                 .check(classes);
 
         noClasses()
