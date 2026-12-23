@@ -3087,6 +3087,8 @@ components:
         - DEADLINE_PASSED
         - RESTORE_HELD
         - LINEAGE_CLOSED
+        - WRITTEN_BY_ANOTHER_ACCOUNT
+        - PRACTICE_STOPPED
     HostCoverage:
       allOf:
         - $ref: "#/components/schemas/ResultCoverage"
@@ -3740,7 +3742,8 @@ components:
         - TRIAL
     ReviewStopReason:
       type: string
-      enum:
+      description: "Extensible enum: a client accepts a value that the examples do not name."
+      examples:
         - TIMED_OUT
         - EXECUTION_FAILED
         - PREPARATION_FAILED
