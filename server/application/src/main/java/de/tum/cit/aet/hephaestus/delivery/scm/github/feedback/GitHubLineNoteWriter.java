@@ -143,26 +143,30 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             if (publication.notes().stream().anyMatch(note -> copies.containsKey(note.writeKey()))
                     && reviews.pending() == null)
                 return notSent(target, publication, CopyNotSentReason.PENDING_REVIEW_MISSING, Level.WARN);
+            String pending = reviews.pending();
+            // Before the fence, so that a limit at the read of the pull request lets the feedback wait.
+            Map<String, Object> newReview = pending != null
+                    ? Map.of()
+                    : Map.of(
+                            "pullRequestId",
+                            prNodeIdResolver.resolve(workspace, pr.owner(), pr.name(), pr.number()),
+                            "body",
+                            body,
+                            "commitOID",
+                            commit,
+                            "threads",
+                            List.of());
+            // The reads above can have spent the budget that the review needs.
+            if (gitHubProvider.isRateLimitCritical(workspace))
+                return notSent(target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
             egressGuard.requireDeliveryAllowed("github.publish-feedback-package");
             // A refused fence started nothing: the copies stay as they were.
             if (!fence.beforeCreate(publication.copyIds(), List.of()))
                 return notSent(target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
             fenced = true;
-            String pending = reviews.pending();
             staged = pending;
             if (pending == null) {
-                var response = execute(
-                        workspace,
-                        "AddPullRequestReviewWithThreads",
-                        Map.of(
-                                "pullRequestId",
-                                prNodeIdResolver.resolve(workspace, pr.owner(), pr.name(), pr.number()),
-                                "body",
-                                body,
-                                "commitOID",
-                                commit,
-                                "threads",
-                                List.of()));
+                var response = execute(workspace, "AddPullRequestReviewWithThreads", newReview);
                 pending = response.field("addPullRequestReview.pullRequestReview.id")
                         .getValue();
                 staged = pending;

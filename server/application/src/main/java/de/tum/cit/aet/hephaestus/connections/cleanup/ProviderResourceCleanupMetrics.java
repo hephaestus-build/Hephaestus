@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository.OpenCount;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -25,12 +24,11 @@ public final class ProviderResourceCleanupMetrics {
     public ProviderResourceCleanupMetrics(
             ProviderResourceOperationRepository operations, StoredGauges gauges, MeterRegistry meters) {
         this.meters = meters;
-        var read = gauges.read(
-                ConnectionMetricNames.INTEGRATION_PROVIDER_RESOURCE_CLEANUP_OPEN, operations::countOpenByKindAndState);
+        var read = gauges.read(ProviderResourceCleanupMetricNames.OPEN, operations::countOpenByKindAndState);
         for (IntegrationKind kind : IntegrationKind.values()) {
             for (ProviderResourceOperation.State state : ProviderResourceOperation.State.values()) {
                 read.gauge(
-                        ConnectionMetricNames.INTEGRATION_PROVIDER_RESOURCE_CLEANUP_OPEN,
+                        ProviderResourceCleanupMetricNames.OPEN,
                         "Provider resources whose removal or registration is unresolved",
                         Tags.of(
                                 "kind", kind.path(),
@@ -71,11 +69,6 @@ public final class ProviderResourceCleanupMetrics {
     }
 
     private Counter attempts(IntegrationKind kind, String outcome) {
-        return meters.counter(
-                ConnectionMetricNames.INTEGRATION_PROVIDER_RESOURCE_CLEANUP_ATTEMPTS,
-                "kind",
-                kind.path(),
-                "outcome",
-                outcome);
+        return meters.counter(ProviderResourceCleanupMetricNames.ATTEMPTS, "kind", kind.path(), "outcome", outcome);
     }
 }

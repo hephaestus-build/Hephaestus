@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.AGENT_CODE;
@@ -23,8 +25,9 @@ import org.junit.jupiter.api.Test;
  * <p>Each rule encodes an invariant whose violation has bitten this repo before — or
  * would silently re-introduce the per-vendor coupling the unification fixed:
  * <ul>
- *   <li>{@link #spiHasNoVendorSdkDependencies} — the {@code spi} package of every owner stays vendor-
- *       agnostic: no port imports a vendor SDK.
+ *   <li>{@link #spiHasNoVendorSdkDependencies} — no port that providers share imports a vendor SDK. {@code
+ *       connections.provider.slack} publishes Slack's own calls to the Slack code of the other modules, so they name
+ *       the methods of its SDK, and nothing that builds a client.
  *   <li>{@link #kindModulesDoNotImportEachOther} — the GitHub code of an owner cannot
  *       import GitLab code, etc. Cross-kind coupling defeats the point
  *       of the SPI.
@@ -46,14 +49,26 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
 
     @Test
     void spiHasNoVendorSdkDependencies() {
-        ArchRule rule = noClasses()
+        String slack = "..connections.provider.slack";
+        noClasses()
                 .that(PublishedTypes.PORTS)
+                .and()
+                .resideOutsideOfPackage(slack)
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("com.slack..")
                 .because("The unified SPI must remain vendor-neutral. Vendor SDK types belong in "
-                        + "the adapter of the provider, never on a port that providers share.");
-        rule.check(classes);
+                        + "the adapter of the provider, never on a port that providers share.")
+                .check(classes);
+        noClasses()
+                .that(PublishedTypes.PORTS)
+                .and()
+                .resideInAPackage(slack)
+                .should()
+                .dependOnClassesThat(
+                        resideInAPackage("com.slack..").and(resideOutsideOfPackage("com.slack.api.methods..")))
+                .because("The port of Slack hands out the methods of a call, and nothing that builds a client.")
+                .check(classes);
     }
 
     @Test

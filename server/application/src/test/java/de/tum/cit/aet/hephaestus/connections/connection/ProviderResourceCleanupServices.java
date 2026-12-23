@@ -1,0 +1,110 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupMetrics;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanups;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.RequestingConnection;
+import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.persistence.EntityManager;
+import java.time.Clock;
+import java.util.function.Function;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+
+/**
+ * The services that request and run a provider removal, on the database of the test but with its own adapter and clock.
+ * Their events go nowhere, so a removal runs only when the test dispatches it.
+ */
+public final class ProviderResourceCleanupServices {
+    public final ConnectionResources resources;
+    public final ProviderResourceOperations operations;
+    public final ProviderResourceAdoption adoption;
+    public final ProviderResourceRegistrations registrations;
+    public final ProviderResourceCleanups cleanups;
+    private final ApplicationContext beans;
+    private final EntityManager entities;
+    private final Clock clock;
+
+    public ProviderResourceCleanupServices(
+            ApplicationContext beans,
+            EntityManager entities,
+            PublicApiUrls urls,
+            Function<ConnectionResources, ProviderResourceAdapter> adapter,
+            ProviderChangesQuery providerChanges,
+            Clock clock) {
+        this.beans = beans;
+        this.entities = entities;
+        this.clock = clock;
+        var connections = beans.getBean(ConnectionRepository.class);
+        var webhooks = beans.getBean(ConnectionWebhooks.class);
+        var rows = beans.getBean(ProviderResourceOperationRepository.class);
+        var references = beans.getBean(ProviderResourceOperationOwnerRepository.class);
+        resources = HeldResourcesFixture.resources(
+                connections, webhooks, beans.getBean(CredentialReader.class), HeldResourcesFixture.ofEachKind(urls));
+        var adapters = new StaticListableBeanFactory();
+        adapters.addBean("adapter", adapter.apply(resources));
+        operations = transactional(withEntities(new ProviderResourceOperations(
+                rows, references, adapters.getBeanProvider(ProviderResourceAdapter.class), event -> {}, clock)));
+        cleanups = transactional(
+                withEntities(new ProviderResourceCleanups(rows, references, operations, event -> {}, clock)));
+        adoption = transactional(new ProviderResourceAdoption(
+                connections, resources, operations, beans.getBean(WorkspaceSummaryQuery.class)));
+        registrations = transactional(withEntities(new ProviderResourceRegistrations(
+                connections,
+                webhooks,
+                resources,
+                adoption,
+                operations,
+                new ConnectionCleanupRequests(connections, resources, operations, cleanups),
+                providerChanges)));
+    }
+
+    public ProviderResourceCleanupDispatcher dispatcher(ProviderChangesQuery providerChanges, MeterRegistry metrics) {
+        return withEntities(new ProviderResourceCleanupDispatcher(
+                beans.getBean(ProviderResourceOperationRepository.class),
+                beans.getBean(ProviderResourceOperationOwnerRepository.class),
+                operations,
+                cleanups,
+                providerChanges,
+                beans.getBean(PlatformTransactionManager.class),
+                clock,
+                new ProviderResourceCleanupMetrics(
+                        beans.getBean(ProviderResourceOperationRepository.class),
+                        new StoredGauges(metrics, clock),
+                        metrics)));
+    }
+
+    public static RequestingConnection requesting(Connection connection) {
+        return ConnectionCleanupRequests.requesting(connection);
+    }
+
+    /** The application does not build these services, so the transactions that their methods declare open here. */
+    @SuppressWarnings("unchecked") // A class proxy of T is a T.
+    private <T> T transactional(T target) {
+        var transactions = new TransactionInterceptor();
+        transactions.setTransactionManager(beans.getBean(PlatformTransactionManager.class));
+        transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        var proxy = new ProxyFactory(target);
+        proxy.addAdvice(transactions);
+        return (T) proxy.getProxy();
+    }
+
+    private <T> T withEntities(T service) {
+        ReflectionTestUtils.setField(service, "entityManager", entities);
+        return service;
+    }
+}

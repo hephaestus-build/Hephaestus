@@ -463,7 +463,7 @@ const workspaceDetail: Wire<Workspace> = {
 const integrations: IntegrationCatalogEntry[] = [
 	{
 		nextAction: "SYNC",
-		appInstallation: true,
+		managedAtProvider: true,
 		credentialsStored: false,
 		connectionId: 1,
 		connectionState: "ACTIVE",
@@ -472,14 +472,14 @@ const integrations: IntegrationCatalogEntry[] = [
 	},
 	{
 		nextAction: "CONNECT",
-		appInstallation: false,
+		managedAtProvider: false,
 		credentialsStored: false,
 		displayName: "Slack",
 		kind: "SLACK",
 	},
 	{
 		nextAction: "CONNECT",
-		appInstallation: false,
+		managedAtProvider: false,
 		credentialsStored: false,
 		displayName: "Outline",
 		kind: "OUTLINE",

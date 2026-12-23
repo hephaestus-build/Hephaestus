@@ -47,7 +47,7 @@ const SLACK: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
 	displayName: "Slack",
 	nextAction: "CONNECT",
-	appInstallation: false,
+	managedAtProvider: false,
 	credentialsStored: false,
 };
 

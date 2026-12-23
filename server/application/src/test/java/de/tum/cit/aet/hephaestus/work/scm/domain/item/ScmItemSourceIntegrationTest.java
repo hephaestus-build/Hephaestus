@@ -1600,10 +1600,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .satisfies(
                         project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(holder.itemId())));
         stoppedProjects.removeStoppedProject(
-                workspaceId,
-                holder.itemId(),
-                stopped.getFirst().stopReceipt(),
-                Objects.requireNonNull(scenario.account().getId()));
+                workspaceId, holder.itemId(), stopped.getFirst().stopReceipt());
 
         assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
                 .hasValueSatisfying(

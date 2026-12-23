@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
@@ -63,7 +63,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
             "groups:read",
             "users:read");
 
-    private final OAuthStateService oauthStateService;
+    private final OAuthStates oauthStates;
     private final SlackOAuthClient oauthClient;
     private final ProviderChangesQuery providerChanges;
     private final String clientId;
@@ -71,12 +71,12 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
     private final String redirectUri;
 
     public SlackConnectionStrategy(
-            OAuthStateService oauthStateService,
+            OAuthStates oauthStates,
             SlackOAuthClient oauthClient,
             ProviderChangesQuery providerChanges,
             @Value("${hephaestus.integration.slack.client-id:}") String clientId,
             PublicApiUrls publicApiUrls) {
-        this.oauthStateService = oauthStateService;
+        this.oauthStates = oauthStates;
         this.oauthClient = oauthClient;
         this.providerChanges = providerChanges;
         this.clientId = clientId;
@@ -95,8 +95,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
             throw new InvalidInputException(
                     "Slack is not set up on this instance. Ask your instance operator to set it up.");
         }
-        SignedState state =
-                oauthStateService.issue(request.workspaceId(), IntegrationKind.SLACK, request.actorAccountId());
+        SignedState state = oauthStates.issue(request.workspaceId(), IntegrationKind.SLACK, request.actorAccountId());
         StringBuilder url = new StringBuilder(AUTHORIZE_URL)
                 .append('?')
                 .append("client_id=")

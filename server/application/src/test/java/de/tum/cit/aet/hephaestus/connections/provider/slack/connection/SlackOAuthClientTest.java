@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient.OAuthV2Access;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
@@ -214,7 +214,8 @@ class SlackOAuthClientTest extends BaseUnitTest {
     void shouldSayThatATokenEndedWhenSlackSaysSo(String error) {
         answer("{\"ok\":false,\"error\":\"" + error + "\"}");
 
-        assertThat(client.check("T1", new BearerToken("xoxb-old", null))).isEqualTo(SlackTokenAnswer.ENDED);
+        assertThat(client.check("T1", new BearerToken("xoxb-old", null)).answer())
+                .isEqualTo(SlackTokenAnswer.ENDED);
     }
 
     /** Slack gives the same answer for an app that is still installed, when it does not allow the address of the server. */
@@ -222,20 +223,36 @@ class SlackOAuthClientTest extends BaseUnitTest {
     void shouldNotSayThatATokenEndedWhenSlackOnlyRefusesIt() {
         answer("{\"ok\":false,\"error\":\"invalid_auth\"}");
 
-        assertThat(client.check("T1", new BearerToken("xoxb-refused", null))).isEqualTo(SlackTokenAnswer.REFUSED);
+        assertThat(client.check("T1", new BearerToken("xoxb-refused", null)).answer())
+                .isEqualTo(SlackTokenAnswer.REFUSED);
+    }
+
+    /** Neither error is about the token itself, and Slack says that it can add errors. No later try changes the answer. */
+    @ParameterizedTest
+    @ValueSource(strings = {"org_login_required", "ekm_access_denied", "an_error_that_slack_adds_later"})
+    void shouldSayThatSlackDoesNotAcceptATokenWhenItsAnswerIsUnknown(String error) {
+        answer("{\"ok\":false,\"error\":\"" + error + "\"}");
+
+        assertThat(client.check("T1", new BearerToken("xoxb-unknown", null)))
+                .isEqualTo(new SlackOAuthClient.TokenCheck(SlackTokenAnswer.REFUSED, error));
     }
 
     @Test
     void shouldAcceptATokenThatSlackAcceptsForTheTeam() {
         answer("{\"ok\":true,\"team_id\":\"T1\",\"user_id\":\"U1\"}");
 
-        assertThat(client.check("T1", new BearerToken("xoxb-new", null))).isEqualTo(SlackTokenAnswer.ACCEPTED);
+        assertThat(client.check("T1", new BearerToken("xoxb-new", null)).answer())
+                .isEqualTo(SlackTokenAnswer.ACCEPTED);
     }
 
     @ParameterizedTest
     @ValueSource(
             strings = {
                 "{\"ok\":false,\"error\":\"service_unavailable\"}",
+                "{\"ok\":false,\"error\":\"internal_error\"}",
+                "{\"ok\":false,\"error\":\"ratelimited\"}",
+                "{\"ok\":false,\"error\":\"rate_limited\"}",
+                "{\"ok\":false,\"error\":\"team_added_to_org\"}",
                 "{\"ok\":false}",
                 "{\"ok\":true}",
                 "{\"ok\":true,\"team_id\":\"T2\",\"user_id\":\"U1\"}"

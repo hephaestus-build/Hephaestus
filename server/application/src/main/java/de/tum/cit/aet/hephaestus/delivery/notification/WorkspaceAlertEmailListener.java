@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEmailRequested> {
     static final Duration EXPIRES_AFTER = Duration.ofHours(24);
 
-    private final ConnectionProblemRecorder recorder;
+    private final ConnectionProblemQuery problems;
     private final ConnectionQueries connections;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
@@ -73,7 +73,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     @Override
     public Prepared prepare(WorkspaceAlertEmailRequested event) {
         var change = event.change();
-        if (!clock.instant().isBefore(change.occurredAt().plus(EXPIRES_AFTER)) || !recorder.isCurrent(change)) {
+        if (!clock.instant().isBefore(change.occurredAt().plus(EXPIRES_AFTER)) || !problems.isCurrent(change)) {
             return Prepared.withhold(Outcome.EXPIRED);
         }
         var token = subscriptions.unsubscribeToken(
@@ -92,20 +92,21 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         if (!emails.configured()) {
             return Prepared.withhold(Outcome.NOT_CONFIGURED);
         }
-        var action = recorder.findAction(change).orElse(null);
+        var action = problems.findAction(change).orElse(null);
         if (action == null) {
             return Prepared.withhold(Outcome.EXPIRED);
         }
         var tool = Tool.of(change.kind());
+        boolean ended = hasEnded(change, tool);
         var rendered = renderer.render(
                 EmailKind.WORKSPACE_ALERT,
                 Map.of(
                         "alert",
-                        change.problem().name() + (change.recovered() ? ".RECOVERED" : ""),
+                        subject(change, tool, ended) + (change.recovered() ? ".RECOVERED" : ""),
                         "integration",
                         tool.name(),
                         "description",
-                        description(change, action, tool),
+                        description(change, action, tool, ended),
                         "path",
                         path(change, action, tool),
                         "providerUrl",
@@ -125,10 +126,21 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 unsubscribeLinks.url(token.get())));
     }
 
-    private String description(ConnectionProblemChangedEvent change, ConnectionProblemAction action, Tool tool) {
+    /**
+     * A tool that can end the connection says so when it does. Until then, its answer about the token can be unknown, so
+     * the subject claims no refusal.
+     */
+    private static String subject(ConnectionProblemChangedEvent change, Tool tool, boolean ended) {
+        boolean unconfirmed =
+                !ended && !tool.ended().isEmpty() && change.problem() == ConnectionProblemType.CREDENTIAL_REFUSED;
+        return unconfirmed ? "CREDENTIAL_UNCONFIRMED" : change.problem().name();
+    }
+
+    private String description(
+            ConnectionProblemChangedEvent change, ConnectionProblemAction action, Tool tool, boolean ended) {
         String text;
         if (change.recovered()) text = closed(change.problem(), tool);
-        else if (!hasEnded(change, tool)) text = problem(change.problem(), tool) + " " + repair(action, tool);
+        else if (!ended) text = problem(change.problem(), tool) + " " + repair(action, tool);
         else text = keepsData(change) ? tool.ended() + tool.afterReconnect() : tool.erased();
         return text.formatted(tool.name());
     }
@@ -252,7 +264,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                             "Slack",
                             "/slack",
                             "token",
-                            "Slack refuses the token that Hephaestus uses. Until Slack accepts a token again, Hephaestus does not use the Slack data of this workspace. The refusal alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or replace the token.",
+                            "Slack did not confirm the token that Hephaestus uses. Until Slack accepts a token again, Hephaestus does not use the Slack data of this workspace. This alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or replace the token.",
                             "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus no longer uses the messages, channels and conversations that it stored from Slack for this workspace. It deletes them, and the practice results and feedback that came from them, on the date that Administration → Integrations → Slack shows. To keep them, connect the same Slack workspace before that date. Hephaestus cannot use Slack until you connect it again.",
                             "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus deletes the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. To use Slack again, connect it, add each channel that you want, then select Activate monitoring in its menu.",
                             " If Hephaestus had already deleted the Slack data, add each channel that you want again, then select Activate monitoring in its menu.");

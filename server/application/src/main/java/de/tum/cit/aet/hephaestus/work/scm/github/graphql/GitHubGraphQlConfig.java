@@ -42,7 +42,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -54,7 +53,6 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
@@ -72,8 +70,6 @@ import tools.jackson.databind.json.JsonMapper;
 public class GitHubGraphQlConfig {
 
     private final ProviderGraphQlThrottle throttle;
-    private final Clock clock;
-    private final Counter limits;
 
     private static final Logger log = LoggerFactory.getLogger(GitHubGraphQlConfig.class);
 
@@ -99,8 +95,7 @@ public class GitHubGraphQlConfig {
     private final AtomicInteger rateLimitUsed = new AtomicInteger(0);
 
     public GitHubGraphQlConfig(MeterRegistry meterRegistry, Clock clock) {
-        this.clock = clock;
-        this.limits = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
+        var limits = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
                 .description("Total GitHub sync errors by category")
                 .tag("category", "rate_limited")
                 .register(meterRegistry);
@@ -193,7 +188,6 @@ public class GitHubGraphQlConfig {
                 .filter(credentialRefusalFilter)
                 .filter(throttle.capture(GitHubGraphQlClientProvider.EXCHANGE_ATTRIBUTE))
                 .filter(exchangeCapture())
-                .filter(restLimitCount())
                 .filter(rateLimitLoggingFilter())
                 .filter(MutationGuardInterceptor.readsOnly(retryFilter()))
                 .filter(MutationGuardInterceptor.readsOnly(transportErrorRetryFilter()))
@@ -228,27 +222,6 @@ public class GitHubGraphQlConfig {
                         .ifPresent(exchange -> exchange.record(
                                 response.statusCode().value(),
                                 ProviderReply.headersOf(response.headers().asHttpHeaders()))));
-    }
-
-    /**
-     * Counts each limit that a REST call meets. The throttle counts those of GraphQL. A secondary limit can show only in
-     * the body of a 403, so this reads the body and hands it on.
-     */
-    private ExchangeFilterFunction restLimitCount() {
-        return (request, next) -> next.exchange(request).flatMap(response -> {
-            int status = response.statusCode().value();
-            if (request.url().getPath().endsWith("/graphql") || (status != 403 && status != 429)) {
-                return Mono.just(response);
-            }
-            return response.createException().map(refusal -> {
-                if (ProviderReply.classify(ProviderReply.signalOf(refusal), clock.instant())
-                        instanceof ProviderReply.Throttled) {
-                    limits.increment();
-                }
-                var body = DefaultDataBufferFactory.sharedInstance.wrap(refusal.getResponseBodyAsByteArray());
-                return response.mutate().body(read -> Flux.just(body)).build();
-            });
-        });
     }
 
     /**

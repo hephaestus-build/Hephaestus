@@ -103,7 +103,7 @@ it("has Get started read the workspace setup and its provider again after GitLab
 					kind: "GITLAB",
 					displayName: "GitLab",
 					nextAction: "SYNC",
-					appInstallation: false,
+					managedAtProvider: false,
 					credentialsStored: true,
 					connectionId: 7,
 					connectionState: "ACTIVE",

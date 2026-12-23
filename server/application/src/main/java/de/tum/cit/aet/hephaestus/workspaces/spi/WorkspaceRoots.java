@@ -10,7 +10,11 @@ import org.jspecify.annotations.Nullable;
  * workspace row. Only the workspace module changes the row.
  */
 public interface WorkspaceRoots {
-    /** Locks the workspace for a new connection attempt. A suspension permits repair, a purge ends all attempts. */
+    /**
+     * Locks the workspace for a new connection attempt. A suspension permits repair, a purge ends all attempts.
+     *
+     * @throws de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException if the workspace is purged
+     */
     Workspace beginConnection(long workspaceId);
 
     /**

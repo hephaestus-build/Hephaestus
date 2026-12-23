@@ -155,8 +155,8 @@ public class WorkspaceActivationService {
     /**
      * Activate a single workspace: start its inbox consumer scope from the persisted routing, then run the
      * startup sync. Webhook events are processed while the sync runs, and a sync that discovers
-     * repositories reconciles the scope's filter. The startup sync always runs; the startup full-sync
-     * setting decides only whether it includes the full data sync.
+     * repositories reconciles the scope's filter. A workspace without a source starts no sync. For any other, the
+     * startup full-sync setting decides only whether the sync includes the full data sync.
      */
     public void activateWorkspace(Workspace workspace) {
         if (workspace.getStatus() != Workspace.WorkspaceStatus.ACTIVE) {
@@ -182,7 +182,11 @@ public class WorkspaceActivationService {
         WorkspaceContextHolder.setContext(workspaceContext);
         try {
             IntegrationKind kind =
-                    sourceConnection.activeKind(workspace.getId()).orElse(IntegrationKind.GITHUB);
+                    sourceConnection.activeKind(workspace.getId()).orElse(null);
+            if (kind == null) {
+                log.info("Skipped startup sync: reason=noActiveSource, workspaceId={}", workspace.getId());
+                return;
+            }
             WorkspaceDataSyncTrigger trigger = dataSyncTriggers.get(kind);
             if (trigger == null) {
                 log.debug(

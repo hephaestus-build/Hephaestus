@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -71,9 +70,6 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubInstallationBinding binding;
-
-    @Autowired
-    private InstallationListener installationListener;
 
     @Autowired
     private WorkspaceService workspaceService;
@@ -222,7 +218,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         disconnect(connection);
         var before = workspace(connection);
 
-        lifecycle.suspendForInstallation(installation.id());
+        binding.reportSuspension(installation.id(), true);
         lifecycle.updateRepositorySelection(installation.id(), RepositorySelection.SELECTED);
         lifecycle.handleAccountRename(
                 installation.id(), installation.login(), "renamed-" + installation.accountId(), Instant.now());
@@ -237,7 +233,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     void shouldKeepThePauseWhenGitHubSuspendsTheInstallationDuringTheServerStart() {
         var installation = installation();
         var connection = connectedByAPerson(installation);
-        lifecycle.suspendForInstallation(installation.id());
+        binding.reportSuspension(installation.id(), true);
         var appTokens = mock(GitHubAppTokenService.class);
         when(appTokens.isInstallationMarkedSuspended(installation.id())).thenReturn(true);
 
@@ -247,32 +243,81 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReleaseGitHubsPauseButStayEndedWhenGitHubUnsuspendsAnInstallationThatAnAdminEnded() {
+    void shouldStayEndedAndActiveWhenGitHubUnsuspendsAnInstallationThatAnAdminDisconnected() {
         var installation = installation();
         var connection = connectedByAPerson(installation);
-        lifecycle.suspendForInstallation(installation.id());
+        binding.reportSuspension(installation.id(), true);
         disconnect(connection);
 
-        assertThat(lifecycle.resumeForInstallation(installation.id()))
-                .as("nothing to synchronize")
-                .isEmpty();
+        binding.reportSuspension(installation.id(), false);
 
         assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
         assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
     }
 
+    /** The disconnect also deletes the installation at GitHub, so GitHub never reports the end of the suspension. */
     @Test
-    void shouldReleaseGitHubsPauseWhenTheServerRestartsAfterTheDisconnect() {
+    void shouldEndGitHubsPauseWhenAnAdminDisconnectsTheSuspendedInstallation() {
         var installation = installation();
         var connection = connectedByAPerson(installation);
-        lifecycle.suspendForInstallation(installation.id());
-        disconnect(connection);
-        releaseRemoval(connection);
+        binding.reportSuspension(installation.id(), true);
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
 
-        restart(installation);
+        disconnect(connection);
 
         assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
+    }
+
+    @Test
+    void shouldKeepAnAdminsPauseWhenTheSuspendedInstallationIsDisconnected() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        binding.reportSuspension(installation.id(), true);
+        var paused = workspace(connection);
+        paused.suspend();
+        workspaces.saveAndFlush(paused);
+
+        disconnect(connection);
+
+        assertThat(workspace(connection))
+                .extracting(Workspace::getStatus, Workspace::getSuspendedByProviderAt)
+                .containsExactly(Workspace.WorkspaceStatus.SUSPENDED, null);
+    }
+
+    /**
+     * An upgrade from a release that recorded no cause stores each pause as an admin's. GitHub's next report adds its own
+     * pause, and only that one ends with the suspension.
+     */
+    @Test
+    void shouldKeepAPauseWithoutARecordedCauseWhenGitHubEndsItsSuspension() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        binding.reportSuspension(installation.id(), true);
+        var upgraded = workspace(connection);
+        upgraded.suspend();
+        upgraded.resumeByProvider();
+        workspaces.saveAndFlush(upgraded);
+
+        binding.reportSuspension(installation.id(), true);
+        assertThat(workspace(connection).getSuspendedByProviderAt()).isNotNull();
+
+        binding.reportSuspension(installation.id(), false);
+        assertThat(workspace(connection))
+                .extracting(Workspace::getStatus, Workspace::getSuspendedByProviderAt)
+                .containsExactly(Workspace.WorkspaceStatus.SUSPENDED, null);
+        assertThat(workspace(connection).getSuspendedByAdminAt()).isNotNull();
+    }
+
+    @Test
+    void shouldEndGitHubsPauseAlsoWhenTheConnectionStoresNoSuspension() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        binding.reportSuspension(installation.id(), true);
+        jdbc.update("UPDATE connection SET problems = '{}' WHERE id = ?", connection.getId());
+
+        binding.reportSuspension(installation.id(), false);
+
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
     @Test
@@ -282,27 +327,24 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         disconnect(disconnected);
         var current = installation();
         connect(workspace(disconnected), current);
-        lifecycle.suspendForInstallation(current.id());
+        binding.reportSuspension(current.id(), true);
 
-        lifecycle.resumeForInstallation(earlier.id());
+        binding.reportSuspension(earlier.id(), false);
         assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
 
-        lifecycle.resumeForInstallation(current.id());
+        binding.reportSuspension(current.id(), false);
         assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
     @Test
-    void shouldReleaseButNotRepeatGitHubsPauseWhileGitLabIsActive() {
+    void shouldNotPauseTheWorkspaceForTheDisconnectedInstallationWhileGitLabIsActive() {
         var installation = installation();
         var ended = connectedByAPerson(installation);
-        lifecycle.suspendForInstallation(installation.id());
+        binding.reportSuspension(installation.id(), true);
         disconnect(ended);
         connectGitLab(workspace(ended));
 
-        lifecycle.resumeForInstallation(installation.id());
-        assertThat(workspace(ended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-
-        lifecycle.suspendForInstallation(installation.id());
+        binding.reportSuspension(installation.id(), true);
         assertThat(workspace(ended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
@@ -434,8 +476,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                                         ? installations
                                         : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                         .build()));
-        new GitHubInstallationReconciler(appTokens, binding, installationListener, workspaceService, github)
-                .reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, workspaceService, github).reconcile();
     }
 
     private Connection connectedByAPerson(Installation installation) {

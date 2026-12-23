@@ -290,6 +290,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             // GitLab can limit one of these addresses alone. After the first draft the package could not wait for it.
             if (pending.size() < expected.size()) staging.request("").checkLimit(HttpMethod.POST);
             staging.request("/bulk_publish").checkLimit(HttpMethod.POST);
+            // The reads above can have spent the budget that the drafts need.
+            if (gitLabProvider.isRateLimitCritical(workspace))
+                return notSent(target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
             // A refused fence started nothing: the copies stay as they were.
             if (!fence.beforeCreate(publication.copyIds(), List.of()))
                 return notSent(target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);

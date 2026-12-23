@@ -1,0 +1,80 @@
+package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
+
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
+import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.springframework.core.task.AsyncTaskExecutor;
+
+class GitHubProvisioningAdapterTest extends BaseUnitTest {
+
+    private static final long INSTALLATION_ID = 5001L;
+
+    @Mock
+    private GitHubInstallationLifecycle installationLifecycle;
+
+    @Mock
+    private WorkspaceRepositoryMonitorService repositoryMonitorService;
+
+    @Mock
+    private WorkspaceScopeFilter workspaceScopeFilter;
+
+    @Mock
+    private GitHubDataSyncTrigger dataSyncTrigger;
+
+    @Mock
+    private AsyncTaskExecutor monitoringExecutor;
+
+    @Mock
+    private GitHubInstallationProvisioning installationProvisioning;
+
+    private GitHubProvisioningAdapter adapter;
+
+    @BeforeEach
+    void setUp() {
+        adapter = new GitHubProvisioningAdapter(
+                installationLifecycle,
+                installationProvisioning,
+                repositoryMonitorService,
+                workspaceScopeFilter,
+                dataSyncTrigger,
+                monitoringExecutor);
+    }
+
+    @Test
+    void shouldRunTheRequestedSyncOnceWithoutResumingTheWorkspace() {
+        adapter.onInstallationSyncRequested(11L);
+
+        var sync = ArgumentCaptor.forClass(Runnable.class);
+        verify(monitoringExecutor).execute(sync.capture());
+        verifyNoInteractions(installationLifecycle, dataSyncTrigger);
+        sync.getValue().run();
+        verify(dataSyncTrigger).syncAllRepositories(11L);
+    }
+
+    @Test
+    void shouldStoreTheReportedOrganizationWhenNoWorkspaceUsesTheInstallation() {
+        var installation =
+                new InstallationData(INSTALLATION_ID, 99L, "acme", AccountType.ORGANIZATION, null, List.of());
+        when(installationLifecycle.updateRepositorySelection(INSTALLATION_ID, RepositorySelection.ALL))
+                .thenReturn(Optional.empty());
+
+        adapter.onInstallationReported(installation, "all");
+
+        verify(installationProvisioning).recordOrganization(installation);
+    }
+}

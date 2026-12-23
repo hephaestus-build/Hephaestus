@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,8 @@ class ProviderEventNotificationsTest extends BaseUnitTest {
                 mock(ObjectMapper.class),
                 notifications,
                 mock(PersonDataCopyFence.class),
-                new ProviderEventSubjects(List.of()));
+                new ProviderEventSubjects(List.of()),
+                mock(WorkspaceLocks.class));
         var claimer = mock(Runnable.class);
         notifications.subscribe(claimer);
         when(events.complete(41L, 2)).thenReturn(1);

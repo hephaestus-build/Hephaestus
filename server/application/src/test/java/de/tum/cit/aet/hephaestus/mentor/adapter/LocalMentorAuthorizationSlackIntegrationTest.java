@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -121,7 +121,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     private ConnectionErasures erasures;
 
     @Autowired
-    private OAuthCallbackService callbacks;
+    private ConnectionCompletion callbacks;
 
     @Autowired
     private SlackConnectionStrategy strategy;

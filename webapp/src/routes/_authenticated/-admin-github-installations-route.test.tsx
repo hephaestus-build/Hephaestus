@@ -64,7 +64,7 @@ function serveInstallations(
 			HttpResponse.json({ etag: "1", silentModeEngaged: false } satisfies InstanceSettings),
 		),
 		http.get("*/workspaces/providers", () =>
-			HttpResponse.json({ creationPolicy } satisfies WorkspaceProviders),
+			HttpResponse.json({ available: [], creationPolicy } satisfies WorkspaceProviders),
 		),
 		http.get("*/admin/github-installations", () => HttpResponse.json(served.rows)),
 		http.post("*/admin/github-installations/:id/:decision", ({ params }) => {

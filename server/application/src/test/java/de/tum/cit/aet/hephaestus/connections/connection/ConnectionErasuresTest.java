@@ -240,7 +240,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
                 fence,
                 journal,
                 connections,
-                audits,
+                new ConnectionChangeLogWriter(connections, audits),
                 workspaces,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }

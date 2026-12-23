@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
@@ -606,7 +607,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 properties,
                 new GitHubExceptionClassifier(new SimpleMeterRegistry()),
                 mock(GitHubGraphQlSyncCoordinator.class),
-                webClient,
+                mock(GitHubCalls.class),
                 SourceWritesFixture.over(transactions),
                 List.of(scopeFilter),
                 List.of(syncTargets));

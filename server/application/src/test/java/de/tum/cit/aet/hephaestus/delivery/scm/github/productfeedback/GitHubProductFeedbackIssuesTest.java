@@ -6,18 +6,24 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -28,15 +34,19 @@ import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import mockwebserver3.SocketEffect;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.JsonNode;
@@ -51,9 +61,6 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
             """;
 
     @Mock
-    private GitHubInstallationTokens tokens;
-
-    @Mock
     private InstallationSuspensionTracker suspensions;
 
     @Mock
@@ -61,6 +68,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     private MockWebServer github;
     private GitHubAppInstallations installations;
+    private GitHubCalls calls;
     private GitHubProductFeedbackIssues adapter;
 
     @BeforeEach
@@ -69,8 +77,21 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         github.start();
         installations = new GitHubAppInstallations(
                 app, WebClient.builder(), github.url("/").toString());
+        // The client knows only GitHub's own address, so the test sends its requests to the stand-in.
+        calls = GitHubCallsFixture.over(
+                WebClient.builder()
+                        .filter((request, next) -> next.exchange(ClientRequest.from(request)
+                                .url(URI.create(request.url()
+                                        .toString()
+                                        .replace(
+                                                GitHubRestApi.BASE_URL + "/",
+                                                github.url("/").toString())))
+                                .build())),
+                "no workspace asks here",
+                app);
         adapter = new GitHubProductFeedbackIssues(
-                tokens,
+                calls,
+                app,
                 suspensions,
                 installations,
                 EgressGuards.open(),
@@ -97,7 +118,8 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     @MethodSource("refusingGuards")
     void shouldHoldEveryWriteBeforeItReachesGitHubWhenTheGuardRefuses(OutboundEgressGuard guard) {
         var held = new GitHubProductFeedbackIssues(
-                tokens,
+                calls,
+                app,
                 suspensions,
                 installations,
                 guard,
@@ -135,21 +157,23 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReturnUnknownWithRetryTimeWhenRateLimited() {
+    void shouldBeLimitedUntilTheTimeThatGitHubNames() {
         installationToken();
+        Instant reset = Instant.now().plusSeconds(600).truncatedTo(ChronoUnit.SECONDS);
         github.enqueue(new MockResponse.Builder()
                 .code(403)
                 .addHeader("x-ratelimit-remaining", "0")
-                .addHeader("x-ratelimit-reset", "1793404800")
+                .addHeader("x-ratelimit-reset", Long.toString(reset.getEpochSecond()))
                 .body("{}")
                 .build());
         assertThatThrownBy(() -> adapter.comment(REPOSITORY, 12, "body"))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
-                .hasMessageContaining("Retry at 2026-10-31T00:00:00Z");
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageContaining("Retry at " + reset)
+                .satisfies(limited -> assertThat(limitOf(limited)).isEqualTo(reset));
     }
 
     @Test
-    void shouldReturnUnknownWhenRetryAfterNamesSecondaryRateLimit() {
+    void shouldBeLimitedWhenRetryAfterNamesASecondaryLimit() {
         installationToken();
         github.enqueue(new MockResponse.Builder()
                 .code(429)
@@ -157,8 +181,19 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
                 .body("{}")
                 .build());
         assertThatThrownBy(() -> adapter.edit(REPOSITORY, 12, "title", "body"))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
                 .hasMessageContaining("Retry at");
+    }
+
+    @Test
+    void shouldLeaveAWriteOpenWhenGitHubEndedTheTokenEarly() {
+        installationToken();
+        respond(401, "{}");
+
+        assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class);
+
+        assertThat(github.getRequestCount()).isEqualTo(1);
     }
 
     @Test
@@ -182,7 +217,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         RecordedRequest first = request();
         assertThat(first.getTarget())
                 .isEqualTo(
-                        "/repositories/42/issues?creator=hephaestus[bot]&state=all&since=2026-10-30T00:00:00Z&per_page=100");
+                        "/repositories/42/issues?creator=hephaestus%5Bbot%5D&state=all&since=2026-10-30T00%3A00%3A00Z&per_page=100");
         assertThat(first.getHeaders().get("Authorization")).isEqualTo("Bearer installation-token");
         assertRequest("GET", "/repositories/42/issues?page=2", "installation-token");
         respond(200, "[]");
@@ -196,7 +231,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         installationToken();
         respond(200, "{\"slug\":\"hephaestus\"}");
         page("[" + ISSUE + "]", "/repositories/42/issues?page=2");
-        respond(502, "{}");
+        for (int attempt = 0; attempt < 3; attempt++) respond(502, "{}");
         assertThatThrownBy(() -> adapter.findByMarker(REPOSITORY, "<!-- marker -->", SINCE))
                 .isInstanceOf(ProductFeedbackIssues.Unknown.class);
     }
@@ -305,6 +340,122 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         assertRequest("PATCH", "/repositories/42/issues/12", "installation-token");
     }
 
+    /**
+     * GitHub's reference lists 301 for "Update an issue". For "Get an issue" it says that a transferred issue gives it, and
+     * its best practices say to repeat the request at the address in {@code location}.
+     */
+    @Test
+    void shouldChangeATransferredIssueAtItsNewPlace() throws Exception {
+        installationToken();
+        moved("/repositories/99/issues/3");
+        respond(200, "{}");
+        moved("/repos/owner/moved.repo/issues/3");
+        respond(200, "{}");
+
+        adapter.edit(REPOSITORY, 12, "title", "replacement");
+        adapter.close(REPOSITORY, 12, "not_planned");
+
+        assertRequest("PATCH", "/repositories/42/issues/12", "installation-token");
+        RecordedRequest edit = request();
+        assertThat(edit.getMethod()).isEqualTo("PATCH");
+        assertThat(edit.getTarget()).isEqualTo("/repositories/99/issues/3");
+        assertThat(payload(edit).path("body").asString()).isEqualTo("replacement");
+        assertRequest("PATCH", "/repositories/42/issues/12", "installation-token");
+        RecordedRequest close = request();
+        assertThat(close.getMethod()).isEqualTo("PATCH");
+        assertThat(close.getTarget()).isEqualTo("/repos/owner/moved.repo/issues/3");
+        assertThat(payload(close).path("state").asString()).isEqualTo("closed");
+    }
+
+    @Test
+    void shouldRefuseWhenTheAppCannotReachTheNewPlaceOfAnIssue() {
+        installationToken();
+        moved("/repositories/99/issues/3");
+        respond(404, "{}");
+
+        assertThatThrownBy(() -> adapter.edit(REPOSITORY, 12, "title", "replacement"))
+                .isInstanceOf(ProductFeedbackIssues.Refused.class);
+    }
+
+    @Test
+    void shouldRefuseWhenTheNewPlaceRedirectsToo() {
+        installationToken();
+        moved("/repositories/99/issues/3");
+        moved("/repositories/100/issues/1");
+
+        assertThatThrownBy(() -> adapter.edit(REPOSITORY, 12, "title", "replacement"))
+                .isInstanceOf(ProductFeedbackIssues.Refused.class);
+        assertThat(github.getRequestCount()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(
+            strings = {
+                "https://example.invalid/repositories/99/issues/3",
+                "https://api.github.com.example.invalid/repositories/99/issues/3",
+                "https://api.github.com@example.invalid/repositories/99/issues/3",
+                "http://api.github.com/repositories/99/issues/3",
+                "/repositories/99/issues/3",
+                "https://api.github.com/repositories/99",
+                "https://api.github.com/repositories/99/issues/3/comments",
+            })
+    void shouldRefuseAndSendNoTokenWhenTheNewPlaceIsNoIssueOfGitHub(@Nullable String location) {
+        installationToken();
+        moved(301, location);
+
+        assertThatThrownBy(() -> adapter.edit(REPOSITORY, 12, "title", "replacement"))
+                .isInstanceOf(ProductFeedbackIssues.Refused.class);
+        assertThat(github.getRequestCount()).isEqualTo(1);
+    }
+
+    /** What the App says about a report does not follow the issue to a repository that nobody chose for it. */
+    @Test
+    void shouldReturnUnknownWhenACommentOrANewIssueIsRedirected() {
+        installationToken();
+        moved("/repositories/99/issues/3/comments");
+        moved("/repositories/99/issues");
+
+        assertThatThrownBy(() -> adapter.comment(REPOSITORY, 12, "body"))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
+                .hasMessageContaining("301");
+        assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
+                .hasMessageContaining("301");
+        assertThat(github.getRequestCount()).isEqualTo(2);
+    }
+
+    /** A temporary redirect does not say that the issue moved. */
+    @Test
+    void shouldNotFollowATemporaryRedirectOfAnIssue() {
+        installationToken();
+        moved(307, GitHubRestApi.BASE_URL + "/repositories/99/issues/3");
+
+        assertThatThrownBy(() -> adapter.close(REPOSITORY, 12, "completed"))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class);
+        assertThat(github.getRequestCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldAskSilentModeAgainBeforeTheWriteAtTheNewPlace() {
+        installationToken();
+        moved("/repositories/99/issues/3");
+        var silent = new ArrayDeque<>(List.of(false, false, true));
+        var held = new GitHubProductFeedbackIssues(
+                calls,
+                app,
+                suspensions,
+                installations,
+                EgressGuards.of(silent::remove, () -> false),
+                RestClient.builder(),
+                github.url("/").toString());
+
+        assertThatThrownBy(() -> held.close(REPOSITORY, 7, "completed")).isInstanceOf(ProductFeedbackIssues.Held.class);
+
+        assertThat(silent).isEmpty();
+        assertThat(github.getRequestCount()).isEqualTo(1);
+    }
+
     @Test
     void shouldRejectForeignPaginationWithoutSendingToken() {
         appJwt();
@@ -368,7 +519,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     void shouldReadStatesAcrossInstallationsAndEveryCommentPage() throws Exception {
         appJwt();
         installationToken();
-        when(tokens.installationToken(8)).thenReturn("other-installation");
+        when(app.installationToken(8)).thenReturn("other-installation");
         respond(200, "{\"slug\":\"hephaestus\"}");
         respond(200, "[{\"id\":7},{\"id\":8}]");
         respond(200, """
@@ -426,40 +577,103 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReturnUnknownWhenGraphQlHasTransientError() {
+    void shouldKeepTheEncodedCursorOfTheNextPage() throws Exception {
         installationToken();
-        respond(200, "{\"errors\":[{\"type\":\"RATE_LIMITED\",\"message\":\"private text\"}]}");
-        assertThatThrownBy(() -> adapter.transfer(new ProductFeedbackIssues.Issue(1, "I_issue", "url"), REPOSITORY))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
-                .hasMessageNotContaining("private text");
+        page("[]", "/repositories/42/issues?after=Y3Vyc29y%3D%3D");
+        respond(200, "[]");
+
+        assertThat(adapter.openIssues(REPOSITORY, 2)).isEmpty();
+
+        request();
+        assertRequest("GET", "/repositories/42/issues?after=Y3Vyc29y%3D%3D", "installation-token");
     }
 
     @Test
-    void shouldReturnUnknownWhenTokenMintingWasRateLimited() {
+    void shouldSendNothingForTheInstallationWhileItsLimitRuns() {
+        installationToken();
+        github.enqueue(new MockResponse.Builder()
+                .code(403)
+                .addHeader("Retry-After", "120")
+                .body("{}")
+                .build());
+        assertThatThrownBy(() -> adapter.openIssues(REPOSITORY, 2))
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageContaining("Retry at");
+
+        assertThatThrownBy(() -> adapter.comment(REPOSITORY, 12, "body"))
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageContaining("Retry at");
+
+        assertThat(github.getRequestCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldAskSilentModeAgainJustBeforeTheWriteLeaves() {
+        installationToken();
+        var answers = new ArrayDeque<>(List.of(false, true));
+        var held = new GitHubProductFeedbackIssues(
+                calls,
+                app,
+                suspensions,
+                installations,
+                EgressGuards.of(answers::remove, () -> false),
+                RestClient.builder(),
+                github.url("/").toString());
+
+        assertThatThrownBy(() -> held.comment(REPOSITORY, 7, "body")).isInstanceOf(ProductFeedbackIssues.Held.class);
+
+        assertThat(answers).isEmpty();
+        assertThat(github.getRequestCount()).isZero();
+    }
+
+    @Test
+    void shouldTellAGoneInstallationFromAMissingRepository() {
+        when(app.installationToken(7)).thenThrow(new InstallationNotFoundException(7));
+
+        assertThat(adapter.isPrivate(REPOSITORY)).isEmpty();
+        assertThatThrownBy(() -> adapter.permission(REPOSITORY, "reader"))
+                .isInstanceOf(ProductFeedbackIssues.Refused.class)
+                .hasMessageContaining("installation is unavailable");
+    }
+
+    @Test
+    void shouldBeLimitedWhenGraphQlNamesALimit() {
+        installationToken();
+        respond(200, "{\"errors\":[{\"type\":\"RATE_LIMITED\",\"message\":\"private text\"}]}");
+        assertThatThrownBy(() -> adapter.transfer(new ProductFeedbackIssues.Issue(1, "I_issue", "url"), REPOSITORY))
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageNotContaining("private text")
+                .satisfies(limited -> assertThat(limitOf(limited)).isAfter(Instant.now()));
+    }
+
+    @Test
+    void shouldBeLimitedWhenGitHubLimitsTheMint() {
         var headers = new HttpHeaders();
         headers.set(HttpHeaders.RETRY_AFTER, "60");
         var rateLimit =
                 WebClientResponseException.create(403, "Forbidden", headers, new byte[0], StandardCharsets.UTF_8);
-        when(tokens.installationToken(7)).thenThrow(new InstallationSuspendedException(7, rateLimit));
+        when(app.installationToken(7)).thenThrow(new InstallationSuspendedException(7, rateLimit));
 
         assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
-                .hasMessageContaining("Retry at");
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageContaining("Retry at")
+                .satisfies(limited -> assertThat(limitOf(limited)).isAfter(Instant.now()));
         assertThat(github.getRequestCount()).isZero();
     }
 
     /** GitHub names a secondary limit only in the body, so the headers of the refusal behind it look like a real one. */
     @Test
-    void shouldReturnUnknownWithTheRetryTimeWhenGitHubLimitsTheAppWithoutAHeader() {
+    void shouldBeLimitedUntilTheKnownTimeWhenGitHubLimitsTheAppWithoutAHeader() {
         Instant until = Instant.parse("2026-10-31T00:00:00Z");
         var limit = new ProviderReply.ThrottleException(until);
         limit.initCause(WebClientResponseException.create(
                 403, "Forbidden", new HttpHeaders(), new byte[0], StandardCharsets.UTF_8));
-        when(tokens.installationToken(7)).thenThrow(limit);
+        when(app.installationToken(7)).thenThrow(limit);
 
         assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
-                .hasMessageContaining("Retry at " + until);
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageContaining("Retry at " + until)
+                .satisfies(limited -> assertThat(limitOf(limited)).isEqualTo(until));
         assertThat(github.getRequestCount()).isZero();
     }
 
@@ -478,8 +692,14 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         assertThat(github.getRequestCount()).isEqualTo(1);
     }
 
+    /** The time that the action executor reads. */
+    private static @Nullable Instant limitOf(Throwable limited) {
+        var limit = ProviderReply.causeOf(limited, ProviderReply.ThrottleException.class);
+        return limit == null ? null : limit.until();
+    }
+
     private void installationToken() {
-        when(tokens.installationToken(7)).thenReturn("installation-token");
+        when(app.installationToken(7)).thenReturn("installation-token");
     }
 
     private void appJwt() {
@@ -494,11 +714,27 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
                 .build());
     }
 
+    private void moved(String path) {
+        moved(301, GitHubRestApi.BASE_URL + path);
+    }
+
+    private void moved(int status, @Nullable String location) {
+        var answer = new MockResponse.Builder()
+                .code(status)
+                .addHeader("Content-Type", "application/json")
+                .body("{}");
+        if (location != null) answer.addHeader("Location", location);
+        github.enqueue(answer.build());
+    }
+
     private void page(String body, String next) {
         github.enqueue(new MockResponse.Builder()
                 .code(200)
                 .addHeader("Content-Type", "application/json")
-                .addHeader("Link", "<" + github.url(next) + ">; rel=\"next\", <" + github.url(next) + ">; rel=\"last\"")
+                .addHeader(
+                        "Link",
+                        "<" + GitHubRestApi.BASE_URL + next + ">; rel=\"next\", <" + GitHubRestApi.BASE_URL + next
+                                + ">; rel=\"last\"")
                 .body(body)
                 .build());
     }

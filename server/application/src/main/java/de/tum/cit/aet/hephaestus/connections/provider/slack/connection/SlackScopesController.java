@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswers;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -42,13 +42,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
         content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class SlackScopesController {
 
-    private final SlackCredentialProvider credentials;
+    private final SlackGrants grants;
     private final SlackTokenAnswers answers;
     private final SlackOAuthClient slack;
 
-    public SlackScopesController(
-            SlackCredentialProvider credentials, SlackTokenAnswers answers, SlackOAuthClient slack) {
-        this.credentials = credentials;
+    public SlackScopesController(SlackGrants grants, SlackTokenAnswers answers, SlackOAuthClient slack) {
+        this.grants = grants;
         this.answers = answers;
         this.slack = slack;
     }
@@ -71,8 +70,8 @@ public class SlackScopesController {
             description = "Slack did not say which scopes the token holds",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<SlackScopesDTO> getSlackScopes(WorkspaceContext workspace) {
-        String token = credentials
-                .resolveActive(workspace.id())
+        String token = grants.find(workspace.id())
+                .flatMap(grants::token)
                 .map(BearerToken::token)
                 .orElseThrow(() -> new SlackOAuthException("no_active_slack_connection"));
         Set<String> granted;

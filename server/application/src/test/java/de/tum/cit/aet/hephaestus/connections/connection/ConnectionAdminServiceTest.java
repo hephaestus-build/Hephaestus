@@ -18,8 +18,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionControllerTest.FakeStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
@@ -89,7 +87,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     private IntegrationCatalog tools;
 
     @Mock
-    private ProviderResourceOperations operations;
+    private ProviderResourceAdoption adoption;
 
     @Mock
     private ProviderResourceRegistrations registrations;
@@ -121,7 +119,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 admins,
                 tools,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialConverter),
-                operations,
+                adoption,
                 registrations,
                 namespaces,
                 connectable,
@@ -412,11 +410,13 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.GITHUB, true)));
 
         offer(IntegrationKind.GITHUB);
-        assertThat(service.catalog(1L))
-                .singleElement()
-                .extracting(IntegrationCatalogEntryDTO::disconnectEffects)
-                .isEqualTo(
-                        new DisconnectEffectsDTO(List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+        assertThat(service.catalog(1L)).singleElement().satisfies(entry -> {
+            assertThat(entry.managedAtProvider()).isTrue();
+            assertThat(entry.credentialsStored()).isFalse();
+            assertThat(entry.disconnectEffects())
+                    .isEqualTo(new DisconnectEffectsDTO(
+                            List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+        });
     }
 
     /** A tool that is turned off has no sync runner and no strategy, so the server refuses the sync and the disconnect. */
@@ -724,7 +724,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.FIGMA, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(connectionRepository, operations, registrations, connectionLifecycle);
+        verifyNoInteractions(connectionRepository, adoption, registrations, connectionLifecycle);
     }
 
     @Test
@@ -736,7 +736,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(connectionRepository, operations, registrations, connectionLifecycle);
+        verifyNoInteractions(connectionRepository, adoption, registrations, connectionLifecycle);
     }
 
     @Test
@@ -765,13 +765,13 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);
 
-        var order = inOrder(namespaces, workspaces, admins, operations, connectionRepository, entityManager);
+        var order = inOrder(namespaces, workspaces, admins, adoption, connectionRepository, entityManager);
         // The copy fence comes before the workspace row (ProviderSyncLocks).
         order.verify(namespaces).holdBeforeConnection();
         order.verify(workspaces).findStateForUpdate(17L);
         // The role is asked under the workspace row, which each role change locks first.
         order.verify(admins).require(17L, 42L);
-        order.verify(operations).requireAdoptableChange(previous, config, token);
+        order.verify(adoption).requireAdoptableChange(previous, config, token);
         order.verify(connectionRepository).acquireLifecycleLock(99L, 17L);
         order.verify(entityManager).refresh(previous);
         assertThat(previous.getCredentialsGeneration()).isEqualTo(generation);

@@ -170,6 +170,36 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * #5834: a disabled identity is no restriction, so the document keeps its author, and the write neither fails nor
+     * enables the identity again. The next document of the pass is written too.
+     */
+    @Test
+    void shouldWriteTheDocumentOfADisabledAuthorAndTheNextOne() {
+        String disabled = other();
+        export(disabled, "Ada", null, null, List.of());
+        assertThat(jdbc.update(
+                        "UPDATE identity SET disabled_at = now() WHERE provider_id = ? AND provider_user_key = ?",
+                        providerId,
+                        disabled))
+                .isOne();
+
+        OutlineDocument row = export(disabled, "Ada", disabled, "Ada", List.of(disabled));
+        String next = other();
+        OutlineDocument following = export(next, "Grace", null, null, List.of());
+
+        assertTeamWords(row);
+        assertThat(row.getCreatedBySubject()).isEqualTo(disabled);
+        assertTeamWords(following);
+        assertThat(following.getCreatedBySubject()).isEqualTo(next);
+        assertThat(jdbc.queryForObject(
+                        "SELECT disabled_at IS NOT NULL FROM identity WHERE provider_id = ? AND provider_user_key = ?",
+                        Boolean.class,
+                        providerId,
+                        disabled))
+                .isTrue();
+    }
+
+    /**
      * A6: an export while the person's erasure holds the write fence waits for it, then writes no field of the person.
      * Without the fence, it would write the person before the restriction exists.
      */

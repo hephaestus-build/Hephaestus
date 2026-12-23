@@ -78,8 +78,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             Map<ConnectionProblemType, ReportedProblem> reported,
             @Nullable Instant eraseAfter,
             long lifecycleGeneration) {
-        /** Whether the connection runs on an installation of the provider's app, and not on a stored credential. */
-        public boolean appInstallation() {
+        /** Whether the provider manages the access, as for an installation of its app, and no credential is stored. */
+        public boolean managedAtProvider() {
             return config.credentialUse() == CredentialUse.IDENTITY;
         }
 
@@ -303,14 +303,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$WorkspaceConfigRow(
-               c.workspaceId, c.kind, c.config)
+               c.id, c.workspaceId, c.kind, c.config)
         FROM Connection c
         WHERE c.workspaceId IN :workspaceIds
           AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
         """)
     List<WorkspaceConfigRow> findActiveWorkspaceConfigs(@Param("workspaceIds") Collection<Long> workspaceIds);
 
-    record WorkspaceConfigRow(Long workspaceId, IntegrationKind kind, ConnectionConfig config) {}
+    record WorkspaceConfigRow(Long connectionId, Long workspaceId, IntegrationKind kind, ConnectionConfig config) {}
 
     /** Connections in {@code state} whose removal at a provider is still pending, across workspaces. */
     @WorkspaceAgnostic("Uncaptured removals prohibit adoption until their durable identity is captured")

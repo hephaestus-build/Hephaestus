@@ -17,38 +17,33 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntakeTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.LocalSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
-import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
@@ -83,7 +78,6 @@ import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -130,16 +124,10 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
-
-    @Autowired
     private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
-    private CredentialReader credentialReader;
-
-    @Autowired
-    private SlackBots bots;
+    private SlackGrants grants;
 
     @Autowired
     private CredentialBundleConverter converter;
@@ -178,7 +166,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     private MembershipService memberships;
 
     @Autowired
-    private OAuthCallbackService callbacks;
+    private ConnectionCompletion callbacks;
 
     @Autowired
     private SlackConnectionStrategy strategy;
@@ -232,13 +220,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         var runtime = runtime(ref, key, route, action);
         var posts = new CopyOnWriteArrayList<String>();
         try (MockWebServer slackApi = slackApi(team, posts);
-                var slack = new SlackMessageService(
-                        new SlackCredentialProvider(connectionService, credentialReader, bots),
-                        (_, _, _) -> {},
-                        new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        EgressGuards.open(),
-                        new SlackMetrics(new SimpleMeterRegistry()),
-                        new SlackProperties(slackApi.url("/").toString()))) {
+                var slack = new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants))) {
             assertThat(executor(slack, runtime).runNow(action)).isPresent();
         }
 
@@ -327,13 +309,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
         var writes = new CopyOnWriteArrayList<String>();
         try (MockWebServer slackApi = slackApi(team, writes);
-                var slack = new SlackMessageService(
-                        new SlackCredentialProvider(connectionService, credentialReader, bots),
-                        (_, _, _) -> {},
-                        new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        EgressGuards.open(),
-                        new SlackMetrics(new SimpleMeterRegistry()),
-                        new SlackProperties(slackApi.url("/").toString()))) {
+                var slack = new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants))) {
             assertThat(executor(slack, runtime).runNow(action)).isPresent();
         }
 
@@ -407,13 +383,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
         var posts = new CopyOnWriteArrayList<String>();
         try (MockWebServer slackApi = slackApi(team, dm, asker, posts);
-                var slack = new SlackMessageService(
-                        new SlackCredentialProvider(connectionService, credentialReader, bots),
-                        (_, _, _) -> {},
-                        new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        EgressGuards.open(),
-                        new SlackMetrics(new SimpleMeterRegistry()),
-                        new SlackProperties(slackApi.url("/").toString()))) {
+                var slack = new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants))) {
             var _ = executor(slack, context.getBean(MentorEffectProofs.class)).runNow(action);
         }
 

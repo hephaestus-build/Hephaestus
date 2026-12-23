@@ -13,14 +13,9 @@ public final class ConnectionMetricNames {
     public static final String INTEGRATION_INBOX_RETRY = "integration.inbox.retry";
     public static final String INTEGRATION_INBOX_DEAD_LETTERS = "integration.inbox.dead.letters";
     public static final String INBOX_RETENTION_FAILURES = "integration.inbox.retention.failures";
-    public static final String INTEGRATION_GAUGE_READ_TIMESTAMP = "integration.gauge.read.timestamp";
     public static final String INTEGRATION_EVENT_DROPPED = "integration.event.dropped";
     public static final String INTEGRATION_EVENT_LAG = "integration.event.lag";
     public static final String INTEGRATION_EVENT_PROCESS_DURATION = "integration.event.process.duration";
-    public static final String INTEGRATION_PROVIDER_RESOURCE_CLEANUP_ATTEMPTS =
-            "integration.provider_resource_cleanup.attempts";
-    public static final String INTEGRATION_PROVIDER_RESOURCE_CLEANUP_OPEN =
-            "integration.provider_resource_cleanup.open";
     public static final String OAUTH_STATE_NONCE_PRUNED = "oauth.state.nonce.pruned";
     public static final String WEBHOOK_PUBLISH = "webhook.publish";
     public static final String WEBHOOK_REJECTED = "webhook.rejected";

@@ -56,9 +56,7 @@ core de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange reads wor
 core de.tum.cit.aet.hephaestus.core.privacy.ScmConnectionServerUrlBackfillChange reads connection of connections x1
 core de.tum.cit.aet.hephaestus.core.privacy.ScmConnectionServerUrlBackfillChange reads identity_provider of accounts x2
 connections de.tum.cit.aet.hephaestus.connections.connection.ConnectionPurgeContributor reads workspace of workspaces x1
-connections de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository reads workspace of workspaces x2
 work de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository reads review of reviews x1
-connections de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceRepository reads account of accounts x1
 work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads account of accounts x3
 work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads identity of accounts x3
 work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads identity_provider of accounts x2
@@ -75,8 +73,6 @@ work de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamSummaryDTO reads workspa
 work de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository reads identity of accounts x1
 work de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository reads identity_provider of accounts x1
 delivery de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository reads item of work x2
-work de.tum.cit.aet.hephaestus.work.scm.privacy.InstallationAccountPersonDataStore reads identity_provider of accounts x1
-work de.tum.cit.aet.hephaestus.work.scm.privacy.InstallationAccountPersonDataStore reads workspace of workspaces x1
 work de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor reads review of reviews x3
 work de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor reads review of reviews x3
 reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads item of work x4

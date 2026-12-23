@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,14 +38,17 @@ public class ProviderEventStore implements StoredEvents {
     private final ProviderEventNotifications notifications;
     private final PersonDataCopyFence copyFence;
     private final ProviderEventSubjects subjects;
+    private final WorkspaceLocks workspaces;
 
     public ProviderEventStore(
             ProviderEventRepository events,
             ObjectMapper mapper,
             ProviderEventNotifications notifications,
             PersonDataCopyFence copyFence,
-            ProviderEventSubjects subjects) {
+            ProviderEventSubjects subjects,
+            WorkspaceLocks workspaces) {
         this.subjects = subjects;
+        this.workspaces = workspaces;
         this.events = events;
         this.mapper = mapper;
         this.notifications = notifications;
@@ -302,7 +306,10 @@ public class ProviderEventStore implements StoredEvents {
         return events.renew(id, leaseEpoch, lease.toSeconds()) == 1;
     }
 
-    /** Gives back a lease that a stopping server could not finish; the attempt does not count. */
+    /**
+     * Gives back a lease without an outcome; the attempt does not count. An event that now waits for the resume of its
+     * workspace waits for no lock, so its lock wait ends.
+     */
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     public boolean release(long id, int leaseEpoch) {
@@ -333,13 +340,25 @@ public class ProviderEventStore implements StoredEvents {
                 .toList();
     }
 
-    /** Records a handler step in the caller's transaction; false when an earlier attempt committed it. */
+    /**
+     * Records a handler step in the caller's transaction; false when an earlier attempt committed it. The transaction
+     * holds the workspace first and the event after it, as a purge does. A workspace that was paused after the claim
+     * refuses the step.
+     */
     @Transactional
     @WorkspaceAgnostic("The event id identifies the claimed row")
     public boolean claimStep(long eventId, int leaseEpoch, String step) {
         holdCopyFence();
-        if (!events.lockWorkspace(eventId)) {
-            throw new ProviderEventBusyException(ProviderEventBusyException.Reason.WORKSPACE_ROW);
+        var event = events.origin(eventId);
+        if (event.isPresent()) {
+            // A sync saves the workspace row often, and a stronger lock would send the event back each time.
+            switch (workspaces.tryHoldKey(event.get().getWorkspaceId())) {
+                case ACTIVE -> {}
+                case INACTIVE -> {
+                    if (!event.get().getEndsAccess()) throw new ProviderEventPausedException();
+                }
+                case BUSY -> throw new ProviderEventBusyException(ProviderEventBusyException.Reason.WORKSPACE_ROW);
+            }
         }
         checkLease(events.readLease(eventId), leaseEpoch);
         return events.claimStep(eventId, step) == 1;

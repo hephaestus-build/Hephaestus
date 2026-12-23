@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -14,7 +14,6 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
@@ -33,14 +32,13 @@ import org.springframework.util.Assert;
 /** The publication is a wake; persisted intent also recovers a lost wake or process crash. */
 @Component
 @ConditionalOnServerRole
-@WorkspaceAgnostic("Reconciles immutable provider targets; credentials require a surviving scoped owner")
+@WorkspaceAgnostic("Reconciles immutable provider targets; an adapter reads the credential of a surviving scoped owner")
 public class ProviderResourceCleanupDispatcher {
     private static final Logger log = LoggerFactory.getLogger(ProviderResourceCleanupDispatcher.class);
     private final ProviderResourceOperationRepository operations;
     private final ProviderResourceOperationOwnerRepository references;
-    private final ConnectionResources resources;
     private final ProviderResourceOperations coordination;
-    private final ProviderResourceRegistrations registrations;
+    private final ProviderResourceCleanups cleanups;
     private final ProviderChangesQuery providerChanges;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -52,18 +50,16 @@ public class ProviderResourceCleanupDispatcher {
     public ProviderResourceCleanupDispatcher(
             ProviderResourceOperationRepository operations,
             ProviderResourceOperationOwnerRepository references,
-            ConnectionResources resources,
             ProviderResourceOperations coordination,
-            ProviderResourceRegistrations registrations,
+            ProviderResourceCleanups cleanups,
             ProviderChangesQuery providerChanges,
             PlatformTransactionManager transactionManager,
             Clock clock,
             ProviderResourceCleanupMetrics metrics) {
         this.operations = operations;
         this.references = references;
-        this.resources = resources;
         this.coordination = coordination;
-        this.registrations = registrations;
+        this.cleanups = cleanups;
         this.providerChanges = providerChanges;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
@@ -73,13 +69,6 @@ public class ProviderResourceCleanupDispatcher {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ProviderResourceCleanupRequested requested) {
         dispatch(requested.operationId());
-    }
-
-    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void on(ConnectionCredentialsReplacedEvent replaced) {
-        for (UUID id : coordination.retryWithRestoredAuthorization(replaced.workspaceId(), replaced.connectionId())) {
-            dispatch(id);
-        }
     }
 
     public void dispatch(UUID operationId) {
@@ -104,7 +93,7 @@ public class ProviderResourceCleanupDispatcher {
                 .adapter(attempt.resource().kind())
                 .map(adapter -> adapter.remove(
                         attempt.resource(),
-                        attempt.credential(),
+                        attempt.owners(),
                         () -> Boolean.TRUE.equals(
                                 transactions.execute(status -> permitDispatch(operationId, attempt)))))
                 .orElse(Removal.NEEDS_AUTHORIZATION);
@@ -115,10 +104,10 @@ public class ProviderResourceCleanupDispatcher {
     private void discover(UUID operationId, Attempt attempt) {
         Discovery discovery = coordination
                 .adapter(attempt.resource().kind())
-                .map(adapter -> adapter.discoverRegistration(attempt.resource(), attempt.credential()))
+                .map(adapter -> adapter.discoverRegistration(attempt.resource(), attempt.owners()))
                 .orElseGet(Discovery.NotAuthorized::new);
         switch (discovery) {
-            case Discovery.Found found -> registrations.recordDiscovered(operationId, found.resources());
+            case Discovery.Found found -> cleanups.recordDiscovered(operationId, found.resources());
             case Discovery.NotAuthorized _ -> {
                 transactions.executeWithoutResult(status -> finish(attempt, operationId, Removal.NEEDS_AUTHORIZATION));
                 metrics.ended(attempt.resource().kind(), Removal.NEEDS_AUTHORIZATION);
@@ -179,23 +168,12 @@ public class ProviderResourceCleanupDispatcher {
         if (operation == null
                 || operation.getNextAttemptAt().isAfter(clock.instant())
                 || operation.getState() == ProviderResourceOperation.State.CONFIRMATION_REQUIRED) return null;
-        CredentialBundle credential = removalCredential(operation.resource(), references.findByOperation_Id(id));
+        IntegrationKind kind = operation.getKind();
+        var owners = references.findByOperation_Id(id).stream()
+                .map(owner -> new WorkspaceConnectionRef(kind, owner.getWorkspaceId(), null, owner.getConnectionId()))
+                .toList();
         operation.transition(ProviderResourceOperation.State.CHECKING, clock.instant());
-        return new Attempt(operation.resource(), credential, operation.getAttemptEpoch());
-    }
-
-    private @Nullable CredentialBundle removalCredential(Resource target, List<ProviderResourceOperationOwner> owners) {
-        return owners.stream()
-                .map(ProviderResourceOperationOwner::getConnection)
-                .flatMap(owner -> resources
-                        .held(target.kind())
-                        .removalCredential(
-                                target,
-                                owner.getConfig(),
-                                () -> Optional.ofNullable(resources.retainedCredential(owner)))
-                        .stream())
-                .findFirst()
-                .orElse(null);
+        return new Attempt(operation.resource(), owners, operation.getAttemptEpoch());
     }
 
     private boolean permitDispatch(UUID id, Attempt attempt) {
@@ -230,7 +208,6 @@ public class ProviderResourceCleanupDispatcher {
         if (operation == null) return;
         boolean verified = outcome == Removal.VERIFIED_ABSENT || outcome == Removal.DIFFERENT_OWNER;
         boolean terminal = outcome == Removal.TERMINAL_SUCCESS;
-        if (verified || terminal) registrations.clearCompletedHook(id, resource);
         if ((verified && operation.getRemovalAttempts() == 0) || (terminal && operation.getRemovalAttempts() == 1)) {
             // A token removal must not leave its related bot-user guard silently released.
             for (ProviderResourceOperationOwner ref : references.findByOperation_Id(id)) references.delete(ref);
@@ -260,7 +237,7 @@ public class ProviderResourceCleanupDispatcher {
         }
     }
 
-    private record Attempt(Resource resource, @Nullable CredentialBundle credential, long epoch) {
+    private record Attempt(Resource resource, List<WorkspaceConnectionRef> owners, long epoch) {
         @Override
         public String toString() {
             return "Attempt[kind=" + resource.kind() + "]";

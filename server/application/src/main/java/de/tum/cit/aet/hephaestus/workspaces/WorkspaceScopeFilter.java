@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
@@ -93,22 +94,44 @@ public class WorkspaceScopeFilter {
     }
 
     /**
-     * Whether no workspace may hold this GitHub repository at all, which the allow-lists cannot override. The rule
-     * lives here because monitor enumeration, added repositories, subscriptions, sync and webhook handling all ask
-     * this filter, so one check covers them. It names a GitHub repository, so a GitLab project on the same path is a
-     * different repository, and GitLab paths ask {@link #isRepositoryAllowed(Workspace, String)}.
+     * Whether an exclusion of any tool names this repository, which the allow-lists cannot override. The rule lives
+     * here because monitor enumeration, added repositories, subscriptions, sync and webhook handling all ask this
+     * filter, so one check covers them. The same path in another tool is a different repository, so a caller that
+     * knows the source asks {@link #isExcluded(String, IntegrationKind)}.
      */
     public boolean isExcluded(String nameWithOwner) {
-        return exclusions.stream().anyMatch(exclusion -> exclusion.excludes(nameWithOwner));
+        return isExcluded(nameWithOwner, null);
+    }
+
+    /**
+     * Whether a workspace whose source is {@code source} may not hold this repository. Without a known source every
+     * exclusion of that name counts, so a workspace that lost its source does not keep the repository.
+     */
+    public boolean isExcluded(String nameWithOwner, @Nullable IntegrationKind source) {
+        return exclusions.stream()
+                .filter(exclusion -> source == null || exclusion.kind() == source)
+                .anyMatch(exclusion -> exclusion.excludes(nameWithOwner));
+    }
+
+    /**
+     * Whether {@code workspace} may monitor this repository. The organization filter applies to the workspace's own
+     * account for a repository inside it, which may be a nested group, and to the repository's first segment otherwise.
+     */
+    public boolean mayMonitor(Workspace workspace, @Nullable IntegrationKind source, String nameWithOwner) {
+        boolean allowed = isInside(workspace.getAccountLogin(), nameWithOwner)
+                ? isRepositoryAllowed(workspace, nameWithOwner)
+                : isRepositoryAllowed(nameWithOwner);
+        return allowed && !isExcluded(nameWithOwner, source);
+    }
+
+    private boolean isInside(@Nullable String account, String nameWithOwner) {
+        String group = normalize(account);
+        return group != null && nameWithOwner.toLowerCase(Locale.ENGLISH).startsWith(group + "/");
     }
 
     /** The allow-lists, and then whether no workspace may hold this GitHub repository. */
     public boolean isGitHubRepositoryAllowed(@Nullable String nameWithOwner) {
         return isRepositoryAllowed(nameWithOwner) && nameWithOwner != null && !isExcluded(nameWithOwner);
-    }
-
-    public boolean isGitHubRepositoryAllowed(@Nullable RepositoryToMonitor repository) {
-        return isGitHubRepositoryAllowed(repository != null ? repository.getNameWithOwner() : null);
     }
 
     public boolean isRepositoryAllowed(@Nullable String nameWithOwner) {

@@ -581,6 +581,8 @@ export const zConfigAuditEntityType = z.enum([
 	"TEAM_PROJECT",
 	"TEAM_WORK_RETENTION",
 	"TEAM_PROJECT_WORK_END",
+	"PROJECT_SELECTION",
+	"STOPPED_PROJECT_WORK",
 	"WORKSPACE_STATUS",
 	"WORKSPACE_TOKEN",
 	"WORKSPACE_VISIBILITY",
@@ -1602,13 +1604,6 @@ export const zGitHubInstallation = z.object({
 });
 
 /**
- * GitHub provider configuration
- */
-export const zGitHubProvider = z.object({
-	appInstallationUrl: z.string().optional(),
-});
-
-/**
  * GitLab group accessible to the provided access token
  */
 export const zGitLabGroup = z.object({
@@ -1644,13 +1639,6 @@ export const zGitLabProject = z.object({
 export const zCursorPageDtoGitLabProject = z.object({
 	content: z.array(zGitLabProject),
 	nextCursor: z.string().optional(),
-});
-
-/**
- * GitLab provider configuration
- */
-export const zGitLabProvider = z.object({
-	defaultServerUrl: z.string().optional(),
 });
 
 /**
@@ -2116,6 +2104,14 @@ export const zIntegrationFamily = z.string();
 export const zIntegrationKind = z.string();
 
 /**
+ * A provider that a new workspace can start with
+ */
+export const zAvailableWorkspaceProvider = z.object({
+	kind: zIntegrationKind,
+	setupUrl: z.string(),
+});
+
+/**
  * A connection, with what is known about its token and what is wrong with it
  */
 export const zConnectionDetail = z.object({
@@ -2191,7 +2187,6 @@ export const zIntegrationNoActionReason = z.enum([
  * Integration kind availability + connection status for this workspace
  */
 export const zIntegrationCatalogEntry = z.object({
-	appInstallation: z.boolean(),
 	connectionEtag: z.string().optional(),
 	connectionId: z.int().optional(),
 	connectionState: zConnectionState.optional(),
@@ -2200,6 +2195,7 @@ export const zIntegrationCatalogEntry = z.object({
 	displayName: z.string(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	kind: zIntegrationKind,
+	managedAtProvider: z.boolean(),
 	nextAction: zIntegrationNextAction,
 	noActionReason: zIntegrationNoActionReason.optional(),
 	problem: zConnectionProblem.optional(),
@@ -8939,12 +8935,11 @@ export const zWorkspacePasskeyPolicy = z.object({
 export const zWorkspacePropertiesCreationPolicy = z.enum(["ADMIN_ONLY", "SELF_SERVICE"]);
 
 /**
- * Available workspace creation providers and their configuration
+ * The providers that a new workspace can start with, and who may create one
  */
 export const zWorkspaceProviders = z.object({
+	available: z.array(zAvailableWorkspaceProvider),
 	creationPolicy: zWorkspacePropertiesCreationPolicy.optional(),
-	github: zGitHubProvider.optional(),
-	gitlab: zGitLabProvider.optional(),
 });
 
 /**

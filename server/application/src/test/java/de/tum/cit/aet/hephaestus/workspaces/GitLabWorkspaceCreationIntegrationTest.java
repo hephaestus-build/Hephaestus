@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
@@ -549,9 +549,13 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .when(webhookProvider)
                 .registerGroupWebhook(eq(workspace.getId()), eq(42L), any(WebhookConfig.class));
         // The pending-cleanup scenario needs an unconfirmed deletion, rather than the double's default success.
-        doThrow(new IllegalStateException("GitLab webhook removal is unconfirmed"))
+        doAnswer(call -> {
+                    call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
+                    throw new IllegalStateException("GitLab webhook removal is unconfirmed");
+                })
                 .when(webhookProvider)
-                .deregisterGroupWebhookWithCredentials(DEFAULT_INSTANCE, "previous-test-token", 42L, 99L);
+                .deregisterGroupWebhookWithCredentials(
+                        eq(DEFAULT_INSTANCE), eq("previous-test-token"), eq(42L), eq(99L), any());
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspace(workspace);
         monitor.setNativeId(12L);

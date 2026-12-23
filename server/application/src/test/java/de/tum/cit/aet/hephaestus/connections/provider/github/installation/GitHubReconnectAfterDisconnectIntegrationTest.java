@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthBrowserBinding;
+import de.tum.cit.aet.hephaestus.connections.connection.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
@@ -618,8 +618,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                                         ? listed
                                         : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                         .build()));
-        new GitHubInstallationReconciler(appTokens, binding, installationListener, workspaceService, github)
-                .reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, workspaceService, github).reconcile();
     }
 
     private void forgetHistory(Workspace workspace) {

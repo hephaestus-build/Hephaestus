@@ -7,22 +7,16 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
-import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Objects;
@@ -48,13 +42,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
-
-    @Autowired
-    private CredentialReader credentialReader;
-
-    @Autowired
-    private SlackBots bots;
+    private SlackGrants grants;
 
     @Autowired
     private CredentialBundleConverter converter;
@@ -70,13 +58,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
         var deletes = new CopyOnWriteArrayList<String>();
 
         try (MockWebServer slackApi = slackApi(deletes);
-                var messages = new SlackMessageService(
-                        new SlackCredentialProvider(connectionService, credentialReader, bots),
-                        (_, _, _) -> {},
-                        new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        EgressGuards.open(),
-                        new SlackMetrics(new SimpleMeterRegistry()),
-                        new SlackProperties(slackApi.url("/").toString()))) {
+                var messages = new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants))) {
             var deletion = new SlackReplyDeletionAdapter(messages);
 
             assertThat(deletion.delete(other, locator, () -> true))

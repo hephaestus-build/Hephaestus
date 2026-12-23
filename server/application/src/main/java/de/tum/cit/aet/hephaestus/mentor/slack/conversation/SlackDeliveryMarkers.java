@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class SlackDeliveryMarkers implements DeliveryMarkers {
-    private final SlackBots bots;
+    private final SlackAccess access;
     private final SlackMessageService slack;
 
     @Override
@@ -54,7 +54,7 @@ class SlackDeliveryMarkers implements DeliveryMarkers {
         if (oldest == null || (conversation.latestTs() != null && (latest == null || latest.isBefore(oldest))))
             return new Incomplete("invalid-target");
         try {
-            var bot = bots.findForRestore(workspaceId, conversation.team());
+            var bot = access.findBot(workspaceId, conversation.team());
             if (bot.isEmpty()) return new Incomplete("no-binding");
             if (conversation.channel().startsWith("dm-user:")) {
                 String prefix = "dm-user:" + conversation.team() + ":";

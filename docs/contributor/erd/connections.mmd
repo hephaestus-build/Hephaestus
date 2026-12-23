@@ -161,6 +161,12 @@ erDiagram
         BIGINT connection_version "NOT NULL"
     }
 
+    WorkspaceNamespaceErasureConnection {
+        BIGINT connection_id PK
+        BIGINT workspace_id PK,FK
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 
@@ -170,9 +176,8 @@ erDiagram
 
     %% One-to-Many relationships
     Workspace ||--o{ Connection : has
-    Connection ||--o{ ConnectionAudit : connection_id
     Account ||--o{ ConnectionAudit : has
-    Connection ||--o{ ConnectionAudit : connection_id
+    Connection ||--o{ ConnectionAudit : has
     ConnectionWebhookRegistration ||--o{ ConnectionWebhook : has
     Account ||--o{ GithubInstallation : has
     Workspace ||--o{ GithubInstallation : has
@@ -180,9 +185,10 @@ erDiagram
     Connection ||--o{ OauthStateNonce : has
     Workspace ||--o{ ProviderEvent : has
     ProviderEvent ||--o{ ProviderEventStep : has
-    Connection ||--o{ ProviderResourceOperationOwner : has
     ProviderResourceOperation ||--o{ ProviderResourceOperationOwner : has
+    Connection ||--o{ ProviderResourceOperationOwner : has
     Workspace ||--o{ ProviderResourceOperationOwner : has
+    Workspace ||--o{ WorkspaceNamespaceErasureConnection : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

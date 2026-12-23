@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import java.util.Objects;
@@ -19,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StoreCredential {
     private final ConnectionRepository connections;
-    private final ConnectionAuditRepository history;
+    private final ConnectionChangeLogWriter history;
     private final CredentialBundleConverter converter;
     private final CredentialReader credentials;
     private final ApplicationEventPublisher events;
@@ -44,7 +42,7 @@ public class StoreCredential {
             Connection stored = connections.saveAndFlush(connection);
             if (credential == null) return stored;
             if (replaces) {
-                history.save(ConnectionAudit.of(stored, ConnectionState.ACTIVE, ConnectionState.ACTIVE, cause));
+                history.record(stored, ConnectionState.ACTIVE, ConnectionState.ACTIVE, cause);
             }
             events.publishEvent(
                     new ConnectionCredentialsReplacedEvent(stored.getId(), stored.getWorkspaceId(), stored.getKind()));

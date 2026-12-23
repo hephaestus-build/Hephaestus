@@ -154,7 +154,7 @@ class WorkspaceProvisioningServiceTest {
                 sources,
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                WebClient.builder(),
+                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of());
@@ -245,7 +245,8 @@ class WorkspaceProvisioningServiceTest {
                 false,
                 null,
                 WorkspaceProperties.CreationPolicy.SELF_SERVICE);
-        WorkspaceRepositoryExclusion reports = "aet-org/reports"::equalsIgnoreCase;
+        WorkspaceRepositoryExclusion reports = mock(WorkspaceRepositoryExclusion.class);
+        when(reports.excludes("aet-org/reports")).thenReturn(true);
         provisioningService = new WorkspaceProvisioningService(
                 workspaceProperties,
                 roots(),
@@ -264,7 +265,7 @@ class WorkspaceProvisioningServiceTest {
                 sources,
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                WebClient.builder(),
+                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of(reports));
@@ -412,7 +413,7 @@ class WorkspaceProvisioningServiceTest {
                 sources,
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                WebClient.builder(),
+                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of());
@@ -599,7 +600,7 @@ class WorkspaceProvisioningServiceTest {
                 gitLab,
                 sources,
                 endpoints,
-                WebClient.builder(),
+                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of());

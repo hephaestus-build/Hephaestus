@@ -12,6 +12,7 @@ import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -111,6 +112,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private SlackHistoryReconciler reconciler;
     private SlackMonitoredChannel channel;
     private long workspaceId;
+    private Grant connection;
     private long otherWorkspaceId;
 
     @BeforeEach
@@ -123,6 +125,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .save(WorkspaceTestFixtures.activeWorkspace("slack-reconcile-other"))
                 .getId();
         channel = active(workspaceId, TEAM);
+        connection = new Grant(workspaceId, 17L, TEAM, 1L);
         active(otherWorkspaceId, OTHER_TEAM);
         SlackStoredConnections resolver = mock(SlackStoredConnections.class);
         when(resolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
@@ -163,7 +166,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 (SlackIngestService) proxy.getProxy(),
                 properties,
                 Clock.fixed(NOW, ZoneOffset.UTC));
-        when(slack.fetchHistoryPage(eq(workspaceId), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+        when(slack.fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenAnswer(read -> new HistoryPage(
                         history.stream()
                                 .filter(m -> SlackTs.compare(m.getTs(), read.getArgument(2)) >= 0
@@ -208,7 +211,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void reconcile() {
-        reconciler.reconcileOlder(workspaceId, List.of(channel), RETENTION_FLOOR, () -> false);
+        reconciler.reconcileOlder(connection, List.of(channel), RETENTION_FLOOR, () -> false);
     }
 
     @Test
@@ -228,7 +231,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepEveryMessageWhenTheReadFails() {
-        when(slack.fetchHistoryPage(eq(workspaceId), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+        when(slack.fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenThrow(new SlackSendException(workspaceId, CHANNEL, "ratelimited"));
 
         reconcile();
@@ -263,7 +266,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
         String oldest = SlackTs.ofInstant(NOW.minus(Duration.ofHours(1)));
         reconciler.removeAbsent(
-                workspaceId,
+                connection,
                 channel,
                 reconciler.stored(workspaceId, CHANNEL, oldest, SlackTs.ofInstant(NOW)),
                 Map.of(),

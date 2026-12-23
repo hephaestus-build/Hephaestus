@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,12 +16,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
@@ -32,6 +34,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
@@ -78,7 +81,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     private CredentialBundleConverter converter;
 
     @Autowired
-    private ProviderResourceCleanupDispatcher dispatcher;
+    private ConnectionProviderResourceCleanup removals;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -99,11 +102,14 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> gitlab.getOrDefault((long) call.getArgument(2), Map.of()).entrySet().stream()
                         .map(hook -> new WebhookInfo(hook.getKey(), hook.getValue()))
                         .toList());
-        when(provider.deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong()))
-                .thenAnswer(call -> {
+        // With when(...), a second call of this method would run the first answer without its arguments.
+        doAnswer(call -> {
+                    call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
                     Map<Long, String> webhooks = gitlab.get((long) call.getArgument(2));
                     return webhooks != null && webhooks.remove((long) call.getArgument(3)) != null;
-                });
+                })
+                .when(provider)
+                .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
     }
 
     @AfterEach
@@ -133,7 +139,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheStoredHookWhileGitLabRefusesTheTokenAndForgetItAfterTheRemoval() {
+    void shouldForgetTheHookAtOnceAndRemoveItWhenGitLabAcceptsTheTokenAgain() {
         long group = id();
         Connection connection = connected(group, 31L, converter);
         doThrow(WebClientResponseException.create(401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], null))
@@ -143,16 +149,18 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         disconnect(connection);
         await().atMost(PATIENCE)
                 .untilAsserted(() -> assertThat(operationStates(connection)).containsExactly("NEEDS_AUTHORIZATION"));
-        assertThat(stored(connection)).containsExactly("31");
+        assertThat(stored(connection))
+                .as("the removal has the identity of the webhook")
+                .isEmpty();
         assertThat(gitlab.get(group)).containsKey(31L);
 
         fakeGitLab();
-        dispatcher.on(new ConnectionCredentialsReplacedEvent(
+        removals.on(new ConnectionCredentialsReplacedEvent(
                 connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB));
 
+        await().atMost(PATIENCE)
+                .untilAsserted(() -> assertThat(operationStates(connection)).isEmpty());
         assertThat(gitlab.get(group)).isEmpty();
-        assertThat(operationStates(connection)).isEmpty();
-        assertThat(stored(connection)).isEmpty();
     }
 
     @Test
@@ -167,15 +175,20 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         assertThat(current(connection).getState()).isEqualTo(ConnectionState.DISCONNECTED);
         await().atMost(PATIENCE)
                 .untilAsserted(() -> assertThat(operationStates(connection)).containsExactly("NEEDS_AUTHORIZATION"));
+        long attempts = attempts(connection);
 
-        dispatcher.on(new ConnectionCredentialsReplacedEvent(
+        removals.on(new ConnectionCredentialsReplacedEvent(
                 connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB));
 
-        assertThat(operationStates(connection))
-                .as("a token that is still unreadable authorizes nothing")
-                .containsExactly("NEEDS_AUTHORIZATION");
+        await().atMost(PATIENCE).untilAsserted(() -> {
+            assertThat(attempts(connection)).isGreaterThan(attempts);
+            assertThat(operationStates(connection))
+                    .as("a token that is still unreadable authorizes nothing")
+                    .containsExactly("NEEDS_AUTHORIZATION");
+        });
         assertThat(gitlab.get(group)).containsKey(21L);
-        verify(provider, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+        verify(provider, never())
+                .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
         assertThat(output).doesNotContain(TOKEN);
     }
 
@@ -251,6 +264,15 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         return connections
                 .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
                 .orElseThrow();
+    }
+
+    private long attempts(Connection connection) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT sum(r.attempt_epoch) FROM provider_resource_operation r JOIN provider_resource_operation_owner c ON c.operation_id = r.id"
+                        + " WHERE c.workspace_id = ? AND c.connection_id = ?",
+                Long.class,
+                connection.getWorkspaceId(),
+                connection.getId()));
     }
 
     private List<@Nullable String> operationStates(Connection connection) {

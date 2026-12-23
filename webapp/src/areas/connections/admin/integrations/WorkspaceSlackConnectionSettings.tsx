@@ -224,7 +224,7 @@ function tokenStatusOf(
 
 const TOKEN_BADGE = {
 	unreadable: { label: "Token unreadable", variant: "warning" },
-	refused: { label: "Token refused", variant: "warning" },
+	refused: { label: "Token not confirmed", variant: "warning" },
 	"scopes-missing": { label: "Permissions missing", variant: "warning" },
 	"check-failed": { label: "Permissions unknown", variant: "warning" },
 	checking: { label: "Checking permissions", variant: "muted" },
@@ -238,7 +238,7 @@ const TOKEN_DESCRIPTION = {
 	unreadable:
 		"Hephaestus cannot post with this token. Reconnect Slack to replace it, or restore the original server key.",
 	refused:
-		"Slack refuses this token. Until it accepts one again, Hephaestus does not use the Slack data of this workspace. The refusal alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
+		"Slack did not confirm this token. Until it accepts one again, Hephaestus does not use the Slack data of this workspace. This alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
 	"check-failed":
 		"Hephaestus could not ask Slack which permissions this token holds. Check again, or reconnect Slack if it keeps failing.",
 	checking: "Hephaestus is asking Slack which permissions this token holds.",

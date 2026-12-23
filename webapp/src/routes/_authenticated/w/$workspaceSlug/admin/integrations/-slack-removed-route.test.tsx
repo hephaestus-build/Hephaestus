@@ -21,7 +21,7 @@ const removed: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
 	displayName: "Slack",
 	nextAction: "CONNECT",
-	appInstallation: false,
+	managedAtProvider: false,
 	credentialsStored: false,
 	connectionId: 7,
 	connectionState: "DISCONNECTED",

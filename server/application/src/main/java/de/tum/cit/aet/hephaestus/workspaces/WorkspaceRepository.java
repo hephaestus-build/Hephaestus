@@ -166,6 +166,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             "SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     List<Workspace> findAllByAccountLoginIgnoreCase(@Param("login") String login);
 
+    /** The workspaces, in any status, that are named after the provider account of a person with this login. */
+    @Query("SELECT w.id FROM Workspace w WHERE lower(w.accountLogin) = lower(:login)"
+            + " AND w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.USER")
+    List<Long> findPersonalIdsByAccountLogin(@Param("login") String login);
+
     /**
      * The team workspace with this slug. A personal space has a slug too, but only {@link #findAnyKindByWorkspaceSlug}
      * finds it, so no other path into a workspace reaches one.
@@ -273,6 +278,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(value = "SELECT status FROM workspace WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)
     Optional<String> lockStatusForShareOrSkip(@Param("id") long id);
+
+    /** As {@link #lockStatusForShareOrSkip}, with the lock of a foreign key ({@code tryHoldKey}). */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
+    @Query(value = "SELECT status FROM workspace WHERE id = :id FOR KEY SHARE SKIP LOCKED", nativeQuery = true)
+    Optional<String> lockStatusForKeyShareOrSkip(@Param("id") long id);
 
     /** A personal space's id and address. */
     interface PersonalSpaceRow {

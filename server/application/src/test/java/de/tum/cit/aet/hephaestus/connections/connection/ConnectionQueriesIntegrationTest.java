@@ -207,7 +207,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         var rows = connections.findSummaryRows(workspace.getId());
         assertThat(session.getStatistics().getEntityCount()).isZero();
         assertThat(rows)
-                .filteredOn(ConnectionRepository.SummaryRow::appInstallation)
+                .filteredOn(ConnectionRepository.SummaryRow::managedAtProvider)
                 .extracting(ConnectionRepository.SummaryRow::id)
                 .containsExactly(app.getId());
         assertThat(rows)
@@ -223,7 +223,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 });
 
         assertThat(rows)
-                .filteredOn(row -> !row.appInstallation() && row.credentialPresent())
+                .filteredOn(row -> !row.managedAtProvider() && row.credentialPresent())
                 .extracting(ConnectionRepository.SummaryRow::id)
                 .containsExactly(unreadable.getId());
         assertThat(rows)

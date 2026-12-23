@@ -25,10 +25,12 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -205,6 +207,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private Workspace workspace;
     private Workspace otherWorkspace;
     private long developerId;
+    private SlackCalls slackCalls;
     private SlackMessageService slack;
     private SlackConversationService service;
 
@@ -236,14 +239,14 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             }
         });
         slackApi.start();
-        var credentials = mock(SlackCredentialProvider.class);
+        var grants = mock(SlackGrants.class);
+        slackCalls = LocalSlack.calls(slackApi, grants);
         slack = new SlackMessageService(
-                credentials,
-                (_, _, _) -> {},
+                grants,
+                slackCalls,
                 new SlackRateLimitTracker(slackMeters),
                 EgressGuards.open(),
-                new SlackMetrics(slackMeters),
-                new SlackProperties(slackApi.url("/").toString()));
+                new SlackMetrics(slackMeters));
 
         User developer = persistUser("slack-ask-developer");
         developerId = accountId(developer);
@@ -256,8 +259,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                     new Connection(each.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Slack", null));
             ConnectionFixtures.reachState(slackConnection, ConnectionState.ACTIVE);
             connectionRepository.save(slackConnection);
-            when(credentials.resolveActive(each.getId()))
-                    .thenReturn(Optional.of(new BearerToken("xoxb-test-" + team, null)));
+            var grant = new Grant(each.getId(), slackConnection.getId(), team, 1L);
+            when(grants.find(each.getId())).thenReturn(Optional.of(grant));
+            when(grants.token(grant)).thenReturn(Optional.of(new BearerToken("xoxb-test-" + team, null)));
             when(identities.resolveActiveAccountId(each.getId(), team, SLACK_USER))
                     .thenReturn(Optional.of(developerId));
             when(readiness.isReady(each.getId())).thenReturn(true);
@@ -279,8 +283,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @AfterEach
-    void closeSlack() throws IOException {
-        slack.close();
+    void closeSlack() throws Exception {
+        ((AutoCloseable) slackCalls).close();
         slackApi.close();
         slackMeters.close();
     }

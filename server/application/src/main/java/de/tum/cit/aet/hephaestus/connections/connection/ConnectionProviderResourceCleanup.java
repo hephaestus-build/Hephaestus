@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
@@ -38,6 +37,7 @@ public class ConnectionProviderResourceCleanup {
     static final Duration WINDOW = Duration.ofHours(24);
     private final ConnectionRepository connections;
     private final CredentialBundleConverter converter;
+    private final ProviderResourceAdoption adoption;
     private final ProviderResourceOperations operations;
     private final ProviderResourceRegistrations registrations;
     private final ProviderResourceCleanupDispatcher dispatcher;
@@ -47,6 +47,7 @@ public class ConnectionProviderResourceCleanup {
     public ConnectionProviderResourceCleanup(
             ConnectionRepository connections,
             CredentialBundleConverter converter,
+            ProviderResourceAdoption adoption,
             ProviderResourceOperations operations,
             ProviderResourceRegistrations registrations,
             ProviderResourceCleanupDispatcher dispatcher,
@@ -54,6 +55,7 @@ public class ConnectionProviderResourceCleanup {
             Clock clock) {
         this.connections = connections;
         this.converter = converter;
+        this.adoption = adoption;
         this.operations = operations;
         this.registrations = registrations;
         this.dispatcher = dispatcher;
@@ -69,7 +71,7 @@ public class ConnectionProviderResourceCleanup {
                     .filter(connection -> connection.getState() == ConnectionState.DISCONNECTED
                             && connection.getProviderResourceCleanupRequestedAt() != null)
                     .ifPresent(connection -> {
-                        operations.coordinate(connection);
+                        adoption.coordinate(connection);
                         if (connections
                                 .findAndLockLifecycleConnection(connection.getId(), requested.workspaceId())
                                 .isEmpty()) return;
@@ -82,6 +84,11 @@ public class ConnectionProviderResourceCleanup {
         for (var operation : operations.forConnection(requested.workspaceId(), requested.connectionId())) {
             dispatcher.dispatch(operation.getId());
         }
+    }
+
+    @ApplicationModuleListener
+    public void on(ConnectionCredentialsReplacedEvent replaced) {
+        operations.retryWithRestoredAuthorization(replaced.workspaceId(), replaced.connectionId());
     }
 
     /**
@@ -97,7 +104,7 @@ public class ConnectionProviderResourceCleanup {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void removeForErasure(Connection pending) {
-        operations.coordinate(pending);
+        adoption.coordinate(pending);
         connections.acquireLifecycleLock(pending.getId(), pending.getWorkspaceId());
         Objects.requireNonNull(entityManager).refresh(pending);
         if (pending.getState() != ConnectionState.DISCONNECTED) return;
@@ -117,7 +124,7 @@ public class ConnectionProviderResourceCleanup {
             long workspaceId = expired.getWorkspaceId();
             try {
                 transactions.executeWithoutResult(status -> {
-                    operations.coordinate(expired);
+                    adoption.coordinate(expired);
                     connections.acquireLifecycleLock(expired.getId(), workspaceId);
                     connections
                             .findByIdAndWorkspaceId(expired.getId(), workspaceId)

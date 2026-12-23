@@ -114,6 +114,7 @@ public class GitHubLabelSyncService {
                     .variables(Map.of("owner", owner, "name", name, "first", LARGE_PAGE_SIZE))
                     .timeout(syncProperties.graphqlTimeout())
                     .connectionFieldPath("repository.labels")
+                    .listedOwner("repository.databaseId", repository.getNativeId())
                     .connectionType(GHLabelConnection.class)
                     .pageInfoExtractor(GHLabelConnection::getPageInfo)
                     .pageProcessorWhile(connection -> {
@@ -128,8 +129,8 @@ public class GitHubLabelSyncService {
                     .contextDescription("labels for " + safeNameWithOwner)
                     .build());
 
-            // Stale labels are removed only after a complete listing: an aborted one (rate limit, error) would
-            // delete labels that still exist.
+            // Stale labels are removed only after a complete listing: an aborted one (rate limit, error, another
+            // repository on the name) would delete labels that still exist.
             if (!result.isComplete()) {
                 log.warn(
                         "Skipped stale label removal: reason=incompleteSync, repoName={}, pagesProcessed={}",

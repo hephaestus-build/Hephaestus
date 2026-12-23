@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -89,7 +90,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     public Workspace beginConnection(long workspaceId) {
         return workspaces
                 .findUnpurgedByIdForUpdate(workspaceId)
-                .orElseThrow(() -> new IllegalStateException("Cannot start a connection for a removed workspace."));
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
     }
 
     @Override
@@ -112,8 +113,16 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     @Override
     public WorkspaceLocks.Hold tryHold(long workspaceId) {
-        return workspaces
-                .lockStatusForShareOrSkip(workspaceId)
+        return hold(workspaces.lockStatusForShareOrSkip(workspaceId));
+    }
+
+    @Override
+    public WorkspaceLocks.Hold tryHoldKey(long workspaceId) {
+        return hold(workspaces.lockStatusForKeyShareOrSkip(workspaceId));
+    }
+
+    private static WorkspaceLocks.Hold hold(Optional<String> lockedStatus) {
+        return lockedStatus
                 .map(status -> Workspace.WorkspaceStatus.ACTIVE.name().equals(status)
                         ? WorkspaceLocks.Hold.ACTIVE
                         : WorkspaceLocks.Hold.INACTIVE)

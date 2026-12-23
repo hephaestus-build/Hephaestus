@@ -11,6 +11,7 @@ import type {
 	GitLabTokenValidationResponse,
 	GitLabProject,
 	CursorPageDtoGitLabProject,
+	WorkspaceProviders,
 } from "@/api/types.gen";
 import { identityProviders } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
@@ -117,8 +118,8 @@ function serveGitLab({
 		http.get("*/workspaces/providers", () =>
 			HttpResponse.json({
 				creationPolicy: "SELF_SERVICE",
-				gitlab: { defaultServerUrl: instance },
-			}),
+				available: [{ kind: "GITLAB", setupUrl: instance }],
+			} satisfies WorkspaceProviders),
 		),
 		http.post<PathParams, GitLabTokenValidationRequest>(
 			"*/workspaces/gitlab/token-validation",

@@ -44,7 +44,7 @@ it("lists the removals at a provider of the disconnected connection that the cat
 					kind: "OUTLINE",
 					displayName: "Outline",
 					nextAction: "CONNECT",
-					appInstallation: false,
+					managedAtProvider: false,
 					credentialsStored: false,
 					connectionId: 1,
 					connectionState: "DISCONNECTED",

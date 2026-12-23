@@ -1,5 +1,7 @@
 # GraphQL query for fetching repository milestones
 # Used by GraphQL-based sync services
+#
+# `databaseId` is the repository that answered: GitHub gives a free name to another repository.
 
 query GetRepositoryMilestones(
     $owner: String!
@@ -15,6 +17,7 @@ query GetRepositoryMilestones(
         resetAt
     }
     repository(owner: $owner, name: $name) {
+        databaseId
         milestones(first: $first, after: $after, states: $states, orderBy: { field: UPDATED_AT, direction: DESC }) {
             pageInfo {
                 hasNextPage

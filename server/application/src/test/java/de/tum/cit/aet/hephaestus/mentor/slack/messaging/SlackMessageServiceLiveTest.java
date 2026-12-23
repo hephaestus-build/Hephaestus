@@ -15,14 +15,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
-import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -32,8 +29,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>Exercises the full chain the production code uses — AES-GCM encrypt of the bot token into a
  * {@link Connection}, decrypt via {@link CredentialBundleConverter}, resolution through the real
- * {@link SlackCredentialProvider}, and a real {@code chat.postMessage} via {@link SlackMessageService}.
- * The only mocked seam is the DB lookup ({@link ConnectionService#findActive}).
+ * {@link SlackGrants}, and a real {@code chat.postMessage} via {@link SlackMessageService}.
+ * The only mocked seam is the DB lookup ({@link ConnectionService}).
  *
  * <p>Gated behind {@code @Tag("live")} and skipped unless {@code SLACK_BOT_TOKEN} +
  * {@code SLACK_E2E_CHANNEL} are present, so it never runs in normal CI. Run with:
@@ -43,7 +40,7 @@ import org.junit.jupiter.api.Test;
 class SlackMessageServiceLiveTest {
 
     @Test
-    void postsRealMessageThroughEncryptedConnection() {
+    void postsRealMessageThroughEncryptedConnection() throws Exception {
         String botToken = System.getenv("SLACK_BOT_TOKEN");
         String channelId = System.getenv("SLACK_E2E_CHANNEL");
         assumeThat(botToken).as("SLACK_BOT_TOKEN env").isNotBlank();
@@ -63,19 +60,13 @@ class SlackMessageServiceLiveTest {
 
         ConnectionService connectionService = mock(ConnectionService.class);
         when(connectionService.findActive(workspaceId, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        when(connectionService.findInWorkspace(workspaceId, 42L)).thenReturn(Optional.of(connection));
 
-        SlackCredentialProvider credentialProvider = new SlackCredentialProvider(
-                connectionService, CredentialReaders.forTests(converter), mock(SlackBots.class));
-        SlackMessageService service = new SlackMessageService(
-                credentialProvider,
-                (_, _, _) -> {},
-                new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                EgressGuards.open(),
-                new SlackMetrics(new SimpleMeterRegistry()),
-                new SlackProperties(SlackProperties.SLACK));
+        var grants = new SlackGrants(connectionService, CredentialReaders.forTests(converter));
+        var calls = LocalSlack.calls(LocalSlack.configOf(SlackProperties.SLACK), grants, (_, _, _) -> {});
 
         // The real send: block-kit payload through the app's SlackMessageService to the live channel.
-        try {
+        try (var service = new LocalSlackMessages(grants, calls)) {
             assertThatCode(() -> service.postAdmitted(
                             workspaceId,
                             new SlackMessageService.Outgoing(
@@ -90,8 +81,6 @@ class SlackMessageServiceLiveTest {
                                     null),
                             () -> true))
                     .doesNotThrowAnyException();
-        } finally {
-            service.close();
         }
     }
 }

@@ -140,6 +140,11 @@ public class ProviderReplyTest {
                         signal(429, Map.of("retry-after", "29.4"), List.of()),
                         new ProviderReply.Throttled(now.plusSeconds(30))),
                 new ReplyCase(
+                        IntegrationKind.OUTLINE,
+                        "Outline 429 with a fraction of zero: not rounded up",
+                        signal(429, Map.of("retry-after", "60.0"), List.of()),
+                        new ProviderReply.Throttled(now.plusSeconds(60))),
+                new ReplyCase(
                         IntegrationKind.GITLAB,
                         "GitLab 403 throttle named in the body",
                         refusal(403, Map.of(), "{\"message\":\"Request throttled\"}"),

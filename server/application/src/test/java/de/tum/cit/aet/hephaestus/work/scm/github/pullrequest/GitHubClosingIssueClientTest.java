@@ -48,6 +48,9 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
     @Mock
     private ClientResponseField field;
 
+    @Mock
+    private ClientResponseField nextPageFlag;
+
     @Test
     void shouldReadEveryPageBeforeReplacingTheEmbeddedReferences() {
         GHPullRequest pullRequest = pullRequest();
@@ -55,6 +58,9 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
         second.getPageInfo().setEndCursor("second");
         stubPage(second);
         when(field.toEntity(GHIssueConnection.class)).thenReturn(second, page(151, 151, false));
+        when(response.field("node.closingIssuesReferences.pageInfo.hasNextPage"))
+                .thenReturn(nextPageFlag);
+        when(nextPageFlag.getValue()).thenReturn(true, false);
 
         closingIssues().completeReferences(42L, pullRequest);
 

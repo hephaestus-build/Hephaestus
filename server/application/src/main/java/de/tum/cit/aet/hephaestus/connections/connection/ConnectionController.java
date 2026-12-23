@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -200,7 +199,7 @@ public class ConnectionController {
 
         return switch (initiation) {
             case ConnectInitiation.RedirectToVendor redirect -> {
-                browserBinding.bind(response, redirect.state().value());
+                browserBinding.bind(response, redirect.state());
                 yield ResponseEntity.ok(
                         new CreateConnectionResultDTO(null, ConnectionNextActionDTO.redirect(redirect)));
             }

@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -530,6 +531,34 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         headFailure = new GraphQlTransportException(
                 "unreachable", new IllegalStateException("no answer"), mock(GraphQlRequest.class));
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
+    }
+
+    @Test
+    void shouldWaitWithoutAWriteWhenGitHubLimitsTheReadOfThePullRequest() {
+        when(resolver.resolve(1L, "owner", "repo", 42))
+                .thenThrow(new GraphQlTransportException(
+                        "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)));
+        var publication = publication();
+        var fenced = new AtomicInteger();
+
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> fenced.incrementAndGet() > 0))
+                .isEqualTo(publication.notSent(CopyNotSentReason.RATE_LIMITED));
+
+        assertThat(writes).isEmpty();
+        assertThat(fenced).as("no write of the package started").hasValue(0);
+    }
+
+    @Test
+    void shouldWaitWithoutAWriteWhenTheReadsBeforeItSpendTheLastOfTheBudget() {
+        when(provider.isRateLimitCritical(1L)).thenReturn(false, true);
+        var publication = publication();
+        var fenced = new AtomicInteger();
+
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> fenced.incrementAndGet() > 0))
+                .isEqualTo(publication.notSent(CopyNotSentReason.RATE_LIMITED));
+
+        assertThat(writes).isEmpty();
+        assertThat(fenced).as("no write of the package started").hasValue(0);
     }
 
     @Test

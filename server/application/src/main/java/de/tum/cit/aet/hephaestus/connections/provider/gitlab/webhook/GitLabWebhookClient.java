@@ -2,29 +2,31 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import java.io.Serial;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.codec.DecodingException;
-import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
-import reactor.core.publisher.Mono;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Scope-based client for GitLab group and project webhook CRUD operations.
@@ -37,39 +39,20 @@ import reactor.core.publisher.Mono;
 @Service
 @EgressExempt(EgressExemption.WEBHOOK_REGISTRATION)
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
+@RequiredArgsConstructor
 public class GitLabWebhookClient {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabWebhookClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
+    /** Silent Mode holds feedback. Whether a webhook may change is decided before the call. */
+    private static final ProviderWriteGuard NO_FEEDBACK = operation -> {};
 
-    private final SourceCredentials credentials;
-    private final WebClient webClient;
+    private static final ParameterizedTypeReference<Map<String, Object>> HOOK = new ParameterizedTypeReference<>() {};
+    private static final ParameterizedTypeReference<List<Map<String, Object>>> HOOKS =
+            new ParameterizedTypeReference<>() {};
+    private static final ParameterizedTypeReference<List<HookEvent>> EVENTS = new ParameterizedTypeReference<>() {};
 
-    public GitLabWebhookClient(SourceCredentials credentials, GitLabWebClients webClientBuilder) {
-        this.credentials = credentials;
-        this.webClient = webClientBuilder.builder().build();
-    }
-
-    /** Resolved server URL and access token for a given scope. */
-    record ScopeCredentials(String serverUrl, String token) {
-        @Override
-        public String toString() {
-            return "ScopeCredentials[serverUrl=" + serverUrl + "]";
-        }
-    }
-
-    private ScopeCredentials resolveCredentials(Long scopeId) {
-        var access = credentials
-                .withToken(scopeId)
-                .filter(read -> read.source().kind() == IntegrationKind.GITLAB)
-                .orElseThrow(() -> new IllegalStateException("No active GitLab connection for scope " + scopeId));
-        String serverUrl = access.source().serverUrl();
-        var bearer = access.bearer();
-        if (bearer == null || bearer.token().isBlank()) {
-            throw new IllegalStateException("Incomplete GitLab credentials for scope " + scopeId);
-        }
-        return new ScopeCredentials(GitLabWebClients.serverUrlOf(serverUrl), bearer.token());
-    }
+    private final GitLabCalls gitlab;
 
     /**
      * Registers a group-level webhook.
@@ -79,7 +62,7 @@ public class GitLabWebhookClient {
      * @param config   webhook configuration
      * @return webhook info with the assigned ID
      * @throws WebClientResponseException on API errors (e.g., 403 Forbidden)
-     * @throws NotSentException when the connection has no usable credential
+     * @throws NotSentException when the connection has no usable credential or ends before the request leaves
      */
     public WebhookInfo registerGroupWebhook(Long scopeId, long groupId, WebhookConfig config) {
         return register(scopeId, HookParent.GROUP, groupId, config);
@@ -101,76 +84,93 @@ public class GitLabWebhookClient {
     }
 
     private WebhookInfo register(Long scopeId, HookParent parent, long parentId, WebhookConfig config) {
-        ScopeCredentials credentials;
+        GitLabCalls.Access access;
         try {
-            credentials = resolveCredentials(scopeId);
+            access = gitlab.ofWorkspace(scopeId);
         } catch (RuntimeException unavailable) {
             throw new NotSentException(unavailable);
         }
 
-        Map<String, Object> response = webClient
-                .post()
-                .uri(credentials.serverUrl() + parent.hooks(), parentId)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token())
-                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
-                .bodyValue(config.toPayload())
-                .retrieve()
-                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .block(REQUEST_TIMEOUT);
+        JsonNode response;
+        try {
+            response = access.send(
+                            REQUEST_TIMEOUT,
+                            NO_FEEDBACK,
+                            "gitlab.webhook.create",
+                            HttpMethod.POST,
+                            config.toPayload(),
+                            JsonNode.class,
+                            parent.hooks(),
+                            parentId)
+                    .getBody();
+        } catch (ConnectionEndedException ended) {
+            throw new NotSentException(ended);
+        }
 
         if (response == null) {
             throw new IllegalStateException("Null response from GitLab when registering webhook: scopeId=" + scopeId
                     + ", " + parent + "=" + parentId);
         }
 
-        Map<String, Object> responseBody = Objects.requireNonNull(response);
-        Number idValue = (Number) responseBody.get("id");
-        if (idValue == null) {
+        if (!response.path("id").isNumber()) {
             throw new IllegalStateException(
                     "GitLab webhook response missing 'id' field: scopeId=" + scopeId + ", " + parent + "=" + parentId);
         }
-        long webhookId = idValue.longValue();
-        String url = (String) responseBody.get("url");
+        long webhookId = response.path("id").longValue();
         log.info(
                 "Registered GitLab webhook: scopeId={}, parent={}, parentId={}, webhookId={}",
                 scopeId,
                 parent,
                 parentId,
                 webhookId);
-        return new WebhookInfo(webhookId, Objects.requireNonNull(url), (String) responseBody.get("alert_status"));
+        return new WebhookInfo(
+                webhookId,
+                response.path("url").stringValueOpt().orElseThrow(),
+                response.path("alert_status").stringValue(null));
     }
 
-    public boolean deregisterGroupWebhookWithCredentials(String serverUrl, String token, long groupId, long webhookId) {
-        return deregister(serverUrl, token, HookParent.GROUP, groupId, webhookId);
+    /** Asks {@code permit} only when no limit holds the removal back, so a permit means that the request leaves. */
+    public boolean deregisterGroupWebhookWithCredentials(
+            String serverUrl, String token, long groupId, long webhookId, ProviderWriteGuard permit) {
+        return deregister(serverUrl, token, HookParent.GROUP, groupId, webhookId, permit);
     }
 
+    /** Asks {@code permit} as {@link #deregisterGroupWebhookWithCredentials} does. */
     public boolean deregisterProjectWebhookWithCredentials(
-            String serverUrl, String token, long projectId, long webhookId) {
-        return deregister(serverUrl, token, HookParent.PROJECT, projectId, webhookId);
+            String serverUrl, String token, long projectId, long webhookId, ProviderWriteGuard permit) {
+        return deregister(serverUrl, token, HookParent.PROJECT, projectId, webhookId, permit);
     }
 
-    private boolean deregister(String serverUrl, String token, HookParent parent, long parentId, long webhookId) {
-        var response = webClient
-                .delete()
-                .uri(serverUrl + parent.hooks() + "/{hookId}", parentId, webhookId)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .retrieve()
-                .toBodilessEntity()
-                .block(REQUEST_TIMEOUT);
+    private boolean deregister(
+            String serverUrl,
+            String token,
+            HookParent parent,
+            long parentId,
+            long webhookId,
+            ProviderWriteGuard permit) {
+        var response = gitlab.ofToken(serverUrl, token)
+                .send(
+                        REQUEST_TIMEOUT,
+                        permit,
+                        "gitlab.webhook.delete",
+                        HttpMethod.DELETE,
+                        null,
+                        Void.class,
+                        parent.hooks() + "/{hookId}",
+                        parentId,
+                        webhookId);
         // The webhook APIs document 204 as completed deletion; a 202 is only acceptance. Hidden 404 propagates.
-        return Objects.requireNonNull(response).getStatusCode().value() == 204;
+        return response.getStatusCode().value() == 204;
     }
 
     /** Complete, authorized group-hook listing with the captured credential, independent of resumed configuration. */
     public List<WebhookInfo> listGroupWebhooksWithCredentials(String serverUrl, String token, long groupId) {
-        return Objects.requireNonNull(hooks(new ScopeCredentials(serverUrl, token), null, HookParent.GROUP, groupId)
-                .block(REQUEST_TIMEOUT));
+        return hooks(gitlab.ofToken(serverUrl, token), HookParent.GROUP, groupId);
     }
 
     /** Complete, authorized project-hook listing with the captured credential. */
     public List<WebhookInfo> listProjectWebhooksWithCredentials(String serverUrl, String token, long projectId) {
-        return Objects.requireNonNull(hooks(new ScopeCredentials(serverUrl, token), null, HookParent.PROJECT, projectId)
-                .block(REQUEST_TIMEOUT));
+        return hooks(gitlab.ofToken(serverUrl, token), HookParent.PROJECT, projectId);
     }
 
     /**
@@ -178,23 +178,17 @@ public class GitLabWebhookClient {
      * for, while the same credential reads the group, was deleted or moved out of the group.
      */
     public boolean projectReadableWithCredentials(String serverUrl, String token, long projectId) {
-        return readable(serverUrl + "/api/v4/projects/{id}", token, projectId);
+        return readable(gitlab.ofToken(serverUrl, token), "/projects/{id}", projectId);
     }
 
     /** Whether the credential reads group {@code groupId} ({@code false} on 404). */
     public boolean groupReadableWithCredentials(String serverUrl, String token, long groupId) {
-        return readable(serverUrl + "/api/v4/groups/{id}?with_projects=false", token, groupId);
+        return readable(gitlab.ofToken(serverUrl, token), "/groups/{id}?with_projects=false", groupId);
     }
 
-    private boolean readable(String uri, String token, long id) {
+    private static boolean readable(GitLabCalls.Access access, String uri, long id) {
         try {
-            webClient
-                    .get()
-                    .uri(uri, id)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .retrieve()
-                    .toBodilessEntity()
-                    .block(REQUEST_TIMEOUT);
+            access.read(REQUEST_TIMEOUT, Void.class, uri, id);
             return true;
         } catch (WebClientResponseException e) {
             if (e.getStatusCode().value() == 404) return false;
@@ -204,14 +198,13 @@ public class GitLabWebhookClient {
 
     /** Every webhook of the project, across all pages. */
     public List<WebhookInfo> listProjectWebhooks(Long scopeId, long projectId) {
-        return Objects.requireNonNull(hooks(resolveCredentials(scopeId), scopeId, HookParent.PROJECT, projectId)
-                .block(REQUEST_TIMEOUT));
+        return hooks(gitlab.ofWorkspace(scopeId), HookParent.PROJECT, projectId);
     }
 
     /** Where GitLab keeps a group's or a project's webhooks. */
     public enum HookParent {
-        GROUP("/api/v4/groups/{parentId}/hooks"),
-        PROJECT("/api/v4/projects/{parentId}/hooks");
+        GROUP("/groups/{parentId}/hooks"),
+        PROJECT("/projects/{parentId}/hooks");
 
         private final String hooks;
 
@@ -245,16 +238,11 @@ public class GitLabWebhookClient {
     }
 
     public Delivery latestDelivery(Long scopeId, HookParent parent, long parentId, long hookId) {
-        ScopeCredentials credentials = resolveCredentials(scopeId);
+        var access = gitlab.ofWorkspace(scopeId);
         try {
-            var events = webClient
-                    .get()
-                    .uri(credentials.serverUrl() + parent.hooks() + "/{hookId}/events?per_page=1", parentId, hookId)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token())
-                    .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
-                    .retrieve()
-                    .bodyToMono(new ParameterizedTypeReference<List<HookEvent>>() {})
-                    .block(REQUEST_TIMEOUT);
+            var events = access.read(
+                            REQUEST_TIMEOUT, EVENTS, parent.hooks() + "/{hookId}/events?per_page=1", parentId, hookId)
+                    .getBody();
             if (events == null) return Delivery.UNKNOWN;
             return events.isEmpty() ? Delivery.NO_EVENTS : events.getFirst().outcome();
         } catch (RuntimeException e) {
@@ -269,33 +257,18 @@ public class GitLabWebhookClient {
         }
     }
 
-    private record HookPage(List<WebhookInfo> hooks, int next) {}
-
-    private Mono<List<WebhookInfo>> hooks(
-            ScopeCredentials credentials, @Nullable Long scopeId, HookParent parent, long parentId) {
-        return hookPage(credentials, scopeId, parent, parentId, 1)
-                .expand(page ->
-                        page.next() == 0 ? Mono.empty() : hookPage(credentials, scopeId, parent, parentId, page.next()))
-                .concatMapIterable(HookPage::hooks)
-                .collectList();
-    }
-
-    private Mono<HookPage> hookPage(
-            ScopeCredentials credentials, @Nullable Long scopeId, HookParent parent, long parentId, int page) {
-        var request = webClient
-                .get()
-                .uri(credentials.serverUrl() + parent.hooks() + "?per_page=100&page={page}", parentId, page)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token());
-        if (scopeId != null) request = request.attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId);
-        return request.retrieve()
-                .toEntity(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
-                .map(response -> {
-                    List<Map<String, Object>> body = response.getBody();
-                    if (body == null) throw new DecodingException("GitLab did not return its webhooks");
-                    List<WebhookInfo> hooks =
-                            body.stream().map(GitLabWebhookClient::listedHook).toList();
-                    return new HookPage(hooks, nextPage(response.getHeaders().getFirst("X-Next-Page"), page));
-                });
+    private static List<WebhookInfo> hooks(GitLabCalls.Access access, HookParent parent, long parentId) {
+        List<WebhookInfo> hooks = new ArrayList<>();
+        int page = 1;
+        while (page != 0) {
+            var response =
+                    access.read(REQUEST_TIMEOUT, HOOKS, parent.hooks() + "?per_page=100&page={page}", parentId, page);
+            var body = response.getBody();
+            if (body == null) throw new DecodingException("GitLab did not return its webhooks");
+            body.stream().map(GitLabWebhookClient::listedHook).forEach(hooks::add);
+            page = nextPage(response.getHeaders().getFirst("X-Next-Page"), page);
+        }
+        return hooks;
     }
 
     /** The page that GitLab names after {@code page}, or 0 after the last one. */
@@ -338,31 +311,24 @@ public class GitLabWebhookClient {
     }
 
     private Optional<WebhookInfo> get(Long scopeId, HookParent parent, long parentId, long webhookId) {
-        ScopeCredentials credentials = resolveCredentials(scopeId);
+        var access = gitlab.ofWorkspace(scopeId);
 
         try {
-            Map<String, Object> response = webClient
-                    .get()
-                    .uri(credentials.serverUrl() + parent.hooks() + "/{hookId}", parentId, webhookId)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token())
-                    .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
-                    .retrieve()
-                    .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                    .block(REQUEST_TIMEOUT);
+            Map<String, Object> response = access.read(
+                            REQUEST_TIMEOUT, HOOK, parent.hooks() + "/{hookId}", parentId, webhookId)
+                    .getBody();
 
             if (response == null) {
                 return Optional.empty();
             }
 
-            Map<String, Object> responseBody = Objects.requireNonNull(response);
-            Number idValue = (Number) responseBody.get("id");
+            Number idValue = (Number) response.get("id");
             if (idValue == null) {
                 return Optional.empty();
             }
             long id = idValue.longValue();
-            String url = (String) responseBody.get("url");
-            return Optional.of(
-                    new WebhookInfo(id, Objects.requireNonNull(url), (String) responseBody.get("alert_status")));
+            String url = (String) response.get("url");
+            return Optional.of(new WebhookInfo(id, Objects.requireNonNull(url), (String) response.get("alert_status")));
         } catch (WebClientResponseException e) {
             if (e.getStatusCode().value() == 404) {
                 return Optional.empty();
@@ -379,22 +345,15 @@ public class GitLabWebhookClient {
      * @return list of webhook info
      */
     public List<WebhookInfo> listGroupWebhooks(Long scopeId, long groupId) {
-        ScopeCredentials credentials = resolveCredentials(scopeId);
-
-        List<Map<String, Object>> response = webClient
-                .get()
-                .uri(credentials.serverUrl() + "/api/v4/groups/{groupId}/hooks?per_page=100", groupId)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token())
-                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
-                .retrieve()
-                .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
-                .block(REQUEST_TIMEOUT);
+        var response = gitlab.ofWorkspace(scopeId)
+                .read(REQUEST_TIMEOUT, HOOKS, HookParent.GROUP.hooks() + "?per_page=100", groupId)
+                .getBody();
 
         if (response == null) {
             return List.of();
         }
 
-        return Objects.requireNonNull(response).stream()
+        return response.stream()
                 .filter(hook -> hook.get("id") != null)
                 .map(hook -> new WebhookInfo(
                         ((Number) hook.get("id")).longValue(),
@@ -417,12 +376,12 @@ public class GitLabWebhookClient {
 
     /**
      * Whether GitLab refused a creation before it stored anything: an invalid request (400 or 422), the token (401 or
-     * 403), a hidden or missing parent (404), or the rate limit (429). Another status, such as a timeout answer
-     * (408), leaves the outcome open.
+     * 403), or a hidden or missing parent (404). Another status, such as a timeout answer (408), leaves the outcome open. A
+     * limit is no status here: the client throws a {@link ProviderReply.ThrottleException}.
      */
     static boolean isRefusal(HttpStatusCode status) {
         return switch (status.value()) {
-            case 400, 401, 403, 404, 422, 429 -> true;
+            case 400, 401, 403, 404, 422 -> true;
             default -> false;
         };
     }

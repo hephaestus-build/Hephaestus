@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -29,7 +31,21 @@ class WorkspaceScopeFilterTest {
     private static WorkspaceScopeFilter excluding(String repository) {
         SyncSchedulerProperties properties = mock(SyncSchedulerProperties.class);
         when(properties.filters()).thenReturn(new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
-        return new WorkspaceScopeFilter(properties, List.of(repository::equalsIgnoreCase));
+        return new WorkspaceScopeFilter(properties, List.of(gitHubExclusion(repository)));
+    }
+
+    private static WorkspaceRepositoryExclusion gitHubExclusion(String repository) {
+        return new WorkspaceRepositoryExclusion() {
+            @Override
+            public IntegrationKind kind() {
+                return IntegrationKind.GITHUB;
+            }
+
+            @Override
+            public boolean excludes(String nameWithOwner) {
+                return repository.equalsIgnoreCase(nameWithOwner);
+            }
+        };
     }
 
     @Test
@@ -42,6 +58,35 @@ class WorkspaceScopeFilterTest {
         assertThat(filter.isGitHubRepositoryAllowed("acme/product")).isTrue();
         // A GitLab project on the same path is another repository, so the allow-lists alone decide.
         assertThat(filter.isRepositoryAllowed("acme/reports")).isTrue();
+    }
+
+    @Test
+    void shouldKeepAnExcludedRepositoryOutUnlessTheSourceIsAnotherTool() {
+        WorkspaceScopeFilter filter = excluding("acme/reports");
+        Workspace workspace = workspace("acme");
+
+        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITHUB, "Acme/Reports"))
+                .isFalse();
+        assertThat(filter.mayMonitor(workspace, null, "Acme/Reports")).isFalse();
+        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITLAB, "Acme/Reports"))
+                .isTrue();
+        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITHUB, "acme/product"))
+                .isTrue();
+    }
+
+    @Test
+    void shouldJudgeARepositoryByItsWorkspaceAccountOnlyWhenItLiesInside() {
+        WorkspaceScopeFilter filter = filter(Set.of("Acme/Platform", "partner"), Set.of());
+        Workspace platform = workspace("acme/platform");
+
+        assertThat(filter.mayMonitor(platform, IntegrationKind.GITLAB, "Acme/platform/team/api"))
+                .isTrue();
+        assertThat(filter.mayMonitor(platform, IntegrationKind.GITHUB, "partner/moved"))
+                .isTrue();
+        assertThat(filter.mayMonitor(platform, IntegrationKind.GITHUB, "acme/platform-two"))
+                .isFalse();
+        assertThat(filter.mayMonitor(workspace("acme"), IntegrationKind.GITLAB, "acme/platform/api"))
+                .isFalse();
     }
 
     private static Workspace workspace(String accountLogin) {

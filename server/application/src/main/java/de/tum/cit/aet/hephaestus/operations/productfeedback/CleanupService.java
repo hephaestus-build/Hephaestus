@@ -216,6 +216,9 @@ class CleanupService {
             // GitHub refuses the step for good: retrying cannot finish it, so a maintainer takes over now.
             meters.step("cleanup", "refused");
             return new ActionResult.Failed(ActionStopReason.REJECTED);
+        } catch (ProductFeedbackIssues.Limited limited) {
+            // The executor waits until the limit ends. Before a write that spends no attempt.
+            throw limited;
         } catch (RuntimeException failed) {
             meters.step("cleanup", "retried");
             log.warn(

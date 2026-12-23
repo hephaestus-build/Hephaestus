@@ -554,6 +554,17 @@ export type AvailableLlmModel = {
 };
 
 /**
+ * A provider that a new workspace can start with
+ */
+export type AvailableWorkspaceProvider = {
+	kind: IntegrationKind;
+	/**
+	 * Where the setup goes: the installation page of the instance's app, or the origin of the server that the access token is for
+	 */
+	setupUrl: string;
+};
+
+/**
  * Connection-level backfill rollup
  */
 export type BackfillSummary = {
@@ -977,6 +988,8 @@ export type ConfigAuditEntityType =
 	| "TEAM_PROJECT"
 	| "TEAM_WORK_RETENTION"
 	| "TEAM_PROJECT_WORK_END"
+	| "PROJECT_SELECTION"
+	| "STOPPED_PROJECT_WORK"
 	| "WORKSPACE_STATUS"
 	| "WORKSPACE_TOKEN"
 	| "WORKSPACE_VISIBILITY"
@@ -3168,16 +3181,6 @@ export type GitHubInstallationClaimRequest = {
 export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
 
 /**
- * GitHub provider configuration
- */
-export type GitHubProvider = {
-	/**
-	 * GitHub App installation URL
-	 */
-	appInstallationUrl?: string;
-};
-
-/**
  * GitLab group accessible to the provided access token
  */
 export type GitLabGroup = {
@@ -3227,16 +3230,6 @@ export type GitLabProject = {
 	 * Project web URL
 	 */
 	webUrl?: string;
-};
-
-/**
- * GitLab provider configuration
- */
-export type GitLabProvider = {
-	/**
-	 * Origin of the one GitLab instance workspaces are created on
-	 */
-	defaultServerUrl?: string;
 };
 
 /**
@@ -3808,10 +3801,6 @@ export type InstanceSettings = {
  */
 export type IntegrationCatalogEntry = {
 	/**
-	 * Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages
-	 */
-	appInstallation: boolean;
-	/**
 	 * Names the state of the connection that this entry names. Send it in `If-Match` to disconnect the connection
 	 */
 	connectionEtag?: string;
@@ -3824,7 +3813,7 @@ export type IntegrationCatalogEntry = {
 	 */
 	connectionState?: ConnectionState;
 	/**
-	 * Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none
+	 * Whether a credential is stored for the connection that this entry names. A connection that the provider manages has none
 	 */
 	credentialsStored: boolean;
 	/**
@@ -3843,6 +3832,10 @@ export type IntegrationCatalogEntry = {
 	 * Integration kind
 	 */
 	kind: IntegrationKind;
+	/**
+	 * Whether the provider manages the access of the connection that this entry names, so an admin changes it there
+	 */
+	managedAtProvider: boolean;
 	/**
 	 * What an admin of the workspace can do next with this integration
 	 */
@@ -11854,21 +11847,17 @@ export type WorkspacePracticeSplit = {
 export type WorkspacePropertiesCreationPolicy = "ADMIN_ONLY" | "SELF_SERVICE";
 
 /**
- * Available workspace creation providers and their configuration
+ * The providers that a new workspace can start with, and who may create one
  */
 export type WorkspaceProviders = {
+	/**
+	 * The providers that are available now
+	 */
+	available: Array<AvailableWorkspaceProvider>;
 	/**
 	 * Who may create workspaces — ADMIN_ONLY restricts creation to instance admins
 	 */
 	creationPolicy?: WorkspacePropertiesCreationPolicy;
-	/**
-	 * GitHub workspace provider config, null if not available
-	 */
-	github?: GitHubProvider;
-	/**
-	 * GitLab workspace provider config, null if not available
-	 */
-	gitlab?: GitLabProvider;
 };
 
 /**
@@ -13740,7 +13729,15 @@ export type AdminEraseNamespaceData = {
 
 export type AdminEraseNamespaceErrors = {
 	/**
-	 * The workspace is not a purged personal workspace with this namespace left, or a connection is not one of its GitHub or GitLab connections
+	 * The list of connections is missing or not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace is not a purged personal workspace with this namespace left, or a connection is not one of its source-control connections
 	 */
 	409: ProblemDetail;
 	/**
@@ -14933,6 +14930,10 @@ export type ReleaseOrphanProviderResourceCleanupErrors = {
 	 * The account is not an instance admin, or must sign in again
 	 */
 	403: ProblemDetail;
+	/**
+	 * No removal at a provider has this ID
+	 */
+	404: ProblemDetail;
 	/**
 	 * The confirmation does not match, or an earlier step at the provider is not finished
 	 */
@@ -21298,7 +21299,7 @@ export type ReleaseConnectionProviderResourceCleanupErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace does not exist, or the account cannot open it
+	 * The workspace or the removal at the provider does not exist, or the account cannot open the workspace
 	 */
 	404: ProblemDetail;
 	/**

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncStatistics;
 import de.tum.cit.aet.hephaestus.work.sync.ScopeSyncFanOut;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
@@ -135,33 +134,13 @@ public class GitHubDataSyncScheduler {
     public void syncDataCron() {
         log.info("Starting scheduled sync");
 
-        SyncStatistics stats = syncTargetProvider.getSyncStatistics();
-
         // Pre-filtered by status and monitoring scope.
         List<SyncSession> sessions = syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB);
-
         if (sessions.isEmpty()) {
-            log.info(
-                    "No scopes to sync: totalScopes={}, skippedByStatus={}, skippedByFilter={}",
-                    stats.totalScopes(),
-                    stats.skippedByStatus(),
-                    stats.skippedByFilter());
+            log.info("No scopes to sync");
             return;
         }
-
-        if (stats.filterActive()) {
-            log.info(
-                    "Monitoring filter active: scopesToSync={}, totalScopes={}, skippedByStatus={}, skippedByFilter={}",
-                    stats.activeAndAllowed(),
-                    stats.totalScopes(),
-                    stats.skippedByStatus(),
-                    stats.skippedByFilter());
-        } else {
-            log.info(
-                    "Found scopes to sync: count={}, skippedByStatus={}",
-                    stats.activeAndAllowed(),
-                    stats.skippedByStatus());
-        }
+        log.info("Found scopes to sync: count={}", sessions.size());
 
         // Each workspace has its own GitHub App installation with separate rate limits, so syncing
         // them in parallel (virtual threads via monitoringExecutor) is safe; one workspace's failure

@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.function.BooleanSupplier;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
@@ -15,9 +16,11 @@ import org.springframework.web.client.RestClientException;
 @ConditionalOnServerRole
 public class SlackResourceAdapter implements ProviderResourceAdapter {
     private final ObjectProvider<SlackOAuthClient> oauth;
+    private final ConnectionResources resources;
 
-    public SlackResourceAdapter(ObjectProvider<SlackOAuthClient> oauth) {
+    public SlackResourceAdapter(ObjectProvider<SlackOAuthClient> oauth, ConnectionResources resources) {
         this.oauth = oauth;
+        this.resources = resources;
     }
 
     @Override
@@ -26,10 +29,10 @@ public class SlackResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
-    public Removal remove(Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch) {
+    public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
         // The bot-user guard is not itself a separately revocable provider resource.
         if (resource.type() == ResourceType.BOT_USER) return Removal.ADMIN_CONFIRMATION;
-        if (!(credential instanceof BearerToken bearer)
+        if (!(resources.removalCredential(resource, owners).orElse(null) instanceof BearerToken bearer)
                 || !resource.resourceId().equals(SlackHeldResources.tokenFingerprint(bearer.token())))
             return Removal.NEEDS_AUTHORIZATION;
         SlackOAuthClient client = oauth.getIfAvailable();

@@ -5,12 +5,14 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitH
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.body;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.bool;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.incomplete;
+import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.nextPage;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.nullableText;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.number;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.text;
 
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
@@ -32,7 +34,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
 @Component
@@ -86,13 +87,15 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
     private volatile @Nullable String appLogin;
 
     public GitHubProductFeedbackIssues(
+            GitHubCalls calls,
             GitHubInstallationTokens tokens,
             InstallationSuspensionTracker suspensions,
             AppInstallations installations,
             OutboundEgressGuard egress,
             RestClient.Builder restClients,
             @Value("${hephaestus.integration.github.app.api-base-url:" + BASE_URL + "}") String apiBaseUrl) {
-        this.github = new GitHubProductFeedbackApi(tokens, suspensions, installations, egress, restClients, apiBaseUrl);
+        this.github = new GitHubProductFeedbackApi(
+                calls, tokens, suspensions, installations, egress, restClients, apiBaseUrl);
     }
 
     @Override
@@ -103,9 +106,7 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
         var installation = github.installationOfRepository(fullName);
         if (installation.isEmpty()) return Optional.empty();
         long installationId = installation.get();
-        var token = github.reachableInstallationToken(installationId);
-        if (token.isEmpty()) return Optional.empty();
-        var repository = github.getOptional("/repos/" + fullName, token.get());
+        var repository = github.getIfReachable(installationId, "/repos/" + fullName);
         return repository.map(node -> new Repository(
                 number(node, "id"),
                 text(node, "node_id"),
@@ -116,12 +117,11 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
 
     @Override
     public Optional<Boolean> isPrivate(Repository repository) {
-        var token = github.reachableInstallationToken(repository.installationId());
-        if (token.isEmpty()) return Optional.empty();
-        return github.getOptional(repositoryPath(repository), token.get()).map(node -> {
-            requireRepository(node, repository);
-            return bool(node, "private");
-        });
+        return github.getIfReachable(repository.installationId(), repositoryPath(repository))
+                .map(node -> {
+                    requireRepository(node, repository);
+                    return bool(node, "private");
+                });
     }
 
     @Override
@@ -147,35 +147,35 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
     @Override
     public List<OpenIssue> openIssues(Repository repository, int limit) {
         if (limit <= 0) return List.of();
-        String token = github.installationToken(repository.installationId());
-        String path = repositoryPath(repository) + "/issues?state=open&sort=updated&direction=desc&per_page=100";
+        String issues = repositoryPath(repository) + "/issues";
+        String page = issues + "?state=open&sort=updated&direction=desc&per_page=100";
         var result = new ArrayList<OpenIssue>();
         var pages = new HashSet<String>();
-        while (path != null) {
-            requireNewPage(path, pages);
-            var response = github.request(HttpMethod.GET, path, token, null);
+        while (page != null) {
+            requireNewPage(page, pages);
+            var response = github.get(repository.installationId(), page);
             for (JsonNode issue : array(body(response))) {
                 if (!issue.has("pull_request")) {
                     result.add(new OpenIssue(number(issue, "number"), text(issue, "title")));
                     if (result.size() == limit) return List.copyOf(result);
                 }
             }
-            path = github.nextPage(response.getHeaders(), path);
+            page = nextPage(response.getHeaders(), issues);
         }
         return List.copyOf(result);
     }
 
     @Override
     public Issue create(Repository repository, String title, String body, @Nullable String type) {
-        github.allowWrite("product-feedback.create");
         var payload = new LinkedHashMap<String, Object>();
         payload.put("title", title);
         payload.put("body", body);
         if (type != null) payload.put("type", type);
-        return restIssue(body(github.request(
+        return restIssue(body(github.send(
+                repository.installationId(),
+                "product-feedback.create",
                 HttpMethod.POST,
                 repositoryPath(repository) + "/issues",
-                github.installationToken(repository.installationId()),
                 payload)));
     }
 
@@ -184,14 +184,13 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
         if (marker.isBlank()) throw new Refused("The GitHub reconciliation marker must not be empty.");
         try {
             String creator = login();
-            String token = github.installationToken(repository.installationId());
-            String path = repositoryPath(repository) + "/issues?creator=" + creator + "&state=all&since=" + since
-                    + "&per_page=100";
+            String issues = repositoryPath(repository) + "/issues";
+            String page = issues + "?creator={creator}&state=all&since={since}&per_page=100";
             Issue found = null;
             var pages = new HashSet<String>();
-            while (path != null) {
-                requireNewPage(path, pages);
-                var response = github.request(HttpMethod.GET, path, token, null);
+            while (page != null) {
+                requireNewPage(page, pages);
+                var response = github.get(repository.installationId(), page, creator, since);
                 for (JsonNode issue : array(body(response))) {
                     if (issue.has("pull_request")) continue;
                     JsonNode issueBody = issue.path("body");
@@ -205,7 +204,7 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
                         found = match;
                     }
                 }
-                path = github.nextPage(response.getHeaders(), path);
+                page = nextPage(response.getHeaders(), issues);
             }
             return Optional.ofNullable(found);
         } catch (Refused failure) {
@@ -229,33 +228,31 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
 
     @Override
     public void edit(Repository repository, long number, String title, String body) {
-        github.allowWrite("product-feedback.edit");
-        github.request(
-                HttpMethod.PATCH,
+        github.patchIssue(
+                repository.installationId(),
+                "product-feedback.edit",
                 issuePath(repository, number),
-                github.installationToken(repository.installationId()),
                 Map.of("title", title, "body", body));
     }
 
     @Override
     public void close(Repository repository, long number, String reason) {
-        github.allowWrite("product-feedback.close");
         if (!Set.of("completed", "not_planned").contains(reason))
             throw new Refused("Invalid GitHub issue close reason.");
-        github.request(
-                HttpMethod.PATCH,
+        github.patchIssue(
+                repository.installationId(),
+                "product-feedback.close",
                 issuePath(repository, number),
-                github.installationToken(repository.installationId()),
                 Map.of("state", "closed", "state_reason", reason));
     }
 
     @Override
     public void comment(Repository repository, long number, String body) {
-        github.allowWrite("product-feedback.comment");
-        github.request(
+        github.send(
+                repository.installationId(),
+                "product-feedback.comment",
                 HttpMethod.POST,
                 issuePath(repository, number) + "/comments",
-                github.installationToken(repository.installationId()),
                 Map.of("body", body));
     }
 
@@ -314,12 +311,8 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
 
     @Override
     public String permission(Repository repository, String login) {
-        String encodedPath = UriComponentsBuilder.fromPath(
-                        repositoryPath(repository) + "/collaborators/{login}/permission")
-                .encode()
-                .buildAndExpand(login)
-                .toUriString();
-        var response = github.getOptional(encodedPath, github.installationToken(repository.installationId()));
+        var response = github.getOptional(
+                repository.installationId(), repositoryPath(repository) + "/collaborators/{login}/permission", login);
         if (response.isEmpty()) return "none";
         String permission = text(response.get(), "permission");
         if (!Set.of("admin", "write", "read", "none").contains(permission)) throw incomplete();

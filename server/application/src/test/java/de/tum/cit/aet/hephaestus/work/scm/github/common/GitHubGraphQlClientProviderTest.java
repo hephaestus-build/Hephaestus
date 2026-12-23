@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
 import java.net.URI;
@@ -105,8 +106,15 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     void shouldUseATokenOfTheInstallationOfTheConnection() {
         when(credentials.withToken(42L)).thenReturn(Optional.of(new SourceAccess(gitHubApp(1L, 7L), null)));
         when(installationTokens.installationToken(7L)).thenReturn("installation-token");
+        HttpGraphQlClient withToken = mock(HttpGraphQlClient.class);
+        HttpGraphQlClient guardedClient = mock(HttpGraphQlClient.class);
+        when(clientFactory.withBearerTokenAndAttribute(
+                        baseClient, "installation-token", GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, 42L))
+                .thenReturn(withToken);
+        when(clientFactory.withAttribute(withToken, ProviderGraphQlThrottle.INSTALLATION_ATTRIBUTE, 7L))
+                .thenReturn(guardedClient);
 
-        assertThat(provider.getToken(42L)).isEqualTo("installation-token");
+        assertThat(provider.forScope(42L)).isSameAs(guardedClient);
     }
 
     @Test

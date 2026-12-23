@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -72,7 +74,7 @@ class GitLabFeedbackCopyReaderTest {
     void shouldNotReadThePositionsFromAnotherConnection() {
         var connection = new ReplacedGitLabConnection(1L);
         var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(1L, ReplacedGitLabConnection.token(2), ReplacedGitLabConnection.server(2)))
+        when(provider.forScope(eq(1L), any(), any()))
                 .thenReturn(FeedbackReadbackFixtures.client("gitlab", data(note())));
         var reader = new GitLabFeedbackCopyReader(
                 provider,

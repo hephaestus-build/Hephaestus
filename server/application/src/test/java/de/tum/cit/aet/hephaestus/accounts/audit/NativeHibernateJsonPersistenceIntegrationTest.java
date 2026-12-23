@@ -84,7 +84,15 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
                 "null");
         currentEntityManager.persist(config);
         var audit = new ConnectionAudit(
-                connection, "SUSPEND", null, null, "SYSTEM", null, null, "Connection paused. 雪\\path");
+                connection.getWorkspaceId(),
+                connection.getId(),
+                "SUSPEND",
+                null,
+                null,
+                "SYSTEM",
+                null,
+                null,
+                "Connection paused. 雪\\path");
         currentEntityManager.persist(audit);
         currentEntityManager.flush();
         var configId = config.getId();

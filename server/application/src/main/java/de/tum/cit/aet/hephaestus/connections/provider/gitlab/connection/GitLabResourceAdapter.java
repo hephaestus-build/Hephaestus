@@ -1,18 +1,21 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.codec.CodecException;
 import org.springframework.stereotype.Component;
@@ -23,10 +26,13 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnServerRole
 public class GitLabResourceAdapter implements ProviderResourceAdapter {
     private final ObjectProvider<GitLabWebhookClient> clients;
+    private final ConnectionResources resources;
     private final InstanceWebhooks webhooks;
 
-    public GitLabResourceAdapter(ObjectProvider<GitLabWebhookClient> clients, InstanceWebhooks webhooks) {
+    public GitLabResourceAdapter(
+            ObjectProvider<GitLabWebhookClient> clients, ConnectionResources resources, InstanceWebhooks webhooks) {
         this.clients = clients;
+        this.resources = resources;
         this.webhooks = webhooks;
     }
 
@@ -42,9 +48,11 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
-    public Removal remove(Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch) {
+    public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
         GitLabWebhookClient client = clients.getIfAvailable();
-        if (client == null || !(credential instanceof BearerToken bearer)) return Removal.NEEDS_AUTHORIZATION;
+        if (client == null
+                || !(resources.removalCredential(resource, owners).orElse(null) instanceof BearerToken bearer))
+            return Removal.NEEDS_AUTHORIZATION;
         try {
             return remove(client, resource, bearer, beforeDispatch);
         } catch (RuntimeException failure) {
@@ -61,9 +69,13 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
                         || answer.getStatusCode().value() == 403);
     }
 
-    /** Whether {@code failure} is a request that failed or timed out, or an answer that the client cannot read. */
+    /**
+     * Whether {@code failure} is a request that failed, timed out or waits for the end of a limit, or an answer that the
+     * client cannot read.
+     */
     private static boolean isUnconfirmed(RuntimeException failure) {
         return failure instanceof WebClientException
+                || failure instanceof ProviderReply.ThrottleException
                 || failure instanceof CodecException
                 // Reactor's block(Duration) has no exception type of its own for its timeout.
                 || (failure instanceof IllegalStateException && failure.getCause() instanceof TimeoutException);
@@ -101,25 +113,35 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
                 .equals(ProviderResourceAdapter.fingerprint(target.get().url()));
         if (!owned) return Removal.DIFFERENT_OWNER;
         if (!webhooks.isRemovable(target.get().url())) return Removal.ADMIN_CONFIRMATION;
-        if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
-        boolean completed = project.isPresent()
-                ? client.deregisterProjectWebhookWithCredentials(
-                        resource.origin(),
-                        bearer.token(),
-                        project.get(),
-                        target.get().id())
-                : client.deregisterGroupWebhookWithCredentials(
-                        resource.origin(),
-                        bearer.token(),
-                        Long.parseLong(resource.parentId()),
-                        target.get().id());
-        return completed ? Removal.TERMINAL_SUCCESS : Removal.AWAITING_CONFIRMATION;
+        ProviderWriteGuard permit = operation -> {
+            if (!beforeDispatch.getAsBoolean()) throw new CancellationException("The removal has no permit");
+        };
+        try {
+            boolean completed = project.isPresent()
+                    ? client.deregisterProjectWebhookWithCredentials(
+                            resource.origin(),
+                            bearer.token(),
+                            project.get(),
+                            target.get().id(),
+                            permit)
+                    : client.deregisterGroupWebhookWithCredentials(
+                            resource.origin(),
+                            bearer.token(),
+                            Long.parseLong(resource.parentId()),
+                            target.get().id(),
+                            permit);
+            return completed ? Removal.TERMINAL_SUCCESS : Removal.AWAITING_CONFIRMATION;
+        } catch (CancellationException refused) {
+            return Removal.CANCELLED;
+        }
     }
 
     @Override
-    public Discovery discoverRegistration(Resource registration, @Nullable CredentialBundle credential) {
+    public Discovery discoverRegistration(Resource registration, List<WorkspaceConnectionRef> owners) {
         GitLabWebhookClient client = clients.getIfAvailable();
-        if (client == null || !(credential instanceof BearerToken bearer)) return new Discovery.NotAuthorized();
+        if (client == null
+                || !(resources.removalCredential(registration, owners).orElse(null) instanceof BearerToken bearer))
+            return new Discovery.NotAuthorized();
         try {
             return new Discovery.Found(created(client, registration, bearer));
         } catch (RuntimeException failure) {

@@ -19,6 +19,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRows;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
@@ -476,8 +477,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         when(gitLabWebhookClient.listGroupWebhooksWithCredentials(anyString(), anyString(), eq(GROUP_ID)))
                 .thenAnswer(invocation -> List.copyOf(hooks));
         when(gitLabWebhookClient.deregisterGroupWebhookWithCredentials(
-                        anyString(), anyString(), eq(GROUP_ID), anyLong()))
+                        anyString(), anyString(), eq(GROUP_ID), anyLong(), any()))
                 .thenAnswer(invocation -> {
+                    invocation.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
                     hooks.removeIf(hook -> hook.id() == (long) invocation.getArgument(3));
                     return true;
                 });
@@ -1199,10 +1201,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .findByWorkspaceIdAndNameWithOwner(workspaceId, REPOSITORY)
                 .orElseThrow()
                 .getId();
-        long actor = selectionAdmin("narrowing-admin");
 
-        assertThat(selectProjects(connected, RepositorySelection.SELECTED, actor))
-                .isEqualTo(RepositorySelection.SELECTED);
+        assertThat(selectProjects(connected, RepositorySelection.SELECTED)).isEqualTo(RepositorySelection.SELECTED);
 
         long createdId = 2_216_040L;
         String created = GROUP + "/created-after-narrowing";
@@ -1270,11 +1270,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         stopping.setWorkspace(connected);
         repositoryToMonitorRepository.save(stopping);
         workspaceRepositoryMonitorService.removeRepositoryFromMonitor(connected.getWorkspaceSlug(), stoppedPath);
-        long actor = selectionAdmin("widening-admin");
 
-        assertThat(selectProjects(connected, RepositorySelection.SELECTED, actor))
-                .isEqualTo(RepositorySelection.SELECTED);
-        assertThat(selectProjects(connected, RepositorySelection.ALL, actor)).isEqualTo(RepositorySelection.ALL);
+        assertThat(selectProjects(connected, RepositorySelection.SELECTED)).isEqualTo(RepositorySelection.SELECTED);
+        assertThat(selectProjects(connected, RepositorySelection.ALL)).isEqualTo(RepositorySelection.ALL);
 
         long siblingId = 2_216_051L;
         Repository sibling = foreignRepository(GROUP + "/discovered-after-widening", siblingId);
@@ -1305,8 +1303,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(workspaceRepository.findById(holder.getId()).orElseThrow().getRepositorySelection())
                 .isEqualTo(holder.getRepositorySelection());
         assertThat(selectionChanges(connected))
-                .extracting(ConnectionAuditRows.Row::detail, ConnectionAuditRows.Row::actorAccountId)
-                .containsExactlyInAnyOrder(tuple("ALL → SELECTED", actor), tuple("SELECTED → ALL", actor));
+                .extracting(ConfigAuditRows.Row::before, ConfigAuditRows.Row::after)
+                .containsExactly(
+                        tuple("{\"projects\":\"ALL\"}", "{\"projects\":\"SELECTED\"}"),
+                        tuple("{\"projects\":\"SELECTED\"}", "{\"projects\":\"ALL\"}"));
     }
 
     @Test
@@ -1326,7 +1326,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         doReturn(Optional.of(reported(mirroredId, target)))
                 .when(projectSyncService)
                 .fetchProject(workspaceId, target);
-        long actor = selectionAdmin("racing-narrowing-admin");
         CompletableFuture<Integer> lockedBy = new CompletableFuture<>();
         CountDownLatch narrow = new CountDownLatch(1);
         ExecutorService threads = Executors.newFixedThreadPool(2);
@@ -1339,7 +1338,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                 awaitUninterruptibly(narrow);
                 // Joins this transaction, so the narrowing commits only when the lock is released.
-                return selectProjects(connected, RepositorySelection.SELECTED, actor);
+                return selectProjects(connected, RepositorySelection.SELECTED);
             }));
             int holderPid = lockedBy.get(20, SECONDS);
             assertThat(holderPid).isPositive();
@@ -1393,18 +1392,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Changes the selection as the workspace admin's PATCH does. */
-    private RepositorySelection selectProjects(Workspace target, RepositorySelection selection, long actorAccountId) {
+    private RepositorySelection selectProjects(Workspace target, RepositorySelection selection) {
         return gitLabRepositorySelectionService.updateGitLabRepositorySelection(
-                WorkspaceContext.fromWorkspace(target, Set.of(), null), selection, actorAccountId);
+                WorkspaceContext.fromWorkspace(target, Set.of(), null), selection);
     }
 
-    private long selectionAdmin(String displayName) {
-        return Objects.requireNonNull(
-                accountRepository.save(new Account(displayName)).getId());
-    }
-
-    private List<ConnectionAuditRows.Row> selectionChanges(Workspace target) {
-        return ConnectionAuditRows.of(jdbc, target.getId(), connectionId(target), "PROJECT_SELECTION_CHANGED");
+    private List<ConfigAuditRows.Row> selectionChanges(Workspace target) {
+        return ConfigAuditRows.of(jdbc, target.getId(), "PROJECT_SELECTION");
     }
 
     @Test

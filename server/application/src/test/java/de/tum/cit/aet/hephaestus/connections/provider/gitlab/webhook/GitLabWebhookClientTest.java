@@ -3,69 +3,86 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.token;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.Delivery;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.HookParent;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClient.RequestBodySpec;
-import org.springframework.web.reactive.function.client.WebClient.RequestBodyUriSpec;
-import org.springframework.web.reactive.function.client.WebClient.RequestHeadersSpec;
-import org.springframework.web.reactive.function.client.WebClient.RequestHeadersUriSpec;
-import org.springframework.web.reactive.function.client.WebClient.ResponseSpec;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 @Tag("unit")
 class GitLabWebhookClientTest extends BaseUnitTest {
 
-    @Mock
-    private SourceCredentials credentials;
-
-    private WebClient mockWebClient;
-    private GitLabWebhookClient webhookClient;
-
     private static final Long SCOPE_ID = 1L;
     private static final long GROUP_ID = 42L;
     private static final String SERVER_URL = "https://gitlab.com";
     private static final String TOKEN = "glpat-test-token";
+    private static final WebhookConfig CONFIG = new WebhookConfig(
+            "https://example.com/webhooks/gitlab",
+            "secret123",
+            true, // mergeRequestsEvents
+            true, // issuesEvents
+            true, // confidentialIssuesEvents
+            true, // noteEvents
+            false, // confidentialNoteEvents
+            true, // pushEvents
+            true, // tagPushEvents
+            false, // pipelineEvents
+            true, // milestoneEvents
+            true, // memberEvents
+            true, // subgroupEvents
+            true, // projectEvents
+            true // enableSslVerification
+            );
+
+    @Mock
+    private SourceCredentials credentials;
+
+    private final List<String> asked = new ArrayList<>();
+    private final Map<String, String> bodies = new HashMap<>();
+    private HttpStatus status = HttpStatus.OK;
+    private GitLabWebhookClient webhookClient;
 
     @BeforeEach
     void setUp() {
-        mockWebClient = mock(WebClient.class);
-        WebClient.Builder builder = mock(WebClient.Builder.class);
-        when(builder.build()).thenReturn(mockWebClient);
-
-        webhookClient = new GitLabWebhookClient(credentials, () -> builder);
+        webhookClient = new GitLabWebhookClient(GitLabCallsFixture.answeredBy(
+                credentials,
+                request -> Mono.fromSupplier(() -> {
+                    assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
+                            .isEqualTo("Bearer " + TOKEN);
+                    asked.add(request.method() + " " + request.url());
+                    var answer = ClientResponse.create(status);
+                    String body = bodies.get(request.url().getPath());
+                    if (body != null)
+                        answer.header(HttpHeaders.CONTENT_TYPE, "application/json")
+                                .body(body);
+                    return answer.build();
+                })));
     }
 
     private void stubCredential() {
@@ -88,100 +105,83 @@ class GitLabWebhookClientTest extends BaseUnitTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageNotContaining(TOKEN);
         }
-        verifyNoInteractions(mockWebClient);
+        assertThat(asked).isEmpty();
     }
 
     @Test
     void shouldReportARegistrationWithoutACredentialAsNotSent() {
         when(credentials.withToken(SCOPE_ID)).thenReturn(Optional.empty());
-        var config = mock(WebhookConfig.class);
 
-        assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, config))
+        assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, CONFIG))
                 .isInstanceOf(GitLabWebhookClient.NotSentException.class);
-        assertThatThrownBy(() -> webhookClient.registerProjectWebhook(SCOPE_ID, 8L, config))
+        assertThatThrownBy(() -> webhookClient.registerProjectWebhook(SCOPE_ID, 8L, CONFIG))
                 .isInstanceOf(GitLabWebhookClient.NotSentException.class);
-        verifyNoInteractions(mockWebClient);
+        assertThat(asked).isEmpty();
+    }
+
+    @Test
+    void shouldReportARegistrationWhoseConnectionEndsBeforeTheRequestAsNotSent() {
+        when(credentials.withToken(SCOPE_ID))
+                .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL, TOKEN)))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, CONFIG))
+                .isInstanceOf(GitLabWebhookClient.NotSentException.class)
+                .hasCauseInstanceOf(ConnectionEndedException.class);
+        assertThat(asked).isEmpty();
     }
 
     @Test
     void shouldClassifyTheLatestHookEventWithoutExposingTheRequestOrResponse() {
         stubCredential();
-        var client = new GitLabWebhookClient(
-                credentials,
-                () -> WebClient.builder().exchangeFunction(request -> {
-                    assertThat(request.url().getRawQuery()).isEqualTo("per_page=1");
-                    assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
-                            .isEqualTo("Bearer " + TOKEN);
-                    String body = switch (request.url().getPath()) {
-                        case "/api/v4/groups/42/hooks/11/events" -> """
-                            [{"response_status":"internal error","request_data":{"body":"private"}}]
-                            """;
-                        case "/api/v4/projects/8/hooks/12/events" -> """
-                            [{"response_status":"503","response_body":"certificate verify failed"}]
-                            """;
-                        case "/api/v4/projects/8/hooks/13/events" -> "[{\"response_status\":\"200\"}]";
-                        case "/api/v4/projects/8/hooks/14/events" -> """
-                            [{"response_status":202}]
-                            """;
-                        case "/api/v4/projects/8/hooks/15/events" -> "[]";
-                        case "/api/v4/projects/8/hooks/16/events" -> "[{}]";
-                        default -> throw new AssertionError(request.url().getPath());
-                    };
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header(HttpHeaders.CONTENT_TYPE, "application/json")
-                            .body(body)
-                            .build());
-                }));
-        assertThat(client.latestDelivery(1L, HookParent.GROUP, 42L, 11L)).isEqualTo(Delivery.CONNECTION_ERROR);
-        assertThat(client.latestDelivery(1L, HookParent.PROJECT, 8L, 12L)).isEqualTo(Delivery.HTTP_ERROR);
-        assertThat(client.latestDelivery(1L, HookParent.PROJECT, 8L, 13L)).isEqualTo(Delivery.SUCCESS);
-        assertThat(client.latestDelivery(1L, HookParent.PROJECT, 8L, 14L)).isEqualTo(Delivery.SUCCESS);
-        assertThat(client.latestDelivery(1L, HookParent.PROJECT, 8L, 15L)).isEqualTo(Delivery.NO_EVENTS);
-        assertThat(client.latestDelivery(1L, HookParent.PROJECT, 8L, 16L)).isEqualTo(Delivery.UNKNOWN);
+        bodies.put("/api/v4/groups/42/hooks/11/events", """
+                [{"response_status":"internal error","request_data":{"body":"private"}}]
+                """);
+        bodies.put("/api/v4/projects/8/hooks/12/events", """
+                [{"response_status":"503","response_body":"certificate verify failed"}]
+                """);
+        bodies.put("/api/v4/projects/8/hooks/13/events", "[{\"response_status\":\"200\"}]");
+        bodies.put("/api/v4/projects/8/hooks/14/events", "[{\"response_status\":202}]");
+        bodies.put("/api/v4/projects/8/hooks/15/events", "[]");
+        bodies.put("/api/v4/projects/8/hooks/16/events", "[{}]");
+
+        assertThat(webhookClient.latestDelivery(1L, HookParent.GROUP, 42L, 11L)).isEqualTo(Delivery.CONNECTION_ERROR);
+        assertThat(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 12L))
+                .isEqualTo(Delivery.HTTP_ERROR);
+        assertThat(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 13L))
+                .isEqualTo(Delivery.SUCCESS);
+        assertThat(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 14L))
+                .isEqualTo(Delivery.SUCCESS);
+        assertThat(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 15L))
+                .isEqualTo(Delivery.NO_EVENTS);
+        assertThat(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 16L))
+                .isEqualTo(Delivery.UNKNOWN);
+        assertThat(asked).hasSize(6).allMatch(request -> request.endsWith("/events?per_page=1"));
     }
 
     @Nested
-    class RegisterGroupWebhook {
+    class RegisterWebhook {
 
         @Test
-        @SuppressWarnings("unchecked")
         void shouldRegisterWebhook() {
             stubCredential();
-            RequestBodyUriSpec bodyUriSpec = mock(RequestBodyUriSpec.class);
-            RequestBodySpec bodySpec = mock(RequestBodySpec.class);
-            ResponseSpec responseSpec = mock(ResponseSpec.class);
+            bodies.put("/api/v4/groups/42/hooks", "{\"id\":99,\"url\":\"https://example.com/webhooks/gitlab\"}");
 
-            when(mockWebClient.post()).thenReturn(bodyUriSpec);
-            doReturn(bodySpec).when(bodyUriSpec).uri(anyString(), eq(GROUP_ID));
-            doReturn(bodySpec).when(bodySpec).header(anyString(), anyString());
-            lenient().doReturn(bodySpec).when(bodySpec).attribute(anyString(), any());
-            doReturn(bodySpec).when(bodySpec).bodyValue(any());
-            when(bodySpec.retrieve()).thenReturn(responseSpec);
-            when(responseSpec.bodyToMono(any(ParameterizedTypeReference.class)))
-                    .thenReturn(Mono.just(Map.of("id", 99, "url", "https://example.com/webhooks/gitlab")));
+            assertThat(webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, CONFIG))
+                    .isEqualTo(new WebhookInfo(99L, "https://example.com/webhooks/gitlab"));
 
-            WebhookConfig config = new WebhookConfig(
-                    "https://example.com/webhooks/gitlab",
-                    "secret123",
-                    true, // mergeRequestsEvents
-                    true, // issuesEvents
-                    true, // confidentialIssuesEvents
-                    true, // noteEvents
-                    false, // confidentialNoteEvents
-                    true, // pushEvents
-                    true, // tagPushEvents
-                    false, // pipelineEvents
-                    true, // milestoneEvents
-                    true, // memberEvents
-                    true, // subgroupEvents
-                    true, // projectEvents
-                    true // enableSslVerification
-                    );
+            assertThat(asked).containsExactly("POST https://gitlab.com/api/v4/groups/42/hooks");
+        }
 
-            WebhookInfo result = webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, config);
+        @Test
+        void shouldSendARegistrationOnceAlsoAfterAnOutage() {
+            stubCredential();
+            status = HttpStatus.BAD_GATEWAY;
 
-            assertThat(result.id()).isEqualTo(99L);
-            assertThat(result.url()).isEqualTo("https://example.com/webhooks/gitlab");
+            assertThatThrownBy(() -> webhookClient.registerProjectWebhook(SCOPE_ID, 8L, CONFIG))
+                    .isInstanceOf(WebClientResponseException.BadGateway.class);
+
+            assertThat(asked).containsExactly("POST https://gitlab.com/api/v4/projects/8/hooks");
         }
     }
 
@@ -189,46 +189,22 @@ class GitLabWebhookClientTest extends BaseUnitTest {
     class GetGroupWebhook {
 
         @Test
-        @SuppressWarnings("unchecked")
         void shouldReturnWebhookWhenFound() {
             stubCredential();
-            RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
-            RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
-            ResponseSpec responseSpec = mock(ResponseSpec.class);
+            bodies.put(
+                    "/api/v4/groups/42/hooks/99",
+                    "{\"id\":99,\"url\":\"https://example.com/webhooks/gitlab\",\"alert_status\":\"disabled\"}");
 
-            doReturn(uriSpec).when(mockWebClient).get();
-            doReturn(headersSpec).when(uriSpec).uri(anyString(), eq(GROUP_ID), eq(99L));
-            doReturn(headersSpec).when(headersSpec).header(anyString(), anyString());
-            lenient().doReturn(headersSpec).when(headersSpec).attribute(anyString(), any());
-            when(headersSpec.retrieve()).thenReturn(responseSpec);
-            when(responseSpec.bodyToMono(any(ParameterizedTypeReference.class)))
-                    .thenReturn(Mono.just(Map.of("id", 99, "url", "https://example.com/webhooks/gitlab")));
-
-            Optional<WebhookInfo> result = webhookClient.getGroupWebhook(SCOPE_ID, GROUP_ID, 99L);
-
-            assertThat(result).isPresent();
-            assertThat(result.get().id()).isEqualTo(99L);
+            assertThat(webhookClient.getGroupWebhook(SCOPE_ID, GROUP_ID, 99L))
+                    .contains(new WebhookInfo(99L, "https://example.com/webhooks/gitlab", "disabled"));
         }
 
         @Test
-        @DisplayName("should return empty when webhook not found (404)")
-        @SuppressWarnings("unchecked")
         void shouldReturnEmptyWhen404() {
             stubCredential();
-            RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
-            RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
+            status = HttpStatus.NOT_FOUND;
 
-            doReturn(uriSpec).when(mockWebClient).get();
-            doReturn(headersSpec).when(uriSpec).uri(anyString(), eq(GROUP_ID), eq(999L));
-            doReturn(headersSpec).when(headersSpec).header(anyString(), anyString());
-            lenient().doReturn(headersSpec).when(headersSpec).attribute(anyString(), any());
-            when(headersSpec.retrieve())
-                    .thenThrow(WebClientResponseException.create(
-                            404, "Not Found", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8));
-
-            Optional<WebhookInfo> result = webhookClient.getGroupWebhook(SCOPE_ID, GROUP_ID, 999L);
-
-            assertThat(result).isEmpty();
+            assertThat(webhookClient.getGroupWebhook(SCOPE_ID, GROUP_ID, 999L)).isEmpty();
         }
     }
 
@@ -236,108 +212,49 @@ class GitLabWebhookClientTest extends BaseUnitTest {
     class ListGroupWebhooks {
 
         @Test
-        @SuppressWarnings("unchecked")
         void shouldReturnListOfWebhooks() {
             stubCredential();
-            RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
-            RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
-            ResponseSpec responseSpec = mock(ResponseSpec.class);
+            bodies.put(
+                    "/api/v4/groups/42/hooks",
+                    "[{\"id\":1,\"url\":\"https://a.com/hooks\"},{\"id\":2,\"url\":\"https://b.com/hooks\"}]");
 
-            doReturn(uriSpec).when(mockWebClient).get();
-            doReturn(headersSpec).when(uriSpec).uri(anyString(), eq(GROUP_ID));
-            doReturn(headersSpec).when(headersSpec).header(anyString(), anyString());
-            lenient().doReturn(headersSpec).when(headersSpec).attribute(anyString(), any());
-            when(headersSpec.retrieve()).thenReturn(responseSpec);
-            when(responseSpec.bodyToMono(any(ParameterizedTypeReference.class)))
-                    .thenReturn(Mono.just(List.of(
-                            Map.of("id", 1, "url", "https://a.com/hooks"),
-                            Map.of("id", 2, "url", "https://b.com/hooks"))));
-
-            List<WebhookInfo> result = webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID);
-
-            assertThat(result).hasSize(2);
-            assertThat(result.get(0).id()).isEqualTo(1L);
-            assertThat(result.get(1).url()).isEqualTo("https://b.com/hooks");
+            assertThat(webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID))
+                    .containsExactly(
+                            new WebhookInfo(1L, "https://a.com/hooks"), new WebhookInfo(2L, "https://b.com/hooks"));
         }
 
         @Test
-        @SuppressWarnings("unchecked")
         void shouldReturnEmptyList() {
             stubCredential();
-            RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
-            RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
-            ResponseSpec responseSpec = mock(ResponseSpec.class);
+            bodies.put("/api/v4/groups/42/hooks", "[]");
 
-            doReturn(uriSpec).when(mockWebClient).get();
-            doReturn(headersSpec).when(uriSpec).uri(anyString(), eq(GROUP_ID));
-            doReturn(headersSpec).when(headersSpec).header(anyString(), anyString());
-            lenient().doReturn(headersSpec).when(headersSpec).attribute(anyString(), any());
-            when(headersSpec.retrieve()).thenReturn(responseSpec);
-            when(responseSpec.bodyToMono(any(ParameterizedTypeReference.class))).thenReturn(Mono.just(List.of()));
-
-            List<WebhookInfo> result = webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID);
-
-            assertThat(result).isEmpty();
+            assertThat(webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID)).isEmpty();
         }
     }
 
     @Nested
     class DeregisterGroupWebhook {
 
-        @Test
-        @SuppressWarnings("unchecked")
-        void shouldDeregisterWebhook() {
-            RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
-            RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
-            ResponseSpec responseSpec = mock(ResponseSpec.class);
+        @ParameterizedTest
+        @CsvSource({"NO_CONTENT, true", "ACCEPTED, false"})
+        void shouldConfirmOnlyACompletedRemoval(HttpStatus answer, boolean confirmed) {
+            status = answer;
 
-            doReturn(uriSpec).when(mockWebClient).delete();
-            doReturn(headersSpec).when(uriSpec).uri(anyString(), eq(GROUP_ID), eq(99L));
-            doReturn(headersSpec).when(headersSpec).header(anyString(), anyString());
-            lenient().doReturn(headersSpec).when(headersSpec).attributes(any());
-            when(headersSpec.retrieve()).thenReturn(responseSpec);
-            when(responseSpec.toBodilessEntity())
-                    .thenReturn(Mono.just(ResponseEntity.noContent().build()));
-
-            assertThat(webhookClient.deregisterGroupWebhookWithCredentials(SERVER_URL, TOKEN, GROUP_ID, 99L))
-                    .isTrue();
+            assertThat(webhookClient.deregisterGroupWebhookWithCredentials(
+                            SERVER_URL, TOKEN, GROUP_ID, 99L, operation -> {}))
+                    .isEqualTo(confirmed);
+            assertThat(asked).containsExactly("DELETE https://gitlab.com/api/v4/groups/42/hooks/99");
         }
 
-        @Test
-        @SuppressWarnings("unchecked")
-        void shouldRetainAHidden404AsUnconfirmedRemoval() {
-            RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
-            RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
+        @ParameterizedTest
+        @EnumSource(
+                value = HttpStatus.class,
+                names = {"NOT_FOUND", "INTERNAL_SERVER_ERROR"})
+        void shouldNotConfirmARefusedRemoval(HttpStatus answer) {
+            status = answer;
 
-            doReturn(uriSpec).when(mockWebClient).delete();
-            doReturn(headersSpec).when(uriSpec).uri(anyString(), eq(GROUP_ID), eq(999L));
-            doReturn(headersSpec).when(headersSpec).header(anyString(), anyString());
-            lenient().doReturn(headersSpec).when(headersSpec).attributes(any());
-            when(headersSpec.retrieve())
-                    .thenThrow(WebClientResponseException.create(
-                            404, "Not Found", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8));
-
-            assertThatThrownBy(() ->
-                            webhookClient.deregisterGroupWebhookWithCredentials(SERVER_URL, TOKEN, GROUP_ID, 999L))
-                    .isInstanceOf(WebClientResponseException.class);
-        }
-
-        @Test
-        @SuppressWarnings("unchecked")
-        void shouldRethrowNon404Errors() {
-            RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
-            RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
-
-            doReturn(uriSpec).when(mockWebClient).delete();
-            doReturn(headersSpec).when(uriSpec).uri(anyString(), eq(GROUP_ID), eq(99L));
-            doReturn(headersSpec).when(headersSpec).header(anyString(), anyString());
-            lenient().doReturn(headersSpec).when(headersSpec).attributes(any());
-            when(headersSpec.retrieve())
-                    .thenThrow(WebClientResponseException.create(
-                            500, "Internal Server Error", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8));
-
-            assertThatThrownBy(
-                            () -> webhookClient.deregisterGroupWebhookWithCredentials(SERVER_URL, TOKEN, GROUP_ID, 99L))
+            assertThatThrownBy(() -> webhookClient.deregisterGroupWebhookWithCredentials(
+                            SERVER_URL, TOKEN, GROUP_ID, 999L, operation -> {}))
                     .isInstanceOf(WebClientResponseException.class);
         }
     }

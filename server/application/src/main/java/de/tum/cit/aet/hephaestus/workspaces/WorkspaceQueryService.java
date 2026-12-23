@@ -2,21 +2,18 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -37,7 +34,7 @@ public class WorkspaceQueryService {
     private final ModelLinkHosts linkHosts;
     private final PublicActivityPolicy publicActivityPolicy;
 
-    private final Map<IntegrationKind, WorkspaceProviderAvailability> providerAvailability;
+    private final List<WorkspaceProviderAvailability> providerAvailability;
 
     private final WorkspaceProperties workspaceProperties;
     private final String webappUrl;
@@ -51,7 +48,7 @@ public class WorkspaceQueryService {
             PublicActivityPolicy publicActivityPolicy,
             WorkspaceProperties workspaceProperties,
             @Value("${hephaestus.webapp.url}") String webappUrl,
-            List<WorkspaceProviderAvailability> providerAvailabilityList) {
+            List<WorkspaceProviderAvailability> providerAvailability) {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.sourceConnection = sourceConnection;
@@ -60,11 +57,7 @@ public class WorkspaceQueryService {
         this.publicActivityPolicy = publicActivityPolicy;
         this.workspaceProperties = workspaceProperties;
         this.webappUrl = webappUrl;
-        Map<IntegrationKind, WorkspaceProviderAvailability> map = new EnumMap<>(IntegrationKind.class);
-        for (WorkspaceProviderAvailability a : providerAvailabilityList) {
-            map.put(a.kind(), a);
-        }
-        this.providerAvailability = map;
+        this.providerAvailability = List.copyOf(providerAvailability);
     }
 
     public WorkspaceDTO toWorkspaceDTO(Workspace workspace) {
@@ -117,31 +110,17 @@ public class WorkspaceQueryService {
                 .orElse(null);
     }
 
-    /**
-     * Returns available workspace creation providers based on server configuration.
-     *
-     * <p>Resolves each provider's hint through the {@link WorkspaceProviderAvailability} SPI — the
-     * query service itself is provider-agnostic. The DTO still carries kind-specific fields because
-     * the wizard UI ultimately renders kind-specific flows; the boundary between SPI and DTO is the
-     * {@code installationUrl} / {@code defaultServerUrl} string.
-     */
+    /** The providers that a new workspace can start with, in a stable order. */
     public WorkspaceProvidersDTO getAvailableProviders() {
-        WorkspaceProviderAvailability ghAvail = providerAvailability.get(IntegrationKind.GITHUB);
-        var github = ghAvail == null
-                ? null
-                : ghAvail.hintUrl()
-                        .map(WorkspaceProvidersDTO.GitHubProviderDTO::new)
-                        .orElse(null);
-
-        WorkspaceProviderAvailability glAvail = providerAvailability.get(IntegrationKind.GITLAB);
-        var gitlab = glAvail == null
-                ? null
-                : glAvail.hintUrl()
-                        .map(url -> new WorkspaceProvidersDTO.GitLabProviderDTO(
-                                ScmOrigin.of(url).orElse(url)))
-                        .orElse(null);
-
-        return new WorkspaceProvidersDTO(github, gitlab, workspaceProperties.creationPolicy());
+        var available = providerAvailability.stream()
+                .sorted(Comparator.comparing(WorkspaceProviderAvailability::kind))
+                .flatMap(provider -> provider
+                        .setupUrl()
+                        .filter(url -> !url.isBlank())
+                        .map(url -> new AvailableWorkspaceProviderDTO(provider.kind(), url))
+                        .stream())
+                .toList();
+        return new WorkspaceProvidersDTO(available, workspaceProperties.creationPolicy());
     }
 
     /**

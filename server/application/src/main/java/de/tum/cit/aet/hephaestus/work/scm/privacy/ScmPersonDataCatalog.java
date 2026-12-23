@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -25,7 +23,6 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores({
     "git_repository_history",
-    "installation_account",
     "user",
     "organization_membership",
     "team_membership",
@@ -59,15 +56,11 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
-    private final SourceConnections sources;
-    private final ConnectionQueries connections;
-    private final ErasedNamespaces namespaces;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
                 new GitRepositoryHistoryPersonDataStore(jdbc, mapper),
-                new InstallationAccountPersonDataStore(jdbc, mapper, sources, connections, namespaces),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,

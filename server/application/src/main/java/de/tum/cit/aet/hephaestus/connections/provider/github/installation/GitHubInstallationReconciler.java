@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -58,19 +57,16 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
 
     private final GitHubAppTokenService gitHubAppTokenService;
     private final GitHubInstallationBinding binding;
-    private final InstallationListener installationListener;
     private final WorkspaceService workspaceService;
     private final WebClient webClient;
 
     public GitHubInstallationReconciler(
             GitHubAppTokenService gitHubAppTokenService,
             GitHubInstallationBinding binding,
-            InstallationListener installationListener,
             WorkspaceService workspaceService,
             WebClient.Builder webClients) {
         this.gitHubAppTokenService = gitHubAppTokenService;
         this.binding = binding;
-        this.installationListener = installationListener;
         this.workspaceService = workspaceService;
         this.webClient = webClients
                 .clientConnector(WebClientConnectors.systemDns())
@@ -183,7 +179,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
             log.info("Skipped installation sync: reason=suspended, installationId={}", installation.id());
             gitHubAppTokenService.markInstallationSuspended(installation.id());
             // A workspace already paused by an admin must also remember the provider pause.
-            installationListener.onInstallationSuspended(installation.id());
+            binding.reportSuspension(installation.id(), true);
             return;
         }
         gitHubAppTokenService.markInstallationActive(installation.id());
@@ -205,10 +201,9 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
             return;
         }
 
-        // Also without a workspace to bind: GitHub can have paused one before an admin ended its connection. The mark
-        // shows a suspend event that arrived during the bind.
+        // The mark shows a suspend event that arrived during the bind.
         if (!gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
-            installationListener.onInstallationResumed(installationId);
+            binding.reportSuspension(installationId, false);
         }
         Long workspaceId = reported.workspaceId();
         if (workspaceId == null) {

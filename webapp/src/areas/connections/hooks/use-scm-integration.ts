@@ -124,7 +124,7 @@ export function useScmIntegration(
 		!catalogQuery.isError || refreshRetryable(catalogQuery) ? catalogQuery.data : undefined;
 	const { kind, label } = workspaceScmProvider(workspaceData, catalog);
 	const entry = catalog?.find((e) => e.kind === kind);
-	const isAppInstallationWorkspace = entry?.appInstallation === true;
+	const isManagedAtProvider = entry?.managedAtProvider === true;
 	const connectionId = liveConnectionId(entry);
 	const hasConnection = connectionId !== undefined;
 	const isConnectionActive = entry?.connectionState === "ACTIVE";
@@ -323,7 +323,7 @@ export function useScmIntegration(
 		connectionId,
 		kind,
 		label,
-		isAppInstallationWorkspace,
+		isManagedAtProvider,
 		hasConnection,
 		isConnectionActive,
 		canReconnectGitLab,

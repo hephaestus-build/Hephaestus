@@ -18,9 +18,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
@@ -85,7 +82,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     private static final Instant ERASE_AFTER = Instant.parse("2026-11-10T12:00:00Z");
 
     @Mock
-    private ProviderResourceOperations resourceOperations;
+    private ProviderResourceAdoption adoption;
 
     @Mock
     private ProviderResourceRegistrations resourceRegistrations;
@@ -110,13 +107,13 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         connectionLifecycle = new ConnectionLifecycle(
                 connectionRepository,
-                auditRepository,
+                new ConnectionChangeLogWriter(connectionRepository, auditRepository),
                 credentialConverter,
                 eventPublisher,
                 mock(SourceProviderNamespaces.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(ConnectionResources.class),
-                resourceOperations,
+                adoption,
                 resourceRegistrations,
                 erasures,
                 tools);
@@ -150,7 +147,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(audit.getValue().getFromState())
                 .as("a new connection had no state")
                 .isNull();
-        assertThat(audit.getValue().getToState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(audit.getValue().getToState()).isEqualTo("ACTIVE");
         assertThat(audit.getValue().getEventType()).isEqualTo("INSTALL_BIND");
         assertThat(audit.getValue().getCorrelationId()).isEqualTo("corr-1");
         assertThat(audit.getValue().getDetail()).isEqualTo("linked");
@@ -167,8 +164,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(result.getState()).isEqualTo(ConnectionState.ACTIVE);
         ArgumentCaptor<ConnectionAudit> audit = ArgumentCaptor.forClass(ConnectionAudit.class);
         verify(auditRepository).save(audit.capture());
-        assertThat(audit.getValue().getFromState()).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(audit.getValue().getToState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(audit.getValue().getFromState()).isEqualTo("DISCONNECTED");
+        assertThat(audit.getValue().getToState()).isEqualTo("ACTIVE");
         assertThat(audit.getValue().getEventType()).isEqualTo("OAUTH_COMPLETE");
         assertThat(audit.getValue().getActorKind()).isEqualTo("USER");
         assertThat(audit.getValue().getActorAccountId()).isEqualTo(42L);
@@ -224,7 +221,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         assertThat(stateAtTheForgetting).hasValue(ConnectionState.DISCONNECTED);
         assertThat(connection.getState()).isEqualTo(ConnectionState.ACTIVE);
-        verify(resourceOperations).requireAdoptableChange(connection, config, null);
+        verify(adoption).requireAdoptableChange(connection, config, null);
     }
 
     @Test
@@ -260,20 +257,18 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(connection.getCredentialsReencryptionFailedAt()).isNull();
         ArgumentCaptor<ConnectionAudit> audit = ArgumentCaptor.forClass(ConnectionAudit.class);
         verify(auditRepository).save(audit.capture());
-        assertThat(audit.getValue().getToState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(audit.getValue().getToState()).isEqualTo("DISCONNECTED");
         verify(erasures, never()).erase(any());
     }
 
-    /** The webhooks of an admin's disconnect stay until {@link ConnectionProviderResourceCleanup} removed them at the provider. */
     @ParameterizedTest
     @EnumSource(Ending.class)
-    void shouldForgetTheHooksOnlyWhenTheEndingDoesNotWaitForTheProvider(Ending ending) {
+    void shouldForgetTheHooksWithEachEnding(Ending ending) {
         Connection connection = connectionInState(ConnectionState.ACTIVE);
 
         endWith(ending, connection, cause("hooks"), connection.fencingToken());
 
-        verify(resourceRegistrations, times(ending == Ending.DISCONNECT ? 0 : 1))
-                .forgetHooks(connection);
+        verify(resourceRegistrations).forgetHooks(connection);
     }
 
     /** The event is what stops a running sync. An admin's disconnect keeps the credential for the provider cleanup. */
@@ -299,8 +294,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         endWith(ending, connection, cause("order"), connection.fencingToken());
 
-        var order = inOrder(resourceOperations, connectionRepository);
-        order.verify(resourceOperations).coordinateEnding(eq(7L), any());
+        var order = inOrder(adoption, connectionRepository);
+        order.verify(adoption).coordinateEnding(eq(7L), any());
         order.verify(connectionRepository).acquireLifecycleLock(55L, 7L);
     }
 
@@ -381,7 +376,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         Connection connection = connectionInState(ConnectionState.ACTIVE);
         lenient()
                 .doThrow(new TransientDataAccessResourceException("another webhook"))
-                .when(resourceOperations)
+                .when(adoption)
                 .requireCoordinated(any(), any());
         var refused = new PreconditionFailedException();
 
@@ -691,7 +686,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(newer));
         var replaceToken = new ReplaceToken(
                 connectionRepository,
-                resourceOperations,
+                adoption,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialConverter));
         ReflectionTestUtils.setField(replaceToken, "entityManager", mock(EntityManager.class));
 
@@ -708,7 +703,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         var replaceToken = new ReplaceToken(
                 connectionRepository,
-                mock(ProviderResourceOperations.class),
+                mock(ProviderResourceAdoption.class),
                 ConnectionFixtures.storeCredential(connectionRepository, credentialConverter));
 
         assertThatThrownBy(() -> replaceToken.replace(

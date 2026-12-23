@@ -164,7 +164,7 @@ function serveCatalog(
 			{
 				kind: "OUTLINE",
 				displayName: "Outline",
-				appInstallation: false,
+				managedAtProvider: false,
 				credentialsStored: next.nextAction === "SYNC",
 				...next,
 			} satisfies IntegrationCatalogEntry,

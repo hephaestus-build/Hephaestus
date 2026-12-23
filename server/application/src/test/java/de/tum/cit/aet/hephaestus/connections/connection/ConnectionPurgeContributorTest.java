@@ -13,9 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -66,7 +63,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     private ConnectionLifecycle connectionLifecycle;
     private final IntegrationCatalog tools = mock(IntegrationCatalog.class);
     private final StaticListableBeanFactory teardowns = new StaticListableBeanFactory();
-    private final ProviderResourceOperations resourceOperations = mock(ProviderResourceOperations.class);
+    private final ProviderResourceAdoption adoption = mock(ProviderResourceAdoption.class);
     private final ProviderResourceRegistrations resourceRegistrations = mock(ProviderResourceRegistrations.class);
     private Workspace workspace;
 
@@ -75,13 +72,13 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         credentialConverter = new CredentialBundleConverter("a".repeat(32));
         connectionLifecycle = new ConnectionLifecycle(
                 connectionRepository,
-                auditRepository,
+                new ConnectionChangeLogWriter(connectionRepository, auditRepository),
                 credentialConverter,
                 eventPublisher,
                 mock(SourceProviderNamespaces.class),
                 Clock.systemUTC(),
                 mock(ConnectionResources.class),
-                resourceOperations,
+                adoption,
                 resourceRegistrations,
                 erasures,
                 tools);

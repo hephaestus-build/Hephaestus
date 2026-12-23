@@ -23,7 +23,7 @@ function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 		displayName,
 		nextAction: "NONE",
 		noActionReason: "ERASING",
-		appInstallation: false,
+		managedAtProvider: false,
 		credentialsStored: false,
 		connectionId: 7,
 		connectionState: "DISCONNECTED",

@@ -41,7 +41,7 @@ const meta = preview.meta({
 			kind: "GITHUB",
 			displayName: "GitHub",
 			nextAction: "SYNC",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: true,
 			connectionId: 7,
 			connectionState: "ACTIVE",
@@ -274,7 +274,7 @@ export const ProviderSuspended = meta.story({
 	args: {
 		entry: {
 			...meta.input.args.entry,
-			appInstallation: true,
+			managedAtProvider: true,
 			credentialsStored: false,
 			nextAction: "NONE",
 			noActionReason: "PROBLEM",
@@ -344,7 +344,7 @@ export const SlackTokenRefused = meta.story({
 		status: { ...status, kind: "SLACK", health: "DEGRADED" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack no longer accepts this token")).toBeVisible();
+		await expect(canvas.getByText("Slack did not confirm this token")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Reconnect Slack" })).toBeVisible();
 	},
 });
@@ -355,7 +355,7 @@ export const ConnectionDisconnected = meta.story({
 			kind: "SLACK",
 			displayName: "Slack",
 			nextAction: "CONNECT",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: false,
 			connectionId: 9,
 			connectionState: "DISCONNECTED",
@@ -376,7 +376,7 @@ export const DisconnectedGitLab = meta.story({
 			kind: "GITLAB",
 			displayName: "GitLab",
 			nextAction: "RECONNECT",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: false,
 			connectionId: 9,
 			connectionState: "DISCONNECTED",
@@ -400,7 +400,7 @@ export const ScmNotConnected = meta.story({
 			displayName: "GitHub",
 			nextAction: "NONE",
 			noActionReason: "CHOSEN_WITH_WORKSPACE",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: false,
 		},
 		status: undefined,
@@ -417,7 +417,7 @@ export const Disconnected = meta.story({
 			kind: "OUTLINE",
 			displayName: "Outline",
 			nextAction: "CONNECT",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: false,
 		},
 		status: undefined,
@@ -432,7 +432,7 @@ export const NotEnabled = meta.story({
 			displayName: "Outline",
 			nextAction: "NONE",
 			noActionReason: "NOT_ENABLED",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: false,
 		},
 		status: undefined,
@@ -451,7 +451,7 @@ export const ConnectedButNotEnabled = meta.story({
 			displayName: "Slack",
 			nextAction: "NONE",
 			noActionReason: "NOT_ENABLED",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: true,
 			connectionId: 7,
 			connectionState: "ACTIVE",
@@ -480,7 +480,7 @@ export const TokenRefusedWhileNotEnabled = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack no longer accepts this token")).toBeVisible();
+		await expect(canvas.getByText("Slack did not confirm this token")).toBeVisible();
 		await expect(
 			canvas.getByText(/the connection can be repaired after slack is enabled/iu),
 		).toBeVisible();
@@ -498,7 +498,7 @@ export const StillErasing = meta.story({
 			displayName: "Outline",
 			nextAction: "NONE",
 			noActionReason: "ERASING",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: false,
 			connectionId: 9,
 			connectionState: "DISCONNECTED",
@@ -521,7 +521,7 @@ export const UnrecognizedNextAction = meta.story({
 			displayName: "Outline",
 			// @ts-expect-error A value that a newer server could send.
 			nextAction: "MIGRATE",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: false,
 		},
 		status: undefined,
@@ -540,7 +540,7 @@ export const UnrecognizedNoActionReason = meta.story({
 			nextAction: "NONE",
 			// @ts-expect-error A value that a newer server could send.
 			noActionReason: "UNDER_MAINTENANCE",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: false,
 		},
 		status: undefined,
@@ -583,7 +583,7 @@ export const UnrecognizedKind = meta.story({
 			kind: "JIRA",
 			displayName: "Jira",
 			nextAction: "SYNC",
-			appInstallation: false,
+			managedAtProvider: false,
 			credentialsStored: true,
 			connectionId: 9,
 			connectionState: "ACTIVE",

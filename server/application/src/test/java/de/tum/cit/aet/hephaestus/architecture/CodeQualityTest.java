@@ -59,7 +59,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
             "de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope",
-            32);
+            31);
 
     // Exact counts with the default methods, for published interfaces that are wide only because of them.
     private static final Map<String, Integer> PORT_METHODS = Map.of(

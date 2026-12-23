@@ -614,12 +614,6 @@ erDiagram
         BIGINT provider_id FK,UK "NOT NULL"
     }
 
-    WorkspaceNamespaceErasureConnection {
-        BIGINT connection_id PK
-        BIGINT workspace_id PK,FK
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
     WorkspaceTeamLabelFilter {
         BIGINT workspace_id PK,FK
         BIGINT team_id PK,FK
@@ -719,7 +713,6 @@ erDiagram
     Account ||--o{ TeamItemVersion : references
     TeamItemVersion ||--o{ TeamSnapshot : has
     IdentityProvider ||--o{ User : references
-    Workspace ||--o{ WorkspaceNamespaceErasureConnection : has
 
     %% Many-to-Many relationships
     User }o--o{ ActivityAutomation : has

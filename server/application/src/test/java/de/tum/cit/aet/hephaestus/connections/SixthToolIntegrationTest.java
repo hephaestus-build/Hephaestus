@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRequestType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
@@ -421,7 +422,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Bean
-        ProviderResourceAdapter sixthRemoval(Received received) {
+        ProviderResourceAdapter sixthRemoval(ConnectionResources resources, Received received) {
             return new ProviderResourceAdapter() {
                 @Override
                 public IntegrationKind kind() {
@@ -430,7 +431,9 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
                 @Override
                 public Removal remove(
-                        Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch) {
+                        Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
+                    var credential =
+                            resources.removalCredential(resource, owners).orElse(null);
                     if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
                     received.removed().add(new Removed(resource.resourceId(), credential));
                     return Removal.TERMINAL_SUCCESS;

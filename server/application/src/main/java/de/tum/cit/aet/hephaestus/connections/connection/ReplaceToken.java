@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import jakarta.persistence.EntityManager;
@@ -17,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReplaceToken {
     private final ConnectionRepository connectionRepository;
-    private final ProviderResourceOperations resourceOperations;
+    private final ProviderResourceAdoption adoption;
     private final StoreCredential credentials;
 
     @PersistenceContext
@@ -42,7 +41,7 @@ public class ReplaceToken {
                                 + workspaceId
                                 + " uses no stored token, so there is nothing to replace.");
                     }
-                    resourceOperations.requireAdoptableChange(c, c.getConfig(), bundle);
+                    adoption.requireAdoptableChange(c, c.getConfig(), bundle);
                     connectionRepository.acquireLifecycleLock(c.getId(), workspaceId);
                     Objects.requireNonNull(entityManager).refresh(c);
                     if (c.getState() != ConnectionState.ACTIVE

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -45,7 +44,7 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private DeadLetterService service;
 
     @Autowired
-    private IntegrationCoreConnectionPersonDataCatalog privacy;
+    private ProviderEventPersonDataCatalog privacy;
 
     @Autowired
     private TransactionTemplate transactions;

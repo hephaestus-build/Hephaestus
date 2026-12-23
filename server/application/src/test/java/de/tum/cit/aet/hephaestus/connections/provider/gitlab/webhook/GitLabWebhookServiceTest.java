@@ -27,13 +27,14 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
@@ -751,14 +752,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         @ParameterizedTest
         @EnumSource(
                 value = HttpStatus.class,
-                names = {
-                    "BAD_REQUEST",
-                    "UNAUTHORIZED",
-                    "FORBIDDEN",
-                    "NOT_FOUND",
-                    "UNPROCESSABLE_CONTENT",
-                    "TOO_MANY_REQUESTS"
-                })
+                names = {"BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "UNPROCESSABLE_CONTENT"})
         void shouldKeepTheStoredHookAndCloseTheRegistrationWhenGitLabRefusesIt(HttpStatus status) {
             storeHook(99L, connectionUrl(webhookSecretToken));
             when(webhookClient.registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class)))
@@ -768,6 +762,23 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     service(credential(NEXT_KEY, KEY)).registerWebhook(workspace);
 
             assertThat(result.registered()).isFalse();
+            assertThat(groupHookId()).isEqualTo(99L);
+            assertThat(released).isEmpty();
+            assertThat(registrations).isEmpty();
+        }
+
+        @Test
+        void shouldKeepTheStoredHookAndCloseTheRegistrationWhenGitLabLimitsIt() {
+            storeHook(99L, connectionUrl(webhookSecretToken));
+            when(webhookClient.registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class)))
+                    .thenThrow(new ProviderReply.ThrottleException(Instant.EPOCH));
+
+            GitLabWebhookRegistrationResult result =
+                    service(credential(NEXT_KEY, KEY)).registerWebhook(workspace);
+
+            assertThat(result)
+                    .isEqualTo(GitLabWebhookRegistrationResult.failed(
+                            GitLabWebhookRegistrationResult.Reason.API_ERROR, 429));
             assertThat(groupHookId()).isEqualTo(99L);
             assertThat(released).isEmpty();
             assertThat(registrations).isEmpty();

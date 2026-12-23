@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -123,6 +124,44 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
             assertThat(fields).doesNotContainKey("error.stack_trace");
         }
         verify(failures).handleFailure(claimed, failure);
+    }
+
+    @Test
+    void shouldGiveAnEventBackWithoutAFailureWhenItsWorkspaceWasPausedAfterTheClaim() {
+        var store = mock(ProviderEventStore.class);
+        var failures = mock(ProviderEventErrorHandler.class);
+        var dispatcher = mock(ProviderEventHandlerResolver.class);
+        var handler = mock(ProviderEventHandler.class);
+        String subject = "github.private.repository.message";
+        when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
+        doThrow(new IllegalStateException("wrapped", new ProviderEventPausedException()))
+                .when(handler)
+                .onMessage(any(ProviderEvent.class));
+        when(store.release(1234L, 7)).thenReturn(true);
+        var claimed = new ProviderEventStore.Claimed(
+                1234L, 41L, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), 1, 0, 7, null);
+        var consumer = new ProviderEventConsumer(
+                store,
+                dispatcher,
+                List.of(),
+                DeliveryInboxes.passthrough(),
+                failures,
+                EventTraceContexts.none(),
+                EventTraceContexts.messageMeters(),
+                mock(ConnectionActivityRecorder.class),
+                new ProviderEventNotifications(null),
+                ProviderEventConsumerPropertiesFixture.defaults(),
+                mock(ApplicationEventPublisher.class),
+                Clock.systemUTC());
+        try (var logs = new LogCapture(ProviderEventConsumer.class)) {
+            consumer.handle(claimed);
+
+            assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
+        } finally {
+            consumer.close();
+        }
+        verify(store).release(1234L, 7);
+        verifyNoInteractions(failures);
     }
 
     @Test

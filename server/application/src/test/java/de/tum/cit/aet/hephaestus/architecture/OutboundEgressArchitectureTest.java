@@ -13,6 +13,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
@@ -262,33 +263,36 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
-    /** {@link GitLabCalls} asks the guard that the caller hands over, so the caller must be one that owns the answer. */
-    private static final ArchRule ONLY_WRITERS_WRITE_TO_GITLAB = noClasses()
+    /** The client of a provider asks the guard that the caller hands over, so the caller must be one that owns the answer. */
+    private static final ArchRule ONLY_WRITERS_WRITE_TO_A_PROVIDER = noClasses()
             .that()
             .areNotAnnotatedWith(OutboundEgressGateway.class)
             .and()
             .areNotAnnotatedWith(EgressExempt.class)
             .should()
             .callMethodWhere(
-                    target(owner(assignableTo(GitLabCalls.Access.class))).and(target(name("send"))))
-            .because("a write to GitLab is feedback of a declared gateway or a reviewed control-plane exemption");
+                    target(owner(assignableTo(GitLabCalls.Access.class).or(assignableTo(GitHubCalls.Access.class))))
+                            .and(target(name("send"))))
+            .because(
+                    "a write to GitLab or GitHub is feedback of a declared gateway or a reviewed control-plane exemption");
 
     @Test
-    void shouldWriteToGitLabOnlyFromAFeedbackWriter() {
-        ONLY_WRITERS_WRITE_TO_GITLAB.check(classes);
+    void shouldWriteToAProviderOnlyFromAFeedbackWriter() {
+        ONLY_WRITERS_WRITE_TO_A_PROVIDER.check(classes);
     }
 
     @Test
-    void shouldSeeAClassThatWritesToGitLabWithAGuardOfItsOwn() {
-        var imported = new ClassFileImporter().importClasses(WritesToGitLab.class, ReadsGitLab.class);
+    void shouldSeeAClassThatWritesToAProviderWithAGuardOfItsOwn() {
+        var imported =
+                new ClassFileImporter().importClasses(WritesToGitLab.class, WritesToGitHub.class, ReadsGitLab.class);
 
-        assertThat(ONLY_WRITERS_WRITE_TO_GITLAB
+        assertThat(ONLY_WRITERS_WRITE_TO_A_PROVIDER
                         .evaluate(imported)
                         .getFailureReport()
                         .getDetails())
-                .singleElement()
-                .asString()
-                .contains(WritesToGitLab.class.getSimpleName());
+                .hasSize(2)
+                .anyMatch(found -> found.contains(WritesToGitLab.class.getSimpleName()))
+                .anyMatch(found -> found.contains(WritesToGitHub.class.getSimpleName()));
     }
 
     private record WritesToGitLab(GitLabCalls.Access gitlab) implements Runnable {
@@ -296,6 +300,13 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
         public void run() {
             gitlab.send(
                     Duration.ofSeconds(1), operation -> {}, "note", HttpMethod.POST, null, String.class, "/projects");
+        }
+    }
+
+    private record WritesToGitHub(GitHubCalls.Access github) implements Runnable {
+        @Override
+        public void run() {
+            github.send(Duration.ofSeconds(1), operation -> {}, "issue", HttpMethod.POST, "", String.class, "/repos");
         }
     }
 

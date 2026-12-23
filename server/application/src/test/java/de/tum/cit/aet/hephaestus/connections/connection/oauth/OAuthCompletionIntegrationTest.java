@@ -11,12 +11,13 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -79,7 +81,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private SlackOAuthClient client;
 
     @Autowired
-    private OAuthCallbackService callbacks;
+    private ConnectionCompletion callbacks;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -358,7 +360,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         connections.saveAndFlush(gitLab);
 
         assertThatThrownBy(() -> callbacks.completeFirstConnection(
-                        new StateBinding(fresh.getId(), IntegrationKind.GITHUB, clock.instant(), actorAccountId),
+                        new ConnectAttempt(fresh.getId(), IntegrationKind.GITHUB, clock.instant(), actorAccountId),
                         verifiedInstallation(installation).completed(77L)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The workspace was connected in the meantime.");
@@ -376,7 +378,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update("UPDATE workspace SET status = 'PURGED' WHERE id = ?", removed.getId());
 
         assertThatThrownBy(() -> callbacks.completeFirstConnection(attempt, completed))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(EntityNotFoundException.class);
 
         assertThat(connections.findByWorkspaceId(removed.getId())).isEmpty();
     }
@@ -388,7 +390,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 2) + 1;
         Connection older = disconnectedInstallation(fresh, installation);
         Connection newer = disconnectedInstallation(fresh, installation + 1);
-        var attempt = new StateBinding(
+        var attempt = new ConnectAttempt(
                 fresh.getId(),
                 IntegrationKind.GITHUB,
                 clock.instant(),
@@ -425,8 +427,8 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** What the state of an attempt holds when the workspace has never changed a Slack connection. */
-    private StateBinding firstAttempt(Workspace target) {
-        return new StateBinding(target.getId(), IntegrationKind.SLACK, clock.instant(), actorAccountId);
+    private ConnectAttempt firstAttempt(Workspace target) {
+        return new ConnectAttempt(target.getId(), IntegrationKind.SLACK, clock.instant(), actorAccountId);
     }
 
     private ConnectFinalization.Completed firstExchange(Workspace target, String chosenTeam) {

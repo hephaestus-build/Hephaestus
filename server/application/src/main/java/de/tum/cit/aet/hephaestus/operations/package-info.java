@@ -7,6 +7,7 @@
             "accounts::auth-audit",
             "accounts::auth-spi",
             "accounts::current-account",
+            "accounts::identity",
             "accounts::person-data",
             "aimodels::draft-calls",
             "aimodels::drafts",

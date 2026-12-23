@@ -2,16 +2,15 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -49,9 +48,6 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     private GitHubInstallationBinding binding;
 
     @Mock
-    private InstallationListener work;
-
-    @Mock
     private WorkspaceService workspaceService;
 
     @BeforeEach
@@ -66,8 +62,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
         start("null");
 
-        verify(work).onInstallationResumed(5001L);
-        verifyNoMoreInteractions(work);
+        verify(binding).reportSuspension(5001L, false);
         verify(binding, never()).requestSync(anyLong());
         verify(workspaceService).updateAccountLogin(11L, "acme");
     }
@@ -78,7 +73,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
         start("null");
 
-        verify(work).onInstallationResumed(5001L);
+        verify(binding).reportSuspension(5001L, false);
         verifyNoInteractions(workspaceService);
     }
 
@@ -89,7 +84,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
         start("null");
 
-        verify(work, never()).onInstallationResumed(anyLong());
+        verify(binding, never()).reportSuspension(anyLong(), anyBoolean());
     }
 
     @Test
@@ -97,8 +92,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("\"2026-11-01T00:00:00Z\"");
 
         verify(appTokens).markInstallationSuspended(5001L);
-        verify(work).onInstallationSuspended(5001L);
-        verifyNoMoreInteractions(work);
+        verify(binding).reportSuspension(5001L, true);
         verify(binding, never()).report(any(), any());
         verifyNoInteractions(workspaceService);
     }
@@ -109,7 +103,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
         start("\"2026-11-01T00:00:00Z\"");
 
-        verify(work).onInstallationSuspended(5001L);
+        verify(binding).reportSuspension(5001L, true);
     }
 
     @Test
@@ -118,7 +112,8 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
         start("null");
 
-        verifyNoInteractions(work, workspaceService);
+        verify(binding, never()).reportSuspension(anyLong(), anyBoolean());
+        verifyNoInteractions(workspaceService);
     }
 
     @Test
@@ -147,7 +142,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     void shouldChangeNothingWhenALaterPageFails() {
         start(github(installations(101), 2));
 
-        verifyNoInteractions(binding, work, workspaceService);
+        verifyNoInteractions(binding, workspaceService);
     }
 
     private List<Long> boundInstallations() {
@@ -169,7 +164,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     }
 
     private void start(WebClient.Builder github) {
-        new GitHubInstallationReconciler(appTokens, binding, work, workspaceService, github).reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, workspaceService, github).reconcile();
     }
 
     private static List<String> installations(int count) {

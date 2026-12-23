@@ -138,7 +138,7 @@ Never write cleanup that another test depends on having run.
   Thus, a `@NullMarked`-only `package-info` under `src/test` hides a main package's `@NamedInterface` from Modulith.
   The architecture tier reports the package as non-exposed. Main's annotation already
   covers the test package. Do not add a second file.
-- **`SlackMessageService` resolves bot tokens per workspace at send time** through `SlackCredentialProvider`.
+- **Code outside Connections never holds a Slack bot token.** It names a connection, and `SlackCalls` reads its token.
   There is no global `App` bean and no `slack.token` property. Admins connect each workspace through
   `/oauth/callback/slack`.
 

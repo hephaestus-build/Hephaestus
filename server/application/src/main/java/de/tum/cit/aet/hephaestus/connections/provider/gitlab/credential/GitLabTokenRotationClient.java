@@ -1,21 +1,21 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Map;
-import java.util.Objects;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.reactive.function.client.WebClient;
+import tools.jackson.databind.JsonNode;
 
 /**
  * REST client for GitLab Personal Access Token self-inspection and rotation.
@@ -33,19 +33,16 @@ import org.springframework.web.reactive.function.client.WebClient;
 @Service
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
+@RequiredArgsConstructor
 public class GitLabTokenRotationClient {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabTokenRotationClient.class);
 
     public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
-    private static final String SELF_TOKEN_ENDPOINT = "/api/v4/personal_access_tokens/self";
-    private static final String SELF_TOKEN_ROTATE_ENDPOINT = "/api/v4/personal_access_tokens/self/rotate";
+    private static final String SELF_TOKEN_ENDPOINT = "/personal_access_tokens/self";
+    private static final ParameterizedTypeReference<Map<String, Object>> FIELDS = new ParameterizedTypeReference<>() {};
 
-    private final WebClient webClient;
-
-    public GitLabTokenRotationClient(GitLabWebClients webClientBuilder) {
-        this.webClient = webClientBuilder.builder().build();
-    }
+    private final GitLabCalls gitlab;
 
     /** Frozen together from the connection that authorized this check. Never resolve a newer token between calls. */
     public record Credentials(long workspaceId, String serverUrl, String token) {
@@ -69,13 +66,9 @@ public class GitLabTokenRotationClient {
     public TokenInfo probe(Credentials creds) {
         requireNoTransaction();
 
-        Map<String, Object> response = webClient
-                .get()
-                .uri(creds.serverUrl() + SELF_TOKEN_ENDPOINT)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + creds.token())
-                .retrieve()
-                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .block(REQUEST_TIMEOUT);
+        Map<String, Object> response = gitlab.ofToken(creds.serverUrl(), creds.token())
+                .read(REQUEST_TIMEOUT, FIELDS, SELF_TOKEN_ENDPOINT)
+                .getBody();
 
         if (response == null) {
             throw new IllegalStateException("Empty response from GitLab token self-introspection");
@@ -87,7 +80,7 @@ public class GitLabTokenRotationClient {
             throw new IllegalStateException(
                     "GitLab token introspection did not report expiry: scopeId=" + creds.workspaceId());
         }
-        String expiresAtStr = (String) Objects.requireNonNull(response).get("expires_at");
+        String expiresAtStr = (String) response.get("expires_at");
         LocalDate expiresAt = expiresAtStr != null ? LocalDate.parse(expiresAtStr) : null;
 
         return new TokenInfo(id, actingUserId, expiresAt);
@@ -112,27 +105,32 @@ public class GitLabTokenRotationClient {
     public RotatedToken rotateToken(Credentials creds, LocalDate expiresAt) {
         requireNoTransaction();
 
-        Map<String, Object> response = webClient
-                .post()
-                .uri(creds.serverUrl() + SELF_TOKEN_ROTATE_ENDPOINT)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + creds.token())
-                .bodyValue(Map.of("expires_at", expiresAt.toString()))
-                .retrieve()
-                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .block(REQUEST_TIMEOUT);
+        // The caller asked Silent Mode and the public address before it decided to rotate.
+        JsonNode response = gitlab.ofToken(creds.serverUrl(), creds.token())
+                .send(
+                        REQUEST_TIMEOUT,
+                        operation -> {},
+                        "gitlab.token.rotate",
+                        HttpMethod.POST,
+                        Map.of("expires_at", expiresAt.toString()),
+                        JsonNode.class,
+                        SELF_TOKEN_ENDPOINT + "/rotate")
+                .getBody();
 
         if (response == null) {
             throw new IllegalStateException("Empty response from GitLab token rotation");
         }
 
-        String newToken = (String) Objects.requireNonNull(response).get("token");
+        String newToken = response.path("token").stringValue(null);
         if (newToken == null || newToken.isBlank()) {
             throw new IllegalStateException(
                     "GitLab rotation response missing 'token' field. Old token is revoked. Manual intervention required: scopeId="
                             + creds.workspaceId());
         }
-        String newExpiresAtStr = (String) Objects.requireNonNull(response).get("expires_at");
-        LocalDate newExpiresAt = newExpiresAtStr != null ? LocalDate.parse(newExpiresAtStr) : expiresAt;
+        LocalDate newExpiresAt = response.path("expires_at")
+                .stringValueOpt()
+                .map(LocalDate::parse)
+                .orElse(expiresAt);
 
         log.info("Rotated GitLab PAT: scopeId={}, newExpiresAt={}", creds.workspaceId(), newExpiresAt);
         return new RotatedToken(newToken, newExpiresAt);

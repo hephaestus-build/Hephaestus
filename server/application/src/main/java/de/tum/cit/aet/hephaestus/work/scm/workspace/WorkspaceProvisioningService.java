@@ -6,15 +6,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
-import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubAuthenticatedUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabTokenUserResponse;
+import de.tum.cit.aet.hephaestus.work.spi.BootstrapOwnerLookup;
 import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -68,7 +66,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final MembershipService workspaceMembershipService;
     private final FirstSource firstSource;
     private final SourceConnections sources;
-    private final WebClient webClient;
+    private final List<BootstrapOwnerLookup> ownerLookups;
     private final List<BootstrapRepositoryLookup> identityLookups;
     private final ScmServerEndpointPolicy endpoints;
     private final TransactionTemplate writes;
@@ -91,7 +89,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             FirstSource firstSource,
             SourceConnections sources,
             ScmServerEndpointPolicy endpoints,
-            WebClient.Builder webClients,
+            List<BootstrapOwnerLookup> ownerLookups,
             List<BootstrapRepositoryLookup> identityLookups,
             PlatformTransactionManager transactions,
             List<WorkspaceRepositoryExclusion> exclusions) {
@@ -114,12 +112,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.workspaceMembershipService = workspaceMembershipService;
         this.firstSource = firstSource;
         this.sources = sources;
-        this.webClient = webClients
-                .clientConnector(WebClientConnectors.systemDns())
-                .baseUrl(GitHubRestApi.BASE_URL)
-                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(GitHubRestApi::setVersion)
-                .build();
+        this.ownerLookups = ownerLookups;
     }
 
     @Override
@@ -431,19 +424,13 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             return existingOwner(accountLogin, providerId, existing.get().getId());
         }
 
-        GitHubAuthenticatedUserDTO userInfo = webClient
-                .get()
-                .uri("/users/{login}", accountLogin)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + patToken)
-                .retrieve()
-                .bodyToMono(GitHubAuthenticatedUserDTO.class)
-                .block(WebClientConnectors.READ_TIMEOUT);
+        var userInfo = ownerLookups.stream()
+                .filter(lookup -> lookup.kind() == IntegrationKind.GITHUB)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No lookup for a GitHub owner"))
+                .find(patToken, accountLogin);
 
-        if (userInfo == null || userInfo.id() == null) {
-            throw new IllegalStateException("Failed to fetch GitHub user info for login '" + accountLogin + "'");
-        }
-
-        long userId = Objects.requireNonNull(userInfo.id());
+        long userId = userInfo.nativeId();
         String login = userInfo.login() != null ? userInfo.login() : accountLogin;
         String name = userInfo.name() != null ? userInfo.name() : accountLogin;
         String avatar = userInfo.avatarUrl() != null ? userInfo.avatarUrl() : "";
@@ -457,7 +444,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             userRepository.freeLoginConflicts(login, userId, providerId);
             userRepository.upsertUser(
                     userId, providerId, login, name, avatar, htmlUrl, User.Type.USER.name(), null, null, null);
-            log.info("Upserted user for PAT workspace bootstrap: nativeId={}", userInfo.id());
+            log.info("Upserted user for PAT workspace bootstrap: nativeId={}", userId);
             return ownerAfterUpsert(userId, providerId);
         };
     }

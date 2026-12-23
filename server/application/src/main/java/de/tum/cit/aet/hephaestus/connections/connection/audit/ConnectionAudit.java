@@ -1,18 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection.audit;
 
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Objects;
@@ -31,26 +23,24 @@ public class ConnectionAudit {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private @Nullable Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "connection_id", nullable = false)
-    private Connection connection;
+    /** A foreign key on this and the workspace lets a row name only a connection of that workspace. */
+    @Column(name = "connection_id", nullable = false, updatable = false)
+    private long connectionId;
 
-    /** The workspace of {@link #connection}; a foreign key on both columns keeps them equal. */
     @Column(name = "workspace_id", nullable = false, updatable = false)
     private long workspaceId;
 
     @Column(name = "event_type", nullable = false, length = 48)
     private String eventType;
 
-    @Enumerated(EnumType.STRING)
+    /** The name of the state at that time. A row outlives a state that a later release removes, so it is no enum. */
     @Column(name = "from_state", length = 32)
     @Nullable
-    private ConnectionState fromState;
+    private String fromState;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "to_state", length = 32)
     @Nullable
-    private ConnectionState toState;
+    private String toState;
 
     @Column(name = "actor_kind", nullable = false, length = 32)
     private String actorKind;
@@ -78,16 +68,17 @@ public class ConnectionAudit {
     protected ConnectionAudit() {}
 
     public ConnectionAudit(
-            Connection connection,
+            long workspaceId,
+            long connectionId,
             String eventType,
-            @Nullable ConnectionState fromState,
-            @Nullable ConnectionState toState,
+            @Nullable String fromState,
+            @Nullable String toState,
             String actorKind,
             @Nullable String actorRef,
             @Nullable String correlationId,
             @Nullable String detail) {
-        this.connection = connection;
-        this.workspaceId = connection.getWorkspaceId();
+        this.workspaceId = workspaceId;
+        this.connectionId = connectionId;
         this.eventType = eventType;
         this.fromState = fromState;
         this.toState = toState;
@@ -95,24 +86,6 @@ public class ConnectionAudit {
         this.actorRef = actorRef;
         this.correlationId = correlationId;
         this.detail = detail;
-    }
-
-    public static ConnectionAudit of(
-            Connection connection,
-            @Nullable ConnectionState fromState,
-            ConnectionState toState,
-            ConnectionLifecycle.Cause cause) {
-        var entry = new ConnectionAudit(
-                connection,
-                cause.eventType(),
-                fromState,
-                toState,
-                cause.actorKind(),
-                cause.actorRef(),
-                cause.correlationId(),
-                cause.detail());
-        entry.setActorAccountId(cause.actorAccountId());
-        return entry;
     }
 
     public void setActorAccountId(@Nullable Long accountId) {
@@ -127,8 +100,8 @@ public class ConnectionAudit {
         return id;
     }
 
-    public Connection getConnection() {
-        return connection;
+    public long getConnectionId() {
+        return connectionId;
     }
 
     public String getEventType() {
@@ -136,12 +109,12 @@ public class ConnectionAudit {
     }
 
     @Nullable
-    public ConnectionState getFromState() {
+    public String getFromState() {
         return fromState;
     }
 
     @Nullable
-    public ConnectionState getToState() {
+    public String getToState() {
         return toState;
     }
 

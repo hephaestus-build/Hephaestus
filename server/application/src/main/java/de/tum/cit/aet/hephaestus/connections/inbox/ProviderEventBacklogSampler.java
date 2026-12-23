@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.BacklogRow;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Tags;
 import java.util.List;
@@ -38,7 +38,7 @@ public class ProviderEventBacklogSampler {
             Tags tags = Tags.of("provider", provider);
             read.gauge(
                     ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS,
-                    "Age in seconds of the oldest due event outside a lock wait, or zero",
+                    "Age in seconds of the oldest due event that waits for no lock, or zero",
                     tags,
                     rows -> max(rows, provider, BacklogRow::getOldestDueSeconds));
             read.gauge(

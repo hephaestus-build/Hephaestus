@@ -1679,7 +1679,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         roster.upsertMembership(course.getId(), student.getId(), OrganizationMemberRole.MEMBER);
         assertThat(workspaceRoleOf(student)).isEmpty();
         long workspaceId = workspace.getId();
-        long ownerAccountId = ensureAccount(owner);
 
         // The selection change holds the connection's lifecycle lock and the workspace row, uncommitted,
         // while a roster sync that started from the committed ALL state runs into it.
@@ -1691,8 +1690,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     transactionTemplate.executeWithoutResult(status -> {
                         selectionService.updateGitLabRepositorySelection(
                                 WorkspaceContext.fromWorkspace(workspace, Set.of(WorkspaceRole.ADMIN), null),
-                                RepositorySelection.SELECTED,
-                                ownerAccountId);
+                                RepositorySelection.SELECTED);
                         holder.complete(
                                 Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                         awaitRelease(release);
@@ -1768,7 +1766,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 connections.findActive(workspaceId, IntegrationKind.GITLAB).orElseThrow();
         long connectionId = Objects.requireNonNull(connection.getId());
         long generation = connection.getLifecycleGeneration();
-        long ownerAccountId = ensureAccount(owner);
         var release = new CountDownLatch(1);
         var holder = new CompletableFuture<Integer>();
         try (var threads = Executors.newFixedThreadPool(3)) {
@@ -1787,8 +1784,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     } else if (writer == ProviderWriter.SELECTION) {
                         selectionService.updateGitLabRepositorySelection(
                                 WorkspaceContext.fromWorkspace(workspace, Set.of(WorkspaceRole.ADMIN), null),
-                                RepositorySelection.SELECTED,
-                                ownerAccountId);
+                                RepositorySelection.SELECTED);
                     } else if (writer == ProviderWriter.WEBHOOK) {
                         var route = new GitLabEventInterceptor.AdmittedRoute(
                                 connectionId,

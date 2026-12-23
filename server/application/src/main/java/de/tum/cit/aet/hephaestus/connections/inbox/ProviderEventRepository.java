@@ -26,6 +26,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
      */
     String ENDS_ACCESS = "e.scope_key = e.workspace_id || ':' || regexp_replace(e.subject, '[^.]*$', 'removal')";
 
+    /** True for an event {@code e} that waits for the resume of its workspace, row {@code w} of workspace_standing. */
+    String WAITS_FOR_RESUME = "(w.paused AND NOT (" + ENDS_ACCESS + "))";
+
     /** A claimed event as the claim returns it. */
     interface ClaimedRow {
         String getProvider();
@@ -98,17 +101,22 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
         long getNewestDeadEpochSeconds();
     }
 
+    /** An event that waits for the resume of its workspace counts as due and never as an event behind a lock. */
     @WorkspaceAgnostic("The inbox backlog of the whole instance; its gauges name no workspace")
     @Query(value = """
             SELECT provider, state, count(*) AS events,
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(received_at)
                        FILTER (WHERE state = 'QUEUED' AND available_at <= clock_timestamp()
-                                  AND lock_wait_started_at IS NULL)) AS bigint), 0) AS "oldestDueSeconds",
+                                  AND (lock_wait_started_at IS NULL OR\s""" + WAITS_FOR_RESUME + """
+                       ))) AS bigint), 0) AS "oldestDueSeconds",
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(lock_wait_started_at)
-                       FILTER (WHERE state IN ('QUEUED', 'LEASED'))) AS bigint), 0) AS "oldestLockWaitSeconds",
+                       FILTER (WHERE state IN ('QUEUED', 'LEASED') AND\s""" + WAITS_FOR_RESUME + """
+                        IS NOT TRUE)) AS bigint), 0)
+                       AS "oldestLockWaitSeconds",
                    COALESCE(CAST(EXTRACT(EPOCH FROM max(ended_at) FILTER (WHERE state = 'DEAD')) AS bigint), 0)
                        AS "newestDeadEpochSeconds"
-            FROM provider_event WHERE state IN ('QUEUED', 'LEASED', 'DEAD')
+            FROM provider_event e LEFT JOIN workspace_standing w ON w.workspace_id = e.workspace_id
+            WHERE state IN ('QUEUED', 'LEASED', 'DEAD')
             GROUP BY provider, state
             """, nativeQuery = true)
     List<BacklogRow> backlog();
@@ -210,12 +218,14 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             Instant afterTime,
             long afterId) {}
 
+    /**
+     * The claim only filters by the state of the workspace, which it reads from the view of Workspaces without a lock.
+     * What protects is the named step of the handler that holds the workspace ({@link ProviderEventStore#claimStep}).
+     */
     @WorkspaceAgnostic(
             "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. Only supported routes or rows without a key qualify. The reservation checks only whether another provider is connected.")
     @Query(value = """
-            WITH workspace_status AS NOT MATERIALIZED (
-              SELECT id, status FROM workspace
-            ), picked AS (
+            WITH picked AS (
               SELECT e.id FROM provider_event e
               WHERE e.state = 'QUEUED' AND e.available_at <= (SELECT clock_timestamp())
                 AND (:#{#search.relax()} OR ((e.provider || ':' || COALESCE(e.workspace_id, 0)) NOT IN (
@@ -228,14 +238,14 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                 AND e.id <> ALL(CAST(:#{#search.skipped()} AS bigint[]))
                 AND (:#{#search.afterId()} = 0 OR (e.available_at, e.id) > (:#{#search.afterTime()}, :#{#search.afterId()}))
                 AND (e.provider <> :#{#search.fullProvider()} OR NOT EXISTS (
-                     SELECT 1 FROM connection c JOIN workspace_status w ON w.id = c.workspace_id
-                     WHERE c.state = 'ACTIVE' AND w.status = 'ACTIVE'
+                     SELECT 1 FROM connection c JOIN workspace_standing w ON w.workspace_id = c.workspace_id
+                     WHERE c.state = 'ACTIVE' AND NOT w.paused
                        AND lower(c.kind) IN (:#{#search.providers()}) AND lower(c.kind) <> :#{#search.fullProvider()}))
                 AND\s""" + MaintenanceBarrier.LIFTED + """
-                AND (e.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspace_status w
-                                                       WHERE w.id = e.workspace_id AND (w.status = 'ACTIVE'
-                                                         OR (w.status = 'SUSPENDED' AND\s""" + ENDS_ACCESS + """
-                ))))
+                AND (e.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspace_standing w
+                                                       WHERE w.workspace_id = e.workspace_id
+                                                         AND (NOT w.paused OR\s""" + ENDS_ACCESS + """
+                )))
                 AND NOT EXISTS (SELECT 1 FROM provider_event o
                                 WHERE o.scope_key = e.scope_key AND o.state IN ('QUEUED', 'LEASED')
                                   AND (o.state = 'LEASED' OR o.id < e.id))
@@ -319,7 +329,11 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
-            UPDATE provider_event SET state = 'QUEUED', leased_until = NULL, attempt = attempt - 1
+            UPDATE provider_event e SET state = 'QUEUED', leased_until = NULL, attempt = attempt - 1,
+                   lock_wait_started_at = CASE WHEN NOT EXISTS (SELECT 1 FROM workspace_standing w
+                                                                WHERE w.workspace_id = e.workspace_id AND\s""" + WAITS_FOR_RESUME + """
+                       )
+                       THEN lock_wait_started_at END
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)
     int release(@Param("id") long id, @Param("epoch") int epoch);
@@ -378,16 +392,21 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             WHERE id = :id AND NOT EXISTS (SELECT 1 FROM held)
             """;
 
-    @WorkspaceAgnostic("The workspace is read only through the trusted event id; no caller supplies another tenant")
-    @Query(value = """
-            WITH target AS MATERIALIZED (SELECT workspace_id FROM provider_event WHERE id = :id),
-                 held AS MATERIALIZED (
-                   SELECT w.id FROM workspace w
-                   WHERE w.id = (SELECT workspace_id FROM target)
-                   FOR KEY SHARE SKIP LOCKED)
-            SELECT (SELECT workspace_id FROM target) IS NULL OR EXISTS (SELECT 1 FROM held)
-            """, nativeQuery = true)
-    boolean lockWorkspace(@Param("id") long id);
+    /** The workspace of an event. Neither value changes after the event is stored. */
+    interface OriginRow {
+        long getWorkspaceId();
+
+        /** {@link #ENDS_ACCESS} */
+        boolean getEndsAccess();
+    }
+
+    /** Empty for an event of the installation and for an erased event. */
+    @WorkspaceAgnostic("The event id comes from the trusted claim, never from a request")
+    @Query(
+            value = "SELECT e.workspace_id AS \"workspaceId\", " + ENDS_ACCESS
+                    + " AS \"endsAccess\" FROM provider_event e WHERE e.id = :id AND e.workspace_id IS NOT NULL",
+            nativeQuery = true)
+    Optional<OriginRow> origin(@Param("id") long id);
 
     @WorkspaceAgnostic("The event id and epoch come from the trusted claim, never from a request")
     @Query(value = LEASE_ATTEMPT_START + " FOR KEY SHARE SKIP LOCKED" + LEASE_ATTEMPT_END, nativeQuery = true)

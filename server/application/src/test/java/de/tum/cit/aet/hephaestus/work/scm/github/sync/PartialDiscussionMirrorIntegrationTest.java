@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
@@ -924,6 +925,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var field = mock(ClientResponseField.class);
         when(response.field(path)).thenReturn(field);
         when(field.toEntity(type)).thenReturn(entity);
+        // Each mocked page says whether more follow; the value comes from the entity.
+        var nextPageFlag = mock(ClientResponseField.class);
+        lenient().when(nextPageFlag.getValue()).thenReturn(false);
+        lenient().when(response.field(endsWith(".pageInfo.hasNextPage"))).thenReturn(nextPageFlag);
         return response;
     }
 

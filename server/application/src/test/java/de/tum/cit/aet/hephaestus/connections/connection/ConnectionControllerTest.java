@@ -15,8 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthBrowserBinding;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
@@ -41,8 +39,9 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import jakarta.servlet.http.Cookie;
 import java.net.URI;
-import java.time.Duration;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
@@ -84,7 +83,7 @@ class ConnectionControllerTest extends BaseUnitTest {
     }
 
     private static final OAuthBrowserBinding BROWSER_BINDING =
-            new OAuthBrowserBinding(new OAuthStateProperties(null, Duration.ofMinutes(10), Duration.ofDays(7)));
+            new OAuthBrowserBinding(Clock.fixed(Instant.parse("2026-12-01T09:02:30Z"), ZoneOffset.UTC));
 
     private static final PublicApiUrls PUBLIC_URLS =
             new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://heph.example.test")));
@@ -144,7 +143,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         assertThat(binding.isHttpOnly()).isTrue();
         assertThat(binding.getSecure()).isTrue();
         assertThat(binding.getPath()).isEqualTo("/");
-        assertThat(binding.getMaxAge()).isEqualTo(600);
+        assertThat(binding.getMaxAge()).as("until the state expires").isEqualTo(450);
         assertThat(binding.getAttribute("SameSite")).isEqualTo("Lax");
     }
 

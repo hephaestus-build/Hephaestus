@@ -31,7 +31,7 @@ function entry(
 		...(enabled
 			? { nextAction: "CONNECT" }
 			: { nextAction: "NONE", noActionReason: "NOT_ENABLED" }),
-		appInstallation: false,
+		managedAtProvider: false,
 		credentialsStored: false,
 	};
 }

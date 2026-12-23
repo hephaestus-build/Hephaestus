@@ -107,6 +107,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment(
                     "connections.provider.outline.connection.OutlineConnectionAdminControllerIntegrationTest",
                     "outline-origin"),
+            assignment("connections.connection.ConnectionAccessIntegrationTest", "outline-enabled"),
             assignment("work.outline.item.DocumentItemSourceIntegrationTest", "outline-origin"),
             assignment("mentor.conversation.host.TurnContextOutlineSourceIntegrationTest", "outline-origin"),
             assignment("work.outline.sync.OutlineDocumentSyncIntegrationTest", "outline-enabled"),
@@ -511,6 +512,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "connections.connection.ConnectionProblemActionIntegrationTest",
             "connections.provider.outline.connection.OutlineDisconnectEffectsIntegrationTest",
             "connections.provider.outline.connection.OutlineConnectionAdminControllerIntegrationTest",
+            "connections.connection.ConnectionAccessIntegrationTest",
             "work.outline.item.DocumentItemSourceIntegrationTest",
             "work.outline.lifecycle.OutlineDisconnectErasureIntegrationTest",
             "work.outline.lifecycle.OutlineWebhookAddressIntegrationTest",

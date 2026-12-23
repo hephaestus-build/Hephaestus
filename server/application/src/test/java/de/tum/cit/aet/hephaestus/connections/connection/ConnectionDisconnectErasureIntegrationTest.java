@@ -4,16 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ReleaseProviderResourceCleanupRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
@@ -22,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -61,7 +58,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -121,6 +117,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private ConnectionStrategies strategies;
+
+    @Autowired
+    private ProviderResourceAdoption adoption;
 
     @Autowired
     private ProviderResourceOperations resourceOperations;
@@ -303,7 +302,17 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 + BLOCK
                 + "()");
 
-        assertThat(disconnectReturningProviderWarnings()).isEmpty();
+        try (var requests = new LogCapture(ConnectionProviderResourceCleanup.class);
+                var deletions = new LogCapture(ProviderResourceCleanupDispatcher.class)) {
+            // The specification declares no answer for a fault, so this request goes without the comparison.
+            disconnectRequest(webTestClient.mutate().filters(List::clear).build(), connection, etag())
+                    .expectStatus()
+                    .is5xxServerError()
+                    .expectBody(Void.class);
+
+            assertThat(requests.messagesAtLeast(Level.WARN)).isEmpty();
+            assertThat(deletions.messagesAtLeast(Level.WARN)).isEmpty();
+        }
 
         assertConnectionUntouched();
         assertThat(ownedOperationCount()).isZero();
@@ -333,7 +342,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         disconnect();
         var old = operationRows
                 .findById(operationReferences
-                        .findByWorkspaceIdAndConnection_Id(workspace.getId(), connection.getId())
+                        .findByWorkspaceIdAndConnectionId(workspace.getId(), connection.getId())
                         .getFirst()
                         .getOperation()
                         .getId())
@@ -369,6 +378,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         ConnectionProviderResourceCleanup expiry = new ConnectionProviderResourceCleanup(
                 connectionRepository,
                 credentialConverter,
+                adoption,
                 resourceOperations,
                 resourceRegistrations,
                 removalDispatcher,
@@ -402,6 +412,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         new ConnectionProviderResourceCleanup(
                         connectionRepository,
                         credentialConverter,
+                        adoption,
                         resourceOperations,
                         resourceRegistrations,
                         removalDispatcher,
@@ -437,7 +448,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         disconnect();
         var current = connectionRepository.findById(connection.getId()).orElseThrow();
         var ref = operationReferences
-                .findByWorkspaceIdAndConnection_Id(workspace.getId(), current.getId())
+                .findByWorkspaceIdAndConnectionId(workspace.getId(), current.getId())
                 .getFirst();
         var operation = operationRows.findById(ref.getOperation().getId()).orElseThrow();
         var actor = persistAccount("operation release " + UUID.randomUUID());
@@ -586,16 +597,6 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .hasSize(1);
     }
 
-    private List<ILoggingEvent> disconnectReturningProviderWarnings() {
-        return captureProviderWarnings(() -> {
-            // The specification declares no answer for a fault, so this request goes without the comparison.
-            disconnectRequest(webTestClient.mutate().filters(List::clear).build(), connection, etag())
-                    .expectStatus()
-                    .is5xxServerError()
-                    .expectBody(Void.class);
-        });
-    }
-
     /** What the connections page reads before it offers the disconnect. */
     private String etag() {
         var read = webTestClient
@@ -663,22 +664,5 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private ConnectionStrategy strategy(IntegrationKind kind) {
         return strategies.require(kind);
-    }
-
-    private List<ILoggingEvent> captureProviderWarnings(Runnable disconnect) {
-        var logger = (Logger) LoggerFactory.getLogger(ConnectionProviderResourceCleanup.class);
-        var events = new ListAppender<ILoggingEvent>();
-        events.start();
-        logger.addAppender(events);
-        try {
-            disconnect.run();
-        } finally {
-            logger.detachAppender(events);
-            events.stop();
-        }
-        return events.list.stream()
-                .filter(event -> event.getLevel() == Level.WARN
-                        && event.getFormattedMessage().startsWith("Provider resource cleanup failed"))
-                .toList();
     }
 }

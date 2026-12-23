@@ -38,6 +38,8 @@ A problem has the RFC 9457 members `type`, `title`, `status` and `detail`.
   Spring leaves out `type` for `about:blank`, so `type` is optional.
 - The `ProblemType` schema lists `about:blank` and every `ProblemType` URI, from the enum.
   It is an open enum (ADR 0103), because a minor release can add a type.
+- A module that owns the codes of a member adds the member with its own `OpenApiCustomizer`.
+  `CallbackErrorSchema` adds `callbackError`. Thus `OpenAPIConfiguration` does not use a type of Connections.
 - Each 4xx or 5xx response that an operation lists is `application/problem+json` with `ProblemDetail`.
   An error body that an operation declares itself stays, such as the OAuth error of the MCP token endpoint.
 - Each operation has `4XX` and `5XX` responses with the same schema, for the statuses that it does not list.

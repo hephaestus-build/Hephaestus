@@ -40,8 +40,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswers;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
@@ -210,7 +210,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
-        when(slackOAuthClient.check(any(), any())).thenReturn(SlackTokenAnswer.ENDED);
+        when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.ENDED));
     }
 
     @AfterEach
@@ -401,7 +401,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepAReconnectedInstallationWhenAnOldNoticeArrives() {
         var conversation = seedConversation();
-        when(slackOAuthClient.check(any(), any())).thenReturn(SlackTokenAnswer.ACCEPTED);
+        when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.ACCEPTED));
 
         uninstall(TEAM, "app_uninstalled", "EvLate");
 
@@ -417,7 +417,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheDataUnusedAndWithoutADateWhileSlackOnlyRefusesTheToken() {
         var conversation = seedConversation();
-        when(slackOAuthClient.check(any(), any())).thenReturn(SlackTokenAnswer.REFUSED);
+        when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.REFUSED));
 
         uninstall(TEAM, "app_uninstalled", "EvRefused");
         ScheduledLocks.free(jdbcTemplate, SlackBotTokenRevocationService.class, "checkRefusedTokens");
@@ -430,7 +430,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(slackStoredConnections.removedAt(workspaceId)).isPresent();
 
         // Slack accepts the token again, for example because it now allows the address of the server.
-        when(slackOAuthClient.check(any(), any())).thenReturn(SlackTokenAnswer.ACCEPTED);
+        when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.ACCEPTED));
         ScheduledLocks.free(jdbcTemplate, SlackBotTokenRevocationService.class, "checkRefusedTokens");
         botTokenRevocationService.checkRefusedTokens();
 
@@ -459,9 +459,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                     var reconnected = stored();
                     reconnected.setCredentials(new BearerToken("xoxb-reconnected", null), credentialConverter);
                     connectionRepository.saveAndFlush(reconnected);
-                    return SlackTokenAnswer.ENDED;
+                    return says(SlackTokenAnswer.ENDED);
                 })
-                .thenReturn(SlackTokenAnswer.ACCEPTED);
+                .thenReturn(says(SlackTokenAnswer.ACCEPTED));
 
         // The inbox tries the notice again after any transient failure, and the second check asks about the new token.
         assertThatThrownBy(() -> uninstall(TEAM, "app_uninstalled", "EvRace"))
@@ -708,6 +708,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 "SELECT kind FROM privacy_journal WHERE refs ->> 'connectionId' = ? ORDER BY id",
                 String.class,
                 Long.toString(connection.getId()));
+    }
+
+    private static SlackOAuthClient.TokenCheck says(SlackTokenAnswer answer) {
+        return new SlackOAuthClient.TokenCheck(answer, null);
     }
 
     private void assertRemovedWithItsData(BoundConversation conversation) {

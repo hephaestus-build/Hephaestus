@@ -32,8 +32,8 @@ public interface RepositoryScopeFilter {
     /**
      * Whether configured allow-list filtering is active.
      * <p>
-     * This controls allow-list organization admission and statistics. It does not
-     * disable provider-wide exclusions or replace {@link #isRepositoryAllowed}.
+     * This controls allow-list organization admission. It does not disable
+     * provider-wide exclusions or replace {@link #isRepositoryAllowed}.
      *
      * @return true when an allow-list limits the repositories
      */

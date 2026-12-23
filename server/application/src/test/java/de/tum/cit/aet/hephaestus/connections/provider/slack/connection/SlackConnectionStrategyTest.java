@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
@@ -44,7 +44,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     private static final Instant STATE_EXPIRY = Instant.parse("2026-12-01T09:10:00Z");
 
     @Mock
-    private OAuthStateService oauthStateService;
+    private OAuthStates oauthStates;
 
     @Mock
     private SlackOAuthClient oauthClient;
@@ -54,7 +54,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         strategy = new SlackConnectionStrategy(
-                oauthStateService,
+                oauthStates,
                 oauthClient,
                 () -> true,
                 "client-id",
@@ -68,7 +68,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldSendNoCodeToSlackUntilTheServerMayChangeSomethingAtAProvider() {
         var held = new SlackConnectionStrategy(
-                oauthStateService,
+                oauthStates,
                 oauthClient,
                 () -> false,
                 "client-id",
@@ -180,12 +180,11 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     void initiate_buildsAuthorizeUrlWithLockedScopes() {
         // The initiating admin's actorRef must be woven into the OAuth state so the post-callback
         // connection audit row attributes the connect to them.
-        when(oauthStateService.issue(42L, IntegrationKind.SLACK, 42L))
-                .thenReturn(new SignedState("state-abc", STATE_EXPIRY));
+        when(oauthStates.issue(42L, IntegrationKind.SLACK, 42L)).thenReturn(new SignedState("state-abc", STATE_EXPIRY));
 
         var redirect = strategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L));
 
-        verify(oauthStateService).issue(42L, IntegrationKind.SLACK, 42L);
+        verify(oauthStates).issue(42L, IntegrationKind.SLACK, 42L);
 
         assertThat(redirect.state()).isEqualTo(new SignedState("state-abc", STATE_EXPIRY));
         String url = redirect.vendorUrl().toString();
@@ -203,7 +202,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     @Test
     void initiate_withoutClientId_failsFast() {
         SlackConnectionStrategy misconfigured = new SlackConnectionStrategy(
-                oauthStateService, oauthClient, () -> true, "", new PublicApiUrls(AuthPropertiesFixture.defaults()));
+                oauthStates, oauthClient, () -> true, "", new PublicApiUrls(AuthPropertiesFixture.defaults()));
 
         assertThatThrownBy(
                         () -> misconfigured.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L)))
@@ -221,13 +220,12 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
             delimiter = '|')
     void shouldUseTheSameCanonicalCallbackForAuthorizationAndCodeExchange(String issuer, String expected) {
         var callbackStrategy = new SlackConnectionStrategy(
-                oauthStateService,
+                oauthStates,
                 oauthClient,
                 () -> true,
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(issuer))));
-        when(oauthStateService.issue(42L, IntegrationKind.SLACK, 42L))
-                .thenReturn(new SignedState("state", STATE_EXPIRY));
+        when(oauthStates.issue(42L, IntegrationKind.SLACK, 42L)).thenReturn(new SignedState("state", STATE_EXPIRY));
         when(oauthClient.exchangeCode("code", expected)).thenThrow(new SlackOAuthException("invalid_code"));
 
         var redirect = callbackStrategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L));

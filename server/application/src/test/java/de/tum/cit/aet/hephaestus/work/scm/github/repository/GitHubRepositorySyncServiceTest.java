@@ -11,7 +11,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -84,29 +87,24 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
     }
 
     private GitHubRepositorySyncService service(HttpStatus status, String body) {
-        var clients = mock(GitHubGraphQlClientProvider.class);
-        when(clients.getToken(7L)).thenReturn("test-token");
         var properties = mock(GitHubSyncProperties.class);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
-        var webClient = WebClient.builder()
-                .exchangeFunction(request -> {
-                    assertThat(request.url().getPath()).isEqualTo("/repositories/123");
-                    assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
-                            .isEqualTo("Bearer test-token");
-                    return Mono.just(ClientResponse.create(status)
-                            .header(HttpHeaders.CONTENT_TYPE, "application/json")
-                            .body(body)
-                            .build());
-                })
-                .build();
+        var github = WebClient.builder().exchangeFunction(request -> {
+            assertThat(request.url().getPath()).isEqualTo("/repositories/123");
+            assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer test-token");
+            return Mono.just(ClientResponse.create(status)
+                    .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                    .body(body)
+                    .build());
+        });
         return new GitHubRepositorySyncService(
-                clients,
+                mock(GitHubGraphQlClientProvider.class),
                 mock(RepositoryObservationStore.class),
                 mock(OrganizationRepository.class),
                 properties,
                 new GitHubExceptionClassifier(new SimpleMeterRegistry()),
                 mock(GitHubGraphQlSyncCoordinator.class),
-                webClient,
+                GitHubCallsFixture.over(github, "test-token"),
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 List.of(),
                 List.of(),
@@ -341,7 +339,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 properties,
                 classifier,
                 coordinator,
-                webClient,
+                mock(GitHubCalls.class),
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 filters,
                 targets,
@@ -354,7 +352,6 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
             GitHubGraphQlSyncCoordinator coordinator,
             RepositoryObservationStore repositories,
             OrganizationRepository organizations,
-            WebClient webClient,
             Scheduler timeouts) {
         var properties = mock(GitHubSyncProperties.class);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
@@ -365,7 +362,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 properties,
                 new GitHubExceptionClassifier(new SimpleMeterRegistry()),
                 coordinator,
-                webClient,
+                mock(GitHubCalls.class),
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 List.of(),
                 List.of(),
@@ -382,8 +379,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         when(coordinator.handleGraphQlClassification(any())).thenReturn(true, true, false);
         var repositories = mock(RepositoryObservationStore.class);
         var organizations = mock(OrganizationRepository.class);
-        var service = syncService(
-                clients, coordinator, repositories, organizations, WebClient.create(), VirtualTimeScheduler.create());
+        var service = syncService(clients, coordinator, repositories, organizations, VirtualTimeScheduler.create());
 
         assertThat(service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()))
                 .isEmpty();
@@ -418,7 +414,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         var repositories = mock(RepositoryObservationStore.class);
         var organizations = mock(OrganizationRepository.class);
         var clock = VirtualTimeScheduler.create();
-        var service = syncService(clients, coordinator, repositories, organizations, webClient, clock);
+        var service = syncService(clients, coordinator, repositories, organizations, clock);
 
         var synced = CompletableFuture.supplyAsync(
                 () -> service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()));
@@ -481,7 +477,6 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 mock(GitHubGraphQlSyncCoordinator.class),
                 mock(RepositoryObservationStore.class),
                 mock(OrganizationRepository.class),
-                WebClient.create(),
                 VirtualTimeScheduler.create());
 
         assertThat(service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
@@ -492,6 +487,6 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
     void shouldPreserveRateLimitClassificationWhenIdentityLookupIsRateLimited() {
         var service = service(HttpStatus.TOO_MANY_REQUESTS, "{}");
         assertThatThrownBy(() -> service.resolveRepositoryNameById(7L, 123L))
-                .isInstanceOf(WebClientResponseException.TooManyRequests.class);
+                .isInstanceOf(ProviderReply.ThrottleException.class);
     }
 }

@@ -371,7 +371,8 @@ public sealed interface ProviderReply {
             Long seconds = seconds(point < 0 ? header : header.substring(0, point));
             long available = Instant.MAX.getEpochSecond() - now.getEpochSecond();
             if (seconds == null || seconds >= available) return Instant.MAX;
-            return now.plusSeconds(point < 0 ? seconds : seconds + 1);
+            boolean fraction = point >= 0 && header.substring(point).matches(".*[1-9].*");
+            return now.plusSeconds(fraction ? seconds + 1 : seconds);
         }
         try {
             return DateTimeFormatter.RFC_1123_DATE_TIME.parse(header, Instant::from);

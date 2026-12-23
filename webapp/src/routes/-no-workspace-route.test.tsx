@@ -19,7 +19,7 @@ function serveCreationPolicy(initial: PolicyRead) {
 		http.get("*/workspaces/providers", () =>
 			read.answer === "failing"
 				? HttpResponse.json({ status: 503 }, { status: 503 })
-				: HttpResponse.json({ creationPolicy: read.answer }),
+				: HttpResponse.json({ available: [], creationPolicy: read.answer }),
 		),
 	);
 	return read;

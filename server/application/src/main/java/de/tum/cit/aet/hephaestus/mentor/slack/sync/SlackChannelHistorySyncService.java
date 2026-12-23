@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -126,8 +127,13 @@ public class SlackChannelHistorySyncService {
     }
 
     private WorkspaceSyncSummary sync(long workspaceId, BooleanSupplier cancelled, @Nullable Long channelRowId) {
-        var teamId = slackConnections.findActiveTeamId(workspaceId).filter(team -> !team.isBlank());
-        if (teamId.isEmpty()) return WorkspaceSyncSummary.notConnected();
+        // One run reads one connection, so a team that connects during the run gets no question about this team's
+        // channels.
+        Grant connection = slackMessageService
+                .connection(workspaceId)
+                .filter(active -> !active.teamId().isBlank())
+                .orElse(null);
+        if (connection == null) return WorkspaceSyncSummary.notConnected();
         SlackSyncBudget historyBudget =
                 new SlackSyncBudget(properties.historyRequestBudget(), properties.historyRequestInterval());
         SlackSyncBudget repliesBudget =
@@ -136,7 +142,7 @@ public class SlackChannelHistorySyncService {
         String retentionFloor = SlackTs.ofInstant(now.minus(Duration.ofDays(retentionWindowDays(workspaceId))));
         List<SlackMonitoredChannel> channels =
                 monitoredChannelRepository.findForHistorySync(workspaceId, ConsentState.ACTIVE).stream()
-                        .filter(c -> teamId.get().equals(c.getSlackTeamId()))
+                        .filter(c -> connection.teamId().equals(c.getSlackTeamId()))
                         .filter(c -> channelRowId == null || channelRowId.equals(c.getId()))
                         .toList();
 
@@ -146,6 +152,7 @@ public class SlackChannelHistorySyncService {
         int failed = 0;
         AtomicBoolean repliesBudgetExhausted = new AtomicBoolean();
         Set<String> failedChannels = new HashSet<>();
+        boolean connectionEnded = false;
         for (SlackMonitoredChannel channel : channels) {
             if (cancelled.getAsBoolean() || !historyBudget.available()) {
                 skipped += channels.size() - synced - skipped;
@@ -153,7 +160,7 @@ public class SlackChannelHistorySyncService {
             }
             try {
                 Long count = syncChannel(
-                        workspaceId,
+                        connection,
                         channel,
                         retentionFloor,
                         historyBudget,
@@ -168,6 +175,14 @@ public class SlackChannelHistorySyncService {
                     ingested += count;
                 }
             } catch (RuntimeException e) {
+                if (hasLostConnection(e)) {
+                    // No channel failed, so none is marked or goes behind the others. The next run reads them all.
+                    connectionEnded = true;
+                    failed++;
+                    skipped += channels.size() - synced - skipped;
+                    log.warn("slack.sync: the connection of workspaceId={} ended during its history sync", workspaceId);
+                    break;
+                }
                 // `failed` is the signal the runner elevates to SUCCEEDED_WITH_WARNINGS; `skipped` is a
                 // coarse "not synced this pass" figure that also covers benign nothing-to-sync channels.
                 skipped++;
@@ -187,9 +202,9 @@ public class SlackChannelHistorySyncService {
         }
         // The pass over older messages runs last and only at night: a consent kick stays bounded to its channel's
         // window.
-        if (channelRowId == null && !cancelled.getAsBoolean()) {
+        if (channelRowId == null && !connectionEnded && !cancelled.getAsBoolean()) {
             failed += reconciler.reconcileOlder(
-                    workspaceId,
+                    connection,
                     channels.stream()
                             .filter(c -> !failedChannels.contains(c.getSlackChannelId()))
                             .toList(),
@@ -206,6 +221,11 @@ public class SlackChannelHistorySyncService {
                 failed);
     }
 
+    /** The connection that the run reads ended or holds no token. One that was made since gets a run of its own. */
+    static boolean hasLostConnection(RuntimeException e) {
+        return e instanceof SlackSendException slack && slack.isNotConnected();
+    }
+
     /** A Slack error code, or the exception's type: never Slack's free text. */
     static String reasonOf(RuntimeException e) {
         return e instanceof SlackSendException slack && slack.slackError().matches("[a-z_]{1,64}")
@@ -218,7 +238,7 @@ public class SlackChannelHistorySyncService {
      * {@code null} when the channel was skipped (no announcement stamp, consent flipped mid-sync, budget out).
      */
     private @Nullable Long syncChannel(
-            long workspaceId,
+            Grant connection,
             SlackMonitoredChannel channel,
             String retentionFloor,
             SlackSyncBudget historyBudget,
@@ -226,6 +246,7 @@ public class SlackChannelHistorySyncService {
             AtomicBoolean repliesBudgetExhausted,
             Instant windowEnd,
             BooleanSupplier cancelled) {
+        long workspaceId = connection.workspaceId();
         String channelId = channel.getSlackChannelId();
         Instant announcedAt = channel.getConsentAnnouncedAt();
         Instant ingestAfter = channel.getIngestAfter();
@@ -254,7 +275,7 @@ public class SlackChannelHistorySyncService {
         // The first read keeps only the authors who are in the channel now.
         Set<String> members = null;
         if (firstWindow) {
-            members = readMembers(workspaceId, channelId, cancelled);
+            members = readMembers(connection, channelId, cancelled);
             if (members == null) {
                 return null; // cancelled: no watermark advance, read again next night
             }
@@ -280,7 +301,7 @@ public class SlackChannelHistorySyncService {
                 break;
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
-                    workspaceId, channelId, floor, latest, cursor, properties.historyPageLimit());
+                    connection, channelId, floor, latest, cursor, properties.historyPageLimit());
             if (cancelled.getAsBoolean()) return null;
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
@@ -299,7 +320,7 @@ public class SlackChannelHistorySyncService {
                         && hasReplies(message)
                         && (firstWindow || hasReplyGap(workspaceId, channelId, message))) {
                     ReplySync replySync = syncReplies(
-                            workspaceId,
+                            connection,
                             channel,
                             message,
                             floor,
@@ -324,7 +345,7 @@ public class SlackChannelHistorySyncService {
 
         if (readToTheEnd) {
             // A reply the budget leaves unread here is compared later, by the pass over older messages.
-            reconciler.removeAbsent(workspaceId, channel, stored, returned, repliesBudget, cancelled);
+            reconciler.removeAbsent(connection, channel, stored, returned, repliesBudget, cancelled);
         } else {
             // A message that was not read proves no deletion.
             log.warn(
@@ -401,21 +422,21 @@ public class SlackChannelHistorySyncService {
      * is read again next night: a first read never guesses who is a member. The pages are few (1000 people each) and
      * do not draw on the history budget.
      */
-    private @Nullable Set<String> readMembers(long workspaceId, String channelId, BooleanSupplier cancelled) {
+    private @Nullable Set<String> readMembers(Grant connection, String channelId, BooleanSupplier cancelled) {
         Set<String> members = new HashSet<>();
         String cursor = null;
         do {
             if (cancelled.getAsBoolean()) {
                 return null;
             }
-            MemberPage page = slackMessageService.fetchMemberPage(workspaceId, channelId, cursor, MEMBER_PAGE_LIMIT);
+            MemberPage page = slackMessageService.fetchMemberPage(connection, channelId, cursor, MEMBER_PAGE_LIMIT);
             members.addAll(page.members());
             cursor = page.nextCursor();
         } while (cursor != null);
         if (members.isEmpty()) {
             // The app is in the channel, so an empty list is no answer. Closing the window on it would leave the whole
             // window unread for good.
-            throw new SlackSendException(workspaceId, channelId, "empty_member_list");
+            throw new SlackSendException(connection.workspaceId(), channelId, "empty_member_list");
         }
         return members;
     }
@@ -445,7 +466,7 @@ public class SlackChannelHistorySyncService {
 
     /** Fetch a gapped thread's replies (bounded by the replies budget) through the same ingest stack. */
     private ReplySync syncReplies(
-            long workspaceId,
+            Grant connection,
             SlackMonitoredChannel channel,
             Message parent,
             String floor,
@@ -461,13 +482,13 @@ public class SlackChannelHistorySyncService {
                 repliesBudgetExhausted.set(true);
                 log.debug(
                         "slack.sync: replies budget exhausted for workspaceId={} channelId={} thread={}",
-                        workspaceId,
+                        connection.workspaceId(),
                         channel.getSlackChannelId(),
                         parent.getTs());
                 return new ReplySync(ingested, false, leftChannel);
             }
             HistoryPage page = slackMessageService.fetchRepliesPage(
-                    workspaceId,
+                    connection,
                     channel.getSlackChannelId(),
                     parent.getTs(),
                     floor,

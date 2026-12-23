@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -43,9 +42,7 @@ public interface OAuthStateNonceRepository extends JpaRepository<OAuthStateNonce
             UPDATE oauth_state_nonce n SET consumed_at = :now
             WHERE n.nonce = :nonce AND n.consumed_at IS NULL
               AND n.workspace_id = :workspace AND n.kind = :kind AND n.issued_at = :issued
-              AND n.actor_account_id IS NOT DISTINCT FROM CAST(:actor AS bigint)
-              AND (n.actor_account_id IS NULL OR EXISTS (
-                  SELECT 1 FROM account a WHERE a.id = n.actor_account_id AND a.status = 'ACTIVE'))
+              AND n.actor_account_id = :actor
             """, nativeQuery = true)
     int markConsumedInWorkspace(
             @Param("nonce") String nonce,
@@ -53,7 +50,7 @@ public interface OAuthStateNonceRepository extends JpaRepository<OAuthStateNonce
             @Param("workspace") long workspaceId,
             @Param("kind") String kind,
             @Param("issued") Instant issuedAt,
-            @Param("actor") @Nullable Long actorAccountId);
+            @Param("actor") long actorAccountId);
 
     @Modifying
     @Query("DELETE FROM OAuthStateNonce n WHERE n.workspaceId = :workspaceId")

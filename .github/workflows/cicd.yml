@@ -583,6 +583,9 @@ jobs:
               - 'server/application/src/main/resources/practices/default-catalog.json'
               - 'server/application/src/main/resources/practices/default-catalog.schema.json'
               - 'server/application/src/main/resources/practices/guidance/**'
+              # github-app-manifest.test.ts compares the App's permissions and events with these sources.
+              - 'server/generated-clients/src/main/resources/graphql/github/**'
+              - 'server/application/src/main/java/**/github/**'
               # Lint and typecheck of the scripts below server/ and of the webapp's tools run on this leg.
               - 'server/**/*.{js,ts}'
               - 'webapp/tools/**'

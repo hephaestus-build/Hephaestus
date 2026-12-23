@@ -185,6 +185,15 @@ await it("a second permanent redirect in the workspace host guard cannot use its
 	);
 	assert.ok(findings(hostGuard, changed).some((finding) => finding.rule === "path-alias"));
 });
+await it("a comparison with a permanent redirect is no redirect, and one beside it is refused", () => {
+	const comparison = "return answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY);";
+	assert.deepEqual(findings(server, comparison), []);
+	assert.equal(
+		findings(server, `${comparison}\nreturn ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY);`)
+			.length,
+		1,
+	);
+});
 await it("numeric Java redirects and absolute redirect views are refused", () => {
 	for (const source of [
 		"response.setStatus(308);",

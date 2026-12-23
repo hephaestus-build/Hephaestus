@@ -1,7 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
@@ -26,6 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Decides which workspace a GitHub App installation is bound to, and binds it. A webhook, the server start, an instance
  * admin's adoption and a person's connection all come here. Each one holds the copy fence, the person of a personal
  * account, the installation and then the workspace, so two of them for one installation see each other's result.
+ *
+ * <p>It also reports to Connection what GitHub says about a bound installation. Connection decides what that means for
+ * the connection.
  */
 @Component
 @ConditionalOnServerRole
@@ -41,6 +50,9 @@ public class GitHubInstallationBinding {
     private final WorkspaceSummaryQuery workspaces;
     private final InstallationConnector connector;
     private final WorkspaceScopeFilter scopeFilter;
+    private final ConnectionQueries connections;
+    private final ProviderUninstalls uninstalls;
+    private final ConnectionProblemRecorder recorder;
     private final InstallationListener work;
 
     /**
@@ -76,7 +88,9 @@ public class GitHubInstallationBinding {
 
     /** GitHub listed the installation for the configured App, so a connection without an App ID gets the one of this App. */
     public void recordApp(long installationId) {
-        connector.recordApp(installationId, appTokens.appId());
+        installations
+                .findWorkspaceId(installationId)
+                .ifPresent(workspaceId -> connector.recordApp(workspaceId, installationId, appTokens.appId()));
     }
 
     /**
@@ -110,15 +124,41 @@ public class GitHubInstallationBinding {
 
     /**
      * GitHub reported that the App was uninstalled. The installation is held first: an adoption or a person's
-     * connection that is in progress commits before the closing looks for its workspace, and an adoption that has not
-     * started finds no record afterwards.
+     * connection that is in progress commits before this looks for the workspace, and an adoption that has not started
+     * finds no record afterwards. Only the installation that the workspace uses ends a connection. An admin can have
+     * disconnected it before, or a newer installation replaced it.
      */
     @Transactional
     public void end(long installationId) {
         gitHubInstallations.hold(installationId);
-        work.onInstallationDeleted(installationId);
+        boolean ended = lockKnownWorkspace(installationId)
+                .filter(workspace -> uninstalls.record(
+                        workspace.id(),
+                        IntegrationKind.GITHUB,
+                        Long.toString(installationId),
+                        "PROVIDER_UNINSTALLED",
+                        "provider-uninstall-github-" + installationId,
+                        "GitHub reported the installation was deleted"))
+                .isPresent();
         gitHubInstallations.forgetUnadopted(installationId);
-        log.info("Completed installation cleanup: installationId={}", installationId);
+        log.info("Completed installation cleanup: installationId={}, connectionEnded={}", installationId, ended);
+    }
+
+    /**
+     * GitHub reported whether it suspends the installation. An installation without an active connection changes
+     * nothing. The workspace is locked first, as every change of a connection does, because it follows the report.
+     */
+    @Transactional
+    public void reportSuspension(long installationId, boolean suspended) {
+        lockKnownWorkspace(installationId)
+                .ifPresent(workspace -> connections
+                        .findByProviderAccountId(workspace.id(), IntegrationKind.GITHUB, Long.toString(installationId))
+                        .filter(connection -> connection.state() == ConnectionState.ACTIVE)
+                        .ifPresent(connection -> recorder.report(
+                                connection.id(),
+                                workspace.id(),
+                                ConnectionProblemType.PROVIDER_SUSPENDED,
+                                !suspended)));
     }
 
     /**

@@ -27,9 +27,6 @@ de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de
 # Connections has no interface with connections.connection.ConnectionActivationQuery yet.
 de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorHandoff -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery x3
 
-# Connections has no interface with connections.provider.slack.credential.SlackCredentialProvider yet.
-de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService -> de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider x7
-
 # Delivery has no interface with delivery.review.dto.DeliveredFeedbackPracticeDTO yet.
 de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO x1
 

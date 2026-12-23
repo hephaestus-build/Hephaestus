@@ -6,10 +6,10 @@ import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -154,7 +155,10 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         workspace.suspend();
         workspace = workspaces.save(workspace);
 
-        assertThat(claim()).get().extracting(Claimed::id).isEqualTo(notice);
+        Claimed removal = claim().orElseThrow();
+        assertThat(removal.id()).isEqualTo(notice);
+        assertThat(store.claimStep(notice, removal.leaseEpoch(), "slack.removal"))
+                .isTrue();
         assertThat(claim()).isEmpty();
 
         workspace.resume();
@@ -308,14 +312,82 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private double oldestLockWait() {
+        return oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS);
+    }
+
+    private double oldest(String gauge) {
+        return oldest(gauge, IntegrationKind.GITHUB);
+    }
+
+    private double oldest(String gauge, IntegrationKind provider) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
         new ProviderEventBacklogSampler(events, gauges);
         gauges.sample();
-        return meters.get(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS)
-                .tag("provider", "github")
+        return meters.get(gauge)
+                .tag("provider", provider.name().toLowerCase(Locale.ROOT))
                 .gauge()
                 .value();
+    }
+
+    @Test
+    void shouldCountAnEventAsDueAndNotBehindALockOnceItsWorkspaceIsPausedBeforeTheNextClaim() {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-lock-wait"));
+        long id = StoredEventHandling.stored(store, jdbc, workspace.getId(), "github.acme.repo.issues");
+        assertThat(poison.handleFailure(claim().orElseThrow(), new CannotAcquireLockException("busy")))
+                .isTrue();
+        jdbc.update("""
+                UPDATE provider_event SET lock_wait_started_at = now() - interval '16 minutes',
+                    received_at = now() - interval '20 minutes', available_at = now() WHERE id = ?
+                """, id);
+        assertThat(oldestLockWait()).isGreaterThanOrEqualTo(960);
+        assertThat(oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS))
+                .isZero();
+
+        workspace.suspend();
+        workspaces.save(workspace);
+
+        assertThat(claim()).isEmpty();
+        assertThat(oldestLockWait()).isZero();
+        assertThat(oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS))
+                .isGreaterThanOrEqualTo(1200);
+    }
+
+    @Test
+    void shouldCountARemovalNoticeOfAPausedWorkspaceBehindItsLock() {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-notice-lock"));
+        long notice = removalNotice(workspace);
+        workspace.suspend();
+        workspaces.save(workspace);
+        assertThat(poison.handleFailure(claim().orElseThrow(), new CannotAcquireLockException("busy")))
+                .isTrue();
+        jdbc.update("""
+                UPDATE provider_event SET lock_wait_started_at = now() - interval '16 minutes',
+                    received_at = now() - interval '20 minutes', available_at = now() WHERE id = ?
+                """, notice);
+
+        assertThat(oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS, IntegrationKind.SLACK))
+                .isGreaterThanOrEqualTo(960);
+        assertThat(oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS, IntegrationKind.SLACK))
+                .isZero();
+    }
+
+    /** A server that stops gives the notice back, and the notice still waits for the same lock. */
+    @Test
+    void shouldKeepTheLockWaitOfARemovalNoticeThatGoesBackInAPausedWorkspace() {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-notice-back"));
+        long notice = removalNotice(workspace);
+        workspace.suspend();
+        workspaces.save(workspace);
+        assertThat(poison.handleFailure(claim().orElseThrow(), new CannotAcquireLockException("busy")))
+                .isTrue();
+        Instant start = lockStart(notice);
+        assertThat(start).isNotNull();
+
+        Claimed again = nextAttempt(notice);
+        assertThat(store.release(again.id(), again.leaseEpoch())).isTrue();
+
+        assertThat(lockStart(notice)).isEqualTo(start);
     }
 
     @Test

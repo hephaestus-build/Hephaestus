@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -24,8 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-@WorkspaceAgnostic("Each connection lookup includes its owning workspace")
-public class ConnectionProblemService implements ConnectionProblemRecorder {
+public class ConnectionProblemService implements ConnectionProblemRecorder, ConnectionProblemQuery {
     private static final Set<ConnectionProblemType> DELIVERY_PROBLEMS =
             EnumSet.of(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemType.WEBHOOK_HTTP_ERROR);
 
@@ -121,6 +119,12 @@ public class ConnectionProblemService implements ConnectionProblemRecorder {
     private void recordChange(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered) {
         connections.acquireLifecycleLock(connectionId, workspaceId);
         connections.findByIdAndWorkspaceId(connectionId, workspaceId).ifPresent(connection -> {
+            // The workspace follows this event, and the provider's pause ended with the connection.
+            if (problem == ConnectionProblemType.PROVIDER_SUSPENDED
+                    && connection.getState() == ConnectionState.ACTIVE) {
+                events.publishEvent(new ConnectionLifecycleEvent.SuspensionReported(
+                        connectionId, workspaceId, connection.getKind(), !recovered));
+            }
             if (connection.hasReported(problem) != recovered) return;
             change(connection, workspaceId, problem, recovered);
         });

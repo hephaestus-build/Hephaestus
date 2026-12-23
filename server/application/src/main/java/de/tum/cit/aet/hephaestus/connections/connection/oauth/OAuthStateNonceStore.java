@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -31,14 +31,19 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
 
     private final OAuthStateNonceRepository repository;
 
-    private final ConnectionRepository connections;
+    private final ConnectAttempts attempts;
     private final WorkspaceRoots workspaces;
+    private final AccountIssuanceHolds accounts;
 
     public OAuthStateNonceStore(
-            OAuthStateNonceRepository repository, ConnectionRepository connections, WorkspaceRoots workspaces) {
+            OAuthStateNonceRepository repository,
+            ConnectAttempts attempts,
+            WorkspaceRoots workspaces,
+            AccountIssuanceHolds accounts) {
         this.repository = repository;
-        this.connections = connections;
+        this.attempts = attempts;
         this.workspaces = workspaces;
+        this.accounts = accounts;
     }
 
     /**
@@ -56,27 +61,15 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
         }
         // Serialize initiation with a purge, which ends all attempts.
         workspaces.beginConnection(workspaceId);
-        var sameKind = connections.findByWorkspaceId(workspaceId).stream()
-                .filter(connection -> connection.getKind() == kind)
-                .toList();
-        Connection active = sameKind.stream()
-                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .findFirst()
-                .orElse(null);
-        // A first connection gets its row when the provider has confirmed, so an attempt that nobody finishes leaves
-        // none.
+        ConnectAttempt attempt = attempts.start(workspaceId, kind, issuedAt, actorAccountId);
         repository.save(new OAuthStateNonce(
                 nonce,
                 workspaceId,
                 kind.name(),
                 issuedAt,
                 actorAccountId,
-                active == null ? null : active.getId(),
-                active == null
-                        ? sameKind.stream()
-                                .mapToLong(Connection::getLifecycleGeneration)
-                                .sum()
-                        : active.getLifecycleGeneration()));
+                attempt.connectionId(),
+                attempt.lifecycleGeneration()));
     }
 
     @Override
@@ -85,12 +78,12 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
     }
 
     @Transactional(readOnly = true)
-    public OAuthStateService.StateBinding boundAttempt(String nonce, OAuthStateService.StateBinding verified) {
+    public ConnectAttempt boundAttempt(String nonce, ConnectAttempt verified) {
         OAuthStateNonce stored = repository
                 .findByNonceAndWorkspaceId(nonce, verified.workspaceId())
                 .orElseThrow(() ->
                         new IllegalArgumentException("The connection request expired. Start the connection again."));
-        return new OAuthStateService.StateBinding(
+        return new ConnectAttempt(
                 verified.workspaceId(),
                 verified.kind(),
                 verified.issuedAt(),
@@ -108,12 +101,16 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
      * covers the case where an attacker forged a state with a guessed nonce but
      * the HMAC happened to (somehow) validate; without a backing row the consume
      * still fails closed. Callers should treat false as "reject and audit".
+     *
+     * <p>Only the active account that started the attempt can finish it. The account is held first, as in its deletion,
+     * which clears this row after it.
      */
     @Transactional
-    public boolean tryConsume(@Nullable String nonce, OAuthStateService.StateBinding binding) {
+    public boolean tryConsume(@Nullable String nonce, ConnectAttempt binding) {
         if (nonce == null || nonce.isEmpty()) {
             return false;
         }
+        if (!accounts.holdActiveAccount(binding.actorAccountId())) return false;
         int updated = repository.markConsumedInWorkspace(
                 nonce,
                 Instant.now(),

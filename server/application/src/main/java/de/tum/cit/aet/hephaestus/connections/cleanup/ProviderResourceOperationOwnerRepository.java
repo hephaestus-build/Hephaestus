@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.List;
@@ -15,31 +14,23 @@ import org.springframework.data.jpa.repository.Query;
 public interface ProviderResourceOperationOwnerRepository
         extends JpaRepository<ProviderResourceOperationOwner, ProviderResourceOperationOwner.Key> {
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView(r.id, r.identityHash, r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash, r.state, r.createdAt) FROM ProviderResourceOperationOwner ref JOIN ref.operation r WHERE ref.workspaceId = :workspaceId AND ref.connection.id = :connectionId")
+            "SELECT new de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView(r.id, r.identityHash, r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash, r.state, r.createdAt) FROM ProviderResourceOperationOwner ref JOIN ref.operation r WHERE ref.workspaceId = :workspaceId AND ref.connectionId = :connectionId")
     Page<ProviderResourceOperationView> readForConnection(long workspaceId, long connectionId, Pageable pageable);
 
-    record OwnerRow(
-            UUID operationId, long connectionId, long workspaceId, ConnectionConfig config, ConnectionState state) {}
+    record OwnerRow(UUID operationId, long connectionId, long workspaceId) {}
 
     @WorkspaceAgnostic("Instance-admin read batches only the ownership links of the current operation page")
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository$OwnerRow(ref.operation.id, c.id, ref.workspaceId, c.config, c.state) FROM ProviderResourceOperationOwner ref JOIN ref.connection c WHERE ref.operation.id IN :operationIds")
+            "SELECT new de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository$OwnerRow(ref.operation.id, ref.connectionId, ref.workspaceId) FROM ProviderResourceOperationOwner ref WHERE ref.operation.id IN :operationIds")
     List<OwnerRow> readOwners(Collection<UUID> operationIds);
 
-    @WorkspaceAgnostic(
-            "Instance-admin read batches active replacement connections only in the current page's owning workspaces")
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository$OwnerRow(ref.operation.id, c.id, ref.workspaceId, c.config, c.state) FROM ProviderResourceOperationOwner ref JOIN Connection c ON c.workspaceId = ref.workspaceId AND c.kind = ref.operation.kind WHERE ref.operation.id IN :operationIds AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE")
-    List<OwnerRow> readReplacementCandidates(Collection<UUID> operationIds);
+            "SELECT new de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter$Resource(r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash) FROM ProviderResourceOperationOwner ref JOIN ref.operation r WHERE ref.workspaceId = :workspaceId AND ref.connectionId = :connectionId")
+    List<Resource> readResources(long workspaceId, long connectionId);
 
-    @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository$OwnerRow(ref.operation.id, c.id, ref.workspaceId, c.config, c.state) FROM ProviderResourceOperationOwner ref JOIN Connection c ON c.workspaceId = ref.workspaceId AND c.kind = ref.operation.kind WHERE ref.workspaceId = :workspaceId AND c.workspaceId = :workspaceId AND ref.connection.id = :connectionId AND ref.operation.id IN :operationIds AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE")
-    List<OwnerRow> readConnectionReplacementCandidates(
-            long workspaceId, long connectionId, Collection<UUID> operationIds);
+    List<ProviderResourceOperationOwner> findByWorkspaceIdAndConnectionId(long workspaceId, long connectionId);
 
-    List<ProviderResourceOperationOwner> findByWorkspaceIdAndConnection_Id(long workspaceId, long connectionId);
-
-    Optional<ProviderResourceOperationOwner> findByWorkspaceIdAndConnection_IdAndOperation_Id(
+    Optional<ProviderResourceOperationOwner> findByWorkspaceIdAndConnectionIdAndOperation_Id(
             long workspaceId, long connectionId, UUID operationId);
 
     @WorkspaceAgnostic("Dispatch resolves credentials only through surviving scoped ownership references")

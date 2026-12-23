@@ -220,9 +220,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             pages.serve("truncated");
             Object truncated = sync.get();
             pages.verifyRequests("<start>");
-            assertThat(stored())
-                    .as("Expected failure #6396 on GitHub: missing pageInfo permits a deletion")
-                    .containsExactlyElementsOf(github ? List.of() : List.of(new Item(1, "Renamed", "OPEN")));
+            assertThat(stored()).containsExactly(new Item(1, "Renamed", "OPEN"));
             observe("truncated", truncated);
 
             pages.serve("first", "last");

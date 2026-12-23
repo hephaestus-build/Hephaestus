@@ -10,17 +10,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -32,7 +27,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class GitHubInstallationRecheckTest extends BaseUnitTest {
@@ -47,13 +41,10 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     private GitHubAppTokenService appTokens;
 
     @Mock
-    private ConnectionRepository connections;
+    private StoredConnectionQuery connections;
 
     @Mock
     private GitHubInstallationBinding binding;
-
-    @Mock
-    private InstallationListener work;
 
     @Mock
     private TransactionTemplate transactions;
@@ -65,12 +56,8 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
         when(appTokens.isAppConfigured()).thenReturn(true);
         lenient().when(appTokens.appId()).thenReturn(APP_ID);
         var connector = new InstallationConnector(
-                connections,
-                mock(ConnectionLifecycle.class),
-                mock(ConnectionSettings.class),
-                mock(SourceProviderNamespaces.class),
-                mock(ProviderResourceOperations.class));
-        recheck = new GitHubInstallationRecheck(appTokens, connector, binding, work, transactions);
+                mock(ConnectionProvisioning.class), connections, mock(ConnectionSettings.class));
+        recheck = new GitHubInstallationRecheck(appTokens, connector, binding, transactions);
     }
 
     /** The registry delivers the event again only if the listener fails. */
@@ -82,7 +69,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
         assertThatThrownBy(this::activated).isInstanceOf(UncheckedIOException.class);
 
-        verifyNoInteractions(work, binding, transactions);
+        verifyNoInteractions(binding, transactions);
     }
 
     @Test
@@ -121,7 +108,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
         activated();
 
-        verifyNoInteractions(work, binding);
+        verifyNoInteractions(binding);
     }
 
     @Test
@@ -136,10 +123,8 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     }
 
     private void activeIs(long id, ConnectionConfig config) {
-        var connection = new Connection(WORKSPACE, IntegrationKind.GITHUB, config);
-        ReflectionTestUtils.setField(connection, "id", id);
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB)).thenReturn(Optional.of(connection));
+        when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(new StoredConnection(id, config, true)));
     }
 
     private void activated() {

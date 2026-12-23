@@ -1,23 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
-import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.ExchangeStrategies;
-import org.springframework.web.reactive.function.client.WebClient;
 
 /**
  * Enumerates repositories accessible to a GitHub App installation so we can backfill monitors.
@@ -34,31 +33,17 @@ import org.springframework.web.reactive.function.client.WebClient;
  * @see <a href="https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation">GitHub REST API - List installation repositories</a>
  */
 @Service
+@RequiredArgsConstructor
 @WorkspaceAgnostic(
         "Lists what a GitHub App installation reaches on GitHub; the caller assigns each repository to its workspace")
 public class InstallationRepositoryListing {
 
     private static final Logger log = LoggerFactory.getLogger(InstallationRepositoryListing.class);
-    private static final int MAX_BUFFER_SIZE = 16 * 1024 * 1024; // 16MB for large repo lists
+    private static final Duration LONGEST_READ = Duration.ofSeconds(30);
 
     private final GitHubInstallationTokens installationTokens;
-    private final WebClient webClient;
-
-    public InstallationRepositoryListing(GitHubInstallationTokens installationTokens, WebClient.Builder webClients) {
-        this.installationTokens = installationTokens;
-
-        ExchangeStrategies strategies = ExchangeStrategies.builder()
-                .codecs(config -> config.defaultCodecs().maxInMemorySize(MAX_BUFFER_SIZE))
-                .build();
-
-        this.webClient = webClients
-                .clientConnector(WebClientConnectors.systemDns())
-                .baseUrl(GitHubRestApi.BASE_URL)
-                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(GitHubRestApi::setVersion)
-                .exchangeStrategies(strategies)
-                .build();
-    }
+    private final GitHubCalls calls;
+    private final GitHubExceptionClassifier failures;
 
     // Pattern to extract URLs from Link header: <url>; rel="next"
     private static final Pattern LINK_NEXT_PATTERN = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
@@ -75,30 +60,20 @@ public class InstallationRepositoryListing {
         }
 
         try {
-            String installationToken = installationTokens.installationToken(installationId);
+            var github = calls.ofInstallation(installationId);
             Map<Long, InstallationRepository> repositoriesById = new LinkedHashMap<>();
-            String nextUrl = GitHubRestApi.BASE_URL + "/installation/repositories?per_page=100";
+            String nextUrl = "/installation/repositories?per_page=100";
             int totalCount = -1;
             int pageCount = 0;
 
             while (nextUrl != null) {
                 pageCount++;
-                final String currentUrl = nextUrl;
-
-                ResponseEntity<InstallationRepositoriesResponse> responseEntity = webClient
-                        .get()
-                        .uri(currentUrl)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + installationToken)
-                        .retrieve()
-                        .toEntity(InstallationRepositoriesResponse.class)
-                        .block(WebClientConnectors.READ_TIMEOUT);
-
-                if (responseEntity == null || responseEntity.getBody() == null) {
+                var answer = github.read(LONGEST_READ, InstallationRepositoriesResponse.class, nextUrl);
+                InstallationRepositoriesResponse response = answer.getBody();
+                if (response == null) {
                     log.warn("Received empty response: installationId={}, pageNumber={}", installationId, pageCount);
                     return List.of();
                 }
-
-                InstallationRepositoriesResponse response = responseEntity.getBody();
                 var pageTotalCount = response.totalCount();
                 var repositories = response.repositories();
                 if (pageTotalCount == null || pageTotalCount < 0 || repositories == null) {
@@ -138,7 +113,7 @@ public class InstallationRepositoryListing {
                             new InstallationRepository(
                                     repository.id(), repository.fullName(), repository.name(), repository.isPrivate()));
                 }
-                nextUrl = parseLinkHeaderForNext(responseEntity.getHeaders());
+                nextUrl = parseLinkHeaderForNext(answer.getHeaders());
             }
 
             if (repositoriesById.size() != totalCount) {
@@ -159,7 +134,13 @@ public class InstallationRepositoryListing {
 
             return List.copyOf(repositoriesById.values());
         } catch (Exception e) {
-            log.warn("Failed to enumerate installation repositories: installationId={}", installationId, e);
+            var failure = failures.classifyWithDetails(e);
+            log.warn(
+                    "Failed to enumerate installation repositories: installationId={}, category={}, error={}",
+                    installationId,
+                    failure.category(),
+                    failure.message(),
+                    e);
             return List.of();
         }
     }

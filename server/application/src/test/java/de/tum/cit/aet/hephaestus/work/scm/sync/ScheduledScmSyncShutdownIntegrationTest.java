@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmissio
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncStatistics;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
@@ -445,7 +444,6 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
 
     private GitHubDataSyncScheduler gitHubScheduler(List<SyncSession> sessions, Executor executor) {
         SyncTargetProvider targets = mock(SyncTargetProvider.class);
-        when(targets.getSyncStatistics()).thenReturn(new SyncStatistics(1, 0, 0, 1, false));
         when(targets.getSyncSessions(IntegrationKind.GITHUB)).thenAnswer(ignored -> {
             scheduledSync.set(Thread.currentThread());
             return sessions;

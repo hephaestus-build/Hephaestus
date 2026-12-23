@@ -9,7 +9,6 @@ import {
 } from "@/areas/workspaces/create-workspace/WorkspaceProviderChoice";
 import { workspaceCreationOf } from "@/areas/workspaces/hooks/use-workspace-creation";
 import { pageHead } from "@/lib/page-title";
-import { hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/workspaces/new/")({
@@ -28,13 +27,12 @@ function ProviderSelectionPage() {
 		staleTime: 5 * 60 * 1000,
 	});
 
+	const kinds = new Set(workspaceProviders?.available.map((provider) => provider.kind));
 	const providers: WorkspaceProvider[] = [];
-	// The GitHub card leads to a page whose only action is the installation link, so a provider
-	// without a usable URL is a dead end rather than a choice.
-	if (hasText(workspaceProviders?.github?.appInstallationUrl)) {
+	if (kinds.has("GITHUB")) {
 		providers.push("github");
 	}
-	if (workspaceProviders?.gitlab) {
+	if (kinds.has("GITLAB")) {
 		providers.push("gitlab");
 	}
 

@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -87,9 +85,6 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitLabStoppedProjectService stoppedProjects;
-
-    @Autowired
-    private AccountRepository accounts;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -355,7 +350,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
             // A GitLab Stop announces a change too: count from the removal on.
             changesBefore = monitoringChanges(fixture);
             stoppedProjects.removeStoppedProject(
-                    fixture.workspace().getId(), itemId, stopped.getFirst().stopReceipt(), actor());
+                    fixture.workspace().getId(), itemId, stopped.getFirst().stopReceipt());
         }
 
         assertActive(fixture.workspace(), itemId, false);
@@ -721,11 +716,6 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .getConfig();
         if (config instanceof GitHubAppConfig app) return Objects.requireNonNull(app.installationId());
         throw new IllegalStateException("Test workspace has no GitHub App connection");
-    }
-
-    private long actor() {
-        return Objects.requireNonNull(accounts.save(new Account("stopped-project-admin-" + UUID.randomUUID()))
-                .getId());
     }
 
     private static long randomId() {

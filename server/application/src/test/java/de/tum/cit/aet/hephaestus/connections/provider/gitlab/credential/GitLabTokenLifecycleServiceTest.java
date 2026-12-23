@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.TokenInfo;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
@@ -163,6 +164,28 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
         service(7).check(WORKSPACE);
 
         verifyNoInteractions(health);
+    }
+
+    @Test
+    void shouldReportNothingAboutTheTokenDuringALimit() {
+        when(rotation.probe(any())).thenThrow(new ProviderReply.ThrottleException(NOW));
+
+        service(7).check(WORKSPACE);
+
+        verifyNoInteractions(health);
+    }
+
+    @Test
+    void shouldReportNoUncertainRotationWhenALimitHeldIt() {
+        ConnectionFixtures.nameToken(connection, TOKEN);
+        when(rotation.probe(any())).thenReturn(new TokenInfo(1L, 2L, TODAY));
+        when(sharedTokens.compare(IntegrationKind.GITLAB)).thenReturn(Set.of(CONNECTION));
+        when(rotation.rotateToken(any(), any())).thenThrow(new ProviderReply.ThrottleException(NOW));
+
+        service(7).check(WORKSPACE);
+
+        verify(health).expiring(WORKSPACE, true);
+        verify(changeLogWriter, never()).recordSystemEvent(anyLong(), anyLong(), any(), any());
     }
 
     @Test

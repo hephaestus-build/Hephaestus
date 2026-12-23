@@ -321,6 +321,19 @@ public class ProviderEventConsumer {
     private void failed(ProviderEventStore.Claimed claimed, Throwable thrown, long start) {
         if (dropIfFenced(claimed, start)) return;
         ProviderEvent event = claimed.event();
+        if (ProviderEventErrorHandler.diagnosticCause(thrown) instanceof ProviderEventPausedException) {
+            // No failure of the event: it goes back unspent, and the claim passes over it until the workspace resumes.
+            if (!store.release(claimed.id(), claimed.leaseEpoch())) {
+                dropIfFenced(claimed, start);
+                return;
+            }
+            log.atDebug()
+                    .addKeyValue("event.name", "integration.event.paused")
+                    .addKeyValue("integration.event.id", claimed.id())
+                    .addKeyValue("workspace.id", claimed.workspaceId())
+                    .log("Provider event waits for the resume of its workspace");
+            return;
+        }
         if (ProviderEventErrorHandler.diagnosticCause(thrown) instanceof ProviderEventBusyException busy) {
             if (!retryContention(claimed, thrown, start)) return;
             log.atDebug()

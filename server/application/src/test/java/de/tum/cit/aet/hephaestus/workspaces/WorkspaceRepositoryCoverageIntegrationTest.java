@@ -4,6 +4,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListene
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
@@ -33,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
@@ -43,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnect
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
@@ -50,6 +54,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -81,6 +86,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -149,6 +155,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     /** GitHub itself is not reachable here; a token workspace's Add asks it with the token its connection stores. */
     @MockitoBean
     private GitHubGraphQlClientProvider gitHubClients;
+
+    @MockitoSpyBean
+    private WorkspaceScopeFilter scopeFilter;
 
     private static final String PAT = "synthetic-pat-token";
 
@@ -428,7 +437,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private List<String> answerInstallationRepositoryPages(String firstPage, @Nullable String secondPage) {
         var tokens = mock(GitHubInstallationTokens.class);
         when(tokens.isAppConfigured()).thenReturn(true);
-        when(tokens.installationToken(INSTALLATION_ID)).thenReturn("synthetic-installation-token");
         var requests = new ArrayList<String>();
         var webClients = WebClient.builder().exchangeFunction(request -> {
             String url = request.url().toString();
@@ -449,7 +457,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             }
             throw new AssertionError("Unexpected installation repository request " + url);
         });
-        var enumerator = new InstallationRepositoryListing(tokens, webClients);
+        var enumerator = new InstallationRepositoryListing(
+                tokens,
+                GitHubCallsFixture.over(webClients, "synthetic-installation-token"),
+                new GitHubExceptionClassifier(new SimpleMeterRegistry()));
         repositoryEnumerator.answers(enumerator::enumerate);
         return requests;
     }
@@ -610,6 +621,51 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
         assertRenamedInPlace(workspace, monitor, mirror, "HephaestusTest/new-name");
+    }
+
+    @Test
+    void shouldKeepButNotSyncAMonitoredRepositoryWhoseNewNameIsOutsideTheAllowList() {
+        String outside = "RenamedOrganization/moved";
+        String neverMonitored = "RenamedOrganization/never-monitored";
+        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
+        Repository mirror = persistGitHubRepository(79L, "HephaestusTest/moved");
+        RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
+        assertThat(repositorySyncTargets(workspace)).containsExactly(monitor.getId());
+        doReturn(false).when(scopeFilter).isRepositoryAllowed(outside);
+        doReturn(false).when(scopeFilter).isRepositoryAllowed(neverMonitored);
+        repositoryEnumerator.returns(
+                List.of(snapshot(79L, outside, "moved", true), snapshot(80L, neverMonitored, "never-monitored", true)));
+
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+
+        assertRenamedInPlace(workspace, monitor, mirror, outside);
+        assertThat(repositorySyncTargets(workspace)).isEmpty();
+        assertThat(repositoryRepository.findByNameWithOwner(neverMonitored)).isEmpty();
+
+        // The operator adds the new name to the list: the same monitor syncs again.
+        doReturn(true).when(scopeFilter).isRepositoryAllowed(outside);
+        assertThat(repositorySyncTargets(workspace)).containsExactly(monitor.getId());
+    }
+
+    private List<Long> repositorySyncTargets(Workspace workspace) {
+        return workspaceSyncTargetProvider.getSyncTargetsForScope(workspace.getId()).stream()
+                .map(SyncTargetProvider.SyncTarget::id)
+                .toList();
+    }
+
+    @Test
+    void shouldRemoveAMonitoredRepositoryOutsideTheAllowListWhenTheInstallationNoLongerListsIt() {
+        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
+        Repository mirror = persistGitHubRepository(79L, "RenamedOrganization/moved");
+        RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
+        doReturn(false).when(scopeFilter).isRepositoryAllowed(mirror.getNameWithOwner());
+        repositoryEnumerator.returns(List.of(snapshot(81L, "HephaestusTest/other", "other", true)));
+
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+
+        assertThat(repositoryToMonitorRepository.findById(monitor.getId())).isEmpty();
+        assertThat(repositoryRepository.findById(mirror.getId())).isEmpty();
     }
 
     @Test

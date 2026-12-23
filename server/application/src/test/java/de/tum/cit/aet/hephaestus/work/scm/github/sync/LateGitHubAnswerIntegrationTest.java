@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -319,7 +320,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldStoreTheTeamsOnlyWhileTheWorkspaceIsConnected(boolean disconnects) {
         String login = storedOrganization();
-        answerTeamsAfter(disconnects ? this::disconnect : () -> {}, List.of(team(login, "late")));
+        answerTeamsAfter(disconnects ? this::disconnect : () -> {}, login, List.of(team(login, "late")));
         var teamSync = teamSync(context.getBean(GitHubUserProcessor.class));
 
         if (disconnects) {
@@ -336,7 +337,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCommitTheMembersOfOneTeamBeforeItStoresTheNext() {
         String login = storedOrganization();
-        answerTeamsAfter(() -> {}, List.of(teamWithMember(login, "first"), teamWithMember(login, "second")));
+        answerTeamsAfter(() -> {}, login, List.of(teamWithMember(login, "first"), teamWithMember(login, "second")));
         var separately = new TransactionTemplate(transactions);
         separately.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         var users = context.getBean(GitHubUserProcessor.class);
@@ -394,12 +395,19 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         return team;
     }
 
-    private void answerTeamsAfter(Runnable event, List<GHTeam> listed) {
+    private void answerTeamsAfter(Runnable event, String login, List<GHTeam> listed) {
         var page = new GHTeamConnection();
         page.setNodes(listed);
         page.setTotalCount(listed.size());
         page.setPageInfo(lastPage());
-        answerAfter(event, "GetOrganizationTeams", "organization.teams", GHTeamConnection.class, page);
+        var response = answerAfter(event, "GetOrganizationTeams", "organization.teams", GHTeamConnection.class, page);
+        answersFor(
+                response,
+                "organization.databaseId",
+                organizations
+                        .findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId())
+                        .orElseThrow()
+                        .getNativeId());
     }
 
     private static GHUser member() {
@@ -486,7 +494,8 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         page.setNodes(List.of(label));
         page.setTotalCount(1);
         page.setPageInfo(lastPage());
-        answerAfter(event, "GetRepositoryLabels", "repository.labels", GHLabelConnection.class, page);
+        var response = answerAfter(event, "GetRepositoryLabels", "repository.labels", GHLabelConnection.class, page);
+        answersFor(response, "repository.databaseId", repository.getNativeId());
     }
 
     private void assertNothingStored() {
@@ -513,13 +522,17 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     }
 
     /** GitHub has read the data when {@code event} runs, and answers after it. */
-    private <T> void answerAfter(Runnable event, String document, String path, Class<T> type, T entity) {
+    private <T> ClientGraphQlResponse answerAfter(
+            Runnable event, String document, String path, Class<T> type, T entity) {
         var field = mock(ClientResponseField.class);
         when(field.toEntity(type)).thenReturn(entity);
+        var nextPageFlag = mock(ClientResponseField.class);
+        when(nextPageFlag.getValue()).thenReturn(false);
         var response = mock(ClientGraphQlResponse.class);
         when(response.isValid()).thenReturn(true);
         lenient().when(response.getErrors()).thenReturn(List.of());
         when(response.field(path)).thenReturn(field);
+        when(response.field(endsWith(".pageInfo.hasNextPage"))).thenReturn(nextPageFlag);
         var spec = mock(RequestSpec.class);
         when(client.documentName(document)).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
@@ -527,6 +540,13 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
             event.run();
             return Mono.just(response);
         });
+        return response;
+    }
+
+    private static void answersFor(ClientGraphQlResponse response, String idPath, Long nativeId) {
+        var id = mock(ClientResponseField.class);
+        when(id.getValue()).thenReturn(nativeId);
+        when(response.field(idPath)).thenReturn(id);
     }
 
     private void disconnect() {

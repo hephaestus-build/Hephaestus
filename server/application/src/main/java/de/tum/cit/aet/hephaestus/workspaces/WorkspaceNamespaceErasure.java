@@ -25,6 +25,11 @@ public class WorkspaceNamespaceErasure {
     /** A workspace as its namespace erasure reads it, under the row lock. */
     public record State(long id, boolean purged, boolean personal, String login, String slug, boolean erased) {}
 
+    /** The workspaces whose namespace is this login of a person, in any status and without a lock. */
+    public List<Long> findPersonal(String login) {
+        return workspaces.findPersonalIdsByAccountLogin(login);
+    }
+
     /** Locks the workspace row for the caller's transaction. Empty when the workspace is gone. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<State> lock(long workspaceId) {

@@ -133,6 +133,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     private ObjectMapper objectMapper;
 
     private static final long MEMBER_ID = 231_938_035L;
+    private static final long ORGANIZATION_ID = 215_361_191L;
 
     private Organization testOrganization;
     private IdentityProvider githubProvider;
@@ -146,6 +147,8 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
                         find -> Optional.of(SourceWritesFixture.grant(find.getArgument(0), IntegrationKind.GITHUB)));
         when(memberHold.hold(any(), any())).thenReturn(true);
         handler = handler(membershipListener);
+        when(accessReader.organizationMatches(anyLong(), eq("HephaestusTest"), eq(ORGANIZATION_ID)))
+                .thenReturn(true);
         githubReportsMembership("member");
     }
 
@@ -189,7 +192,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         // Create organization
         testOrganization = new Organization();
-        testOrganization.setNativeId(215361191L);
+        testOrganization.setNativeId(ORGANIZATION_ID);
         testOrganization.setLogin("HephaestusTest");
         testOrganization.setCreatedAt(Instant.now());
         testOrganization.setUpdatedAt(Instant.now());
@@ -360,6 +363,41 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         handler.dispatchEvent(loadPayload("organization.member_removed"));
 
         handler.dispatchEvent(loadPayload("organization.member_added"));
+
+        assertThat(membershipRepository.findUserIdsByOrganizationId(required(testOrganization.getId())))
+                .isEmpty();
+    }
+
+    /** Another organization has the login, or nobody has it: the answer says nothing about the stored organization. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "admin"})
+    void shouldLeaveAMemberUnchangedWhenAnAdditionIsAnsweredByAnotherOrganization(String answeredRole)
+            throws Exception {
+        handler.dispatchEvent(loadPayload("organization.member_added"));
+        githubReportsMembership(answeredRole.isEmpty() ? null : answeredRole);
+        when(accessReader.organizationMatches(anyLong(), eq("HephaestusTest"), eq(ORGANIZATION_ID)))
+                .thenReturn(false);
+
+        handler.dispatchEvent(loadPayload("organization.member_added"));
+
+        long organizationId = required(testOrganization.getId());
+        long userId = required(userRepository
+                .findByNativeIdAndProviderId(MEMBER_ID, githubProviderId())
+                .orElseThrow()
+                .getId());
+        assertThat(membershipRepository.findByOrganizationIdAndUserId(organizationId, userId))
+                .get()
+                .extracting(membership -> membership.getRole())
+                .isEqualTo(OrganizationMemberRole.MEMBER);
+    }
+
+    @Test
+    void shouldApplyARemovalWhenAnotherOrganizationAnswersThatThePersonIsAMember() throws Exception {
+        handler.dispatchEvent(loadPayload("organization.member_added"));
+        when(accessReader.organizationMatches(anyLong(), eq("HephaestusTest"), eq(ORGANIZATION_ID)))
+                .thenReturn(false);
+
+        handler.dispatchEvent(loadPayload("organization.member_removed"));
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(required(testOrganization.getId())))
                 .isEmpty();

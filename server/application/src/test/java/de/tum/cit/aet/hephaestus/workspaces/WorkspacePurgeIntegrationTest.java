@@ -10,13 +10,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -293,7 +294,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         seedRemovalRecords(ws, connectionId);
         String nonce = UUID.randomUUID().toString().replace("-", "");
         Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        var binding = new OAuthStateService.StateBinding(ws, IntegrationKind.SLACK, issued, accountId);
+        var binding = new ConnectAttempt(ws, IntegrationKind.SLACK, issued, accountId);
         nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId);
         nonces.issue("kept-" + kept.getId(), kept.getId(), IntegrationKind.SLACK, issued, accountId);
         assertThat(nonces.boundAttempt(nonce, binding).workspaceId()).isEqualTo(ws);
@@ -354,11 +355,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(storesWithHistory(ws)).isEmpty();
         assertThat(nonces.tryConsume(nonce, binding)).isFalse();
         assertThatThrownBy(() -> nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("removed workspace");
+                .isInstanceOf(EntityNotFoundException.class);
         assertThat(nonces.tryConsume(
                         "kept-" + kept.getId(),
-                        new OAuthStateService.StateBinding(kept.getId(), IntegrationKind.SLACK, issued, accountId)))
+                        new ConnectAttempt(kept.getId(), IntegrationKind.SLACK, issued, accountId)))
                 .isTrue();
         // Both the MCP request guard and a session refresh require this lookup to succeed.
         assertThat(grants.findActiveBySession(session)).isEmpty();

@@ -1,117 +1,96 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Captures the removal of what a connection leaves at its provider, in the transaction of the caller. What another active
- * connection still holds stays. The caller holds the identity locks, except for {@link #capture(Connection)}, which
- * takes them.
+ * Records what must be removed at a provider. The caller decided that no active connection holds the resource, and that
+ * stays true: no connection adopts it before its removal ends ({@link ProviderResourceOperations#isPending}).
  */
 @Service
-class ProviderResourceCleanups {
+public class ProviderResourceCleanups {
     private final ProviderResourceOperationRepository operations;
     private final ProviderResourceOperationOwnerRepository references;
-    private final ConnectionRepository connections;
-    private final ConnectionResources resources;
     private final ProviderResourceOperations coordination;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    ProviderResourceCleanups(
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
+
+    public ProviderResourceCleanups(
             ProviderResourceOperationRepository operations,
             ProviderResourceOperationOwnerRepository references,
-            ConnectionRepository connections,
-            ConnectionResources resources,
             ProviderResourceOperations coordination,
             ApplicationEventPublisher events,
             Clock clock) {
         this.operations = operations;
         this.references = references;
-        this.connections = connections;
-        this.resources = resources;
         this.coordination = coordination;
         this.events = events;
         this.clock = clock;
     }
 
-    void capture(Connection connection) {
-        List<Resource> targets = resources.held(connection);
-        coordination.lockIdentities(targets);
-        boolean earlierCallUntracked = !connection.providerOperationWasCaptured()
-                && connection.getState() == ConnectionState.DISCONNECTED
-                && connection.getProviderResourceCleanupRequestedAt() != null;
-        for (Resource target : targets) {
-            if (heldElsewhere(connection, target)) continue;
-            ProviderResourceOperation operation = operations
-                    .findByIdentityHash(target.identity())
-                    .orElseGet(() -> operations.save(
-                            earlierCallUntracked
-                                    ? ProviderResourceOperation.untrackedRemoval(target, clock.instant())
-                                    : new ProviderResourceOperation(target, clock.instant())));
-            if (references
-                    .findByWorkspaceIdAndConnection_IdAndOperation_Id(
-                            connection.getWorkspaceId(), connection.getId(), operation.getId())
-                    .isEmpty()) {
-                references.save(new ProviderResourceOperationOwner(connection, operation));
-            }
-            events.publishEvent(new ProviderResourceCleanupRequested(operation.getId()));
-        }
-    }
-
-    void captureDisplaced(Connection owner, WebhookSet held, WebhookSet next) {
-        Set<String> kept = resources.hookResources(owner.getKind(), owner.getConfig(), next).stream()
-                .map(Resource::identity)
-                .collect(Collectors.toSet());
-        resources.hookResources(owner.getKind(), owner.getConfig(), held).stream()
-                .filter(resource -> !kept.contains(resource.identity()))
-                .forEach(displaced -> capture(owner, displaced));
-    }
-
     /**
-     * Skips a resource that an active connection holds, {@code owner} included. Without an {@code owner}, whose
-     * workspace was removed, only the pseudonymous identity stays for an instance admin.
+     * Requests the removal of {@code resource} in the transaction of the caller, which holds its identity lock. Without
+     * a {@code connection}, whose workspace was removed, only the pseudonymous identity stays for an instance admin.
      */
-    void capture(@Nullable Connection owner, Resource resource) {
-        if (heldByLiveConnection(null, resource)) return;
-        ProviderResourceOperation operation = operations
-                .findByIdentityHash(resource.identity())
-                .orElseGet(() -> operations.save(new ProviderResourceOperation(resource, clock.instant())));
-        if (owner != null
-                && references
-                        .findByWorkspaceIdAndConnection_IdAndOperation_Id(
-                                owner.getWorkspaceId(), owner.getId(), operation.getId())
-                        .isEmpty()) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void request(@Nullable RequestingConnection connection, Resource resource) {
+        request(connection, resource, new ProviderResourceOperation(resource, clock.instant()));
+    }
 
-            references.save(new ProviderResourceOperationOwner(owner, operation));
+    /** As {@link #request(RequestingConnection, Resource)}, when an earlier release can have sent it already. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requestUntracked(RequestingConnection connection, Resource resource) {
+        request(connection, resource, ProviderResourceOperation.untrackedRemoval(resource, clock.instant()));
+    }
+
+    private void request(
+            @Nullable RequestingConnection connection, Resource resource, ProviderResourceOperation first) {
+        ProviderResourceOperation operation =
+                operations.findByIdentityHash(resource.identity()).orElseGet(() -> operations.save(first));
+        if (connection != null
+                && references
+                        .findByWorkspaceIdAndConnectionIdAndOperation_Id(
+                                connection.workspaceId(), connection.connectionId(), operation.getId())
+                        .isEmpty()) {
+            references.save(new ProviderResourceOperationOwner(connection, operation));
         }
         events.publishEvent(new ProviderResourceCleanupRequested(operation.getId()));
     }
 
-    private boolean heldElsewhere(Connection removing, Resource target) {
-        return heldByLiveConnection(removing.getId(), target);
-    }
-
-    private boolean heldByLiveConnection(@Nullable Long removingId, Resource target) {
-        if (target.type().hookTarget().isPresent()) {
-            return resources.hookOwners(target).stream()
-                    .filter(owner -> owner.getState() == ConnectionState.ACTIVE)
-                    .anyMatch(owner -> !Objects.equals(owner.getId(), removingId));
+    /**
+     * Requests the removal of what a registration created without an answer. No connection holds any of it: an adoption
+     * closes its registration in the same transaction, and this reads the registration again under the same lock.
+     */
+    @Transactional
+    public void recordDiscovered(UUID registrationId, List<Resource> discovered) {
+        ProviderResourceOperation registration =
+                operations.findById(registrationId).orElse(null);
+        if (registration == null) return;
+        var locks = new ArrayList<>(discovered);
+        locks.add(registration.resource());
+        coordination.coordinate(locks);
+        Objects.requireNonNull(entityManager).clear();
+        registration = operations.findById(registrationId).orElse(null);
+        if (registration == null) return;
+        for (ProviderResourceOperationOwner reference : references.findByOperation_Id(registrationId)) {
+            for (Resource resource : discovered)
+                request(reference.requestedBy(), resource, new ProviderResourceOperation(resource, clock.instant()));
         }
-        return connections.findAllByKindAndState(target.kind(), ConnectionState.ACTIVE).stream()
-                .filter(owner -> !Objects.equals(owner.getId(), removingId))
-                .flatMap(owner -> resources.namedBy(owner.toRef(), owner.getConfig(), null).stream())
-                .anyMatch(owned -> resources.overlaps(owned, target));
+        // An empty listing does not exclude a timed-out creation completing later.
+        registration.transition(ProviderResourceOperation.State.AWAITING_CONFIRMATION, clock.instant());
     }
 }

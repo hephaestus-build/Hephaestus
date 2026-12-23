@@ -558,7 +558,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
         @Query("SELECT a FROM ConnectionAudit a WHERE a.workspaceId = :workspaceId")
         List<ConnectionAudit> unbound(@Param("connectionId") long workspaceId);
 
-        @Query("SELECT a FROM ConnectionAudit a WHERE a.connection.id = :connectionId")
+        @Query("SELECT a FROM ConnectionAudit a WHERE a.connectionId = :connectionId")
         List<ConnectionAudit> unused(long workspaceId, long connectionId);
 
         default List<ConnectionAudit> readDefault(long connectionId) {

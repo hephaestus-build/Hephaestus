@@ -149,7 +149,9 @@ export const handlers = [
 			totalPages: 0,
 		} satisfies OffsetPageDtoFeedbackItem),
 	),
-	http.get("*/workspaces/providers", () => HttpResponse.json({} satisfies WorkspaceProviders)),
+	http.get("*/workspaces/providers", () =>
+		HttpResponse.json({ available: [] } satisfies WorkspaceProviders),
+	),
 	http.get("*/contributors", () => HttpResponse.json([] satisfies Contributor[])),
 	// No public repository: the composer asks nothing, and settings shows no product feedback section.
 	http.get("*/product-feedback/sharing", () =>
