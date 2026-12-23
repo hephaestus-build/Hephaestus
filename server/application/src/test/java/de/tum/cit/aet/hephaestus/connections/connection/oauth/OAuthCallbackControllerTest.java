@@ -228,6 +228,21 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldConnectNothingAndSayWhyWhenTheAccountIsBusy() {
+        when(oauthStateService.consume("signed-state")).thenThrow(new CannotAcquireLockException("lock timeout"));
+
+        var refused =
+                controller.handleCallback("slack", "signed-state", null, Map.of(), htmlRequest(), servletResponse);
+        assertThat(String.valueOf(refused.getHeaders().getLocation()))
+                .isEqualTo(PROPS.resolvedFailureRedirect() + "&reason=busy&kind=SLACK");
+        verify(callbackService, never()).requireAdmin(any());
+
+        var cancelled = controller.handleCallback(
+                "slack", "signed-state", "access_denied", Map.of(), htmlRequest(), servletResponse);
+        assertThat(String.valueOf(cancelled.getHeaders().getLocation())).contains("reason=access_denied");
+    }
+
+    @Test
     void vendorCancellationDoesNotRequireStateForOtherIntegrations() {
         var response = controller.handleCallback(
                 "github", "expired", "access_denied", Map.of(), htmlRequest(), servletResponse);

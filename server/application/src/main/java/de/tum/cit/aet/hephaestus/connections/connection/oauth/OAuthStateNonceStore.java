@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempts;
@@ -32,12 +33,17 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
 
     private final ConnectAttempts attempts;
     private final WorkspaceRoots workspaces;
+    private final AccountIssuanceHolds accounts;
 
     public OAuthStateNonceStore(
-            OAuthStateNonceRepository repository, ConnectAttempts attempts, WorkspaceRoots workspaces) {
+            OAuthStateNonceRepository repository,
+            ConnectAttempts attempts,
+            WorkspaceRoots workspaces,
+            AccountIssuanceHolds accounts) {
         this.repository = repository;
         this.attempts = attempts;
         this.workspaces = workspaces;
+        this.accounts = accounts;
     }
 
     /**
@@ -95,12 +101,16 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
      * covers the case where an attacker forged a state with a guessed nonce but
      * the HMAC happened to (somehow) validate; without a backing row the consume
      * still fails closed. Callers should treat false as "reject and audit".
+     *
+     * <p>Only the active account that started the attempt can finish it. The account is held first, as in its deletion,
+     * which clears this row after it.
      */
     @Transactional
     public boolean tryConsume(@Nullable String nonce, ConnectAttempt binding) {
         if (nonce == null || nonce.isEmpty()) {
             return false;
         }
+        if (!accounts.holdActiveAccount(binding.actorAccountId())) return false;
         int updated = repository.markConsumedInWorkspace(
                 nonce,
                 Instant.now(),

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempts;
@@ -301,7 +302,11 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         private final Map<String, Boolean> consumed = new ConcurrentHashMap<>();
 
         InMemoryNonceStore() {
-            super(mock(OAuthStateNonceRepository.class), mock(ConnectAttempts.class), mock(WorkspaceRoots.class));
+            super(
+                    mock(OAuthStateNonceRepository.class),
+                    mock(ConnectAttempts.class),
+                    mock(WorkspaceRoots.class),
+                    mock(AccountIssuanceHolds.class));
         }
 
         @Override

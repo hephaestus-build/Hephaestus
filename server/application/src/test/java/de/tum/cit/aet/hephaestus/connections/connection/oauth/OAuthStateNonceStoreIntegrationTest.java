@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -80,6 +83,9 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @ParameterizedTest
     @EnumSource(
@@ -211,6 +217,24 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         assertThat(store.tryConsume(
                         nonce, new ConnectAttempt(fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId)))
+                .isTrue();
+    }
+
+    @Test
+    void shouldNotUseUpTheStateWhenABlockOfTheAccountCommitsBesideTheCallback() throws Exception {
+        String nonce = "blocked-" + Long.toHexString(System.nanoTime());
+        var binding = new OAuthStateService.StateBinding(
+                fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now().truncatedTo(ChronoUnit.SECONDS), accountId);
+        store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, binding.issuedAt(), accountId);
+
+        var block = HeldTransaction.holdIn(
+                transactions, jdbc, () -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId));
+        var callback = CompletableFuture.supplyAsync(() -> store.tryConsume(nonce, binding));
+        block.commitAfter(callback);
+
+        assertThat(callback.get(20, TimeUnit.SECONDS)).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT consumed_at IS NULL FROM oauth_state_nonce WHERE nonce = ?", Boolean.class, nonce))
                 .isTrue();
     }
 

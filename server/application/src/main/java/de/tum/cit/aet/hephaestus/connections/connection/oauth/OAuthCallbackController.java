@@ -210,7 +210,7 @@ public class OAuthCallbackController {
                     if (binding.kind() == kind) {
                         return workspaceRedirect(strategy, cancelled, binding);
                     }
-                } catch (IllegalArgumentException ignored) {
+                } catch (IllegalArgumentException | ConcurrencyFailureException ignored) {
                     return cancelled;
                 }
             }
@@ -256,6 +256,17 @@ public class OAuthCallbackController {
                     ConnectFailure.INVALID_STATE,
                     "This connection link expired or was already used. Start the connection again.",
                     HttpStatus.BAD_REQUEST,
+                    wantsJson);
+        } catch (ConcurrencyFailureException e) {
+            log.warn(
+                    "OAuth callback rejected: reason=busy, kind={}, error={}",
+                    kind,
+                    e.getClass().getSimpleName());
+            return failure(
+                    kind.name(),
+                    ConnectFailure.BUSY,
+                    "Your account was busy, so nothing was connected. Start the connection again.",
+                    HttpStatus.CONFLICT,
                     wantsJson);
         }
 
