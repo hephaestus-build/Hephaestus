@@ -49,3 +49,22 @@ export async function nothingStored(texts: Readonly<Record<string, string>>): Pr
 		assert.deepEqual(await stored(texts), []);
 	}
 }
+
+/**
+ * The person deletes their account. While the server makes or erases a copy for anybody, it asks them to try again. It
+ * lets one person try three times in an hour.
+ */
+export async function deleteAccount(person: Person): Promise<void> {
+	const account = await accountOf(person);
+	await eventually(
+		`the deletion of ${person.name}`,
+		async () => {
+			const { status, text } = await person.request("DELETE", "/user", undefined, {
+				"x-confirm-delete": account,
+			});
+			assert.ok(status < 300 || status === 409, `the deletion answered ${status}: ${text}`);
+			return status < 300 ? true : undefined;
+		},
+		{ seconds: 9, pause: 5000 },
+	);
+}

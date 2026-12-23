@@ -1,14 +1,17 @@
 /**
- * A deleted workspace is gone: nobody finds anything of it any more, also not in what the server holds about a person.
- * What belongs to a person and not to the workspace stays, and so does another workspace.
+ * A deleted workspace is gone: none of its texts is left, also not in what the server holds about a person. Only an
+ * instance admin still reads that the workspace was there. What belongs to a person and not to the workspace stays, and
+ * so does another workspace. GitLab no longer has the webhook that the server registered there.
  */
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
+import { connectWebhook } from "./gitlab-events.ts";
 import { exportOf, recordsOf } from "./own-data.ts";
 import { found, reviewedWorkspace } from "./reviewed-workspace.ts";
 import { readEverything } from "./routes.ts";
-import type { Person } from "./server.ts";
+import { eventually, type Person } from "./server.ts";
+import { webhookOf } from "./stand-in.ts";
 import { stored } from "./state.ts";
 
 void test("a deleted workspace is gone", async () => {
@@ -21,7 +24,22 @@ void test("a deleted workspace is gone", async () => {
 	const before = await stored(kept);
 	assert.deepEqual(new Set(before.map((entry) => entry.split(":")[0])), new Set(Object.keys(kept)));
 
-	await owner.json("DELETE", closed.place);
+	// Each group at GitLab gets a webhook.
+	await Promise.all(
+		[closed, other].map(async ({ workspace, people }) => connectWebhook(workspace, people.owner)),
+	);
+
+	// The new webhook starts a sync, and the server deletes no workspace while one runs.
+	await eventually("the deletion of the workspace", async () => {
+		const { status, text } = await owner.request("DELETE", closed.place);
+		assert.ok(status === 204 || status === 409, `the deletion answered ${status}: ${text}`);
+		return status === 204 ? true : undefined;
+	});
+
+	await eventually("the removal of the webhook at GitLab", async () =>
+		(await webhookOf(closed.workspace.project)) === undefined ? true : undefined,
+	);
+	assert.ok(await webhookOf(other.workspace.project), "the other workspace lost its webhook");
 
 	const seenBy = async (who: string, reader: Person) => {
 		const { answers } = await readEverything(reader, closed.ids, closed.more);

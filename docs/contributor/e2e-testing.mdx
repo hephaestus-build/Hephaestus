@@ -169,6 +169,8 @@ Thus, a test stays valid when a module of the server is written again.
 | `reviewed-workspace.ts` | Makes a workspace with people, a merge request and its finished review. Each private text in it has a marker.                         |
 | `every-record.ts` | Adds one record of each other kind to that workspace.                                                                                       |
 | `workspace-inputs.ts` | Says which kind of record each input of a workspace route names.                                                                        |
+| `own-data.ts` | Gets what the server holds about a person, deletes their account, and waits until no table has a text. |
+| `gitlab-events.ts` | Sends events as GitLab does, to the webhook that the server registered. |
 | `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review, and it searches the database for a text. A rewrite of the server replaces only this file. |
 
 The job **Browser tests / Extension** runs them after the extension's tests, on the same packaged server.
@@ -204,10 +206,19 @@ After the deletion of the account, the second test finds none of them, and no na
 The search of the database reads every column of every table. It does not find a text that is encrypted or compressed.
 For a new store of personal text, add its marker to both tests.
 
-`A deleted workspace is gone` finds nothing of a workspace that its owner deleted, also not in the database or in what the server holds about a person.
-Another workspace keeps all of its texts.
+`Who is deleted does not come back` belongs to the same test, because the server deletes one account at a time.
+It lets GitLab send events about a person after they deleted their account.
+The events are about a merge request that the server knew, one that it never got, and a team membership.
+No answer holds the name of the person or the title of their work, but the same events about a colleague arrive.
+It covers these events of GitLab only, not commits, comments, a sync or another provider.
 
-To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN=http://127.0.0.1:8099`.
+`A deleted workspace is gone` finds no text of a workspace that its owner deleted, also not in the database or in what the server holds about a person.
+An instance admin still reads that the workspace was there.
+The webhook that the server registered at GitLab for it is also gone.
+Another workspace keeps its webhook and all of its texts.
+
+To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
+Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
 Set the `PG*` variables for the database, then run the command of the job.
 Use a throwaway server: the setup releases Silent Mode for the instance.
 

@@ -1,20 +1,47 @@
 /**
- * Deleted means gone: after a person deleted their account, no answer to anybody has a word of theirs or their name, and
- * their colleagues keep what is theirs.
+ * Deleted means gone: after a person deleted their account, no answer to a colleague, an owner or an instance admin has
+ * a word of theirs or their name, and their colleagues keep what is theirs. Who is deleted does not come back: that stays
+ * so when GitLab sends their work and their membership again.
  */
 import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
-import { nothingStored } from "./own-data.ts";
+import { connectWebhook, memberEvent, mergeRequestEvent } from "./gitlab-events.ts";
+import { deleteAccount, nothingStored } from "./own-data.ts";
 import { found, reviewedWorkspace } from "./reviewed-workspace.ts";
 import { readEverything } from "./routes.ts";
-import { marker, type Person } from "./server.ts";
-import { accountOf, stored } from "./state.ts";
+import { eventually, marker, type Person } from "./server.ts";
+import { addProject, received } from "./stand-in.ts";
+import { accountOf, stored, teamAtProvider } from "./state.ts";
 
-void test("deleted means gone", async () => {
-	const { people, place, secrets, onWork, ids, more } = await reviewedWorkspace();
-	const { developer, colleague, owner, admin, instanceAdmin } = people;
+// One test for both promises, because the server deletes one account at a time and refuses the next one meanwhile.
+void test("deleted means gone, and who is deleted does not come back", async (context) => {
+	const { people, place, secrets, onWork, workspace, mergeRequest, ids, more } =
+		await reviewedWorkspace();
+	const { developer, colleague, owner, instanceAdmin } = people;
+	const [author, other] = workspace.people;
+	assert.ok(author !== undefined && other !== undefined);
+	const known = mergeRequest.provider;
+	const { provider: team } = await teamAtProvider(workspace, developer);
+	await addProject({
+		id: workspace.projectId,
+		path: workspace.project,
+		mergeRequest: known,
+		people: workspace.people,
+		team,
+	});
+	const send = await connectWebhook(workspace, owner);
+	/** Waits until the owner finds each word at its place. */
+	const arrival = async (words: Readonly<Record<string, string>>) => {
+		for (const [path, word] of Object.entries(words)) {
+			await eventually(`${word} in ${path}`, async () => {
+				const { text } = await owner.request("GET", `${place}${path}`);
+				return text.includes(word) ? true : undefined;
+			});
+		}
+	};
+
 	const report = marker("report");
 	await developer.json("POST", `${place}/product-feedback`, { kind: "BUG", message: report });
 	const kept = { goal: marker("goal"), question: marker("question") };
@@ -24,27 +51,49 @@ void test("deleted means gone", async () => {
 		requestId: randomUUID(),
 		text: kept.question,
 	});
+	const title = marker("title");
+	await send(mergeRequestEvent(workspace, known, author, title));
+	await arrival({ "/practices/items": title });
 
-	const account = await accountOf(developer);
 	const gone = {
 		...secrets,
 		onWork,
 		report,
+		title,
 		name: developer.name,
-		account: `"accountId":"${account}"`,
+		account: `"accountId":"${await accountOf(developer)}"`,
 	};
-	const seenBy = async (who: Person) => {
-		const { answers } = await readEverything(who, ids, more);
-		return answers.flatMap(({ route, text }) => found(gone, text).map((name) => ({ name, route })));
+	const answersTo = async (...readers: Person[]) => {
+		const all = await Promise.all(readers.map(async (who) => readEverything(who, ids, more)));
+		return all.flatMap(({ answers }) => answers);
 	};
-	const seen = await Promise.all([developer, owner, instanceAdmin].map(seenBy));
+	const nobodySees = async (texts: Readonly<Record<string, string>>) => {
+		const answers = await answersTo(colleague, owner, instanceAdmin);
+		assert.deepEqual(
+			answers.flatMap(({ route, text }) => found(texts, text).map((name) => `${name}: ${route}`)),
+			[],
+		);
+		assert.deepEqual(
+			found(kept, answers.map(({ text }) => text).join("\n")),
+			Object.keys(kept),
+			"the colleague lost something",
+		);
+	};
+	const before = await answersTo(developer, owner);
 	assert.deepEqual(
-		new Set(seen.flat().map(({ name }) => name)),
-		new Set(Object.keys(gone)),
+		found(gone, before.map(({ text }) => text).join("\n")),
+		Object.keys(gone),
 		"a search of the answers would not find all of it",
 	);
 
-	const words = { ...secrets, onWork, report, name: developer.name, email: developer.email };
+	const words = {
+		...secrets,
+		onWork,
+		report,
+		title,
+		name: developer.name,
+		email: developer.email,
+	};
 	const tables = await stored(words);
 	assert.deepEqual(
 		new Set(tables.map((table) => table.split(":")[0])),
@@ -52,21 +101,47 @@ void test("deleted means gone", async () => {
 		"a search of the database would not find all of it",
 	);
 
-	await developer.json("DELETE", "/user", undefined, { "x-confirm-delete": account });
+	await deleteAccount(developer);
 
-	const { status } = await developer.request("GET", "/user");
-	assert.equal(status, 401);
-	// The erasure goes on after the answer. It has ended when no table has a word of theirs, and from then on no answer has.
-	await nothingStored(words);
-	const after = await Promise.all([colleague, owner, admin, instanceAdmin].map(seenBy));
-	assert.deepEqual(
-		after.flat().map(({ name, route }) => `${name}: ${route}`),
-		[],
-	);
-	const { answers } = await readEverything(colleague, ids);
-	assert.deepEqual(
-		found(kept, answers.map(({ text }) => text).join("\n")),
-		Object.keys(kept),
-		"the colleague lost something",
+	await context.test("no table has a word of theirs or their name", async () => {
+		const { status } = await developer.request("GET", "/user");
+		assert.equal(status, 401);
+		// The erasure goes on after the answer. It has ended when no table has a word of theirs.
+		await nothingStored(words);
+	});
+
+	await context.test(
+		"and no answer has one after GitLab sent their work and membership again",
+		async () => {
+			const again = marker("again");
+			// The work that the server knew, and work that it never got before.
+			const requests = [known, { ...known, id: `8${known.id}`, number: 6 }];
+			const events = [
+				...requests.map((request) => ({
+					event: mergeRequestEvent(workspace, request, author, again),
+					question: `/projects/${workspace.projectId}/merge_requests/${request.number}/closes_issues`,
+				})),
+				{ event: memberEvent(team, author), question: `gid://gitlab/User/${author.id}` },
+			];
+			// That the server has handled an event shows in what it then asks GitLab.
+			for (const { event, question } of events) {
+				const { length: start } = await received();
+				await send(event);
+				await eventually(`the question about ${question}`, async () => {
+					const asked = await received();
+					return asked.slice(start).some(({ path, body }) => `${path} ${body}`.includes(question))
+						? true
+						: undefined;
+				});
+			}
+			// The same events about the colleague come last, so when they show, the others are done.
+			const control = marker("control");
+			const theirs = { ...known, id: `9${known.id}`, number: 5 };
+			await send(mergeRequestEvent(workspace, theirs, other, control));
+			await send(memberEvent(team, other));
+			await arrival({ "/practices/items": control, "/teams": colleague.name });
+			await nobodySees({ ...gone, again });
+			await nothingStored({ ...words, again });
+		},
 	);
 });

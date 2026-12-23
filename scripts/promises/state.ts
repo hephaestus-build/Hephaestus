@@ -78,6 +78,8 @@ export interface TeamWorkspace {
 	project: string;
 	projectId: string;
 	providerId: string;
+	/** The members as the provider knows them. */
+	people: { id: string; username: string }[];
 }
 
 /** An active workspace that follows one GitLab project, with these people in it. */
@@ -131,6 +133,7 @@ export async function teamWorkspace(
 		"INSERT INTO item (workspace_id, kind, source_id) VALUES ($1, 'scm.repository', $2)",
 		[id, mirrored],
 	);
+	const people: TeamWorkspace["people"] = [];
 	for (const { person, role } of members) {
 		const account = await accountOf(person);
 		await query(
@@ -148,8 +151,19 @@ export async function teamWorkspace(
 			VALUES ($1, $2, $3, 'SIGN_IN', now())`,
 			[account, providerId, nativeUser],
 		);
+		people.push({ id: nativeUser, username: person.name });
 	}
-	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId };
+	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId, people };
+}
+
+/** GitLab refused the webhook of the workspace before, so a new token makes the server ask for it again. */
+export async function missesItsWebhook(workspace: TeamWorkspace): Promise<void> {
+	await query(
+		`UPDATE connection SET problems_revision = 1, problems =
+			'{"WEBHOOK_UNAVAILABLE":{"since":"2026-01-01T00:00:00Z","revision":1,"projectIds":[],"announced":true}}'::jsonb
+		WHERE id = $1`,
+		[workspace.connectionId],
+	);
 }
 
 export interface ReviewTexts {
@@ -313,7 +327,13 @@ export async function finishTeamReview(
 export async function teamAtProvider(
 	workspace: TeamWorkspace,
 	member: Person,
-): Promise<{ id: string; name: string; labelId: string; repositoryId: string }> {
+): Promise<{
+	id: string;
+	name: string;
+	labelId: string;
+	repositoryId: string;
+	provider: { id: string; path: string };
+}> {
 	const name = `team-${workspace.id}`;
 	const native = String(400_000_000 + Number(workspace.id));
 	const id = await insert(
@@ -339,7 +359,8 @@ export async function teamAtProvider(
 		VALUES ($1, 'ffffff', $2, $3, $4, now(), now())`,
 		[name, repositoryId, native, workspace.providerId],
 	);
-	return { id, name, labelId, repositoryId };
+	const provider = { id: native, path: `${workspace.slug}/${name}` };
+	return { id, name, labelId, repositoryId, provider };
 }
 
 /**
