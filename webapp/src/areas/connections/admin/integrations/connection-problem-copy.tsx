@@ -21,6 +21,8 @@ interface ToolWords {
 	replace: string;
 	/** What a refused credential means, for a tool whose answer can be unknown. */
 	refused?: ProblemCopy;
+	/** What lets Hephaestus register its webhooks. */
+	webhookAccess: string;
 }
 
 interface NamedTool extends ToolWords {
@@ -38,11 +40,21 @@ interface ProblemCopy {
 	afterwards?: ReactNode;
 }
 
-const TOKEN: ToolWords = { credential: "token", replace: "Enter a new token on the tool’s page." };
+const TOKEN: ToolWords = {
+	credential: "token",
+	replace: "Enter a new token on the tool’s page.",
+	webhookAccess:
+		"Give the token permission to manage webhooks. If it has the permission, ask your instance operator to check the server log.",
+};
 
 export const TOOL_WORDS = {
-	GITHUB: { credential: "token", replace: "Enter a new token under Personal access token." },
-	GITLAB: { credential: "token", replace: "Enter a new token under Access token." },
+	GITHUB: { ...TOKEN, replace: "Enter a new token under Personal access token." },
+	GITLAB: {
+		credential: "token",
+		replace: "Enter a new token under Access token.",
+		webhookAccess:
+			"Give the token the Owner role on the group, or the Maintainer role on its projects. If it has the role, ask your instance operator to check the server log.",
+	},
 	SLACK: {
 		...TOKEN,
 		refused: {
@@ -53,12 +65,20 @@ export const TOOL_WORDS = {
 				"If someone removed the app in Slack, disconnect Slack. If not, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
 		},
 	},
-	OUTLINE: { credential: "API key", replace: "Enter a new key under Replace API key." },
+	OUTLINE: {
+		credential: "API key",
+		replace: "Enter a new key under Replace API key.",
+		webhookAccess:
+			"Check that the owner of the API key can manage webhooks in Outline. If they can, ask your instance operator to check the server log.",
+	},
 	FIGMA: TOKEN,
 } as const satisfies Record<Tool, ToolWords>;
 
 /** `projects` names the projects that have the problem. Without it, the whole connection has it. */
 type DescribeProblem = (tool: NamedTool, projects?: string[]) => ProblemCopy;
+
+const RETRIED_WEBHOOK =
+	"Hephaestus tries again at least once an hour. When the webhook works, a sync starts by itself.";
 
 const NAMED_PROJECTS = 3;
 
@@ -116,15 +136,15 @@ export const PROBLEM_COPY = {
 		projects
 			? {
 					title: "New work in some projects shows only after a sync",
-					happened: `${name} refused the webhook of ${projectList(projects)}. Changes there may show only after the scheduled sync or Sync now.`,
+					happened: `Hephaestus could not confirm the webhook of ${projectList(projects)}. Changes there may show only after the scheduled sync or Sync now.`,
 					repair:
 						"Give the token the Maintainer role on these projects, or stop monitoring them. If it has the role, ask your instance operator to check the server log.",
-					afterwards: "Hephaestus tries again every 6 hours.",
+					afterwards: RETRIED_WEBHOOK,
 				}
 			: {
 					title: "New work shows only after a sync",
-					happened: `${name} refused the webhooks that Hephaestus registers, so changes show after the scheduled sync or Sync now.`,
-					afterwards: "Hephaestus tries again every 6 hours.",
+					happened: `Hephaestus could not confirm its webhook in ${name}, so changes may show only after the scheduled sync or Sync now.`,
+					afterwards: RETRIED_WEBHOOK,
 				},
 	WEBHOOK_AT_OTHER_ADDRESS: ({ name }) => ({
 		title: "New work shows only after a sync",
@@ -147,8 +167,7 @@ export const REPAIR_COPY = {
 	REPLACE_TOKEN: ({ replace }) => replace,
 	RECONNECT: ({ name, credential }) => `Reconnect ${name} to get a new ${credential}.`,
 	RESTORE_AT_PROVIDER: ({ name }) => `Unsuspend the app in ${name}.`,
-	GRANT_WEBHOOK_ACCESS: () =>
-		"Give the token the Owner role on the group, or the Maintainer role on its projects. If it has the role, ask your instance operator to check the server log.",
+	GRANT_WEBHOOK_ACCESS: ({ webhookAccess }) => webhookAccess,
 	ASK_OPERATOR: () => "Ask your instance operator to fix it.",
 } as const satisfies Record<ProblemAction, (tool: NamedTool) => string>;
 

@@ -64,7 +64,8 @@ public interface WebhookSetup {
          *
          * @param registration the stored registration, which each new webhook then joins on its own. A new registration
          *     replaces the stored one when all its webhooks exist
-         * @param delivering   the projects whose stored webhook delivers, also while its replacement is created
+         * @param delivering   the IDs of the stored webhooks whose deliveries the receiver accepts, also while their
+         *     replacement is created
          * @param refused      the projects that the provider refuses a webhook
          * @param ownership    for a stored webhook that records no ownership, the one that the provider shows
          */
@@ -72,7 +73,7 @@ public interface WebhookSetup {
                 UUID registration,
                 WebhookSet.Target target,
                 List<NewWebhook> create,
-                Set<Long> delivering,
+                Set<UUID> delivering,
                 Set<Long> refused,
                 Map<UUID, String> ownership)
                 implements Plan {

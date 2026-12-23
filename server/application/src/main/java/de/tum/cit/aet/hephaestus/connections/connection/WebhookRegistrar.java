@@ -16,10 +16,14 @@ import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -59,14 +63,26 @@ public class WebhookRegistrar {
     private final RepositoryMonitorSources monitors;
     private final ConnectionProblemService problems;
     private final ClusterLock locks;
+    private final Clock clock;
+
+    /** The first wait before Hephaestus asks again about a webhook that is not confirmed. It doubles with each try. */
+    private static final Duration FIRST_WAIT = Duration.ofMinutes(5);
+
+    private static final Duration LONGEST_WAIT = Duration.ofHours(1);
 
     /**
-     * What the provider refused when it was last asked, for each connection. It is in memory, so after a restart, and on
-     * another server, the provider answers once more.
+     * The connections whose webhooks the last check did not confirm. It is in memory, so after a restart, and on another
+     * server, the provider answers once more.
      */
-    private final Map<Long, Refusals> refusals = new ConcurrentHashMap<>();
+    private final Map<Long, Waiting> unconfirmed = new ConcurrentHashMap<>();
 
-    private record Refusals(long credentialsGeneration, Set<Long> projectIds) {}
+    /** @param monitoredProjects the projects that the last check asked about. With others, there is something new to ask */
+    private record Waiting(long credentialsGeneration, Set<Long> monitoredProjects, int tries, Instant next) {
+        boolean isAbout(Binding binding) {
+            return credentialsGeneration == binding.credentialsGeneration()
+                    && monitoredProjects.equals(binding.monitoredProjects());
+        }
+    }
 
     public enum Outcome {
         COMPLETE,
@@ -86,42 +102,60 @@ public class WebhookRegistrar {
     }
 
     /**
-     * Whether the active connection has no webhook where it needs one, or one that it no longer needs. It asks the
-     * provider nothing. What the provider refused under this credential is not missing.
+     * Whether a check has something to do: a webhook is missing, no longer needed or not confirmed. It asks the provider
+     * nothing. After a check that did not confirm every webhook, it waits longer each time, but not when the credential
+     * or the monitored projects changed since.
      *
-     * <p>While the provider refuses the credential, while the credential cannot be read, or while a webhook posts to
-     * another public address, only the check that reads every webhook back tries again.
+     * <p>While the provider refuses the credential, or while the server cannot read it, no request can help. The
+     * connection shows that problem, and its end makes the check due.
      */
-    boolean isMissing(long workspaceId, WebhookSetup setup) {
+    boolean isDue(long workspaceId, WebhookSetup setup) {
         Connection connection =
                 connections.findActive(workspaceId, setup.kind()).orElse(null);
-        if (connection == null || waitsForReadBack(connection)) return false;
+        if (connection == null || !hasUsableCredential(connection)) return false;
         Binding binding = bind(connection);
+        Waiting last = unconfirmed.get(connection.getId());
+        if (last != null) return !last.isAbout(binding) || !clock.instant().isBefore(last.next());
+        return connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
+                || connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS)
+                || !isStored(setup, binding);
+    }
+
+    /**
+     * Whether a new credential makes the check due. A connection that just started is no such case: it gets its first
+     * credential with its start, and that start registers its first webhook. A second check at the same time would
+     * create a webhook that is not kept.
+     */
+    boolean isDueAgain(long workspaceId, WebhookSetup setup) {
+        return connections
+                        .findActive(workspaceId, setup.kind())
+                        .filter(connection -> unconfirmed.containsKey(connection.getId())
+                                || connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
+                                || !registrations
+                                        .hooks(workspaceId, connection.getId())
+                                        .hooks()
+                                        .isEmpty())
+                        .isPresent()
+                && isDue(workspaceId, setup);
+    }
+
+    private static boolean hasUsableCredential(Connection connection) {
+        return connection.getCredentialsReencryptionFailedAt() == null
+                && !connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED);
+    }
+
+    /** Whether the connection stores each webhook that it needs, and no other. The provider can still have lost one. */
+    private static boolean isStored(WebhookSetup setup, Binding binding) {
         WebhookSet stored = binding.stored();
-        Set<Long> monitored = binding.monitoredProjects();
-        // The page names a project without a webhook until it is no longer monitored.
-        if (!monitored.containsAll(connection.projectsWithoutWebhook())) return true;
-        Refusals known = refusals.get(connection.getId());
-        boolean asked = known != null && known.credentialsGeneration() == connection.getCredentialsGeneration();
-        if (stored.single().isPresent()) {
-            return !asked && !setup.isCurrent(binding, stored.single().get());
+        if (stored.hooks().isEmpty()
+                || !stored.hooks().stream().allMatch(webhook -> setup.isCurrent(binding, webhook))) {
+            return false;
         }
-        if (!monitored.containsAll(projectsOf(stored, webhook -> true))) return true;
-        if (stored.hooks().isEmpty() && !asked) return true;
-        Set<Long> current = projectsOf(stored, webhook -> setup.isCurrent(binding, webhook));
-        Set<Long> refused = asked && known != null ? known.projectIds() : Set.of();
-        return monitored.stream().anyMatch(project -> !current.contains(project) && !refused.contains(project));
+        return stored.single().isPresent() || projectsOf(stored.projectHooks()).equals(binding.monitoredProjects());
     }
 
-    private static boolean waitsForReadBack(Connection connection) {
-        return connection.getCredentialsReencryptionFailedAt() != null
-                || connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED)
-                || connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
-    }
-
-    private static Set<Long> projectsOf(WebhookSet stored, Predicate<Hook> accepted) {
-        return stored.projectHooks().stream()
-                .filter(accepted)
+    private static Set<Long> projectsOf(Collection<Hook> webhooks) {
+        return webhooks.stream()
                 .map(webhook -> Objects.requireNonNull(webhook.projectId()))
                 .collect(Collectors.toSet());
     }
@@ -151,23 +185,25 @@ public class WebhookRegistrar {
                 connections.findActive(workspaceId, setup.kind()).orElse(null);
         if (connection == null) return Outcome.NOT_USABLE;
         Binding binding = bind(connection);
-        // A stored address does not show that somebody changed the webhook, so a shown problem is checked at the
-        // provider.
+        // A stored address does not show that the provider still has the webhook, so an open question is asked there.
         boolean readAll = readBack
+                || unconfirmed.containsKey(connection.getId())
                 || connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
                 || connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
         Outcome outcome;
         try {
             outcome = switch (plan(setup, binding, readAll)) {
-                case Plan.Keep keep -> keep(connection, binding, keep.reason());
+                case Plan.Keep keep -> keep(setup, connection, binding, keep.reason());
                 case Plan.Change change -> new Check(setup, connection, binding, change).run();
             };
         } catch (ObjectOptimisticLockingFailureException changed) {
-            return Outcome.SUPERSEDED;
+            outcome = Outcome.SUPERSEDED;
         } catch (PublicAddressNotConfirmedException stopped) {
             // The stored webhooks stay as they are, and the connection has no problem of its own.
             return Outcome.PUBLIC_ADDRESS_NOT_CONFIRMED;
         }
+        // The other writer changed the connection, but it checked no webhook.
+        if (outcome == Outcome.SUPERSEDED) postpone(connection, binding);
         if (readBack && (outcome == Outcome.COMPLETE || outcome == Outcome.PARTLY_REFUSED)) {
             readDeliveries(workspaceId, setup, connection.getId());
         }
@@ -204,32 +240,78 @@ public class WebhookRegistrar {
                 registrations.hooks(ref.workspaceId(), ref.connectionId()));
     }
 
-    private Outcome keep(Connection connection, Binding binding, WebhookSetup.Reason reason) {
+    private Outcome keep(WebhookSetup setup, Connection connection, Binding binding, WebhookSetup.Reason reason) {
         return switch (reason) {
             case OTHER_PUBLIC_ADDRESS -> {
+                postpone(connection, binding);
                 report(connection, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, true);
                 report(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
                 yield Outcome.LEFT_ALONE;
             }
-            case NEWER_KEY -> Outcome.LEFT_ALONE;
             case REFUSED -> {
-                remember(connection, binding.monitoredProjects());
-                refuse(connection, Set.of());
+                postpone(connection, binding);
+                report(connection, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
+                showUnconfirmed(connection, Set.of(), false);
                 yield Outcome.REFUSED;
             }
-            case NO_ANSWER -> Outcome.NO_ANSWER;
+            case NEWER_KEY -> {
+                // In a rolling update, the server with that key receives, and this one ends before the next try.
+                leaveUnconfirmed(setup, connection, binding, true);
+                yield Outcome.LEFT_ALONE;
+            }
+            case NO_ANSWER -> {
+                leaveUnconfirmed(setup, connection, binding, isStored(setup, binding));
+                yield Outcome.NO_ANSWER;
+            }
             case NOT_USABLE -> Outcome.NOT_USABLE;
         };
     }
 
-    private void remember(Connection connection, Set<Long> projectIds) {
-        refusals.put(connection.getId(), new Refusals(connection.getCredentialsGeneration(), Set.copyOf(projectIds)));
+    /** @param confirmedBefore whether the first try without a result shows no problem, because the webhooks delivered before */
+    private void leaveUnconfirmed(WebhookSetup setup, Connection connection, Binding binding, boolean confirmedBefore) {
+        boolean again = unconfirmed.containsKey(connection.getId());
+        postpone(connection, binding);
+        if (!again && confirmedBefore) return;
+        // The connection shows that problem until the provider answers otherwise.
+        if (connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS)) return;
+        Set<Long> without = new HashSet<>(binding.monitoredProjects());
+        without.removeAll(projectsOf(binding.stored().projectHooks().stream()
+                .filter(webhook -> setup.isCurrent(binding, webhook))
+                .toList()));
+        boolean some = !binding.stored().projectHooks().isEmpty() && !without.containsAll(binding.monitoredProjects());
+        showUnconfirmed(connection, some ? without : Set.of(), false);
     }
 
-    /** @param projectIds the projects without a webhook, or none if the connection has no webhook at all */
-    private void refuse(Connection connection, Set<Long> projectIds) {
-        problems.reportRefusedWebhooks(connection.getId(), connection.toRef().workspaceId(), projectIds);
-        report(connection, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
+    private void postpone(Connection connection, Binding binding) {
+        Waiting last = unconfirmed.get(connection.getId());
+        // While the credential is refused, nothing was learned about the webhooks. The next one starts from the
+        // beginning.
+        int tries = last != null && last.isAbout(binding) && hasUsableCredential(connection) ? last.tries() + 1 : 1;
+        // The fifth try reaches the longest wait, and a longer shift would overflow.
+        Duration wait = FIRST_WAIT.multipliedBy(1L << Math.min(tries - 1, 4));
+        unconfirmed.put(
+                connection.getId(),
+                new Waiting(
+                        binding.credentialsGeneration(),
+                        binding.monitoredProjects(),
+                        tries,
+                        clock.instant().plus(wait.compareTo(LONGEST_WAIT) < 0 ? wait : LONGEST_WAIT)));
+    }
+
+    /**
+     * Shows that webhooks are not confirmed, unless the connection already shows why Hephaestus cannot ask.
+     *
+     * @param projectIds the projects without a confirmed webhook, or none if the whole connection has none
+     * @param restored   whether another webhook delivers again after a gap
+     */
+    private void showUnconfirmed(Connection connection, Set<Long> projectIds, boolean restored) {
+        long workspaceId = connection.toRef().workspaceId();
+        if (hasUsableCredential(connection)
+                && (!connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
+                        || !connection.projectsWithoutWebhook().equals(projectIds))) {
+            problems.reportUnconfirmedWebhooks(connection.getId(), workspaceId, projectIds);
+        }
+        if (restored) problems.reportRestoredWebhooks(connection.getId(), workspaceId);
     }
 
     /** The connection read before the requests only spares a write. The problem service decides under the lock. */
@@ -246,9 +328,22 @@ public class WebhookRegistrar {
                 .map(this::bind)
                 .orElse(null);
         if (binding == null || binding.stored().hooks().isEmpty()) return;
-        setup.readDeliveries(binding)
-                .ifPresent(deliveries -> problems.observeDeliveries(
-                        connectionId, workspaceId, binding.stored(), failuresOf(deliveries), deliveries.complete()));
+        try {
+            setup.readDeliveries(binding)
+                    .ifPresent(deliveries -> problems.observeDeliveries(
+                            connectionId,
+                            workspaceId,
+                            binding.stored(),
+                            failuresOf(deliveries),
+                            deliveries.complete()));
+        } catch (RuntimeException failure) {
+            // What an earlier check found stays shown, and the webhooks themselves are checked already.
+            log.warn(
+                    "Webhook deliveries could not be read: workspaceId={}, kind={}, failure={}",
+                    workspaceId,
+                    setup.kind(),
+                    failure.getClass().getSimpleName());
+        }
     }
 
     private static Set<ConnectionProblemType> failuresOf(WebhookSetup.Deliveries deliveries) {
@@ -267,6 +362,10 @@ public class WebhookRegistrar {
         private final long workspaceId;
         private final long connectionId;
         private final Set<Long> refused;
+
+        /** The webhooks of the plan that the connection does not store yet. */
+        private final Set<NewWebhook> missing;
+
         private WebhookSet stored;
 
         /** Created webhooks that replace the stored ones together, by the record of each. */
@@ -280,21 +379,24 @@ public class WebhookRegistrar {
             this.workspaceId = binding.ref().workspaceId();
             this.connectionId = binding.ref().connectionId();
             this.refused = new HashSet<>(change.refused());
+            this.missing = new LinkedHashSet<>(change.create());
             this.stored = binding.stored();
         }
 
         Outcome run() {
+            // Before the report, because that changes the row, and the ownership is recorded only on the row as read.
+            if (!recordOwnership()) return Outcome.SUPERSEDED;
             // A plan exists only if every stored webhook posts here or is gone.
             report(connection, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
-            if (!recordOwnership()) return Outcome.SUPERSEDED;
             releaseUnmonitored();
             try {
                 Outcome stopped = create();
-                if (stopped != null) return stopped;
+                if (stopped == Outcome.SUPERSEDED) return stopped;
+                conclude();
+                return stopped == null ? outcome() : stopped;
             } finally {
                 discardWaiting();
             }
-            return finish();
         }
 
         private boolean recordOwnership() {
@@ -353,13 +455,14 @@ public class WebhookRegistrar {
                             return Outcome.SUPERSEDED;
                         } else {
                             stored = stored.withProjectHook(change.registration(), hook);
+                            missing.remove(webhook);
                         }
                     }
                     case Creation.NotCreated answer -> {
                         // An instance admin must not be asked to look for a webhook that the provider never made.
                         registrations.cancelRegistration(workspaceId, connectionId, request);
                         if (!answer.lasting()) return Outcome.NO_ANSWER;
-                        if (webhook.projectId() == null) return refusedForAll();
+                        if (webhook.projectId() == null) return Outcome.REFUSED;
                         refused.add(webhook.projectId());
                     }
                     case Creation.Unknown _ -> {
@@ -395,7 +498,10 @@ public class WebhookRegistrar {
             boolean adopted = registrations.completeRegistrations(workspaceId, connectionId, created, held -> next);
             // Adopted or not, the registrations took care of every one of them.
             waiting.clear();
-            if (adopted) stored = next;
+            if (adopted) {
+                stored = next;
+                missing.clear();
+            }
             return adopted;
         }
 
@@ -435,31 +541,73 @@ public class WebhookRegistrar {
                             named.ownershipHash());
         }
 
-        private Outcome refusedForAll() {
-            remember(connection, binding.monitoredProjects());
-            // The earlier webhook can still deliver.
-            if (stored.hooks().isEmpty()) refuse(connection, Set.of());
-            return Outcome.REFUSED;
+        /**
+         * Shows which webhooks are not confirmed and when to ask again, or that every one is. A webhook that still
+         * delivers while its replacement is missing is no problem, but Hephaestus asks for the replacement again.
+         */
+        private void conclude() {
+            if (!stored.equals(binding.stored())) {
+                log.info(
+                        "Webhooks changed: workspaceId={}, kind={}, before={}, now={}",
+                        workspaceId,
+                        setup.kind(),
+                        binding.stored().hooks().size(),
+                        stored.hooks().size());
+            }
+            // A connection without a webhook, as in a tier without group webhooks while no project is monitored, has
+            // nothing that a stored webhook could confirm.
+            if (missing.isEmpty() && refused.isEmpty() && !stored.hooks().isEmpty()) unconfirmed.remove(connectionId);
+            else postpone(connection, binding);
+            Set<Long> without = withoutWebhook();
+            if (without == null) {
+                report(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
+                if (isRestored(Set.of())) problems.reportRestoredWebhooks(connectionId, workspaceId);
+            } else {
+                showUnconfirmed(connection, without, !without.isEmpty() && isRestored(without));
+            }
         }
 
-        private Outcome finish() {
-            if (change.target() == Target.PROJECT) remember(connection, refused);
-            else refusals.remove(connectionId);
+        /** The projects without a confirmed webhook, none for the whole connection, or {@code null} if each has one. */
+        private @Nullable Set<Long> withoutWebhook() {
+            if (missing.isEmpty() && refused.isEmpty()) return null;
+            Hook single = binding.stored().single().orElse(null);
+            if (single != null) return change.delivering().contains(single.id()) ? null : Set.of();
             Set<Long> without = new HashSet<>(refused);
-            without.removeAll(change.delivering());
-            // A webhook of the whole account that the provider hides can serve every project or none of them.
-            if (!without.isEmpty()
-                    && stored.single().isPresent()
-                    && !without.containsAll(binding.monitoredProjects())) {
-                return Outcome.PARTLY_REFUSED;
+            for (NewWebhook webhook : missing) {
+                if (webhook.projectId() == null) return Set.of();
+                without.add(webhook.projectId());
             }
-            if (without.isEmpty()) {
-                report(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
-                return refused.isEmpty() ? Outcome.COMPLETE : Outcome.PARTLY_REFUSED;
+            binding.stored().projectHooks().stream()
+                    .filter(webhook -> change.delivering().contains(webhook.id()))
+                    .forEach(webhook -> without.remove(webhook.projectId()));
+            if (without.isEmpty()) return null;
+            return without.containsAll(binding.monitoredProjects()) ? Set.of() : without;
+        }
+
+        /** Whether a webhook delivers again that did not before, so that only a sync knows what changed meanwhile. */
+        private boolean isRestored(Set<Long> without) {
+            if (connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)) {
+                Set<Long> before = connection.projectsWithoutWebhook();
+                if (before.isEmpty() || !without.containsAll(before)) return true;
             }
-            boolean none = without.containsAll(binding.monitoredProjects());
-            refuse(connection, none ? Set.of() : without);
-            return none ? Outcome.REFUSED : Outcome.PARTLY_REFUSED;
+            if (without.isEmpty() && connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS))
+                return true;
+            Set<Long> created = new HashSet<>();
+            for (NewWebhook webhook : change.create()) {
+                if (webhook.projectId() != null && !missing.contains(webhook)) created.add(webhook.projectId());
+            }
+            boolean replacesSingle = !change.create().isEmpty() && missing.isEmpty();
+            return binding.stored().hooks().stream()
+                    .filter(webhook -> !change.delivering().contains(webhook.id()))
+                    .anyMatch(webhook ->
+                            webhook.projectId() == null ? replacesSingle : created.contains(webhook.projectId()));
+        }
+
+        private Outcome outcome() {
+            if (missing.isEmpty() && refused.isEmpty()) return Outcome.COMPLETE;
+            // The stored webhook of the whole account can still serve some projects.
+            boolean every = refused.containsAll(binding.monitoredProjects());
+            return every && change.delivering().isEmpty() ? Outcome.REFUSED : Outcome.PARTLY_REFUSED;
         }
     }
 }

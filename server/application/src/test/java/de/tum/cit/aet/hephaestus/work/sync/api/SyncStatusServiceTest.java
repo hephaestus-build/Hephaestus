@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooksRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -526,6 +527,45 @@ class SyncStatusServiceTest extends BaseUnitTest {
                         eq(new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", CONNECTION_ID)),
                         any(),
                         eq(SyncJobType.RECONCILIATION));
+    }
+
+    @Test
+    void shouldStartASystemSyncOfWhatTheWebhooksMissed() {
+        when(syncJobService.beginJob(any()))
+                .thenReturn(new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class)));
+
+        service.syncMissedChanges(WORKSPACE_ID, CONNECTION_ID);
+
+        verify(syncJobService)
+                .beginJob(new SyncJobRequest(
+                        WORKSPACE_ID,
+                        CONNECTION_ID,
+                        IntegrationKind.GITHUB,
+                        SyncJobType.RECONCILIATION,
+                        SyncJobTrigger.SYSTEM,
+                        null));
+        verify(taskExecutor).execute(any());
+    }
+
+    /** The running sync can have read a change before the gap ended. */
+    @Test
+    void shouldLeaveTheMissedChangesOpenWhileAnotherSyncRuns() {
+        when(syncJobService.beginJob(any())).thenThrow(new SyncJobConflictException(pendingJob()));
+        var gaps = new WebhookGapSync(service);
+        var restored = new ConnectionWebhooksRestoredEvent(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB);
+
+        assertThatThrownBy(() -> gaps.on(restored)).isInstanceOf(SyncJobConflictException.class);
+    }
+
+    @Test
+    void shouldReadNoMissedChangesOfAConnectionThatEnded() {
+        when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
+                .thenReturn(Optional.of(new SyncConnections.Source(
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, "100")));
+
+        service.syncMissedChanges(WORKSPACE_ID, CONNECTION_ID);
+
+        verify(syncJobService, never()).beginJob(any());
     }
 
     @Test

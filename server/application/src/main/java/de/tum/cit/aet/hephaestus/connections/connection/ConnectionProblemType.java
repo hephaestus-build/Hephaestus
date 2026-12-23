@@ -16,7 +16,10 @@ public enum ConnectionProblemType {
     /** Another connection holds the same token, so Hephaestus renews it for neither. */
     CREDENTIAL_SHARED,
     CREDENTIAL_EXPIRING,
-    /** The provider refused every webhook, or those of some projects. Changes there arrive only with a sync. */
+    /**
+     * Hephaestus could not confirm the webhooks, or those of some projects: the provider refused them or did not answer.
+     * Changes there can arrive only with a sync.
+     */
     WEBHOOK_UNAVAILABLE,
     /** The webhook sends its events to another public address of this server, so nothing replaces or removes it. */
     WEBHOOK_AT_OTHER_ADDRESS,

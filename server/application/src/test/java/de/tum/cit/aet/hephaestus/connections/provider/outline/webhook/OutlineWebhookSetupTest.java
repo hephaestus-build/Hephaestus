@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -101,8 +102,11 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
     }
 
     private void store(String subscriptionId, @Nullable String route) {
-        connection.held = WebhookSet.subscription(
-                UUID.randomUUID(), new Hook(UUID.randomUUID(), null, subscriptionId, null), route);
+        connection.held = new WebhookSet(
+                UUID.randomUUID(),
+                WebhookSet.Target.SUBSCRIPTION,
+                route,
+                List.of(new Hook(UUID.randomUUID(), null, subscriptionId, null)));
     }
 
     private void outlineHas(OutlineWebhookSubscription... subscriptions) {
@@ -131,7 +135,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
     void shouldStoreTheSubscriptionWithTheRouteThatItsSecretComesFrom() {
         outlineCreates("sub-99");
 
-        assertThat(connection.isMissing(setup)).isTrue();
+        assertThat(connection.isDue(setup)).isTrue();
         assertThat(connection.check(setup)).isEqualTo(Outcome.COMPLETE);
 
         var url = ArgumentCaptor.forClass(String.class);
@@ -155,7 +159,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
         assertThat(stored.nativeId()).isEqualTo("sub-99");
         assertThat(stored.ownershipHash()).isEqualTo(ProviderResourceAdapter.fingerprint(url.getValue()));
         assertThat(connection.held.route()).isEqualTo(route);
-        assertThat(connection.isMissing(setup)).isFalse();
+        assertThat(connection.isDue(setup)).isFalse();
     }
 
     @Test
@@ -238,7 +242,34 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
         assertThat(storedId()).isEqualTo("sub-1");
         assertThat(connection.released).isEmpty();
         assertThat(connection.hasOpenRegistration()).isEqualTo(!createdNothing);
+        assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+    }
+
+    /** The receiver accepts the previous routing key until the new subscription exists. */
+    @Test
+    void shouldShowNoProblemAndNoGapWhileTheSubscriptionOfThePreviousKeyDelivers() {
+        String previous = "outline-route-test-previous-routing-secret-012";
+        String route = secret(previous).issue().route();
+        var rotated = new OutlineWebhookSigningSecret(
+                new WebhookRoutingProperties("outline-route-test-routing-secret-0123456789", previous));
+        setup = new OutlineWebhookSetup(access, keys, outline, rotated, URLS, instance);
+        store("sub-1", route);
+        outlineHas(listed("sub-1", true, ORIGIN + "/webhooks/outline/" + route));
+        when(outline.createWebhookSubscription(any(), any(), any(), any(), any(), any()))
+                .thenThrow(failure(403))
+                .thenReturn("sub-2");
+
+        assertThat(connection.check(setup)).isEqualTo(Outcome.NO_ANSWER);
+
         assertThat(connection.problems).isEmpty();
+        assertThat(connection.isDue(setup)).isFalse();
+        connection.pass(Duration.ofMinutes(5));
+        assertThat(connection.isDue(setup)).isTrue();
+
+        assertThat(connection.check(setup)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(storedId()).isEqualTo("sub-2");
+        assertThat(connection.restored).isZero();
     }
 
     static Stream<Arguments> storedRoutes() {
@@ -322,7 +353,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
 
     @Test
     void shouldChangeNothingWhenOutlineDoesNotListItsSubscriptions() {
-        store("sub-1", null);
+        store("sub-1", ROUTE);
         when(outline.listWebhookSubscriptions(SERVER_URL, "tok")).thenThrow(new OutlineApiException("boom"));
 
         assertThat(connection.readBack(setup)).isEqualTo(Outcome.NO_ANSWER);
@@ -330,6 +361,34 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
         verifyNothingCreated();
         assertThat(storedId()).isEqualTo("sub-1");
         assertThat(connection.problems).isEmpty();
+    }
+
+    /** After an upgrade, the receiver no longer accepts the subscription, and Outline refuses the stored key. */
+    @Test
+    void shouldReplaceAnUnusableSubscriptionAsSoonAsANewKeyIsStored() {
+        store("sub-1", null);
+        when(outline.listWebhookSubscriptions(SERVER_URL, "tok")).thenThrow(failure(401));
+
+        assertThat(connection.readBack(setup)).isEqualTo(Outcome.NO_ANSWER);
+
+        assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+        assertThat(connection.isDue(setup)).isFalse();
+
+        connection.credentialsGeneration++;
+        grant = new Grant(REF.workspaceId(), "team-1", SERVER_URL, connection.token());
+        when(keys.keyOf(grant)).thenReturn(Optional.of(new BearerToken("new", null)));
+        when(access.find(REF)).thenReturn(Optional.of(grant));
+        when(access.current(grant)).thenReturn(Optional.of(grant));
+        when(outline.listWebhookSubscriptions(SERVER_URL, "new")).thenReturn(List.of());
+        when(outline.createWebhookSubscription(
+                        eq(SERVER_URL), eq("new"), anyString(), anyString(), anyString(), anyList()))
+                .thenReturn("sub-2");
+        assertThat(connection.isDueAgain(setup)).isTrue();
+        assertThat(connection.check(setup)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(storedId()).isEqualTo("sub-2");
+        assertThat(connection.problems).isEmpty();
+        assertThat(connection.restored).isEqualTo(1);
     }
 
     @Test

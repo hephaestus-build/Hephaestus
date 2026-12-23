@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -61,8 +62,11 @@ public final class WebhookRegistrarFixture {
 
     public final Set<ConnectionProblemType> problems = EnumSet.noneOf(ConnectionProblemType.class);
 
-    /** The projects that the refusal among {@link #problems} names. */
+    /** The projects that the unconfirmed webhooks among {@link #problems} name. */
     public Set<Long> withoutWebhook = Set.of();
+
+    /** How often the connection announced that a webhook delivers again after a gap. */
+    public int restored;
 
     public final Set<Long> monitored = new HashSet<>();
 
@@ -87,6 +91,9 @@ public final class WebhookRegistrarFixture {
     private final WorkspaceProviderAccounts accounts = mock();
     private final RepositoryMonitorSources monitors = mock();
     private final ConnectionProblemService recorder = mock();
+    private final Clock clock = mock();
+    private long version;
+    private Instant time = Instant.parse("2026-01-01T00:00:00Z");
     private @Nullable WebhookRegistrar registrar;
 
     public WebhookRegistrarFixture(
@@ -104,6 +111,7 @@ public final class WebhookRegistrarFixture {
                 .when(accounts.providerAccount(ref.workspaceId()))
                 .thenAnswer(call -> Optional.ofNullable(accountLogin).map(login -> new ProviderAccount(login, null)));
         lenient().when(monitors.monitoredNativeIds(ref.workspaceId())).thenAnswer(call -> Set.copyOf(monitored));
+        lenient().when(clock.instant()).thenAnswer(call -> time);
         recordProblems();
     }
 
@@ -121,11 +129,20 @@ public final class WebhookRegistrarFixture {
         return registrar().check(ref.workspaceId(), setup, true, Duration.ZERO);
     }
 
-    public boolean isMissing(WebhookSetup setup) {
-        return registrar().isMissing(ref.workspaceId(), setup);
+    public boolean isDue(WebhookSetup setup) {
+        return registrar().isDue(ref.workspaceId(), setup);
     }
 
-    /** No server remembers what the provider refused. */
+    /** After a new credential. */
+    public boolean isDueAgain(WebhookSetup setup) {
+        return registrar().isDueAgain(ref.workspaceId(), setup);
+    }
+
+    public void pass(Duration duration) {
+        time = time.plus(duration);
+    }
+
+    /** No server remembers which webhooks are not confirmed. */
     public void restart() {
         registrar = null;
     }
@@ -136,7 +153,8 @@ public final class WebhookRegistrarFixture {
 
     private WebhookRegistrar registrar() {
         if (registrar == null) {
-            registrar = new WebhookRegistrar(connections, named, registrations, accounts, monitors, recorder, locks);
+            registrar =
+                    new WebhookRegistrar(connections, named, registrations, accounts, monitors, recorder, locks, clock);
         }
         return registrar;
     }
@@ -159,6 +177,7 @@ public final class WebhookRegistrarFixture {
         lenient().when(row.getId()).thenReturn(ref.connectionId());
         lenient().when(row.toRef()).thenReturn(ref);
         lenient().when(row.fencingToken()).thenReturn(token);
+        lenient().when(row.getVersion()).thenReturn(version);
         lenient().when(row.getLifecycleGeneration()).thenReturn(token.lifecycleGeneration());
         lenient().when(row.getCredentialsGeneration()).thenReturn(token.credentialGeneration());
         lenient().when(row.getCredentialsReencryptionFailedAt()).thenReturn(rotationFailedAt);
@@ -202,6 +221,8 @@ public final class WebhookRegistrarFixture {
         lenient()
                 .when(registrations.recordOwnership(anyLong(), anyLong(), any(), any(), any()))
                 .thenAnswer(call -> {
+                    if (!Objects.equals(call.getArgument(2), version)) return false;
+                    version++;
                     held = held.withOwnership(call.getArgument(3), call.getArgument(4));
                     return true;
                 });
@@ -259,9 +280,12 @@ public final class WebhookRegistrarFixture {
 
     private void recordProblems() {
         lenient()
-                .doAnswer(call -> call.<Boolean>getArgument(3)
-                        ? problems.remove(call.<ConnectionProblemType>getArgument(2))
-                        : problems.add(call.getArgument(2)))
+                .doAnswer(call -> {
+                    version++;
+                    return call.<Boolean>getArgument(3)
+                            ? problems.remove(call.<ConnectionProblemType>getArgument(2))
+                            : problems.add(call.getArgument(2));
+                })
                 .when(recorder)
                 .report(eq(ref.connectionId()), eq(ref.workspaceId()), any(), anyBoolean());
         lenient()
@@ -270,7 +294,11 @@ public final class WebhookRegistrarFixture {
                     return problems.add(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
                 })
                 .when(recorder)
-                .reportRefusedWebhooks(eq(ref.connectionId()), eq(ref.workspaceId()), any());
+                .reportUnconfirmedWebhooks(eq(ref.connectionId()), eq(ref.workspaceId()), any());
+        lenient()
+                .doAnswer(call -> restored++)
+                .when(recorder)
+                .reportRestoredWebhooks(ref.connectionId(), ref.workspaceId());
         lenient()
                 .doAnswer(call -> {
                     if (!held.equals(call.getArgument(2))) return null;

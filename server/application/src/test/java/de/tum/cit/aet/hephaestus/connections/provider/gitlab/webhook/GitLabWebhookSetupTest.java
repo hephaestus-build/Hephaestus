@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -219,35 +220,32 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
     @Test
     void shouldMissTheHooksOnlyOfAnActiveConnectionThatStoresNone() {
-        assertThat(connection.isMissing(setup)).isTrue();
+        assertThat(connection.isDue(setup)).isTrue();
 
         connection.held = groupHook(99L, ProviderResourceAdapter.fingerprint(connectionUrl(webhookSecretToken)));
-        assertThat(connection.isMissing(setup)).isFalse();
+        assertThat(connection.isDue(setup)).isFalse();
 
         connection.held = WebhookSet.NONE;
         connection.config = null;
-        assertThat(connection.isMissing(setup)).isFalse();
+        assertThat(connection.isDue(setup)).isFalse();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = ConnectionProblemType.class,
-            names = {"WEBHOOK_AT_OTHER_ADDRESS", "CREDENTIAL_REFUSED"})
-    void shouldLeaveMissingHooksToTheHealthCheckWhileAskingAgainChangesNothing(ConnectionProblemType known) {
-        connection.problems.add(known);
-        // Another problem does not hide the known one.
+    @Test
+    void shouldLeaveMissingHooksToTheHealthCheckWhileGitLabRefusesTheToken() {
+        connection.problems.add(ConnectionProblemType.CREDENTIAL_REFUSED);
+        // Another problem does not hide the refusal.
         connection.problems.add(ConnectionProblemType.CREDENTIAL_EXPIRING);
-        assertThat(connection.isMissing(setup)).isFalse();
+        assertThat(connection.isDue(setup)).isFalse();
 
-        connection.problems.remove(known);
-        assertThat(connection.isMissing(setup)).isTrue();
+        connection.problems.remove(ConnectionProblemType.CREDENTIAL_REFUSED);
+        assertThat(connection.isDue(setup)).isTrue();
     }
 
     @Test
     void shouldLeaveMissingHooksToTheHealthCheckWhileTheCredentialCannotBeRead() {
         connection.rotationFailedAt = Instant.EPOCH;
 
-        assertThat(connection.isMissing(setup)).isFalse();
+        assertThat(connection.isDue(setup)).isFalse();
     }
 
     @Nested
@@ -317,8 +315,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                                 eq(HOOK),
                                 eq(ProviderResourceAdapter.fingerprint(url)));
                 order.verify(webhookClient).registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class));
-                order.verify(connection.registrations)
-                        .completeRegistration(eq(1L), eq(CONNECTION_ID), any(), any(), any());
+                order.verify(connection.registrations).completeRegistrations(eq(1L), eq(CONNECTION_ID), any(), any());
                 assertThat(connection.released).singleElement().satisfies(resource -> {
                     assertThat(resource.resourceId()).isEqualTo("99");
                     assertThat(resource.ownershipHash()).isEqualTo(ProviderResourceAdapter.fingerprint(url));
@@ -371,6 +368,25 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(connection.released).isEmpty();
             assertThat(connection.hasOpenRegistration()).isFalse();
             verify(webhookClient, never()).listGroupWebhooks(anyLong(), anyLong());
+        }
+
+        /** An upgrade: the receiver no longer accepts the webhook, and GitLab refuses the token at the first check. */
+        @Test
+        void shouldReplaceAReleaseCandidateHookAsSoonAsAWorkingTokenIsStored() {
+            storeHookWithoutOwnership(8944L, releaseCandidateUrl(KEY, ROUTE));
+            doThrow(answer(HttpStatus.UNAUTHORIZED)).when(webhookClient).getGroupWebhook(1L, 42L, 8944L);
+            connection.readBack(setup);
+            assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+
+            connection.credentialsGeneration++;
+            fakeGroupHooks();
+            assertThat(connection.isDueAgain(setup)).isTrue();
+            assertThat(connection.check(setup)).isEqualTo(Outcome.COMPLETE);
+
+            assertThat(groupHookId()).isEqualTo(100L);
+            assertThat(connection.released).extracting(Resource::resourceId).containsExactly("8944");
+            assertThat(connection.problems).isEmpty();
+            assertThat(connection.restored).isEqualTo(1);
         }
 
         @Test
@@ -625,7 +641,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                         throw new ObjectOptimisticLockingFailureException(Connection.class, 1L);
                     })
                     .when(connection.registrations)
-                    .completeRegistration(eq(1L), eq(CONNECTION_ID), any(), any(), any());
+                    .completeRegistrations(eq(1L), eq(CONNECTION_ID), any(), any());
 
             assertThat(connection.check(setup)).isEqualTo(Outcome.SUPERSEDED);
 
@@ -706,21 +722,23 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             connection.check(setup);
 
             assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
         }
 
         @ParameterizedTest
         @EnumSource(
                 value = HttpStatus.class,
                 names = {"UNAUTHORIZED", "TOO_MANY_REQUESTS", "BAD_GATEWAY"})
-        void shouldNotClaimARefusedWebhookWhenTheTokenOrTheTimeIsTheCause(HttpStatus answer) {
+        void shouldShowAnUnconfirmedWebhookAndAskAgainWhenTheTokenOrTheTimeIsTheCause(HttpStatus answer) {
             when(webhookClient.registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class)))
                     .thenThrow(answer(answer));
 
             connection.check(setup);
 
-            assertThat(connection.problems).isEmpty();
-            assertThat(connection.isMissing(setup)).isTrue();
+            assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(connection.isDue(setup)).isFalse();
+            connection.pass(Duration.ofMinutes(5));
+            assertThat(connection.isDue(setup)).isTrue();
         }
 
         @Test
@@ -750,7 +768,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             try {
                 Outcome result = connection.check(setup);
 
-                assertThat(result).isEqualTo(Outcome.NO_ANSWER);
+                assertThat(result).isEqualTo(Outcome.REFUSED);
                 assertThat(appender.list)
                         .anySatisfy(
                                 event -> assertThat(event.getKeyValuePairs()).anySatisfy(pair -> {
@@ -1178,7 +1196,6 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             Outcome result = connection.check(setup);
 
             assertThat(result).isEqualTo(Outcome.COMPLETE);
-            assertThat(result).isEqualTo(Outcome.COMPLETE);
             assertThat(registeredOn).containsExactly(7L, 8L);
             assertThat(registered).hasSize(2);
             for (int i = 0; i < 2; i++) {
@@ -1324,16 +1341,16 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             monitor(7L, 8L);
             refusing.add(8L);
             connection.check(setup);
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
 
             monitor(7L);
             // After a restart, no server remembers what GitLab refused.
             connection.restart();
-            assertThat(connection.isMissing(setup)).isTrue();
+            assertThat(connection.isDue(setup)).isTrue();
             connection.check(setup);
 
             assertThat(connection.problems).isEmpty();
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
         }
 
         @Test
@@ -1496,7 +1513,8 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(registeredOn).isEmpty();
             assertThat(connection.released).isEmpty();
             // The group webhook can still serve both projects, or neither.
-            assertThat(connection.problems).isEmpty();
+            assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(connection.withoutWebhook).isEmpty();
         }
 
         @ParameterizedTest
@@ -1510,7 +1528,8 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             Outcome result = connection.check(setup);
 
             assertThat(result).isEqualTo(Outcome.PARTLY_REFUSED);
-            assertThat(connection.problems).isEmpty();
+            assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(connection.withoutWebhook).isEmpty();
             assertThat(connection.held).isEqualTo(stored);
             assertThat(connection.released)
                     .extracting(Resource::type, Resource::resourceId)
@@ -1538,7 +1557,8 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                     Objects.requireNonNull(connection.held.registration()),
                     new WebhookSet.Hook(UUID.randomUUID(), 8L, "77", "hash"));
             monitor(7L, 9L);
-            var stored = Optional.of(projectHooks.get(7L).getFirst());
+            var stored =
+                    Optional.of(Objects.requireNonNull(projectHooks.get(7L)).getFirst());
             when(webhookClient.getProjectWebhook(1L, 7L, 100L)).thenAnswer(inv -> {
                 connection.held = newer;
                 return stored;
@@ -1560,7 +1580,8 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                     Objects.requireNonNull(connection.held.registration()),
                     new WebhookSet.Hook(UUID.randomUUID(), 7L, "77", "hash"));
             monitor(8L);
-            var stored = Optional.of(projectHooks.get(8L).getFirst());
+            var stored =
+                    Optional.of(Objects.requireNonNull(projectHooks.get(8L)).getFirst());
             when(webhookClient.getProjectWebhook(1L, 8L, 101L)).thenAnswer(inv -> {
                 connection.held = newer;
                 return stored;
@@ -1584,8 +1605,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(result).isEqualTo(Outcome.REFUSED);
             assertThat(groupHookId()).isEqualTo(99L);
             assertThat(connection.released).isEmpty();
-            // The next run after 5 minutes does not ask again. The check of every webhook does.
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
         }
 
         @Test
@@ -1615,7 +1635,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(Outcome.PARTLY_REFUSED);
             assertThat(storedHooks()).containsOnlyKeys(8L);
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
         }
 
         @Test
@@ -1625,8 +1645,11 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
 
             assertThat(connection.check(setup)).isEqualTo(Outcome.NO_ANSWER);
 
-            assertThat(connection.problems).isEmpty();
-            assertThat(connection.isMissing(setup)).isTrue();
+            assertThat(connection.withoutWebhook).as("the whole connection").isEmpty();
+            assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(registeredOn)
+                    .as("the same token cannot create the second one")
+                    .doesNotContain(8L);
         }
 
         /** GitLab also answers 404 for a webhook that it hides from the token, so the webhook can still exist. */
@@ -1886,17 +1909,17 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
         void shouldMissTheHooksWhileTheyDifferFromTheMonitoredProjects() {
             monitor(7L);
             connection.check(setup);
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
 
             monitor(7L, 8L);
-            assertThat(connection.isMissing(setup)).isTrue();
+            assertThat(connection.isDue(setup)).isTrue();
             connection.check(setup);
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
 
             monitor(8L);
-            assertThat(connection.isMissing(setup)).isTrue();
+            assertThat(connection.isDue(setup)).isTrue();
             connection.check(setup);
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
         }
 
         @Test
@@ -1904,15 +1927,15 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             monitor(7L, 8L);
             refusing.add(8L);
             connection.check(setup);
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
 
             // The refusal of one project does not hide another project without a webhook.
             monitor(7L, 8L, 9L);
-            assertThat(connection.isMissing(setup)).isTrue();
+            assertThat(connection.isDue(setup)).isTrue();
 
             monitor(7L, 8L);
             connection.credentialsGeneration++;
-            assertThat(connection.isMissing(setup)).isTrue();
+            assertThat(connection.isDue(setup)).isTrue();
         }
 
         @Test
@@ -1921,11 +1944,11 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             refusing.add(7L);
             connection.check(setup);
             assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
 
             connection.credentialsGeneration++;
 
-            assertThat(connection.isMissing(setup)).isTrue();
+            assertThat(connection.isDue(setup)).isTrue();
         }
 
         @Test
@@ -1935,21 +1958,22 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             connection.check(setup);
 
             monitor(7L, 8L);
-            assertThat(connection.isMissing(setup)).isTrue();
+            assertThat(connection.isDue(setup)).isTrue();
             connection.check(setup);
 
             assertThat(storedHooks()).containsOnlyKeys(8L);
             assertThat(connection.withoutWebhook).containsExactly(7L);
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.isDue(setup)).isFalse();
         }
 
         @Test
-        void shouldAskOnlyOnceForAGroupWithoutAMonitoredProject() {
+        void shouldShowNoProblemForAGroupWithoutAMonitoredProjectAndAskAgainWhenItHasOne() {
             connection.check(setup);
-            assertThat(connection.isMissing(setup)).isFalse();
+            assertThat(connection.problems).isEmpty();
+            assertThat(connection.isDue(setup)).isFalse();
 
             monitor(7L);
-            assertThat(connection.isMissing(setup)).isTrue();
+            assertThat(connection.isDue(setup)).isTrue();
         }
 
         @Test

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -91,8 +92,8 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         long workspace = connection.getWorkspaceId();
         long id = connection.getId();
 
-        recorder.reportRefusedWebhooks(id, workspace, Set.of(7L, 8L));
-        recorder.reportRefusedWebhooks(id, workspace, Set.of(8L));
+        recorder.reportUnconfirmedWebhooks(id, workspace, Set.of(7L, 8L));
+        recorder.reportUnconfirmedWebhooks(id, workspace, Set.of(8L));
 
         var changes = events.of(ConnectionProblemChangedEvent.class, ConnectionProblemChangedEvent::connectionId, id);
         assertThat(changes).hasSize(1);
@@ -102,6 +103,59 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                         .orElseThrow()
                         .projectsWithoutWebhook())
                 .containsExactly(8L);
+    }
+
+    @Test
+    void shouldShowOnlyTheRefusedCredentialWhenItAlsoKeepsTheWebhookUnconfirmed() {
+        Connection connection = active(IntegrationKind.GITLAB);
+        long workspace = connection.getWorkspaceId();
+        long id = connection.getId();
+        recorder.report(id, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, false);
+
+        recorder.reportUnconfirmedWebhooks(id, workspace, Set.of());
+
+        assertThat(connections
+                        .findByIdAndWorkspaceId(id, workspace)
+                        .orElseThrow()
+                        .getProblems())
+                .containsOnlyKeys(ConnectionProblemType.CREDENTIAL_REFUSED);
+    }
+
+    @Test
+    void shouldAnnounceThatWebhooksDeliverAgainOnlyForTheActiveConnectionOfTheWorkspace() {
+        Connection connection = active(IntegrationKind.GITLAB);
+        long workspace = connection.getWorkspaceId();
+        long id = connection.getId();
+
+        recorder.reportRestoredWebhooks(id, workspace + 1000000);
+        assertThat(restored(id)).isEmpty();
+
+        recorder.reportRestoredWebhooks(id, workspace);
+        assertThat(restored(id))
+                .containsExactly(new ConnectionWebhooksRestoredEvent(id, workspace, IntegrationKind.GITLAB));
+    }
+
+    @Test
+    void shouldAnnounceThatWebhooksDeliverAgainWhenTheLastDeliveryProblemEnds() {
+        Connection connection = active(IntegrationKind.GITLAB);
+        long workspace = connection.getWorkspaceId();
+        long id = connection.getId();
+        var failures = Set.of(ConnectionProblemType.WEBHOOK_HTTP_ERROR);
+
+        recorder.observeDeliveries(id, workspace, WebhookSet.NONE, failures, true);
+        // A webhook without an answer can be the one that failed.
+        recorder.observeDeliveries(id, workspace, WebhookSet.NONE, Set.of(), false);
+        assertThat(restored(id)).isEmpty();
+
+        recorder.observeDeliveries(id, workspace, WebhookSet.NONE, Set.of(), true);
+        recorder.observeDeliveries(id, workspace, WebhookSet.NONE, Set.of(), true);
+
+        assertThat(restored(id)).hasSize(1);
+    }
+
+    private List<ConnectionWebhooksRestoredEvent> restored(long connectionId) {
+        return events.of(
+                ConnectionWebhooksRestoredEvent.class, ConnectionWebhooksRestoredEvent::connectionId, connectionId);
     }
 
     @Test

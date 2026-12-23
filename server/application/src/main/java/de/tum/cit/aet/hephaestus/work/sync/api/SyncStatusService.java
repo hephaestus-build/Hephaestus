@@ -221,27 +221,9 @@ public class SyncStatusService {
             throw new SyncNotSupportedException(connection.kind());
         }
 
-        WorkspaceConnectionRef ref = connection.toRef();
         try {
-            SyncJobService.Started started = syncJobService.beginJob(new SyncJobRequest(
-                    workspaceId, connectionId, connection.kind(), type, SyncJobTrigger.MANUAL, triggeredByAccountId));
-            try {
-                taskExecutor.execute(() -> syncJobService.executeBody(started, handle -> {
-                    if (type == SyncJobType.RECONCILIATION && ref.family() == IntegrationFamily.SCM) {
-                        repositoryAvailabilityProvider.recheckUnavailableRepositories(workspaceId);
-                    }
-                    if (type == SyncJobType.BACKFILL) {
-                        runner.backfill(ref, handle);
-                    } else {
-                        runner.reconcile(ref, handle, type);
-                    }
-                }));
-            } catch (TaskRejectedException e) {
-                // The row was created but no body will run — finalize it so it doesn't hold the slot.
-                syncJobService.failStarted(started, "The server is busy and could not start the sync.");
-                throw e;
-            }
-            return new TriggerOutcome(SyncJobDTO.from(started.job()), true);
+            SyncJob job = start(connection, runner, type, SyncJobTrigger.MANUAL, triggeredByAccountId);
+            return new TriggerOutcome(SyncJobDTO.from(job), true);
         } catch (SyncJobConflictException e) {
             // Absorb only a same-type duplicate (idempotent double-click). A different type in flight is a
             // genuine conflict — silently returning the running job would drop the caller's request.
@@ -258,6 +240,48 @@ public class SyncStatusService {
             }
             return new TriggerOutcome(SyncJobDTO.from(e.activeJob()), false);
         }
+    }
+
+    /**
+     * Starts a sync that reads what changed while no webhook of the connection delivered. A connection that ended, or
+     * that no sync serves, has nothing to read.
+     *
+     * @throws SyncJobConflictException while another job of the connection runs. It can have read a change before the
+     *                                  gap ended, so its end does not replace this sync
+     */
+    public void syncMissedChanges(long workspaceId, long connectionId) {
+        var connection = syncConnections.findForSync(workspaceId, connectionId).orElse(null);
+        if (connection == null || connection.state() != ConnectionState.ACTIVE) return;
+        IntegrationSyncRunner runner = runnerFor(connection.kind());
+        if (runner != null) start(connection, runner, SyncJobType.RECONCILIATION, SyncJobTrigger.SYSTEM, null);
+    }
+
+    private SyncJob start(
+            SyncConnections.Source connection,
+            IntegrationSyncRunner runner,
+            SyncJobType type,
+            SyncJobTrigger trigger,
+            @Nullable Long triggeredByAccountId) {
+        WorkspaceConnectionRef ref = connection.toRef();
+        SyncJobService.Started started = syncJobService.beginJob(new SyncJobRequest(
+                ref.workspaceId(), ref.connectionId(), connection.kind(), type, trigger, triggeredByAccountId));
+        try {
+            taskExecutor.execute(() -> syncJobService.executeBody(started, handle -> {
+                if (type == SyncJobType.RECONCILIATION && ref.family() == IntegrationFamily.SCM) {
+                    repositoryAvailabilityProvider.recheckUnavailableRepositories(ref.workspaceId());
+                }
+                if (type == SyncJobType.BACKFILL) {
+                    runner.backfill(ref, handle);
+                } else {
+                    runner.reconcile(ref, handle, type);
+                }
+            }));
+        } catch (TaskRejectedException e) {
+            // The row was created but no body will run — finalize it so it doesn't hold the slot.
+            syncJobService.failStarted(started, "The server is busy and could not start the sync.");
+            throw e;
+        }
+        return started.job();
     }
 
     /**

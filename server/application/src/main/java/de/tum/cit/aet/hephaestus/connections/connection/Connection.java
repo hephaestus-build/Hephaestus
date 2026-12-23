@@ -206,7 +206,7 @@ public class Connection {
         return problems.containsKey(type);
     }
 
-    /** The projects whose webhook the provider refused. Empty without such a problem, and when it refused every webhook. */
+    /** The projects whose webhook is not confirmed. Empty without such a problem, and when no webhook is confirmed. */
     public Set<Long> projectsWithoutWebhook() {
         var refused = problems.get(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
         return refused == null ? Set.of() : refused.projectIds();

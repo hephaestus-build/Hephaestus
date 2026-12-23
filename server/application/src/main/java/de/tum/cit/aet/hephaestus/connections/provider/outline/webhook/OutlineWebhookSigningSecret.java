@@ -61,6 +61,12 @@ public class OutlineWebhookSigningSecret {
         return keys.current().filter(key -> route.startsWith(key.id() + "/")).isPresent();
     }
 
+    /** Whether the receiver accepts deliveries at {@code route}, so also under the previous key. */
+    boolean isAccepted(String route) {
+        return keys.accepted(route.substring(0, Math.max(0, route.indexOf('/'))))
+                .isPresent();
+    }
+
     /** A new route under the current key. */
     public Issued issue() {
         RoutingKeys.Key key = keys.current()

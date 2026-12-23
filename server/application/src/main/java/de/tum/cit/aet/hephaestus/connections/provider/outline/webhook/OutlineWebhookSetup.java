@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiExceptio
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -77,22 +79,28 @@ public class OutlineWebhookSetup implements WebhookSetup {
         var live = grant.call(access, () -> client.listWebhookSubscriptions(grant.serverUrl(), token)).stream()
                 .filter(subscription -> stored.nativeId().equals(subscription.getId()))
                 .findFirst();
+        Set<UUID> delivering = Set.of();
         if (live.isPresent()) {
             String url = live.get().getUrl();
             instanceWebhooks.decideBy(url);
             if (!instanceWebhooks.recognizes(url)) return new Plan.Keep(Reason.OTHER_PUBLIC_ADDRESS);
-            if (!Boolean.FALSE.equals(live.get().getEnabled())
-                    && postsTo(binding.stored().route(), url)) {
-                return Plan.Change.nothing(WebhookSet.Target.SUBSCRIPTION);
+            String route = binding.stored().route();
+            if (!Boolean.FALSE.equals(live.get().getEnabled()) && route != null && postsTo(route, url)) {
+                if (secret.isCurrent(route)) return Plan.Change.nothing(WebhookSet.Target.SUBSCRIPTION);
+                if (secret.isAccepted(route)) delivering = Set.of(stored.id());
             }
         }
-        return Plan.Change.of(WebhookSet.Target.SUBSCRIPTION, subscription());
+        return new Plan.Change(
+                UUID.randomUUID(),
+                WebhookSet.Target.SUBSCRIPTION,
+                List.of(subscription()),
+                delivering,
+                Set.of(),
+                Map.of());
     }
 
-    private boolean postsTo(@Nullable String route, @Nullable String url) {
-        return route != null
-                && secret.isCurrent(route)
-                && OutlineWebhookUrl.of(publicApiUrls, route).value().equals(url);
+    private boolean postsTo(String route, @Nullable String url) {
+        return OutlineWebhookUrl.of(publicApiUrls, route).value().equals(url);
     }
 
     private NewWebhook subscription() {

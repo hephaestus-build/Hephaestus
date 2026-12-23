@@ -123,6 +123,7 @@ public class GitLabWebhookSetup implements WebhookSetup {
     private Plan groupWebhook(GitLabWebhookTarget target, WebhookSet set, Optional<WebhookInfo> live) {
         WebhookSet stored = set;
         Hook group = stored.single().orElse(null);
+        Set<UUID> delivering = Set.of();
         Map<UUID, String> ownership = Map.of();
         if (group != null) {
             // A group webhook registered by a 1.0 release candidate records no ownership. If it posts to exactly the
@@ -142,12 +143,13 @@ public class GitLabWebhookSetup implements WebhookSetup {
             HookState state = addresses.state(target, stored, group, live);
             Optional<Plan.Keep> left = state.leftAlone();
             if (left.isPresent()) return left.get();
+            if (state != HookState.BROKEN) delivering = Set.of(group.id());
             if (state == HookState.CURRENT) {
                 return new Plan.Change(
                         Objects.requireNonNull(stored.registration()),
                         Target.GROUP,
                         List.of(),
-                        Set.of(),
+                        delivering,
                         Set.of(),
                         ownership);
             }
@@ -157,7 +159,7 @@ public class GitLabWebhookSetup implements WebhookSetup {
                 registration,
                 Target.GROUP,
                 List.of(addresses.draft(target, registration, null)),
-                Set.of(),
+                delivering,
                 Set.of(),
                 ownership);
     }
@@ -166,14 +168,14 @@ public class GitLabWebhookSetup implements WebhookSetup {
     private Plan projectWebhooks(
             GitLabWebhookTarget target, WebhookSet stored, List<Long> monitored, boolean readBack) {
         Set<Long> current = new HashSet<>();
-        Set<Long> delivering = new HashSet<>();
+        Set<UUID> delivering = new HashSet<>();
         for (Hook webhook : stored.projectHooks()) {
             HookState state = projectState(target, stored, webhook, readBack);
             Optional<Plan.Keep> left = state.leftAlone();
             if (left.isPresent()) return left.get();
             long projectId = Objects.requireNonNull(webhook.projectId());
             if (state == HookState.CURRENT) current.add(projectId);
-            if (state != HookState.BROKEN) delivering.add(projectId);
+            if (state != HookState.BROKEN) delivering.add(webhook.id());
         }
         UUID registration = Objects.requireNonNullElseGet(stored.registration(), UUID::randomUUID);
         return new Plan.Change(

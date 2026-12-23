@@ -158,18 +158,19 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         reset(provider);
     }
 
+    /** The receiver no longer accepts the webhook. No later check, restart or action of an admin is needed. */
     @Test
-    void shouldReplaceTheHookAndThenRemoveItOnceAWorkingTokenIsStored() {
+    void shouldReplaceTheHookSyncAndRemoveTheOldOneAsSoonAsAWorkingTokenIsStored() {
         check();
         assertTheOldHookIsUntouched();
 
         storeWorkingToken();
+
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(ConnectionWebhookFixtures.nativeIds(held())).containsExactly(Long.toString(NEW_HOOK));
+            assertThat(syncs()).as("it reads what the refused events said").containsExactly("RECONCILIATION SYSTEM");
+        });
         assertThat(ConnectionFixtures.problemsOf(current())).isEmpty();
-        assertTheOldHookIsUntouched();
-
-        check();
-
-        assertThat(ConnectionWebhookFixtures.nativeIds(held())).containsExactly(Long.toString(NEW_HOOK));
         assertThat(held().registration()).isNotEqualTo(migrated.registration());
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             sweep();
@@ -275,8 +276,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheRemovalDueWhenAnAdminHoldsChangesWhileItReadsTheHooks() {
         gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
         storeWorkingToken();
-        PublicAddressRows.confirmMove(jdbc, urls);
         duringTheRemovalRead = () -> PublicAddressRows.hold(jdbc);
+        PublicAddressRows.confirmMove(jdbc, urls);
 
         check();
 
@@ -298,8 +299,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     /** After an upgrade: the first webhook that GitLab reports decides, and the same check then goes on. */
     @Test
     void shouldStoreThisAddressAndReplaceTheHookWhenNoAddressIsStoredAndTheHookPostsHere() {
-        storeWorkingToken();
         PublicAddressRows.becomeUndecided(jdbc, urls);
+        storeWorkingToken();
 
         check();
 
@@ -311,8 +312,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreTheOtherAddressAndSendNothingWhenNoAddressIsStoredAndTheHookPostsThere() {
         gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
-        storeWorkingToken();
         PublicAddressRows.becomeUndecided(jdbc, urls);
+        storeWorkingToken();
 
         check();
         sweep();
@@ -327,8 +328,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSendNothingWhenNoAddressIsStoredAndGitLabNoLongerHasTheHook() {
         gitlab.clear();
-        storeWorkingToken();
         PublicAddressRows.becomeUndecided(jdbc, urls);
+        storeWorkingToken();
 
         check();
 
@@ -417,6 +418,13 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE provider_resource_operation SET next_attempt_at = TIMESTAMP '1970-01-01'");
         ScheduledLocks.free(jdbc, ProviderResourceCleanupDispatcher.class, "reconcile");
         dispatcher.reconcile();
+    }
+
+    private List<@Nullable String> syncs() {
+        return jdbc.queryForList(
+                "SELECT type || ' ' || trigger_source FROM sync_job WHERE connection_id = ?",
+                String.class,
+                connection.getId());
     }
 
     private List<@Nullable String> operations() {

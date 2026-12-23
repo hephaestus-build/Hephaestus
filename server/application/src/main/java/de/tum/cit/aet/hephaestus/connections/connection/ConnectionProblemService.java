@@ -43,17 +43,36 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     }
 
     /**
-     * Reports that the provider refuses webhooks. When only the projects changed since the last report, the page shows the
-     * new ones and no alert goes out.
+     * Reports that the provider refuses webhooks, or does not say whether they exist. When only the projects changed since
+     * the last report, the page shows the new ones and no alert goes out. A connection whose credential is refused shows only
+     * that, also when the refusal answered a request of this check.
      *
-     * @param projectIds the projects without a webhook, or none when the connection has no webhook at all
+     * @param projectIds the projects without a confirmed webhook, or none when the connection has none at all
      */
     @Transactional
-    public void reportRefusedWebhooks(long connectionId, long workspaceId, Set<Long> projectIds) {
-        recordChange(connectionId, workspaceId, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
+    public void reportUnconfirmedWebhooks(long connectionId, long workspaceId, Set<Long> projectIds) {
+        connections.acquireLifecycleLock(connectionId, workspaceId);
         connections
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .ifPresent(connection -> connection.nameProjectsWithoutWebhook(projectIds));
+                .filter(connection -> !connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED))
+                .ifPresent(connection -> {
+                    recordChange(connectionId, workspaceId, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
+                    connection.nameProjectsWithoutWebhook(projectIds);
+                });
+    }
+
+    /** A webhook delivers again after a time in which it did not. The owner of the data fetches what was missed. */
+    @Transactional
+    public void reportRestoredWebhooks(long connectionId, long workspaceId) {
+        connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
+                .ifPresent(this::publishRestored);
+    }
+
+    private void publishRestored(Connection connection) {
+        events.publishEvent(new ConnectionWebhooksRestoredEvent(
+                connection.getId(), connection.getWorkspaceId(), connection.getKind()));
     }
 
     @Override
@@ -82,10 +101,16 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE
                         && webhooks.find(workspaceId, connectionId).equals(observed))
-                .ifPresent(connection -> DELIVERY_PROBLEMS.stream()
-                        // A webhook without an answer can be the one that failed, so it ends no problem.
-                        .filter(type -> everyHookAnswered || failures.contains(type))
-                        .forEach(type -> recordChange(connectionId, workspaceId, type, !failures.contains(type))));
+                .ifPresent(connection -> {
+                    boolean failed = DELIVERY_PROBLEMS.stream().anyMatch(connection::hasReported);
+                    DELIVERY_PROBLEMS.stream()
+                            // A webhook without an answer can be the one that failed, so it ends no problem.
+                            .filter(type -> everyHookAnswered || failures.contains(type))
+                            .forEach(type -> recordChange(connectionId, workspaceId, type, !failures.contains(type)));
+                    if (failed && DELIVERY_PROBLEMS.stream().noneMatch(connection::hasReported)) {
+                        publishRestored(connection);
+                    }
+                });
     }
 
     @Override

@@ -20,7 +20,7 @@ const meta = preview.meta({
 
 const GITLAB = { displayName: "GitLab", kind: "GITLAB" };
 
-/** GitLab refused every webhook, so the connection is live but changes wait for a sync. */
+/** No webhook of the connection is confirmed, so it is live but changes wait for a sync. */
 export const WebhookUnavailable = meta.story({
 	args: {
 		...GITLAB,
@@ -33,7 +33,7 @@ export const WebhookUnavailable = meta.story({
 	},
 });
 
-/** GitLab refused only the webhooks of these projects. The other projects show their changes at once. */
+/** Only the webhooks of these projects are not confirmed. The other projects show their changes at once. */
 export const WebhookUnavailableForSomeProjects = meta.story({
 	args: {
 		...GITLAB,
@@ -52,6 +52,19 @@ export const WebhookUnavailableForSomeProjects = meta.story({
 		const notice = canvas.getByRole("status");
 		await expect(notice).toHaveTextContent("the webhook of 2 projects: acme/api and acme/web.");
 		await expect(notice).toHaveTextContent("Maintainer role on these projects");
+	},
+});
+
+/** Outline has no groups and no projects, so the repair names the key. */
+export const OutlineWebhookUnavailable = meta.story({
+	args: {
+		displayName: "Outline",
+		kind: "OUTLINE",
+		problem: { type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS" },
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/can manage webhooks in Outline/u)).toBeVisible();
 	},
 });
 

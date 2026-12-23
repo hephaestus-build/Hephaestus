@@ -160,7 +160,7 @@ A disconnect ends access in Hephaestus at once and leaves its removal due.
 While a removal at the old address waits for this, a connect at a new address answers with the same error as a refused registration.
 
 The first server that starts on a database without an address stores its own, unless changes are held or the database records a webhook.
-With a recorded webhook, `InstanceWebhooks#decideBy` stores the origin of the first live webhook that the GitLab health check or the Outline repair run reads.
+With a recorded webhook, `InstanceWebhooks#decideBy` stores the origin of the first live webhook that a webhook check reads.
 The two statements write only a missing address without a hold, so the first decision wins and a later webhook changes nothing.
 If no recorded webhook is left at its provider, only an instance admin decides.
 

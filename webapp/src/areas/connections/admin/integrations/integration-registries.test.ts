@@ -36,9 +36,9 @@ describe("integration registries", () => {
 	});
 
 	it.each([
-		[["acme/api"], "GitLab refused the webhook of 1 project: acme/api."],
+		[["acme/api"], "Hephaestus could not confirm the webhook of 1 project: acme/api."],
 		// The admin stopped monitoring the only project, and the next check has not run yet.
-		[[], "GitLab refused the webhook of some projects."],
+		[[], "Hephaestus could not confirm the webhook of some projects."],
 	])("says which projects have no webhook: %j", (projects, sentence) => {
 		const copy = connectionProblemCopy(
 			{ type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS", projects },
@@ -47,6 +47,16 @@ describe("integration registries", () => {
 		);
 		expect(copy.happened).toContain(sentence);
 		expect(copy.repair).toContain("on these projects");
+	});
+
+	it("tells an Outline admin nothing about the roles of GitLab", () => {
+		const copy = connectionProblemCopy(
+			{ type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS" },
+			"OUTLINE",
+			"Outline",
+		);
+		expect(copy.happened).toContain("its webhook in Outline");
+		expect(copy.repair).toContain("the API key can manage webhooks in Outline");
 	});
 
 	it("has sentences for a problem, action and integration that a newer server names", () => {

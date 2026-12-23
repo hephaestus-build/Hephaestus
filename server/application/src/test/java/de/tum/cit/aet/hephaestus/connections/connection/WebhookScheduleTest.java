@@ -54,9 +54,9 @@ class WebhookScheduleTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCheckEveryFiveMinutesOnlyTheConnectionsThatMissAWebhook() {
-        when(registrar.isMissing(1L, gitlab)).thenReturn(true);
-        when(registrar.isMissing(3L, outline)).thenReturn(true);
+    void shouldCheckEveryFiveMinutesOnlyTheConnectionsWhoseCheckIsDue() {
+        when(registrar.isDue(1L, gitlab)).thenReturn(true);
+        when(registrar.isDue(3L, outline)).thenReturn(true);
 
         schedule.registerMissing();
 
@@ -100,9 +100,11 @@ class WebhookScheduleTest extends BaseUnitTest {
     @Test
     void shouldCheckNothingEveryFiveMinutesWhileTheServerMayChangeNothingAtAProvider() {
         instance.hold();
-        lenient().when(registrar.isMissing(1L, gitlab)).thenReturn(true);
+        lenient().when(registrar.isDue(1L, gitlab)).thenReturn(true);
+        lenient().when(registrar.isDueAgain(1L, gitlab)).thenReturn(true);
 
         schedule.registerMissing();
+        schedule.onCredentialsReplaced(new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB));
         schedule.onActivated(new ConnectionLifecycleEvent.Activated(5L, 1L, IntegrationKind.GITLAB));
 
         verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any());
@@ -118,6 +120,24 @@ class WebhookScheduleTest extends BaseUnitTest {
 
         verify(registrar, times(2)).check(eq(1L), eq(gitlab), eq(false), any());
         verify(registrar, never()).check(anyLong(), eq(outline), anyBoolean(), any());
+    }
+
+    @Test
+    void shouldCheckTheWebhooksOfOneConnectionAtOnceWhenItGetsANewCredential() {
+        when(registrar.isDueAgain(1L, gitlab)).thenReturn(true);
+
+        schedule.onCredentialsReplaced(new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB));
+
+        verify(registrar).check(eq(1L), eq(gitlab), eq(false), any());
+        verify(registrar, never()).isDueAgain(anyLong(), eq(outline));
+    }
+
+    /** The automatic renewal of a token stores a new credential too. */
+    @Test
+    void shouldAskTheProviderNothingWhenANewCredentialFindsEveryWebhookConfirmed() {
+        schedule.onCredentialsReplaced(new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB));
+
+        verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any());
     }
 
     @Test

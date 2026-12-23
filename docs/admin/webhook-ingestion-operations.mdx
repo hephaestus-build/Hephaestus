@@ -56,7 +56,7 @@ If GitLab does not give a reason for a connection failure, check the address and
 GitLab can record only failed deliveries.
 In that case a warning can remain until the failure leaves the seven-day history.
 If the server cannot read the history, it keeps the previous warning.
-A check that finds no recent failures clears it.
+A check that finds no recent failures clears it, and a sync then reads what the failed deliveries reported.
 The server stores only the reason category.
 It does not copy event payloads or headers into the connection or log.
 
