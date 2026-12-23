@@ -37,8 +37,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * What a workspace admin does with team projects, how a signed-in person joins one through its link, and how a member
- * leaves it. Each change takes the workspace row first, reads the team mentoring setting again under it, and then takes
- * the team: a purge, a suspension and the setting turned off come before the change or after it, never in the middle.
+ * leaves it. Each change takes the workspace row first and then the team. A change that gives access reads the team
+ * mentoring setting again under the workspace row. So a purge, a suspension and the setting turned off come before the
+ * change or after it, never in the middle. A change that takes access away does not need team mentoring.
  * No change waits for another longer than the database's lock bound.
  */
 @Service
@@ -73,9 +74,9 @@ public class TeamProjectService {
     private final PrivacyJournal journal;
     private final PersonDataWriteFence personData;
 
+    /** The teams, also while team mentoring is off: an admin can then still remove a team, a member or a join link. */
     @Transactional(readOnly = true)
     public OffsetPageDTO<TeamProjectDTO> list(long workspaceId, int page, int size) {
-        requireTeamMentoring(workspaceId);
         var standing = teams.findStanding(workspaceId, PageRequest.of(page, size));
         var described = roster.describe(workspaceId, standing.getContent());
         return new OffsetPageDTO<>(described, page, size, standing.getTotalElements(), standing.getTotalPages());
@@ -104,7 +105,7 @@ public class TeamProjectService {
      * order. A team that is removed already stays so.
      */
     public void remove(long workspaceId, UUID teamId) {
-        holdForChange(workspaceId);
+        holdForRemoval(workspaceId);
         var team = teams.lockForChange(workspaceId, teamId).orElseThrow(() -> teamNotFound(teamId));
         Map<String, Object> fact = Map.of("workspaceId", workspaceId, "teamId", teamId);
         if (team.getRemoved()) {
@@ -155,7 +156,7 @@ public class TeamProjectService {
     }
 
     private void takeOut(long workspaceId, UUID teamId, long accountId, boolean audited) {
-        holdForChange(workspaceId);
+        holdForRemoval(workspaceId);
         // The writers of the team's work lock the member before the team, so the removal does too. It takes the team's
         // key first, which a delete of the team waits for.
         if (members.holdTeamKey(workspaceId, teamId).isEmpty()) throw teamNotFound(teamId);
@@ -176,10 +177,9 @@ public class TeamProjectService {
         if (audited) recordMembers(workspaceId, teamId, team.getName(), before, before - 1);
     }
 
-    /** The team's join link, which staff can read again. */
+    /** The team's join link, which staff can read again, also while team mentoring is off: they can still revoke it. */
     @Transactional(readOnly = true)
     public TeamProjectJoinLinkDTO joinLink(long workspaceId, UUID teamId) {
-        requireTeamMentoring(workspaceId);
         boolean onlyMembers = workspaceMemberships.membersFollowProviderRoster(workspaceId);
         return links.findOfTeam(workspaceId, teamId)
                 .map(link -> link.toDTO(onlyMembers))
@@ -213,7 +213,7 @@ public class TeamProjectService {
 
     /** Ends the team's join link at commit. A join that holds the link finishes first. */
     public void revokeJoinLink(long workspaceId, UUID teamId) {
-        holdForChange(workspaceId);
+        holdForRemoval(workspaceId);
         var team = standingTeam(workspaceId, teamId);
         var link = links.findOfTeam(workspaceId, teamId);
         // An expired link goes too, but ending it changes nothing that anyone can do.
@@ -343,13 +343,19 @@ public class TeamProjectService {
         return new EntityNotFoundException("team project", teamId.toString());
     }
 
-    private void holdForChange(long workspaceId) {
+    /** Taking access away needs no team mentoring: nobody stays in a team because the setting was turned off. */
+    private void holdForRemoval(long workspaceId) {
         if (!workspaceLocks.holdActive(workspaceId)) throw teamProjectsUnavailable();
+    }
+
+    private void holdForChange(long workspaceId) {
+        holdForRemoval(workspaceId);
         // Read after the lock: the setting can have been turned off while this waited.
         requireTeamMentoring(workspaceId);
     }
 
-    private void requireTeamMentoring(long workspaceId) {
+    /** Refuses while team mentoring is off, for what gives access to a team or lets a client work with it. */
+    public void requireTeamMentoring(long workspaceId) {
         if (!teamMentoring(workspaceId)) throw teamProjectsUnavailable();
     }
 

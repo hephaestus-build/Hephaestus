@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectViewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectViewMemberDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -28,10 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class TeamProjectReadService {
 
     private final ProjectTeamRepository teams;
-    private final ProjectTeamMemberRepository members;
     private final TeamProjectRoster roster;
     private final ContentAudienceGuard audience;
-    private final WorkspaceQueries workspaces;
+    private final ProjectTeamMembership memberships;
 
     /** The team's name and its current members' names. */
     public TeamProjectViewDTO view(long workspaceId, UUID teamId, long accountId) {
@@ -48,29 +47,16 @@ public class TeamProjectReadService {
 
     /**
      * The team projects that the reader is a current member of, by name. A workspace admin also sees only their own:
-     * the other teams are on the admin screen. While team mentoring is off, the list is not there at all, which the
-     * guard's empty answer could not say.
+     * the other teams are on the admin screen. The list stays while team mentoring is off, when the reader can open none
+     * of the teams, so that they can still leave one.
      */
     public List<TeamProjectRefDTO> mine(long workspaceId, long accountId) {
-        if (!teamMentoring(workspaceId)) {
-            throw new EntityNotFoundException("Team projects are not available in this workspace.");
-        }
-        var readable = audience.readableTeams(workspaceId, accountId);
-        return members.findStandingTeamIdsOfMember(workspaceId, accountId).stream()
-                .filter(readable::contains)
+        return memberships.currentTeams(workspaceId, accountId).stream()
                 .flatMap(teamId -> teams.findStandingName(workspaceId, teamId).stream()
                         .map(name -> new TeamProjectRefDTO(teamId, name)))
                 .sorted(Comparator.comparing(TeamProjectRefDTO::name, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(TeamProjectRefDTO::id))
                 .toList();
-    }
-
-    /** Team projects exist only while team mentoring is on, as in {@link TeamProjectService}. */
-    private boolean teamMentoring(long workspaceId) {
-        return workspaces
-                .findById(workspaceId)
-                .map(workspace -> workspace.features().teamMentorEnabled())
-                .orElse(false);
     }
 
     private static EntityNotFoundException teamNotFound(UUID teamId) {

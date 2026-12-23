@@ -9413,12 +9413,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOTeamProject"
           description: One page of team projects
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Team mentoring is off in the workspace
         "4XX":
           content:
             application/problem+json:
@@ -9517,8 +9511,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -9575,8 +9568,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -9628,8 +9620,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The team project has no working join link or does not exist,\
-            \ or team mentoring is off"
+          description: The team project has no working join link or does not exist
         "4XX":
           content:
             application/problem+json:
@@ -9744,8 +9735,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -22216,7 +22206,8 @@ paths:
   /workspaces/{workspaceSlug}/team-projects/mine:
     get:
       description: "The team projects that you are a current member of, by name. A\
-        \ workspace admin also gets only their own."
+        \ workspace admin also gets only their own. While the team mentor is off,\
+        \ you can leave a team but not open it."
       operationId: listMyTeamProjects
       parameters:
       - description: Workspace slug
@@ -22331,8 +22322,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:

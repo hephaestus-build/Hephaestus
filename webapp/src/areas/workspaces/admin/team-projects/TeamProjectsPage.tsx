@@ -18,8 +18,8 @@ import { TeamProjectCard, type TeamProjectCardProps } from "./TeamProjectCard";
 export type TeamProjectsState =
 	| { status: "loading"; rows: number }
 	| { status: "error"; error: unknown; pending: boolean; onRetry?: () => void }
-	/** The team mentor is off, so the workspace has no team projects to show or create. */
-	| { status: "off" }
+	/** The team mentor is off. Nobody can use the teams from before, but an admin can still take access to them away. */
+	| { status: "off"; teams: readonly TeamProjectRow[] }
 	| {
 			status: "ready";
 			teams: readonly TeamProjectRow[];
@@ -196,12 +196,38 @@ function TeamProjectsBody({
 		}
 		case "off": {
 			return (
-				<EmptyState
-					icon={<UsersIcon />}
-					title="The team mentor is off"
-					headingLevel={2}
-					description="Turn on the team mentor to create team projects and add their members."
-				/>
+				<>
+					<EmptyState
+						icon={<UsersIcon />}
+						title="The team mentor is off"
+						headingLevel={2}
+						description={
+							state.teams.length === 0
+								? "Turn on the team mentor to create team projects and add their members."
+								: "Members cannot open these team projects now. You can still remove a member, a join link or a team project."
+						}
+					/>
+					<ul className="flex flex-col gap-3">
+						{state.teams.map((team) => (
+							<li key={team.id}>
+								<TeamProjectCard
+									mentorOff
+									team={team}
+									candidates={[]}
+									onAddMember={onAddMember}
+									onRemoveMember={onRemoveMember}
+									onRemoveTeam={onRemoveTeam}
+									practices={[]}
+									onOfferSetup={onOfferSetup}
+									onWithdrawSetup={onWithdrawSetup}
+									joinLink={joinLink?.(team)}
+									pending={pendingTeamIds?.has(team.id) === true}
+									writeError={failedTeamIds?.has(team.id) === true}
+								/>
+							</li>
+						))}
+					</ul>
+				</>
 			);
 		}
 		case "ready": {

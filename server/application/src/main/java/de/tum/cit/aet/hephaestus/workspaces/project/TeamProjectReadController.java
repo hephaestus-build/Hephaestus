@@ -41,7 +41,7 @@ public class TeamProjectReadController {
             operationId = "listMyTeamProjects",
             summary = "List your team projects",
             description = "The team projects that you are a current member of, by name. A workspace admin also gets"
-                    + " only their own.")
+                    + " only their own. While the team mentor is off, you can leave a team but not open it.")
     @ApiResponse(responseCode = "200", description = "Your team projects")
     public List<TeamProjectRefDTO> listMyTeamProjects(WorkspaceContext workspace) {
         return teamProjects.mine(workspace.id(), CurrentAccount.requireId());

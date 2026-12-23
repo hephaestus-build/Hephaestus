@@ -99,13 +99,10 @@ function TeamProjectsRoute() {
 		listTeamProjectsOptions({ path: { workspaceSlug }, query: { page, size: PAGE_SIZE } });
 	const membersRead = (page: number) =>
 		listMembershipsOptions({ path: { workspaceSlug }, query: { page, size: PAGE_SIZE } });
-	const firstTeams = useQuery({ ...teamsRead(0), enabled: mentorOn });
+	const firstTeams = useQuery(teamsRead(0));
 	const firstMembers = useQuery({ ...membersRead(0), enabled: mentorOn });
 	const moreTeams = useQueries({
-		queries: laterPages(firstTeams.data?.totalPages).map((page) => ({
-			...teamsRead(page),
-			enabled: mentorOn,
-		})),
+		queries: laterPages(firstTeams.data?.totalPages).map((page) => teamsRead(page)),
 	});
 	const moreMembers = useQueries({
 		queries: laterPages(firstMembers.data?.totalPages).map((page) => ({
@@ -195,12 +192,11 @@ function TeamProjectsRoute() {
 	const pendingTeamIds = usePendingMutationIds(TEAM_CHANGE, teamIdOf);
 
 	// A read that is off while the mentor is off cannot fail the page, and Retry reads only the reads that are on.
-	const activeReads = mentorOn ? reads : [workspace];
+	const activeReads = mentorOn ? reads : [workspace, ...teamPages];
 	const failed = activeReads.find((read) => read.isError);
 	const retryPending = activeReads.some((read) => read.isError && read.isFetching);
 
 	const state: TeamProjectsState = (() => {
-		// "Off" comes before an error: the mentor can be turned off while a team read had failed.
 		if (workspace.isError) {
 			return {
 				status: "error",
@@ -213,9 +209,6 @@ function TeamProjectsRoute() {
 		}
 		if (workspace.data === undefined) {
 			return { status: "loading", rows: 2 };
-		}
-		if (!mentorOn) {
-			return { status: "off" };
 		}
 		if (failed !== undefined) {
 			return {
@@ -231,12 +224,16 @@ function TeamProjectsRoute() {
 				},
 			};
 		}
-		if ([...teamPages, ...memberPages, practices].some((read) => read.data === undefined)) {
+		if (activeReads.some((read) => read.data === undefined)) {
 			return { status: "loading", rows: 2 };
+		}
+		const teams = teamPages.flatMap((read) => read.data?.content ?? []);
+		if (!mentorOn) {
+			return { status: "off", teams };
 		}
 		return {
 			status: "ready",
-			teams: teamPages.flatMap((read) => read.data?.content ?? []),
+			teams,
 			workspaceMembers: memberPages
 				.flatMap((read) => read.data?.content ?? [])
 				// The server answers the add of an account that is not active with 404.
@@ -279,7 +276,9 @@ function TeamProjectsRoute() {
 					setOffering(team);
 				}}
 				onWithdrawSetup={setWithdrawing}
-				joinLink={(team) => <TeamJoinLink workspaceSlug={workspaceSlug} team={team} />}
+				joinLink={(team) => (
+					<TeamJoinLink workspaceSlug={workspaceSlug} team={team} mentorOff={!mentorOn} />
+				)}
 				pendingTeamIds={pendingTeamIds}
 				failedTeamIds={failedTeamIds}
 			/>

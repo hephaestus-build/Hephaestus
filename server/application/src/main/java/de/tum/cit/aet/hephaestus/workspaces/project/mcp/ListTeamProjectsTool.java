@@ -120,6 +120,7 @@ class ListTeamProjectsTool implements McpTool {
         int page = Math.max(0, McpTools.optionalInt(arguments, "page", 0));
         OffsetPageDTO<TeamProjectDTO> found;
         try {
+            teamProjects.requireTeamMentoring(workspaceId);
             found = teamProjects.list(workspaceId, page, PAGE_SIZE);
         } catch (EntityNotFoundException mentorOff) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, MENTOR_OFF, mentorOff);

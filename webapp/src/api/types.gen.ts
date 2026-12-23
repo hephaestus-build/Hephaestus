@@ -20195,10 +20195,6 @@ export type ListTeamProjectsData = {
 
 export type ListTeamProjectsErrors = {
 	/**
-	 * Team mentoring is off in the workspace
-	 */
-	404: ProblemDetail;
-	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -20277,7 +20273,7 @@ export type RemoveTeamProjectData = {
 
 export type RemoveTeamProjectErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -20325,7 +20321,7 @@ export type RevokeTeamProjectJoinLinkData = {
 
 export type RevokeTeamProjectJoinLinkErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -20370,7 +20366,7 @@ export type GetTeamProjectJoinLinkData = {
 
 export type GetTeamProjectJoinLinkErrors = {
 	/**
-	 * The team project has no working join link or does not exist, or team mentoring is off
+	 * The team project has no working join link or does not exist
 	 */
 	404: ProblemDetail;
 	/**
@@ -20461,7 +20457,7 @@ export type RemoveTeamProjectMemberData = {
 
 export type RemoveTeamProjectMemberErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -30250,7 +30246,7 @@ export type LeaveTeamProjectData = {
 
 export type LeaveTeamProjectErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**

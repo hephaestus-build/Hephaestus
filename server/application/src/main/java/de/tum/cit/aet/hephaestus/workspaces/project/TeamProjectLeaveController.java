@@ -44,7 +44,7 @@ public class TeamProjectLeaveController {
     @ApiResponse(responseCode = "204", description = "The caller is not a member of the team project")
     @ApiResponse(
             responseCode = "404",
-            description = "The workspace has no such team project, or team mentoring is off",
+            description = "The workspace has no such team project",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",

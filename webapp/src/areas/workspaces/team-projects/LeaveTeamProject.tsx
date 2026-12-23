@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 
 export interface LeaveTeamProjectProps {
 	teamName: string;
+	/** The name of the button where a page has one for each of several teams. */
+	label?: string;
 	/** The leave is in flight. */
 	pending?: boolean;
 	/** Why the last leave did not go through. */
@@ -17,6 +19,7 @@ export interface LeaveTeamProjectProps {
 /** The way out of a team project, after a confirmation that says what the member loses and what stays. */
 export function LeaveTeamProject({
 	teamName,
+	label = "Leave team",
 	pending = false,
 	error,
 	onLeave,
@@ -31,7 +34,7 @@ export function LeaveTeamProject({
 				data-agent-confirm="Takes you out of this team after you confirm."
 				onClick={() => setConfirming(teamName)}
 			>
-				{pending ? "Leaving…" : "Leave team"}
+				{pending ? "Leaving…" : label}
 			</Button>
 			{error !== undefined && !pending && (
 				<Alert variant="destructive">
