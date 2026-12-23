@@ -310,6 +310,29 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .isEqualTo(new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
     }
 
+    /** The group moved deeper after the person chose it, so only GitLab's answer has the long path. */
+    @Test
+    void shouldNameThePathAndNotTheSlugWhenTheGroupsPathIsTooLong() {
+        doReturn(new Answer.Confirmed(
+                        new GitLabConfig(DEFAULT_INSTANCE, 42L, null),
+                        new TokenCheck.Account("deep/".repeat(24) + "x", AccountType.ORG),
+                        List.of()))
+                .when(fixtureGitLabGroups)
+                .check(any());
+
+        var problem = createFor(gitLabCaller("long-path"), "gitlab-long-path", IntegrationKind.GITLAB, 42L)
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(Objects.requireNonNull(problem).getDetail())
+                .isEqualTo("The path of this group or organization is longer than 120 characters."
+                        + " Choose one with a shorter path.");
+        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-long-path")).isEmpty();
+    }
+
     @Test
     void shouldRefuseAnAccountIdOfGitHubAndOneThatIsNotPositive() {
         Consumer<HttpHeaders> caller = gitLabCaller("wrong-account-id");

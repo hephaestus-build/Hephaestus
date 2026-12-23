@@ -101,11 +101,13 @@ export const serverDocs: ReadonlySet<string> = new Set([
 // The agents scope runs the tooling checks and tests, including the chart suites.
 const treesCheckedWithTooling = ["docker/agents/", "figma-plugin/", "evals/", "deploy/chart/"];
 
-// Server resources the tooling tests judge (`practice-catalog-schema.test.ts`, `practice-guidance.test.ts`).
+// Server files the tooling tests judge (`practice-catalog-schema.test.ts`, `practice-guidance.test.ts`,
+// and `pull-request-policy.test.ts` for the modules).
 // Keep in step with the `tooling` filter in `cicd.yml`.
 const serverInputsOfTheTooling = [
 	/^server\/application\/src\/main\/resources\/practices\/default-catalog(?:\.schema)?\.json$/u,
 	/^server\/application\/src\/main\/resources\/practices\/guidance\//u,
+	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/[^/]+\/package-info\.java$/u,
 ];
 
 export function isReleaseNote(file: string): boolean {

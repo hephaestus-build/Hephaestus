@@ -17,9 +17,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The outbox backlog as gauges: actions that have not ended and that this build can decode, by kind and state, and how long the oldest due action of
- * each kind has waited. It also measures how long the oldest pending restore check has waited, and how
- * many work-copy lanes wait for proof of an uncertain write. A failed pass keeps the last values, so a
+ * The outbox backlog as gauges: actions that have not ended and that this build can decode, by kind and state, how long
+ * the oldest due action of each kind has waited, and how long ago its oldest open action was admitted. It also measures
+ * how long the oldest pending restore check has waited, and how many work-copy lanes wait for proof of an uncertain
+ * write. A failed pass keeps the last values, so a
  * database blip does not read as an empty outbox.
  */
 @Component
@@ -36,6 +37,7 @@ public class ActionBacklogSampler {
     private final ActionAdmission admission;
     private final Map<ActionKind, Map<ActionState, AtomicLong>> backlog = new EnumMap<>(ActionKind.class);
     private final Map<ActionKind, AtomicLong> oldestDue = new EnumMap<>(ActionKind.class);
+    private final Map<ActionKind, AtomicLong> oldestOpen = new EnumMap<>(ActionKind.class);
     private final AtomicLong oldestPendingCheck = new AtomicLong();
     private final AtomicLong blockedWorkLanes = new AtomicLong();
     private final AtomicLong oldestBlockedWork = new AtomicLong();
@@ -69,6 +71,13 @@ public class ActionBacklogSampler {
                             "Seconds since the oldest due outbox action of the kind became due; 0 when none is due")
                     .tag("kind", kind.name())
                     .register(meters);
+            AtomicLong openAge = new AtomicLong();
+            oldestOpen.put(kind, openAge);
+            Gauge.builder(CoreMetrics.ACTION_OLDEST_OPEN_SECONDS, openAge, AtomicLong::get)
+                    .description(
+                            "Seconds since the oldest outbox action of the kind that has not ended was admitted; 0 when none is open")
+                    .tag("kind", kind.name())
+                    .register(meters);
         }
         Gauge.builder(CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS, oldestPendingCheck, AtomicLong::get)
                 .description("Seconds since the oldest pending restore check started waiting; 0 when none is pending")
@@ -89,11 +98,13 @@ public class ActionBacklogSampler {
         try {
             Map<ActionKind, Map<ActionState, Long>> counts = new EnumMap<>(ActionKind.class);
             Map<ActionKind, Long> ages = new EnumMap<>(ActionKind.class);
+            Map<ActionKind, Long> openAges = new EnumMap<>(ActionKind.class);
             for (var row : actions.backlog(admission.json())) {
                 ActionKind kind = ActionKind.valueOf(row.getKind());
                 counts.computeIfAbsent(kind, ignored -> new EnumMap<>(ActionState.class))
                         .put(ActionState.valueOf(row.getState()), row.getActions());
                 ages.merge(kind, row.getOldestDueSeconds(), Math::max);
+                openAges.merge(kind, row.getOldestOpenSeconds(), Math::max);
             }
             long pendingCheckAge = actions.oldestPendingCheckSeconds();
             var blocked = uncertainty.blockedWorkLanes();
@@ -101,6 +112,7 @@ public class ActionBacklogSampler {
             backlog.forEach((kind, states) -> states.forEach((state, count) ->
                     count.set(counts.getOrDefault(kind, Map.of()).getOrDefault(state, 0L))));
             oldestDue.forEach((kind, age) -> age.set(ages.getOrDefault(kind, 0L)));
+            oldestOpen.forEach((kind, age) -> age.set(openAges.getOrDefault(kind, 0L)));
             oldestPendingCheck.set(pendingCheckAge);
             blockedWorkLanes.set(blocked.lanes());
             oldestBlockedWork.set(blocked.oldestSeconds());

@@ -3225,6 +3225,95 @@ describe("the copy on the work of a feedback card", () => {
 		await section.findByText("Hephaestus stopped after too many attempts.", undefined, SETTLE_WAIT);
 	});
 
+	/**
+	 * A confirmed post that waits. The next command read answers that it was refused because the work
+	 * moved on, which leaves the card with no copy.
+	 */
+	async function postThatWillBeRefused() {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: deadlinePassed });
+		wire.command = "POST_EXACT";
+		wire.confirmation = (body) =>
+			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		wire.commandAnswers = [
+			{ state: "PENDING" },
+			{ state: "REFUSED", reason: "work-moved-on", settledAt },
+		];
+		wire.afterCommandRead = {
+			2: () => {
+				wire.cards.set(FIRST, {
+					copyState: "NONE",
+					revision: "rev-2",
+					allowedCommands: [],
+					item: WORK,
+				});
+			},
+		};
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		await confirm(await copySection(), "Post these exact words");
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull(), SETTLE_WAIT);
+		await waitFor(() => expect(wire.commandReads).toHaveLength(1), SETTLE_WAIT);
+		const { pageReads } = wire;
+		return {
+			/** The page has read again, and says that the card has no copy. */
+			pageReadAgain: async () => {
+				await waitFor(() => expect(wire.pageReads).toBeGreaterThan(pageReads), {
+					timeout: 15_000,
+				});
+				await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+			},
+		};
+	}
+	const WORK_MOVED_ON = "The work was merged, closed or updated first, so nothing was posted.";
+
+	it("keeps why a post was refused on the open copy when the refusal leaves no copy", async () => {
+		const { pageReadAgain } = await postThatWillBeRefused();
+
+		await pageReadAgain();
+
+		const { toggle } = await copyCard();
+		expect(toggle.getAttribute("aria-expanded")).toBe("true");
+		const section = await copySection();
+		await section.findByText(WORK_MOVED_ON, undefined, SETTLE_WAIT);
+	});
+
+	it("says why a post was refused when the reader opens the copy again after the refusal", async () => {
+		const { pageReadAgain } = await postThatWillBeRefused();
+		const { toggle } = await copyCard();
+		await userEvent.click(toggle);
+
+		await pageReadAgain();
+
+		expect(toggle.getAttribute("aria-expanded")).toBe("false");
+		const section = await copySection();
+		await section.findByText(WORK_MOVED_ON, undefined, SETTLE_WAIT);
+	});
+
+	it("says only that there is no copy to show when an admin took an opened copy off the work", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+		await section.findByText("The copy is on the work.", undefined, SETTLE_WAIT);
+
+		// The server keeps the admin's decision from the person: the card reads as having no copy.
+		wire.cards.set(FIRST, {
+			copyState: "NONE",
+			revision: "rev-2",
+			allowedCommands: [],
+			item: WORK,
+		});
+		await queryClient.invalidateQueries();
+
+		await section.findByText("There is no copy on the work to show.", undefined, SETTLE_WAIT);
+		const { article, toggle } = await copyCard();
+		await userEvent.click(toggle);
+		await within(article).findByText(
+			"There is no copy on the work to show.",
+			undefined,
+			SETTLE_WAIT,
+		);
+		expect(within(article).queryByText(/admin|review put/iu)).toBeNull();
+	});
+
 	it.each(["SOMETHING_NEW", "APPROVAL_REQUIRED"])(
 		"shows the generic state for the copy state %s, and offers no command",
 		async (copyState) => {
