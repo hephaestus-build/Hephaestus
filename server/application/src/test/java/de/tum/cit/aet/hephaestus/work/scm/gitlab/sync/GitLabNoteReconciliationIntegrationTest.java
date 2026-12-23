@@ -423,7 +423,9 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
         var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
 
-        assertThat(parentReads).hasValue(2);
+        // The first read of the parent answers. The client makes three attempts for the last one, because GitLab has an
+        // outage.
+        assertThat(parentReads).hasValue(1 + 3);
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
         assertUntouched(stored);
     }
