@@ -1438,7 +1438,7 @@
 		"connections.inbox.IntegrationPoisonHandler": "ProviderEventErrorHandler",
 		"connections.inbox.ProcessedEvents": "ProcessedEventListener",
 		"connections.inbox.RouteAdmission": "ProviderEventInterceptor",
-		"connections.inbox.VerifiedWebhookHandoff": "InboxWriter",
+		"connections.inbox.VerifiedWebhookHandoff": "ProviderEventAdmission",
 		"connections.inbox.WebhookPublishGate": "WebhookEventFilter",
 		"connections.provider.ApiCredentialProvider$InstallationCredential": "AppInstallationCredential",
 		"connections.provider.ConnectionConfig$OutlineConfig": "connections.provider.outline.connection.OutlineConfig",
