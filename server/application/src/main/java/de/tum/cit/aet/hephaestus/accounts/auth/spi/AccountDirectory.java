@@ -25,7 +25,11 @@ public interface AccountDirectory {
 
     void setFeedbackDeliveryEnabled(long accountId, boolean enabled);
 
-    void setAiChoice(long accountId, @Nullable AiChoice choice);
+    /** @param wording the version of the wording that the person saw when they made the choice */
+    void setAiChoice(long accountId, @Nullable AiChoice choice, @Nullable String wording);
+
+    /** The version of the wording that the person saw with their AI choice; empty when it was not recorded. */
+    Optional<String> aiChoiceWording(long accountId);
 
     /** The time zone of a developer who chose none, or whose choice this runtime does not know. */
     ZoneId DEFAULT_TIME_ZONE = ZoneOffset.UTC;

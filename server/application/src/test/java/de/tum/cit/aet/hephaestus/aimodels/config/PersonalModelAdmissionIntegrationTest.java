@@ -192,7 +192,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldAskForConfirmationAgainWhenTheChoiceChangesWithoutOne() {
-        accounts.setAiChoice(account, AiChoice.CLOUD);
+        accounts.setAiChoice(account, AiChoice.CLOUD, "2026-12-23");
 
         assertThat(admission.status(account)).isEqualTo(PersonalReadiness.CONFIRM_SCOPE);
 

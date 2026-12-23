@@ -346,7 +346,7 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         client.put()
                 .uri("/user/ai-choice")
                 .headers(headers -> headers.setBearerAuth(PERSON))
-                .bodyValue(Map.of("choice", choice))
+                .bodyValue(Map.of("choice", choice, "wordingVersion", "2026-12-23"))
                 .exchange()
                 .expectStatus()
                 .isOk()

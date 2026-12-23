@@ -20,6 +20,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -142,7 +143,7 @@ public class AccountDirectoryService
 
     @Override
     @Transactional
-    public void setAiChoice(long accountId, @Nullable AiChoice choice) {
+    public void setAiChoice(long accountId, @Nullable AiChoice choice, @Nullable String wording) {
         var account = accounts.findByIdForUpdate(accountId).orElseThrow();
         if (account.getStatus() != Account.Status.ACTIVE)
             throw new IllegalStateException("Only an active account can choose AI use");
@@ -151,19 +152,32 @@ public class AccountDirectoryService
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         account.setAiChoice(choice);
         account.setAiChoiceAt(choice == null ? null : now);
+        account.setAiChoiceWording(choice == null ? null : wording);
         // This write discloses only the workspace scope, so a personal confirmation no longer covers the choice.
         account.setAiPersonalScopeAt(null);
         accounts.save(account);
         if (choice != null && choice.permitsLessThan(before)) {
-            journal.record(
-                    PrivacyJournalKind.AI_CHOICE_NARROWED,
-                    Map.of("accountId", accountId, "choice", choice, "decidedAt", now));
+            journal.record(PrivacyJournalKind.AI_CHOICE_NARROWED, narrowedAiChoice(accountId, choice, now, wording));
         } else if (choice != null && choice == before) {
             // The same answer again can be a retry of a request whose journal copy was still pending.
             journal.confirmPending(
                     PrivacyJournalKind.AI_CHOICE_NARROWED, Map.of("accountId", accountId, "choice", choice));
         }
         events.publishEvent(new AiChoiceChangedEvent(accountId));
+    }
+
+    static Map<String, Object> narrowedAiChoice(
+            long accountId, AiChoice choice, Instant decidedAt, @Nullable String wording) {
+        Map<String, Object> refs =
+                new HashMap<>(Map.of("accountId", accountId, "choice", choice, "decidedAt", decidedAt));
+        if (wording != null) refs.put("wording", wording);
+        return refs;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> aiChoiceWording(long accountId) {
+        return accounts.findById(accountId).map(Account::getAiChoiceWording);
     }
 
     @Override

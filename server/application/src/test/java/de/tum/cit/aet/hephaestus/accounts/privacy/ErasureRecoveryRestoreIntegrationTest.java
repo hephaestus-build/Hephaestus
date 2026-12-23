@@ -1578,9 +1578,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         restoreAiChoice(refused, AiChoice.CLOUD, backedUpAt);
         restoreAiChoice(answeredLater, AiChoice.CLOUD, backedUpAt);
         long mark = journalMark();
-        directory.setAiChoice(refused, AiChoice.IN_HOUSE_ONLY);
-        directory.setAiChoice(refused, AiChoice.NO_AI);
-        directory.setAiChoice(answeredLater, AiChoice.NO_AI);
+        directory.setAiChoice(refused, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(refused, AiChoice.NO_AI, "2026-12-24");
+        directory.setAiChoice(answeredLater, AiChoice.NO_AI, "2026-12-23");
         Instant refusedAt = directory.find(refused).orElseThrow().aiChoiceAt();
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
@@ -1594,6 +1594,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(directory.find(refused).orElseThrow())
                 .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
                 .containsExactly(AiChoice.NO_AI, refusedAt);
+        assertThat(directory.aiChoiceWording(refused))
+                .as("the wording that the person saw with the repeated choice")
+                .contains("2026-12-24");
         assertThat(directory.find(answeredLater).orElseThrow())
                 .as("the restored database holds a later answer than the fact")
                 .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
@@ -1620,7 +1623,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The columns of the account as a backup holds them. */
     private void restoreAiChoice(long account, AiChoice choice, Instant at) {
         jdbc.update(
-                "UPDATE account SET ai_choice = ?, ai_choice_at = ? WHERE id = ?",
+                "UPDATE account SET ai_choice = ?, ai_choice_at = ?, ai_choice_wording = '2026-12-22' WHERE id = ?",
                 choice.name(),
                 Timestamp.from(at),
                 account);

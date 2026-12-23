@@ -134,13 +134,13 @@ class AccountRecoveryAdapter implements RestoredAccounts {
 
     @Override
     @Transactional
-    public void narrowAiChoiceAgain(long accountId, String choice, Instant decidedAt) {
+    public void narrowAiChoiceAgain(long accountId, String choice, Instant decidedAt, @Nullable String wording) {
         Timestamp at = Timestamp.from(decidedAt);
         // Also an unclaimed account: the backup can be older than the person's first sign-in. An erased one keeps none.
         jdbc.update("""
-                UPDATE account SET ai_choice = ?, ai_choice_at = ?, ai_personal_scope_at = NULL
+                UPDATE account SET ai_choice = ?, ai_choice_at = ?, ai_choice_wording = ?, ai_personal_scope_at = NULL
                 WHERE id = ? AND status <> 'DELETED' AND (ai_choice_at IS NULL OR ai_choice_at < ?)
-                """, choice, at, accountId, at);
+                """, choice, at, wording, accountId, at);
     }
 
     @Override

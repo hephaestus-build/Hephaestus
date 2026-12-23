@@ -20,7 +20,6 @@ import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -207,9 +206,11 @@ public class PeopleRegistryService implements PeopleRegistry {
             if (choice != null && choice.permitsLessThan(target.getAiChoice()))
                 journal.record(
                         PrivacyJournalKind.AI_CHOICE_NARROWED,
-                        Map.of("accountId", claimedAccountId, "choice", choice, "decidedAt", sourceChoiceAt));
+                        AccountDirectoryService.narrowedAiChoice(
+                                claimedAccountId, choice, sourceChoiceAt, source.getAiChoiceWording()));
             target.setAiChoice(choice);
             target.setAiChoiceAt(sourceChoiceAt);
+            target.setAiChoiceWording(source.getAiChoiceWording());
             // The unclaimed account never confirmed that a choice covers personal conversations.
             target.setAiPersonalScopeAt(null);
         }

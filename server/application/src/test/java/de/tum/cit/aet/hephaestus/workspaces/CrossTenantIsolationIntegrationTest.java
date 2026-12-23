@@ -522,7 +522,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var model = llmModels.save(
                 LlmCatalogTestFixtures.cloudModel(connection, "ask-" + ws.getWorkspaceSlug(), "ask-model"));
         modelAssignments.save(LlmCatalogTestFixtures.conversationBinding(ws, model));
-        accountDirectory.setAiChoice(accountId(overlapUser), AiChoice.CLOUD);
+        accountDirectory.setAiChoice(accountId(overlapUser), AiChoice.CLOUD, "2026-12-23");
     }
 
     /** One of Hephaestus's answers in the shared developer's main conversation of {@code ws}. */

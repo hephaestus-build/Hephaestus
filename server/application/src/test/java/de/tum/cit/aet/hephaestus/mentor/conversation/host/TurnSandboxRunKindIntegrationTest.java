@@ -875,7 +875,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         // Only a developer who signed in can choose: the fixture's account starts unclaimed.
         jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", developerAccountId);
-        beans.getBean(AccountDirectory.class).setAiChoice(developerAccountId, AiChoice.NO_AI);
+        beans.getBean(AccountDirectory.class).setAiChoice(developerAccountId, AiChoice.NO_AI, "2026-12-23");
 
         assertThat(sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()))
                 .isFalse();

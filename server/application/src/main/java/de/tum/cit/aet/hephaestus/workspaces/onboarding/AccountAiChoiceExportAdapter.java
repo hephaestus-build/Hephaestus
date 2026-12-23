@@ -19,7 +19,9 @@ class AccountAiChoiceExportAdapter implements AccountAiChoiceExport {
         return choices.find(accountId)
                 .filter(row -> row.aiChoice() != null)
                 .map(row -> new Choice(
-                        Objects.requireNonNull(row.aiChoice()).name(), Objects.requireNonNull(row.aiChoiceAt())))
+                        Objects.requireNonNull(row.aiChoice()).name(),
+                        Objects.requireNonNull(row.aiChoiceAt()),
+                        choices.aiChoiceWording(accountId).orElse(null)))
                 .orElse(null);
     }
 }

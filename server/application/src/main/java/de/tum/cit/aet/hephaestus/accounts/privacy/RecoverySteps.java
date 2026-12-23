@@ -115,6 +115,7 @@ class RecoverySteps {
             accounts.narrowAiChoiceAgain(
                     RecoveryOrder.id(fact, "accountId"),
                     RecoveryOrder.text(fact, "choice"),
-                    RecoveryOrder.instant(fact, "decidedAt"));
+                    RecoveryOrder.instant(fact, "decidedAt"),
+                    (String) fact.refs().get("wording"));
     }
 }

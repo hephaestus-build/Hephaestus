@@ -109,6 +109,13 @@ public class Account {
     private @Nullable Instant aiChoiceAt;
 
     /**
+     * The version of the wording that the person saw when they made {@link #aiChoice}. {@code null} for a choice from
+     * before Hephaestus recorded it.
+     */
+    @Column(name = "ai_choice_wording", length = 32)
+    private @Nullable String aiChoiceWording;
+
+    /**
      * When the person confirmed that their AI choice also covers personal conversations, which have no workspace.
      * {@code null} until they confirm, and cleared by any later write of the choice without a new confirmation.
      */

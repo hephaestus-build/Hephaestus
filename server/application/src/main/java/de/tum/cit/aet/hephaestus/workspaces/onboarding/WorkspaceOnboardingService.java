@@ -105,9 +105,10 @@ class WorkspaceOnboardingService {
      * accepted.
      */
     @Transactional
-    public WorkspaceOnboardingDTO choose(WorkspaceContext context, long accountId, AiChoice choice) {
+    public WorkspaceOnboardingDTO choose(
+            WorkspaceContext context, long accountId, AiChoice choice, @Nullable String wording) {
         requireMember(context.id(), accountId);
-        writeChoice(accountId, choice);
+        writeChoice(accountId, choice, wording);
         return memberState(context, accountId);
     }
 
@@ -118,8 +119,8 @@ class WorkspaceOnboardingService {
     }
 
     @Transactional
-    public AccountAiChoiceDTO chooseForAccount(long accountId, AiChoice choice) {
-        var row = writeChoice(accountId, choice);
+    public AccountAiChoiceDTO chooseForAccount(long accountId, AiChoice choice, @Nullable String wording) {
+        var row = writeChoice(accountId, choice, wording);
         return new AccountAiChoiceDTO(row.aiChoice(), row.aiChoiceAt());
     }
 
@@ -128,8 +129,8 @@ class WorkspaceOnboardingService {
                 model.name(), model.brand(), model.connectionPlatform(), model.dataHandlingTier());
     }
 
-    private AccountDirectory.AccountView writeChoice(long accountId, AiChoice choice) {
-        choices.setAiChoice(accountId, choice);
+    private AccountDirectory.AccountView writeChoice(long accountId, AiChoice choice, @Nullable String wording) {
+        choices.setAiChoice(accountId, choice, wording);
         return choices.find(accountId).orElseThrow();
     }
 

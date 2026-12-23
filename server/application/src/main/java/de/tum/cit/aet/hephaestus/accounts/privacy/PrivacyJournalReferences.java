@@ -18,6 +18,9 @@ import tools.jackson.databind.ObjectReader;
 final class PrivacyJournalReferences {
 
     private static final Pattern NATIVE_ID = Pattern.compile("[A-Za-z0-9_.:-]{1,255}");
+    /** The form that {@code AiChoice.WORDING_VERSION} admits, so a manifest never names a version that no account can store. */
+    private static final Pattern WORDING_VERSION = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     // The range of a default project end and the longest keep period, as TeamWorkRetentionService and its properties
     // accept them.
@@ -93,6 +96,7 @@ final class PrivacyJournalReferences {
             "closure",
             "change",
             "choice",
+            "wording",
             "endScope",
             "policy",
             "collectionId",
@@ -232,6 +236,8 @@ final class PrivacyJournalReferences {
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
             // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
             case MEMBERSHIP_ENDED -> Set.of("endedBy");
+            // A person who chose before Hephaestus recorded the wording has none.
+            case AI_CHOICE_NARROWED -> Set.of("wording");
             // One decision withdraws the Slack users that it lists. A fact that an earlier release recorded names one.
             case SLACK_PARTICIPANT_WITHDRAWN -> Set.of("slackUserIds", "slackUserId");
             case RESEARCH_DATASET_RELEASED -> Set.of("windowFrom", "windowTo");
@@ -340,6 +346,9 @@ final class PrivacyJournalReferences {
             case "change" -> "EDITED".equals(value) || "DELETED".equals(value);
             // Not CLOUD: it permits the most, so no choice narrows to it.
             case "choice" -> "NO_AI".equals(value) || "IN_HOUSE_ONLY".equals(value);
+            case "wording" ->
+                value instanceof String version
+                        && WORDING_VERSION.matcher(version).matches();
             case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
             // The workspace's end, or one team project's end inside it; validWorkEndChange ties the team to the scope.
             case "endScope" -> "WORKSPACE".equals(value) || "TEAM_PROJECT".equals(value);
