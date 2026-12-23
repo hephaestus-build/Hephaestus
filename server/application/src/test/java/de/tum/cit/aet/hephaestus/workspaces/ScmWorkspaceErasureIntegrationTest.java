@@ -426,12 +426,15 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         Organization organization = persistOrganization(4242L, "acme");
         bindOrganization(tenantA, organization);
         persistTeam(organization, 7101L, "backend");
+        Organization other = persistOrganization(4243L, "other");
+        Team ofTheOther = persistTeam(other, 7102L, "backend");
         organizationMembershipRepository.upsertMembership(
                 organization.getId(), persistUser(8101L, "acme-member").getId(), OrganizationMemberRole.MEMBER);
 
         eraser.eraseWorkspaceScmMirror(tenantA.getId());
 
         assertThat(teamsFor(organization)).isEmpty();
+        assertThat(teamsFor(other)).extracting(Team::getId).containsExactly(ofTheOther.getId());
         assertThat(organizationMembershipRepository.findByOrganizationId(organization.getId()))
                 .isEmpty();
 
@@ -464,10 +467,15 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 .getId();
         Team parent = persistTeam(organization, 7201L, "parent");
         Team permitted = persistTeam(null, 7202L, "permitted");
-        jdbcTemplate.update(
-                "INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES (?, ?, 'READ')",
-                permitted.getId(),
-                exclusive);
+        Team awaited = persistTeam(null, 7207L, "awaited");
+        for (Team team : List.of(permitted, awaited)) {
+            jdbcTemplate.update(
+                    "INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES (?, ?, 'READ')",
+                    team.getId(),
+                    exclusive);
+            hideTeam(tenantA, team);
+        }
+        hideTeam(tenantB, awaited);
         Team requested = persistTeam(null, 7203L, "requested");
         requestReview(requested);
         Team child = persistTeam(null, 7204L, "child");
@@ -477,10 +485,27 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         grandchild.setParentId(child.getId());
         teamRepository.save(grandchild);
         Team unrelated = persistTeam(null, 7206L, "unrelated");
+        hideTeam(tenantA, unrelated);
+        hideTeam(tenantB, unrelated);
 
         eraser.eraseWorkspaceScmMirror(tenantA.getId());
 
-        assertThat(teamRepository.findAll()).extracting(Team::getId).containsExactly(unrelated.getId());
+        // The team sync of the other workspace can still claim the team for which it has settings.
+        assertThat(teamRepository.findAll())
+                .extracting(Team::getId)
+                .containsExactlyInAnyOrder(unrelated.getId(), awaited.getId());
+        // A setting of a workspace that never syncs again would keep the team and its members for good.
+        for (Team kept : List.of(unrelated, awaited)) {
+            assertThat(teamRepository.findWorkspaceIdsWithSettings(kept.getId()))
+                    .containsExactly(tenantB.getId());
+        }
+    }
+
+    private void hideTeam(Workspace tenant, Team team) {
+        jdbcTemplate.update(
+                "INSERT INTO workspace_team_settings (workspace_id, team_id, hidden) VALUES (?, ?, true)",
+                tenant.getId(),
+                team.getId());
     }
 
     private void requestReview(Team team) {

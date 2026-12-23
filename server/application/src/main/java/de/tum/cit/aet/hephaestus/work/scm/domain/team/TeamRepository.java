@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.team;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -116,7 +117,38 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     List<Long> findIdsWithoutOrganizationLinkedTo(
             @Param("organizationId") long organizationId, @Param("repositoryIds") Long[] repositoryIds);
 
+    /** The lock makes a sync that claims one of these teams either finish first, and then the team is not listed, or wait. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Team> findAllByIdInAndOrganizationIsNull(Collection<Long> ids);
+
     long countByOrganizationIsNull();
+
+    /** Locks the teams, as {@link #findAllByIdInAndOrganizationIsNull} does. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Team> findAllByOrganizationMissingSinceBefore(Instant before);
+
+    /** The workspaces in which a person set something for the team. */
+    @Query(value = """
+        SELECT workspace_id FROM workspace_team_settings WHERE team_id = :teamId
+        UNION SELECT workspace_id FROM workspace_team_label_filter WHERE team_id = :teamId
+        UNION SELECT workspace_id FROM workspace_team_repository_settings WHERE team_id = :teamId
+        """, nativeQuery = true)
+    List<Long> findWorkspaceIdsWithSettings(@Param("teamId") long teamId);
+
+    /** Deletes what the workspace set for teams that have no organization. */
+    @Modifying
+    @Query(value = """
+        WITH unclaimed AS (SELECT id FROM team WHERE organization_id IS NULL), labels AS (
+            DELETE FROM workspace_team_label_filter
+            WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
+        ), repositories AS (
+            DELETE FROM workspace_team_repository_settings
+            WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
+        )
+        DELETE FROM workspace_team_settings
+        WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
+        """, nativeQuery = true)
+    void deleteSettingsOfTeamsWithoutOrganization(@Param("workspaceId") long workspaceId);
 
     /**
      * Teams with their repository permissions. A team's memberships load in a second query

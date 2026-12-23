@@ -61,11 +61,17 @@ import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubR
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -811,6 +817,112 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         teams().syncTeamsForOrganization(workspaceId, own.getLogin());
 
         assertTeamIsWhole(team, own, slug, member);
+    }
+
+    /** The upgrade starts the 30 days. The last sync before it, however old, must not cost a team its settings. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDeleteATeamWithoutAnOrganizationOnlyWhenNoSyncClaimsItForThirtyDays(boolean listedOnDayFive) {
+        Organization own = organization();
+        String slug = "unclaimed-" + repositoryId;
+        String member = "unclaimed-member-" + repositoryId;
+        long team = teamThatTheUpgradeLeftWithoutAnOrganization(own, slug, member);
+        storeSettings(team);
+
+        deleteUnclaimedTeamsOnDay(1);
+        assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
+
+        if (listedOnDayFive) assertThat(syncedTeam(own, slug, member)).isEqualTo(team);
+        finishTeamSyncOnDay(5);
+        deleteUnclaimedTeamsOnDay(31);
+
+        if (listedOnDayFive) {
+            assertTeamIsWhole(team, own, slug, member);
+        } else {
+            assertThat(teamExists(team)).isFalse();
+            assertThat(settingsOf(team)).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldDeleteATeamWithoutSettingsAfterThirtyDaysWithoutASync() {
+        String unique = "unclaimed-" + repositoryId;
+        long team = teamThatTheUpgradeLeftWithoutAnOrganization(organization(), unique, unique + "-member");
+
+        deleteUnclaimedTeamsOnDay(29);
+        assertThat(teamExists(team)).isTrue();
+        deleteUnclaimedTeamsOnDay(31);
+
+        assertThat(teamExists(team)).isFalse();
+    }
+
+    @Test
+    void shouldKeepTheSettingsOfAWorkspaceThatIsSuspendedForLongerThanTheRetention() {
+        Organization own = organization();
+        String slug = "unclaimed-" + repositoryId;
+        String member = "unclaimed-member-" + repositoryId;
+        long team = teamThatTheUpgradeLeftWithoutAnOrganization(own, slug, member);
+        storeSettings(team);
+        finishTeamSyncOnDay(-60);
+        var lifecycle = context.getBean(WorkspaceLifecycleService.class);
+        lifecycle.suspendWorkspace(workspaceSlug());
+
+        deleteUnclaimedTeamsOnDay(40);
+        assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
+
+        lifecycle.resumeWorkspace(workspaceSlug());
+        assertThat(syncedTeam(own, slug, member)).isEqualTo(team);
+        finishTeamSyncOnDay(41);
+        deleteUnclaimedTeamsOnDay(42);
+
+        assertTeamIsWhole(team, own, slug, member);
+    }
+
+    @Test
+    void shouldDeleteATeamWithTheNextRunWhenItsSuspendedWorkspaceIsPurged() {
+        String unique = "unclaimed-" + repositoryId;
+        long team = teamThatTheUpgradeLeftWithoutAnOrganization(organization(), unique, unique + "-member");
+        storeSettings(team);
+        var lifecycle = context.getBean(WorkspaceLifecycleService.class);
+        lifecycle.suspendWorkspace(workspaceSlug());
+        deleteUnclaimedTeamsOnDay(40);
+        assertThat(teamExists(team)).isTrue();
+
+        lifecycle.purgeWorkspace(workspaceSlug());
+        deleteUnclaimedTeamsOnDay(41);
+
+        assertThat(teamExists(team)).isFalse();
+    }
+
+    private long teamThatTheUpgradeLeftWithoutAnOrganization(Organization organization, String slug, String member) {
+        long team = syncedTeam(organization, slug, member);
+        jdbc.update("""
+                UPDATE team SET organization_id = NULL, organization_missing_since = now(),
+                    last_sync_at = now() - interval '60 days' WHERE id = ?
+                """, team);
+        return team;
+    }
+
+    private void finishTeamSyncOnDay(int day) {
+        context.getBean(SyncTargetProvider.class)
+                .updateTeamsSyncTimestamp(workspaceId, Instant.now().plus(Duration.ofDays(day)));
+    }
+
+    private void deleteUnclaimedTeamsOnDay(int day) {
+        var job = new UnclaimedTeamRetentionJob(
+                context.getBean(TeamRepository.class),
+                context.getBean(WorkspaceProviderAccounts.class),
+                Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());
+    }
+
+    private boolean teamExists(long team) {
+        return context.getBean(TeamRepository.class).existsById(team);
+    }
+
+    private String workspaceSlug() {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT slug FROM workspace WHERE id = ?", String.class, workspaceId));
     }
 
     /** A team that the sync stored, with one member and one repository. */
