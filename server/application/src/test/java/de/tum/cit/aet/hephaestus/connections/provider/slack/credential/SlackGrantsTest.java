@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
@@ -44,15 +45,17 @@ class SlackGrantsTest extends BaseUnitTest {
             new StoredConnectionQuery(connections, mock(ConnectionWebhooks.class)), credentials, workspaces);
 
     private void connection(@Nullable String botUserId, boolean active) {
+        var stored = new StoredConnection(
+                17L,
+                new ConnectionFencingToken(42L, IntegrationKind.SLACK, 1, 1),
+                active,
+                new SlackConfig("T1", botUserId, null, "Acme", null),
+                true,
+                null);
         lenient()
-                .when(connections.findStored(17L, IntegrationKind.SLACK))
-                .thenReturn(List.of(new StoredConnection(
-                        17L,
-                        new ConnectionFencingToken(42L, IntegrationKind.SLACK, 1, 1),
-                        active,
-                        new SlackConfig("T1", botUserId, null, "Acme", null),
-                        true,
-                        null)));
+                .when(connections.findStored(17L, IntegrationKind.SLACK, ConnectionState.ACTIVE))
+                .thenReturn(active ? List.of(stored) : List.of());
+        lenient().when(connections.findStored(17L, IntegrationKind.SLACK, 42L)).thenReturn(Optional.of(stored));
     }
 
     @Test

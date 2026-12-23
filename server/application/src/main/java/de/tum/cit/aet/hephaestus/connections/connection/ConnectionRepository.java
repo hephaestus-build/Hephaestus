@@ -327,6 +327,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query(SELECT_STORED + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind ORDER BY c.createdAt DESC, c.id DESC")
     List<StoredConnection> findStored(long workspaceId, IntegrationKind kind);
 
+    /** Reads no other row, so an ended connection with settings that nobody can read does not stop the active one. */
+    @Query(SELECT_STORED + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.state = :state"
+            + " ORDER BY c.createdAt DESC, c.id DESC")
+    List<StoredConnection> findStored(long workspaceId, IntegrationKind kind, ConnectionState state);
+
+    @Query(SELECT_STORED + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.id = :connectionId")
+    Optional<StoredConnection> findStored(long workspaceId, IntegrationKind kind, long connectionId);
+
     @Query(SELECT_STORED + "WHERE c.kind = :kind AND c.origin IN :origins ORDER BY c.id")
     List<StoredConnection> findStoredAt(IntegrationKind kind, Collection<String> origins);
 
@@ -500,10 +508,13 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("state") ConnectionState state,
             Limit limit);
 
-    /** The workspace with an active connection to this account, else the one that was made last. */
+    /**
+     * The workspace whose active connection has this App installation, else the latest that had it. Only one kind has a
+     * value in the column ({@code ck_connection_provider_ids}), so the query names none.
+     */
     @Query("""
             SELECT c.workspaceId FROM Connection c
-            WHERE c.kind = :kind AND c.providerAccountId = :providerAccountId
+            WHERE c.config.installationId = :installationId
             ORDER BY CASE
                        WHEN c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE THEN 0
                        ELSE 1
@@ -511,7 +522,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                      c.id DESC
             LIMIT 1
             """)
-    Optional<Long> findLatestWorkspaceId(IntegrationKind kind, String providerAccountId);
+    Optional<Long> findInstallationWorkspaceId(long installationId);
 
     interface ActiveGrantRow {
         long getId();

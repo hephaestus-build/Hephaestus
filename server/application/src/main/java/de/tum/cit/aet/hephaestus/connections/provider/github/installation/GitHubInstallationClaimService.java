@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubUserAuthorizationException;
@@ -108,7 +107,7 @@ public class GitHubInstallationClaimService {
         return Objects.requireNonNull(transactions.execute(status -> {
             gate.hold(installationId, live.accountId(), live.kind());
             Optional<WorkspaceSummaryQuery.WorkspaceState> workspace = connections
-                    .findLatestWorkspaceId(IntegrationKind.GITHUB, Long.toString(installationId))
+                    .findInstallationWorkspaceId(installationId)
                     .flatMap(workspaces::findState)
                     .filter(w -> !Workspace.WorkspaceStatus.PURGED.name().equals(w.status()));
             if (workspace.isPresent()) {

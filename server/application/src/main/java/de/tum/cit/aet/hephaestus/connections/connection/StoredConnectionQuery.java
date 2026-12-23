@@ -34,17 +34,15 @@ public class StoredConnectionQuery {
 
     /** The connection that is active now. */
     public Optional<StoredConnection> findActive(long workspaceId, IntegrationKind kind) {
-        return findAll(workspaceId, kind).stream()
-                .filter(StoredConnection::active)
+        return connections.findStored(workspaceId, kind, ConnectionState.ACTIVE).stream()
                 .findFirst();
     }
 
     /** The connection that the reference names, if it is active. */
     public Optional<StoredConnection> findActive(WorkspaceConnectionRef ref) {
-        return findAll(ref.workspaceId(), ref.kind()).stream()
-                .filter(StoredConnection::active)
-                .filter(connection -> connection.id() == ref.connectionId())
-                .findFirst();
+        return connections
+                .findStored(ref.workspaceId(), ref.kind(), ref.connectionId())
+                .filter(StoredConnection::active);
     }
 
     /**
@@ -75,9 +73,7 @@ public class StoredConnectionQuery {
         return findActive(workspaceId, kind)
                 .or(() -> connections.findViewsAwaitingErasure(workspaceId, kind).stream()
                         .findFirst()
-                        .flatMap(removed -> findAll(workspaceId, kind).stream()
-                                .filter(connection -> connection.id() == removed.id())
-                                .findFirst()));
+                        .flatMap(removed -> connections.findStored(workspaceId, kind, removed.id())));
     }
 
     /** The connections of every workspace to these servers, in any state, for the export and the erasure of a person. */
@@ -92,11 +88,11 @@ public class StoredConnectionQuery {
     }
 
     /**
-     * The workspace whose active connection uses this account, else the latest that used it. A removed connection stays
-     * as history, so a late report of the provider still finds its workspace.
+     * The workspace whose active connection uses this App installation, else the latest that used it. A removed
+     * connection stays as history, so a late report of the provider still finds its workspace.
      */
-    public Optional<Long> findLatestWorkspaceId(IntegrationKind kind, String providerAccountId) {
-        return connections.findLatestWorkspaceId(kind, providerAccountId);
+    public Optional<Long> findInstallationWorkspaceId(long installationId) {
+        return connections.findInstallationWorkspaceId(installationId);
     }
 
     /** The only workspace that still stores the data of a removed connection to this account. */

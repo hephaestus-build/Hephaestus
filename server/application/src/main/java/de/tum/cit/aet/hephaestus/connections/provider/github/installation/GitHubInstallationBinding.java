@@ -228,7 +228,7 @@ public class GitHubInstallationBinding {
     }
 
     private Optional<Long> findWorkspaceId(long installationId) {
-        return connections.findLatestWorkspaceId(IntegrationKind.GITHUB, Long.toString(installationId));
+        return connections.findInstallationWorkspaceId(installationId);
     }
 
     /** Whether an installation without a workspace gets one now. One that waits is recorded. */

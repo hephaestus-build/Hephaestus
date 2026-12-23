@@ -154,7 +154,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         var order = inOrder(copies, gitHubInstallations, connections, work, connector);
         order.verify(copies).holdForCapture();
         order.verify(gitHubInstallations).hold(INSTALLATION, ACCOUNT, accountType);
-        order.verify(connections).findLatestWorkspaceId(IntegrationKind.GITHUB, Long.toString(INSTALLATION));
+        order.verify(connections).findInstallationWorkspaceId(INSTALLATION);
         if (accountType == AccountType.ORGANIZATION) order.verify(work).lockForOrganization(ACCOUNT);
         order.verify(work).provision(installation, RepositorySelection.SELECTED, null, null);
         order.verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
@@ -378,8 +378,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     /** The installation has the workspace already. */
     private void known(String status) {
-        when(connections.findLatestWorkspaceId(IntegrationKind.GITHUB, Long.toString(INSTALLATION)))
-                .thenReturn(Optional.of(WORKSPACE));
+        when(connections.findInstallationWorkspaceId(INSTALLATION)).thenReturn(Optional.of(WORKSPACE));
         when(workspaces.findStateForUpdate(WORKSPACE)).thenReturn(Optional.of(stateOf(status)));
     }
 

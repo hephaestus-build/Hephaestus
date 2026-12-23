@@ -25,19 +25,6 @@ interface InstallationConnectionRepository extends Repository<Connection, Long> 
     Optional<Connection> findActiveInstallationForUpdateAndIncrementVersion(
             @Param("workspaceId") Long workspaceId, @Param("installationId") long installationId);
 
-    /** At most one connection holds an installation ({@code uq_connection_one_github_installation}). It comes first. */
-    @Query("""
-        SELECT c.workspaceId FROM Connection c
-        WHERE c.config.installationId=:installationId
-        ORDER BY CASE
-                   WHEN c.state=de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED THEN 1
-                   ELSE 0
-                 END,
-                 c.id DESC
-        LIMIT 1
-        """)
-    Optional<Long> findWorkspaceId(@Param("installationId") long installationId);
-
     /** The query repeats the state of the partial index on the installation. No credentials are read. */
     @WorkspaceAgnostic(
             "Installation reconciliation captures its current workspace and revalidates that exact connection before writes")

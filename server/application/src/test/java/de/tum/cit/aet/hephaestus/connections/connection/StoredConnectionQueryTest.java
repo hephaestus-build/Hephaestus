@@ -56,7 +56,7 @@ class StoredConnectionQueryTest extends BaseUnitTest {
 
         assertThat(find(ROUTE)).map(StoredConnection::id).contains(CONNECTION);
         verify(webhooks, never()).find(eq(43L), anyLong());
-        verify(connections, never()).findStored(43L, IntegrationKind.OUTLINE);
+        verify(connections, never()).findStored(43L, IntegrationKind.OUTLINE, 72L);
     }
 
     @Test
@@ -91,7 +91,6 @@ class StoredConnectionQueryTest extends BaseUnitTest {
     @Test
     void shouldFindNothingWhenTheWorkspaceNowUsesAnotherConnection() {
         registered(holder(72L, WORKSPACE, ROUTE));
-        stored(true);
 
         assertThat(find(ROUTE)).isEmpty();
     }
@@ -138,8 +137,8 @@ class StoredConnectionQueryTest extends BaseUnitTest {
     }
 
     private void stored(boolean active) {
-        when(connections.findStored(WORKSPACE, IntegrationKind.OUTLINE))
-                .thenReturn(List.of(new StoredConnection(
+        when(connections.findStored(WORKSPACE, IntegrationKind.OUTLINE, CONNECTION))
+                .thenReturn(Optional.of(new StoredConnection(
                         WORKSPACE,
                         new ConnectionFencingToken(CONNECTION, IntegrationKind.OUTLINE, 2L, 4L),
                         active,

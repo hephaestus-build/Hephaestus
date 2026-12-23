@@ -194,9 +194,7 @@ public class GitHubInstallations {
         if (!requiresApproval() || !admitAccount(accountId, kind)) return;
         // A person can be connecting the installation: look for its workspace after they finished.
         requests.lock(installationId);
-        if (connections
-                .findLatestWorkspaceId(IntegrationKind.GITHUB, Long.toString(installationId))
-                .isEmpty()) {
+        if (connections.findInstallationWorkspaceId(installationId).isEmpty()) {
             requests.recordPending(installationId, accountId, accountLogin, kind.name());
         }
     }
