@@ -129,15 +129,16 @@ class ReviewReferences {
 
     private static ItemEventDTO eventOf(ItemTraceRepository.EventRow row) {
         return new ItemEventDTO(
-                row.getId(),
-                Long.toString(row.getItemId()),
-                row.getName(),
-                row.getItemVersion(),
-                row.getOccurredAt(),
-                row.getFoundBy(),
-                row.getState(),
-                ItemEventDTO.shownToStaff(row.getReason()),
-                row.getDecidedAt(),
-                row.getReviewId());
+                        row.getId(),
+                        Long.toString(row.getItemId()),
+                        row.getName(),
+                        row.getItemVersion(),
+                        row.getOccurredAt(),
+                        row.getFoundBy(),
+                        row.getState(),
+                        row.getReason(),
+                        row.getDecidedAt(),
+                        row.getReviewId())
+                .shownToStaff();
     }
 }

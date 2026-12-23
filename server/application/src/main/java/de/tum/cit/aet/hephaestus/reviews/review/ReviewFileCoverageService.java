@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
@@ -172,7 +173,10 @@ public class ReviewFileCoverageService {
         var status = ReviewPairStatus.of(
                 ReviewItemState.valueOf(row.getState()), review.getStatus().isTerminal());
         var stop = review.getStopReason();
-        var stopReason = ReviewWithholdings.shownToStaff(review.getAudience(), stop == null ? null : stop.name());
+        var shownStop = ReviewWithholdings.stopShownToStaff(review.getAudience(), stop);
+        // A pair with no reason of its own takes the review's, and says that it is withheld when staff do not read it.
+        var stopReason =
+                shownStop != null ? shownStop.name() : stop == null ? null : ReviewStopReason.RESULT_WITHHELD.name();
         var stored = ReviewWithholdings.shownToStaff(review.getAudience(), row.getReason());
         var reason = switch (status) {
             case JUDGED, REUSED -> null;

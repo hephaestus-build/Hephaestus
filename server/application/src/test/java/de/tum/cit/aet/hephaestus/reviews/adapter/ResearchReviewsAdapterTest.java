@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdingsTest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -58,11 +57,11 @@ class ResearchReviewsAdapterTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdingsTest#everyReason")
     void shouldLeaveOutOfTheFileEachReasonThatStaffDoNotRead(String reason) {
-        var withheld = ReviewStopReason.RESULT_WITHHELD.name();
         var staffRead = ReviewWithholdings.shownToStaff(ReviewAudience.PERSONAL, reason);
+        // A consent that is not in place reads as an unavailable role in every place.
+        boolean listed = reason.equals(staffRead) || reason.equals(ReviewWithholdings.CONSENT_WITHHELD);
 
-        assertThat(exported(reason))
-                .containsExactly(withheld.equals(staffRead) && !withheld.equals(reason) ? "UNLISTED_CODE" : staffRead);
+        assertThat(exported(reason)).containsExactly(listed ? staffRead : "UNLISTED_CODE");
     }
 
     private List<@Nullable String> exported(@Nullable String... stored) {

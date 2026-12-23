@@ -87,8 +87,24 @@ public class ReviewWithholdingsTest {
                     .isEqualTo(refusal.wireValue());
     }
 
+    /** It then reads as the runner's other stops about a candidate, which are stored with these two reasons. */
+    @Test
+    void shouldReadEvidenceThatWasTooLargeAsAnyOtherFailedRunOnAPersonalReview() {
+        var tooLarge = ReviewStopReason.EVIDENCE_TOO_LARGE;
+
+        assertThat(ReviewWithholdings.shownToStaff(ReviewAudience.PERSONAL, tooLarge.name()))
+                .isEqualTo(ReviewStopReason.EXECUTION_FAILED.name());
+        assertThat(ReviewWithholdings.stopShownToStaff(ReviewAudience.PERSONAL, tooLarge))
+                .isEqualTo(ReviewStopReason.EXECUTION_INCOMPLETE);
+        for (var audience : OTHER_AUDIENCES) {
+            assertThat(ReviewWithholdings.shownToStaff(audience, tooLarge.name()))
+                    .isEqualTo(tooLarge.name());
+            assertThat(ReviewWithholdings.stopShownToStaff(audience, tooLarge)).isEqualTo(tooLarge);
+        }
+    }
+
     @ParameterizedTest
-    @EnumSource(ReviewStopReason.class)
+    @EnumSource(value = ReviewStopReason.class, names = "EVIDENCE_TOO_LARGE", mode = EnumSource.Mode.EXCLUDE)
     void shouldLeaveOutWhyAPersonalReviewStoppedWhenItsPracticesDoNotShowThatReason(ReviewStopReason stop) {
         assertThat(ReviewWithholdings.stopShownToStaff(ReviewAudience.PERSONAL, stop))
                 .isEqualTo(NOT_SHOWN.contains(stop.name()) ? null : stop);

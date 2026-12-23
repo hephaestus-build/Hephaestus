@@ -144,15 +144,16 @@ public class ItemTraceQueryService {
         requireItem(workspaceId, itemId);
         return ledger.events(workspaceId, itemId, page)
                 .map(row -> new ItemEventDTO(
-                        row.getId(),
-                        Long.toString(itemId),
-                        row.getName(),
-                        row.getItemVersion(),
-                        row.getOccurredAt(),
-                        row.getFoundBy(),
-                        row.getState(),
-                        ItemEventDTO.shownToStaff(row.getReason()),
-                        row.getDecidedAt(),
-                        row.getReviewId()));
+                                row.getId(),
+                                Long.toString(itemId),
+                                row.getName(),
+                                row.getItemVersion(),
+                                row.getOccurredAt(),
+                                row.getFoundBy(),
+                                row.getState(),
+                                row.getReason(),
+                                row.getDecidedAt(),
+                                row.getReviewId())
+                        .shownToStaff());
     }
 }

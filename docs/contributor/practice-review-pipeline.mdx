@@ -489,13 +489,16 @@ A staff read replaces it with a reason that also has other causes:
 | --- | --- | --- |
 | The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
+| `EVIDENCE_TOO_LARGE` of a practice in a personal review | `EXECUTION_FAILED` | Reviews, coverage and item traces |
 | Every other reason of a practice in a personal review that `ReviewWithholdings` does not list as shown, such as every candidate refusal | `RESULT_WITHHELD` | Reviews, coverage and item traces |
-| The same reason as the stop reason of a personal review | No stop reason | Reviews and review detail |
+| `EVIDENCE_TOO_LARGE` as the stop reason of a personal review | `EXECUTION_INCOMPLETE` | Reviews, review detail and coverage |
+| Every other stop reason of a personal review that `ReviewWithholdings` does not list as shown | No stop reason, and `RESULT_WITHHELD` in coverage | Reviews, review detail and coverage |
 | A script stop in a personal review that `ReviewWithholdings` does not list as shown, each script error and `noResultCause` | No reason, error or cause | Reviews and review detail |
 | The script error of a trial that did not read only the requester's own work, except a trial of a team's work | No error, and `errorWithheld` is true | Reviews and review detail |
-| `MEMBER_AI_DECLINED` of an event or a batch skip | `NO_ACTIVE_PRACTICE` | Item traces, review events and review batch skip counts |
+| `MEMBER_AI_DECLINED` of a batch skip | `NO_ACTIVE_PRACTICE` | Review batch skip counts |
+| `MEMBER_AI_DECLINED` or `CONSENT_WITHHELD` of an event | `NO_ACTIVE_PRACTICE`, the state `WITHHELD` and no decision time | Item traces and review events |
 | `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
-| `PERSON_DATA_ERASED` of a job | The message of a review that ended | Review detail |
+| `PERSON_DATA_ERASED` of a job | No message, as for a job that was cancelled with its review | Review detail |
 
 A research dataset uses the first two rows too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 It also leaves out each practice reason that staff do not read on a personal review: the value is `UNLISTED_CODE`, for every review.

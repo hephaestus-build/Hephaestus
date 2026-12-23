@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
     // Runtime reads must not hydrate the capture, input, config snapshot, or output JSON. Staff read these rows, and a
     // person's AI choice is private (ADR 0125 decision 1), so a job that it stopped reads as one without a model. A
-    // job that an erasure stopped reads as one whose review ended.
+    // job that an erasure stopped has no message, as a job has that was cancelled with its review.
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot(
           j.id,j.status,j.attempt,j.processingStatus,j.availableAt,j.startedAt,j.completedAt,
@@ -29,7 +29,7 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
               de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason.MODEL_UNAVAILABLE)
             THEN 'No review model was available for this work.'
             WHEN j.cancellationReason = de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason.PERSON_DATA_ERASED
-            THEN 'Its review was cancelled or has ended.' ELSE j.errorMessage END,
+            THEN NULL ELSE j.errorMessage END,
           j.traceId)
         FROM ReviewJob j WHERE j.workspaceId=:workspaceId AND j.reviewId=:reviewId
         ORDER BY j.availableAt,j.id

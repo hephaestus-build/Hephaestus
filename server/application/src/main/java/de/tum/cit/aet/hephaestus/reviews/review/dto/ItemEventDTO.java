@@ -28,17 +28,34 @@ public record ItemEventDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewRequestReason reason,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "When Hephaestus last decided the event. Null when the reason is NO_ACTIVE_PRACTICE.")
+        @Nullable
         Instant decidedAt,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         UUID reviewId) {
 
     /**
-     * The reason as staff read it. A member's AI choice is private (ADR 0125 decision 1), so it reads as an event that
-     * no practice could review.
+     * The event as staff read it. What a person set for themselves is private (ADR 0125 decision 1), so an AI choice and
+     * a consent that is not in place read as an event that no practice could review. Such an event is withheld at once,
+     * and one without consent waits, tries again and expires. So all three show one state and no time of the decision.
      */
-    public static @Nullable ReviewRequestReason shownToStaff(@Nullable ReviewRequestReason stored) {
-        return stored == ReviewRequestReason.MEMBER_AI_DECLINED ? ReviewRequestReason.NO_ACTIVE_PRACTICE : stored;
+    public ItemEventDTO shownToStaff() {
+        if (reason != ReviewRequestReason.MEMBER_AI_DECLINED
+                && reason != ReviewRequestReason.CONSENT_WITHHELD
+                && reason != ReviewRequestReason.NO_ACTIVE_PRACTICE) return this;
+        return new ItemEventDTO(
+                id,
+                itemId,
+                name,
+                itemVersion,
+                occurredAt,
+                foundBy,
+                ItemEventState.WITHHELD,
+                ReviewRequestReason.NO_ACTIVE_PRACTICE,
+                null,
+                reviewId);
     }
 }

@@ -323,6 +323,35 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain("EVIDENCE_TOO_LARGE", "INVALID_CANDIDATE", "met_coverage_incomplete");
     }
 
+    /**
+     * The runner also stops an attempt to record Met as too large. The same review must read alike, byte for byte, when
+     * the runner stopped it for another reason about its candidate.
+     */
+    @Test
+    void shouldReadAPersonalReviewThatWasTooLargeAsOneWhoseCandidateWasRefused() {
+        var other = data.onOtherWork(scm);
+        var personal = data.result(
+                other, ResultOutcome.NOT_MET, Instant.now(), ReviewStatus.PARTIAL, ReviewStopReason.EVIDENCE_TOO_LARGE);
+        data.withheldAtCreation(other, personal);
+        scriptFailed(personal, "TOO_LARGE", "met_coverage_incomplete");
+        var review = "/practices/reviews/" + personal.getReviewId();
+        var routes = List.of(
+                review,
+                "/practices/reviews?reviewId=" + personal.getReviewId(),
+                review + "/coverage",
+                "/practices/items/" + personal.getItemId() + "/trace");
+
+        ended(personal, ReviewStopReason.EVIDENCE_TOO_LARGE, ReviewStopReason.EVIDENCE_TOO_LARGE, "TOO_LARGE");
+        var tooLarge = routes.stream().map(this::body).toList();
+        ended(personal, ReviewStopReason.EXECUTION_INCOMPLETE, ReviewStopReason.EXECUTION_FAILED, "OFF_FORMAT");
+        var refused = routes.stream().map(this::body).toList();
+
+        assertThat(tooLarge).isEqualTo(refused);
+        assertThat(tooLarge.getFirst()).contains("EXECUTION_INCOMPLETE", "EXECUTION_FAILED");
+        assertThat(tooLarge.get(2)).contains("EXECUTION_FAILED");
+        assertThat(tooLarge.get(3)).contains("EXECUTION_FAILED");
+    }
+
     @Test
     void shouldShowTheScriptErrorOfATrialOnlyWhenItReadTheRequestersOwnWork() {
         String error = "Error: the work says so";
@@ -694,6 +723,32 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                         .returnResult()
                         .getResponseBody())
                 .replaceAll("\"requestId\":\"[^\"]*\"", "");
+    }
+
+    /** Rewrites how the review, its withheld practice and its script ended. */
+    private void ended(Result result, ReviewStopReason review, ReviewStopReason practice, String script) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            // A closed review keeps its stop reason; only this fixture gives one review two ends.
+            jdbc.sql("SET LOCAL session_replication_role = replica").update();
+            for (var update : Map.of(
+                            "UPDATE review SET stop_reason=:reason WHERE id=:review",
+                            review.name(),
+                            "UPDATE review_item SET reason=:reason WHERE review_id=:review AND state='WITHHELD'",
+                            practice.name(),
+                            "UPDATE review_practice SET status='WITHHELD',reason=:reason WHERE review_id=:review"
+                                    + " AND status IN ('QUEUED','WITHHELD')",
+                            practice.name(),
+                            "UPDATE review_job_script_run SET stop_reason=:reason WHERE job_id IN"
+                                    + " (SELECT id FROM review_job WHERE review_id=:review)",
+                            script)
+                    .entrySet())
+                assertThat(jdbc.sql(update.getKey())
+                                .param("reason", update.getValue())
+                                .param("review", result.getReviewId())
+                                .update())
+                        .as(update.getKey())
+                        .isEqualTo(1);
+        });
     }
 
     private void scriptFailed(Result result, String stop, String error) {

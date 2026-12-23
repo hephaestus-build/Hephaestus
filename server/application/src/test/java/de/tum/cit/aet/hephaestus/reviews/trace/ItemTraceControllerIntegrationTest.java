@@ -1,10 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +41,15 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .uri(root() + path)
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .exchange();
+    }
+
+    private String body(String path) {
+        return Objects.requireNonNull(get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     @Test
@@ -76,6 +91,44 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.practices[0].feedbackMode")
                 .isEqualTo("OFF");
+    }
+
+    /** The other causes store another state and another time, and an event without consent waits before it expires. */
+    @Test
+    void shouldShowStaffTheSameEventWhetherOrNotAPersonsSettingKeptItFromAReview(@Autowired JdbcTemplate jdbc) {
+        var workspace = scenario.workspace().getId();
+        var item = scenario.item().getId();
+        var event = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,reason,decided_at)"
+                        + " VALUES (?,?,?,'scm.pull_request.updated','trace-v1',now(),'WEBHOOK','WAITING','MODEL_UNAVAILABLE',now())",
+                event,
+                workspace,
+                item);
+        String path = "/practices/items/" + item + "/trace";
+        assertThat(body(path)).contains("\"state\":\"WAITING\"", "MODEL_UNAVAILABLE");
+
+        var shown = new ArrayList<String>();
+        for (var stored : List.of(
+                List.of("WAITING", "CONSENT_WITHHELD", "1"),
+                List.of("WAITING", "CONSENT_WITHHELD", "2"),
+                List.of("EXPIRED", "CONSENT_WITHHELD", "3"),
+                List.of("WITHHELD", "MEMBER_AI_DECLINED", "4"),
+                List.of("WITHHELD", "NO_ACTIVE_PRACTICE", "5"))) {
+            assertThat(jdbc.update(
+                            "UPDATE item_event SET state=?,reason=?,decided_at=now()+make_interval(mins => ?)"
+                                    + " WHERE workspace_id=? AND id=?",
+                            stored.get(0),
+                            stored.get(1),
+                            Integer.parseInt(stored.get(2)),
+                            workspace,
+                            event))
+                    .isEqualTo(1);
+            shown.add(body(path));
+        }
+
+        assertThat(shown).containsOnly(shown.getLast());
+        assertThat(shown.getLast()).contains(event.toString(), "\"state\":\"WITHHELD\"", "NO_ACTIVE_PRACTICE");
     }
 
     @Test

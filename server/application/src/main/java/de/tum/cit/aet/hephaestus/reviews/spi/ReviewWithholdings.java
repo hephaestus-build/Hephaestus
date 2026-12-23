@@ -128,8 +128,8 @@ public final class ReviewWithholdings {
      * The reasons that staff read on a personal review as they are stored. Each says nothing about a person's own data
      * or choice, nor about what the review tried to record. A reason that is not here reads as
      * {@link ReviewStopReason#RESULT_WITHHELD}, so a new reason stays private until somebody adds it. Two reasons that
-     * describe the run are not here: the runner also stops an attempt to record Met as {@code EVIDENCE_TOO_LARGE}, and
-     * {@code COPY_AUTHORITY_UNAVAILABLE} can follow the erasure of a person.
+     * describe the run are not here: the runner also stops an attempt to record Met as {@code EVIDENCE_TOO_LARGE}, so
+     * that one reads as a run that failed, and {@code COPY_AUTHORITY_UNAVAILABLE} can follow the erasure of a person.
      */
     private static final Set<String> SHOWN_ON_A_PERSONAL_REVIEW = Set.copyOf(Stream.concat(
                     Stream.of(
@@ -190,12 +190,14 @@ public final class ReviewWithholdings {
     /**
      * The reason as staff read it on a review with this audience. Staff do not read the observations of a personal
      * review (ADR 0125), so they do not read there why one was withheld either: a refusal can say which outcome the
-     * review tried to record.
+     * review tried to record. {@code EVIDENCE_TOO_LARGE} reads as {@code EXECUTION_FAILED}, which the runner's other
+     * stops about a candidate are stored as. {@code RESULT_WITHHELD} beside a failed script would still tell it apart.
      */
     public static @Nullable String shownToStaff(ReviewAudience audience, @Nullable String stored) {
-        return audience == ReviewAudience.PERSONAL
-                ? shownOnAPersonalReview(stored, ReviewStopReason.RESULT_WITHHELD.name())
-                : shownToStaff(stored);
+        if (audience != ReviewAudience.PERSONAL) return shownToStaff(stored);
+        return ReviewStopReason.EVIDENCE_TOO_LARGE.name().equals(stored)
+                ? ReviewStopReason.EXECUTION_FAILED.name()
+                : shownOnAPersonalReview(stored, ReviewStopReason.RESULT_WITHHELD.name());
     }
 
     /** The reason as staff read it on a personal review, with {@code hidden} for one that they do not read there. */
@@ -204,14 +206,16 @@ public final class ReviewWithholdings {
         return shown == null || SHOWN_ON_A_PERSONAL_REVIEW.contains(shown) ? shown : hidden;
     }
 
-    /** Why a review stopped, as staff read it: a personal review keeps only the reasons that staff read there. */
+    /**
+     * Why a review stopped, as staff read it: a personal review keeps only the reasons that staff read there. One that
+     * stopped as {@code EVIDENCE_TOO_LARGE} reads as {@code EXECUTION_INCOMPLETE}, as a review does whose practices the
+     * runner stopped for another reason about a candidate.
+     */
     public static @Nullable ReviewStopReason stopShownToStaff(
             ReviewAudience audience, @Nullable ReviewStopReason stored) {
-        return stored == null
-                        || audience != ReviewAudience.PERSONAL
-                        || SHOWN_ON_A_PERSONAL_REVIEW.contains(stored.name())
-                ? stored
-                : null;
+        if (stored == null || audience != ReviewAudience.PERSONAL) return stored;
+        if (stored == ReviewStopReason.EVIDENCE_TOO_LARGE) return ReviewStopReason.EXECUTION_INCOMPLETE;
+        return SHOWN_ON_A_PERSONAL_REVIEW.contains(stored.name()) ? stored : null;
     }
 
     /**

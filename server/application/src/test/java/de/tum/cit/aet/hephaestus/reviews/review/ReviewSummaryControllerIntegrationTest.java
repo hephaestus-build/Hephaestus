@@ -35,6 +35,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.IntConsumer;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -616,8 +617,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(String.join("\n", byASetting))
                 .contains("ROLE_UNAVAILABLE", "NO_ACTIVE_PRACTICE", "No review model was available for this work.");
 
-        String ended = "Its review was cancelled or has ended.";
-        var byItsEnd = staffAnswers(result, job, event, "RESULT_WITHHELD", "NO_ACTIVE_PRACTICE", "REVIEW_ENDED", ended);
+        // A job that is cancelled with its review stores no message (ReviewJobLifecycleService).
+        var byItsEnd = staffAnswers(result, job, event, "RESULT_WITHHELD", "NO_ACTIVE_PRACTICE", "REVIEW_ENDED", null);
         var byAnErasure = staffAnswers(
                 result,
                 job,
@@ -628,7 +629,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 "A personal-data erasure request blocks this job.");
 
         assertThat(byAnErasure).isEqualTo(byItsEnd);
-        assertThat(String.join("\n", byAnErasure)).contains("RESULT_WITHHELD", ended);
+        assertThat(String.join("\n", byAnErasure)).contains("RESULT_WITHHELD").doesNotContain("erasure");
     }
 
     private List<String> staffAnswers(
@@ -638,7 +639,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
             String practiceReason,
             String eventReason,
             String jobReason,
-            String jobMessage) {
+            @Nullable String jobMessage) {
         jdbc.sql("UPDATE review_practice SET status='WITHHELD', reason=:reason WHERE review_id=:review")
                 .param("reason", practiceReason)
                 .param("review", result.getReviewId())

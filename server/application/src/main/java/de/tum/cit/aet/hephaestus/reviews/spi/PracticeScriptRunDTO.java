@@ -16,8 +16,8 @@ public record PracticeScriptRunDTO(
         ScriptKind scriptKind,
 
         @Schema(
-                description = "Why the run stopped. On a personal review it is absent when the stop is about the"
-                        + " candidate observation.")
+                description = "Why the run stopped. On a personal review it is absent when the stop can be"
+                        + " about the candidate observation or an answer.")
         @Nullable
         ScriptStopReason stopReason,
 
