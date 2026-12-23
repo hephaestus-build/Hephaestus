@@ -498,6 +498,47 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .containsExactly(changed.getId().toString());
     }
 
+    /** An edit changes comments that are on the work, so an unknown result of a write never takes them off the card. */
+    @ParameterizedTest
+    @CsvSource({"POSTED", "WRITE_STARTED"})
+    void shouldLinkAllCommentsAfterTheEditOfALaterReviewEndedUnconfirmed(FeedbackCopyState first) {
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        var note = copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.POSTED);
+        UUID later = review();
+        var page = page(later, FeedbackState.DELIVERED, AT.plus(Duration.ofHours(1)));
+        var edit = laterEdit(later, FeedbackState.UNCONFIRMED, onWork);
+        copy(edit, FeedbackCopyKind.SUMMARY, 0, first);
+        copy(edit, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WRITE_STARTED);
+        sendQueue.queue(edit, FeedbackSendAction.EDIT, FeedbackSendState.DONE);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(card.path("edit").asString()).isEqualTo("PARTIAL");
+        assertThat(card.path("copies"))
+                .hasSize(2)
+                .extracting(ref -> ref.path("id").asString())
+                .contains(note.getId().toString());
+        assertThat(allowed(card)).isEmpty();
+    }
+
+    @Test
+    void shouldSayThatTheEditOfTheOnlyCommentIsUnconfirmed() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        var edit = edit(onWork, FeedbackState.UNCONFIRMED, AT.plus(Duration.ofHours(1)));
+        copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WRITE_STARTED);
+        sendQueue.queue(edit, FeedbackSendAction.EDIT, FeedbackSendState.DONE);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(card.path("edit").asString()).isEqualTo("PARTIAL");
+        assertThat(allowed(card)).containsExactly("WITHDRAW");
+    }
+
     /** The withdrawal stops the edit, so what is still on the work waits only to be taken off. */
     @ParameterizedTest
     @EnumSource(names = {"PENDING", "DONE"})

@@ -4,6 +4,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.dto;
 public enum CopyEditState {
     /** The edit still runs, or waits for the provider. */
     RUNNING,
-    /** The edit ended. Some comments show its words. The others can still show the earlier ones. */
+    /** The edit ended, and Hephaestus did not confirm it on each comment. Some can still show the earlier words. */
     PARTIAL
 }

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -99,6 +100,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private SyncTargetProvider syncTargets;
+
+    @Autowired
+    private SourceWrites sourceWrites;
 
     @Autowired
     private SyncJobService jobs;
@@ -354,7 +358,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(GitHubApp.class),
                 graphQlClients,
                 mock(ActivityLedgerRepair.class),
-                mock(GitHubIssueCommentSyncService.class));
+                mock(GitHubIssueCommentSyncService.class),
+                sourceWrites);
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("service", service);
         beans.addBean("targets", syncTargets);

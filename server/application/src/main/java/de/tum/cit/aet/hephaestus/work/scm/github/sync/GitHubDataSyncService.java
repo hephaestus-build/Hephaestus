@@ -4,12 +4,14 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -131,6 +133,7 @@ public class GitHubDataSyncService {
     private final SourceConnections sources;
     private final GitHubApp app;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
+    private final SourceWrites sourceWrites;
 
     public GitHubDataSyncService(
             SyncSchedulerProperties syncSchedulerProperties,
@@ -157,7 +160,8 @@ public class GitHubDataSyncService {
             GitHubApp app,
             GitHubGraphQlClientProvider graphQlClientProvider,
             ActivityLedgerRepair activityLedgerRepair,
-            GitHubIssueCommentSyncService commentSyncService) {
+            GitHubIssueCommentSyncService commentSyncService,
+            SourceWrites sourceWrites) {
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.identityProviders = identityProviders;
         this.syncTargetProvider = syncTargetProvider;
@@ -183,6 +187,7 @@ public class GitHubDataSyncService {
         this.graphQlClientProvider = graphQlClientProvider;
         this.activityLedgerRepair = activityLedgerRepair;
         this.commentSyncService = commentSyncService;
+        this.sourceWrites = sourceWrites;
     }
 
     private Optional<Repository> fetchRepositoryMetadata(SyncTarget target, long providerId, ReadersRead read) {
@@ -206,6 +211,15 @@ public class GitHubDataSyncService {
             // A rename between the two requests is incomplete metadata, not proof of absence.
             return Optional.empty();
         }
+    }
+
+    /** As {@link #syncSyncTarget}, and once more when the token of the connection was replaced while it ran. */
+    public boolean syncAddedTarget(SyncTarget target) {
+        return again(target.scopeId(), () -> syncSyncTarget(target));
+    }
+
+    private <T extends @Nullable Object> T again(long scopeId, Supplier<T> step) {
+        return sourceWrites.againAfterRenewal(scopeId, IntegrationKind.GITHUB, step);
     }
 
     /**
@@ -653,7 +667,7 @@ public class GitHubDataSyncService {
                     }
                 }
                 if (shouldSync(target)) {
-                    if (!syncSyncTarget(target) && handle != null) {
+                    if (!again(scopeId, () -> syncSyncTarget(target)) && handle != null) {
                         handle.reportWarnings(SyncProgress.ofResource(
                                 SyncPhase.REPOSITORIES,
                                 "Repository refresh did not complete.",
@@ -718,7 +732,8 @@ public class GitHubDataSyncService {
         }
 
         try {
-            var organization = organizationSyncService.syncOrganization(scopeId, organizationLogin);
+            var organization =
+                    again(scopeId, () -> organizationSyncService.syncOrganization(scopeId, organizationLogin));
             if (organization != null) {
                 log.debug("Synced organization: scopeId={}", scopeId);
 
@@ -762,7 +777,7 @@ public class GitHubDataSyncService {
             // Wrapped with retry: a deadlock rolls back the sync's write transaction, and only a fresh
             // invocation can write again.
             int issueTypesCount = retryOnTransientFailure(
-                    () -> issueTypeSyncService.syncIssueTypesForScope(scopeId),
+                    () -> again(scopeId, () -> issueTypeSyncService.syncIssueTypesForScope(scopeId)),
                     "issue type sync for scopeId=" + scopeId);
             if (issueTypesCount >= 0) {
                 log.debug("Synced issue types: scopeId={}, issueTypeCount={}", scopeId, issueTypesCount);
@@ -807,7 +822,7 @@ public class GitHubDataSyncService {
 
         try {
             int teamsCount = retryOnTransientFailure(
-                    () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin),
+                    () -> again(scopeId, () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin)),
                     "team sync for scopeId=" + scopeId);
             log.debug("Synced teams: scopeId={}, teamCount={}", scopeId, teamsCount);
             syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
@@ -855,7 +870,7 @@ public class GitHubDataSyncService {
         }
 
         try {
-            int dependenciesCount = issueDependencySyncService.syncDependenciesForScope(scopeId);
+            int dependenciesCount = again(scopeId, () -> issueDependencySyncService.syncDependenciesForScope(scopeId));
             if (dependenciesCount >= 0) {
                 log.debug("Synced issue dependencies: scopeId={}, dependencyCount={}", scopeId, dependenciesCount);
             } else {
@@ -874,7 +889,7 @@ public class GitHubDataSyncService {
         }
 
         try {
-            int subIssuesCount = subIssueSyncService.syncSubIssuesForScope(scopeId);
+            int subIssuesCount = again(scopeId, () -> subIssueSyncService.syncSubIssuesForScope(scopeId));
             if (subIssuesCount >= 0) {
                 log.debug("Synced sub-issues: scopeId={}, subIssueCount={}", scopeId, subIssuesCount);
             } else {

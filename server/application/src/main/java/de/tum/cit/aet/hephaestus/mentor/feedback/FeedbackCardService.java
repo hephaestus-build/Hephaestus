@@ -348,11 +348,14 @@ public class FeedbackCardService {
                     .toList();
         }
 
-        /** Whether the row is an edit whose send runs or waits, while comments still show the earlier words. */
+        /**
+         * Whether the row is an edit that is not confirmed on each comment: its send runs or waits, or it ended and left
+         * the result of a write unknown. The comments are on the work either way.
+         */
         boolean editing(Feedback row) {
-            return (row.getState() == FeedbackState.READY || row.getState() == FeedbackState.UNCONFIRMED)
+            return ((row.getState() == FeedbackState.READY && openSend(row).isPresent())
+                            || row.getState() == FeedbackState.UNCONFIRMED)
                     && !withdrawn.contains(row.getId())
-                    && openSend(row).isPresent()
                     && !unchanged(row).isEmpty();
         }
 
@@ -496,9 +499,11 @@ public class FeedbackCardService {
         long workspaceId = row.getWorkspaceId();
         return switch (state) {
             // After a withdrawal, only a retraction that may still succeed is offered again, main's retry rule (G22).
+            // An edit with an unknown write offers none: nothing could confirm the removal of that comment.
             case POSTED ->
-                !facts.withdrawn().contains(row.getId())
-                                || facts.copies(row).stream().anyMatch(FeedbackCopy::removalRetryable)
+                !facts.editing(row)
+                                && (!facts.withdrawn().contains(row.getId())
+                                        || facts.copies(row).stream().anyMatch(FeedbackCopy::removalRetryable))
                         ? List.of(CardCommandKind.WITHDRAW)
                         : List.of();
             // A newer review's copy of the same work and person takes the copy lane's next generation, so posting the
@@ -657,7 +662,7 @@ public class FeedbackCardService {
                                 item,
                                 Stream.concat(facts.onWork(row).stream(), facts.unchanged(row).stream())
                                         .toList(),
-                                CopyEditState.RUNNING,
+                                facts.openSend(row).isPresent() ? CopyEditState.RUNNING : CopyEditState.PARTIAL,
                                 copyOnly)
                         : posted(row, item, facts.onWork(row), edit(row, own, facts), copyOnly);
             case WITHDRAWN ->
@@ -695,8 +700,9 @@ public class FeedbackCardService {
     }
 
     /**
-     * How far an edit of this posted copy is, or {@code null} when each comment shows the words of one feedback. An edit
-     * of the same review replaces the row only when it is on each comment ({@link FeedbackCopyWalk#current}), so until
+     * How far an edit of this posted copy is, or {@code null} when each comment shows the words of one feedback. An
+     * edit that ended with an unknown write is {@code PARTIAL}, also when no comment is confirmed. An edit of the same
+     * review replaces the row only when it is on each comment ({@link FeedbackCopyWalk#current}), so until
      * then it is not the card's row. An edit by a later review is, and its withdrawal takes off only what it changed.
      * A withdrawn copy is changed no further.
      */
@@ -714,7 +720,8 @@ public class FeedbackCardService {
                 .filter(send -> send.getState() != FeedbackSendState.DONE)
                 .isPresent();
         if (runs) return CopyEditState.RUNNING;
-        return partly(walk.ownCopies(workspaceId, List.of(id)).getOrDefault(id, List.of()))
+        return newest.get().getState() == FeedbackState.UNCONFIRMED
+                        || partly(walk.ownCopies(workspaceId, List.of(id)).getOrDefault(id, List.of()))
                 ? CopyEditState.PARTIAL
                 : null;
     }
