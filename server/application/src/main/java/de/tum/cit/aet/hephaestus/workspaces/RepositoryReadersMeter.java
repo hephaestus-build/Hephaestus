@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MultiGauge;
@@ -14,6 +13,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -24,26 +24,29 @@ import org.springframework.stereotype.Component;
  * Counts monitored repositories by visibility class, proof state and proof reason, and measures how long the proof
  * that has waited longest has waited. A repository whose readers stay unproven waits in mentoring, and a listing that
  * keeps stopping (rate limit, partial answer) does not show in the sync status, so operators read it here. Every
- * replica measures, so the gauge does not depend on which replica syncs.
+ * replica measures, so the gauge does not depend on which replica syncs. A repository that the sync lists keep out
+ * counts, and its wait does not: no sync is due for it, and its wait would hide a renewal that failed.
  */
 @Component
 @ConditionalOnServerRole
 @Profile("!specs & !cds-training")
-@WorkspaceAgnostic("Bounded by the allowed combinations of class, proof state and reason: one grouped count and"
-        + " oldest change time of every workspace's monitored repositories for operator gauges, with no repository"
-        + " content")
+@WorkspaceAgnostic("Reads the proof of every workspace's monitored repositories for operator gauges, which expose one"
+        + " count for each combination of class, proof state and reason and the longest wait, with no repository name")
 public class RepositoryReadersMeter {
 
     private static final Logger log = LoggerFactory.getLogger(RepositoryReadersMeter.class);
 
     private final RepositoryToMonitorRepository monitors;
+    private final WorkspaceScopeFilter scopeFilter;
     private final MultiGauge readers;
 
     /** Seconds since the longest-waiting proof was last current; NaN when no proof exists. */
     private final AtomicReference<Double> waitingSeconds = new AtomicReference<>(Double.NaN);
 
-    public RepositoryReadersMeter(RepositoryToMonitorRepository monitors, MeterRegistry meterRegistry) {
+    public RepositoryReadersMeter(
+            RepositoryToMonitorRepository monitors, WorkspaceScopeFilter scopeFilter, MeterRegistry meterRegistry) {
         this.monitors = monitors;
+        this.scopeFilter = scopeFilter;
         this.readers = MultiGauge.builder(WorkspaceMetrics.MONITORED_REPOSITORY_READERS)
                 .description("Monitored repositories by visibility class, proof state and proof reason")
                 .register(meterRegistry);
@@ -56,9 +59,9 @@ public class RepositoryReadersMeter {
 
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
     public void measure() {
-        List<RepositoryReadersCount> counts;
+        List<MonitoredReadersProof> proofs;
         try {
-            counts = monitors.countByReadersProof();
+            proofs = monitors.findReadersProofs();
         } catch (RuntimeException e) {
             // Keep the last values: a database blip must not read as "every repository is proven".
             log.warn(
@@ -67,22 +70,24 @@ public class RepositoryReadersMeter {
             return;
         }
         readers.register(
-                counts.stream()
-                        .map(count -> MultiGauge.Row.of(
-                                Tags.of(
+                proofs.stream()
+                        .collect(Collectors.groupingBy(
+                                proof -> Tags.of(
                                         "visibility_class",
-                                                count.visibilityClass().name(),
-                                        "proof_state", count.proofState().name(),
-                                        "proof_reason", count.proofReason().name()),
-                                count.monitors()))
+                                                proof.visibilityClass().name(),
+                                        "proof_state", proof.proofState().name(),
+                                        "proof_reason", proof.proofReason().name()),
+                                Collectors.counting()))
+                        .entrySet()
+                        .stream()
+                        .map(count -> MultiGauge.Row.of(count.getKey(), count.getValue()))
                         .toList(),
                 true);
         Instant now = Instant.now();
-        waitingSeconds.set(counts.stream()
-                // A failed proof can require repair or a later availability check. An unrenewed proof waits as
-                // much as a pending one: once its age passes the maximum, readers treat it as unproven.
-                .filter(count -> count.proofState() != ProofState.FAILED)
-                .map(RepositoryReadersCount::oldestActiveWait)
+        waitingSeconds.set(proofs.stream()
+                .filter(MonitoredReadersProof::isWaiting)
+                .filter(proof -> scopeFilter.isSynchronized(proof.accountLogin(), proof.nameWithOwner()))
+                .map(MonitoredReadersProof::waitingSince)
                 .filter(Objects::nonNull)
                 .min(Comparator.naturalOrder())
                 .map(waitingSince ->
