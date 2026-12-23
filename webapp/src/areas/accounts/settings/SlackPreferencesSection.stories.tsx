@@ -6,7 +6,6 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 
-import { SLACK_PERSONAL_CONTEXT_TERMS_VERSION } from "./SlackPersonalContextField";
 import { SlackPreferencesSection } from "./SlackPreferencesSection";
 
 const meta = preview.meta({
@@ -19,7 +18,6 @@ const meta = preview.meta({
 		pending: false,
 		onConnectSlack: fn(),
 		onToggleChannelMessages: fn(),
-		onGrantPersonalContext: fn(),
 		onRevokePersonalContext: fn(),
 		onRetry: fn(),
 	},
@@ -50,10 +48,6 @@ export const UnverifiedConnection = meta.story({
 			"aria-readonly",
 			"true",
 		);
-		await expect(canvas.getByRole("switch", { name: /personal context/iu })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
 		await userEvent.click(canvas.getByRole("button", { name: "Reload preferences" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
@@ -68,28 +62,23 @@ export const ReloadFailed = meta.story({
 		error: { status: 503 },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("switch", { name: /personal context/iu })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
 		await expect(canvas.getByRole("switch", { name: "Use your channel messages" })).toBeChecked();
 	},
 });
 
 export const ConnectionChanged = meta.story({
 	args: {
-		workspaces: [workspace],
+		workspaces: [{ ...workspace, channelMessagesAllowed: false }],
 		changedWorkspaceSlugs: new Set([workspace.workspaceSlug]),
 		isSlackLinked: true,
 		canConnectSlack: true,
 	},
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("Your Slack change was not saved");
-		await expect(args.onGrantPersonalContext).not.toHaveBeenCalled();
-		await userEvent.click(canvas.getByRole("switch", { name: /personal context/iu }));
-		await expect(args.onGrantPersonalContext).toHaveBeenCalledWith(
+		await userEvent.click(canvas.getByRole("switch", { name: "Use your channel messages" }));
+		await expect(args.onToggleChannelMessages).toHaveBeenCalledWith(
 			workspace.workspaceSlug,
-			SLACK_PERSONAL_CONTEXT_TERMS_VERSION,
+			true,
 			workspace.bindingRevision,
 		);
 	},
@@ -111,8 +100,8 @@ export const ConnectionChangedAndGone = meta.story({
 });
 
 /**
- * A choice was rejected because Slack changed, and the preferences are being read again. Neither
- * choice can be turned on until that read returns, and a grant the person holds can still be withdrawn.
+ * A choice was rejected because Slack changed, and the preferences are being read again. Message use
+ * cannot be turned on until that read returns, and a grant the person holds can still be withdrawn.
  */
 export const ConnectionChangedReloading = meta.story({
 	args: {
@@ -124,7 +113,7 @@ export const ConnectionChangedReloading = meta.story({
 				personalContext: {
 					granted: true,
 					grantedAt: daysBefore(4),
-					termsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION,
+					termsVersion: 1,
 				},
 			},
 		],
@@ -146,7 +135,7 @@ export const ConnectionChangedReloading = meta.story({
 });
 
 /**
- * A withdrawn grant shows as off at once. While its read is out nothing is wrong yet, so the row does
+ * A withdrawn grant leaves the row at once. While its read is out nothing is wrong yet, so the row does
  * not ask the person to check their connection.
  */
 export const PersonalContextWithdrawn = meta.story({
@@ -158,9 +147,9 @@ export const PersonalContextWithdrawn = meta.story({
 		pending: true,
 	},
 	play: async ({ canvas }) => {
-		const grant = canvas.getByRole("switch", { name: /personal context/iu });
-		await expect(grant).not.toBeChecked();
-		await expect(grant).toHaveAttribute("aria-disabled", "true");
+		await expect(
+			canvas.queryByRole("switch", { name: /personal context/iu }),
+		).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Check your Slack connection")).not.toBeInTheDocument();
 	},
 });
@@ -174,7 +163,7 @@ export const Linked = meta.story({
 });
 
 /**
- * The person holds a personal-context grant in an active workspace: the row shows it on, with the
+ * The person gave a personal-context grant earlier: the row shows it on, with the
  * channel-message switch beside it, and turning it off is one action.
  */
 export const PersonalContextOn = meta.story({
@@ -185,7 +174,7 @@ export const PersonalContextOn = meta.story({
 				personalContext: {
 					granted: true,
 					grantedAt: daysBefore(4),
-					termsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION,
+					termsVersion: 1,
 				},
 			},
 		],
@@ -330,19 +319,19 @@ const disconnected = { ...workspace, slackAccountConnected: false };
 /**
  * The person disconnected Slack, and their messages are still in use: the row stays, and turning
  * message use off asks first, as it does while Slack is connected.
+ * A consent that is left can still be withdrawn.
  */
 export const DisconnectedMessageUseOn = meta.story({
 	args: {
-		workspaces: [disconnected],
+		workspaces: [{ ...disconnected, personalContext: { granted: true, termsVersion: 1 } }],
 		isSlackLinked: false,
 		canConnectSlack: true,
 	},
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Slack is not connected")).toBeVisible();
 		await expect(canvas.getByText("Slack not connected")).toBeVisible();
-		await expect(
-			canvas.queryByRole("switch", { name: /use my personal context/iu }),
-		).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("switch", { name: /use my personal context/iu }));
+		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
 
 		await userEvent.click(canvas.getByRole("switch", { name: "Use your channel messages" }));
 		const dialog = await screen.findByRole("alertdialog");
@@ -395,9 +384,6 @@ export const AppRemovedMessageUseOn = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Slack removed")).toBeVisible();
 		await expect(canvas.queryByText("Check your Slack connection")).not.toBeInTheDocument();
-		await expect(
-			canvas.queryByRole("switch", { name: /use my personal context/iu }),
-		).not.toBeInTheDocument();
 
 		await userEvent.click(canvas.getByRole("switch", { name: "Use your channel messages" }));
 		const dialog = await screen.findByRole("alertdialog");

@@ -26,7 +26,7 @@ public record TimeIdCursor(Instant at, long id) {
             if (parts.length != 2) {
                 throw invalid(null);
             }
-            return new TimeIdCursor(Instant.parse(parts[0]), Long.parseLong(parts[1]));
+            return new TimeIdCursor(CursorTime.parse(parts[0]), Long.parseLong(parts[1]));
         } catch (IllegalArgumentException | DateTimeException e) {
             throw invalid(e);
         }

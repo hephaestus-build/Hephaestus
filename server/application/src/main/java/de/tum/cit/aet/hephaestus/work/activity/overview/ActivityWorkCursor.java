@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.platform.web.CursorTime;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.WorkGroup;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
@@ -42,7 +43,7 @@ public record ActivityWorkCursor(Instant to, Instant lastOccurredAt, String id) 
             if (parts.length != 3) {
                 throw invalid(null);
             }
-            return new ActivityWorkCursor(Instant.parse(parts[0]), Instant.parse(parts[1]), parts[2]);
+            return new ActivityWorkCursor(CursorTime.parse(parts[0]), CursorTime.parse(parts[1]), parts[2]);
         } catch (IllegalArgumentException | DateTimeException e) {
             throw invalid(e);
         }

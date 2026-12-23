@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { notifyManager, type QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -109,7 +109,7 @@ describe("instance settings route", () => {
 		expect(ifMatch).toBe('"1"');
 		expect(writes).toBe(1);
 		await screen.findByText(/Check the current state, then try again/u);
-		expect(screen.queryByRole("alertdialog")).toBeNull();
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 	});
 
 	it("saves the whole operator statement against the revision it loaded, and reloads it when stale", async () => {
@@ -238,6 +238,219 @@ describe("instance settings route", () => {
 			within(dialog).getByRole<HTMLButtonElement>("button", { name: "Turn off silent mode" })
 				.disabled,
 		).toBe(true);
+	});
+
+	it("turns silent mode on when the settings cannot be read, and keeps the typed reason after a failure", async () => {
+		const user = userEvent.setup();
+		const bodies: unknown[] = [];
+		server.use(
+			http.get("*/admin/settings", () =>
+				HttpResponse.json({ title: "Unavailable" }, { status: 503 }),
+			),
+			http.patch(
+				"*/admin/settings/silent-mode",
+				async ({ request }) => {
+					bodies.push(await request.json());
+					return HttpResponse.json({ title: "Unavailable" }, { status: 503 });
+				},
+				{ once: true },
+			),
+			http.patch("*/admin/settings/silent-mode", async ({ request }) => {
+				bodies.push(await request.json());
+				return HttpResponse.json(settings(2));
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await user.click(
+			await screen.findByRole("button", { name: "Turn on silent mode…" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.type(within(dialog).getByRole("textbox"), "bad feedback");
+		const confirm = within(dialog).getByRole("button", { name: "Turn on silent mode" });
+		await user.click(confirm);
+		await screen.findByText("Unavailable");
+		expect(within(dialog).getByRole("textbox")).toHaveProperty("value", "bad feedback");
+
+		await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
+		await user.click(confirm);
+
+		await screen.findByText(/Silent mode is on\. Workspace/u);
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies).toStrictEqual([
+			{ engaged: true, reason: "bad feedback" },
+			{ engaged: true, reason: "bad feedback" },
+		]);
+	});
+
+	it("turns silent mode on while the first read of the settings never answers", async () => {
+		const user = userEvent.setup();
+		server.use(
+			http.get("*/admin/settings", async () => {
+				await deferred().promise;
+			}),
+			http.patch("*/admin/settings/silent-mode", () => HttpResponse.json(settings(2))),
+		);
+		renderRouteAt("/admin/settings");
+
+		await screen.findByText("Checking…", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Turn off silent mode…" })).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Turn on silent mode…" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.click(within(dialog).getByRole("button", { name: "Turn on silent mode" }));
+
+		await screen.findByRole("button", { name: "Turn off silent mode…" });
+	});
+
+	it("keeps a newer read when the answer of an earlier change comes late", async () => {
+		const user = userEvent.setup();
+		const answer = deferred();
+		let read = { silentModeEngaged: false, etag: '"1"' };
+		server.use(
+			http.get("*/admin/settings", () => HttpResponse.json(read)),
+			http.patch("*/admin/settings/silent-mode", async () => {
+				await answer.promise;
+				return HttpResponse.json(settings(2));
+			}),
+		);
+		const queryClient = renderRouteAt("/admin/settings");
+		await user.click(
+			await screen.findByRole("button", { name: "Turn on silent mode…" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.click(within(dialog).getByRole("button", { name: "Turn on silent mode" }));
+
+		// Another admin turned it off again, and this page read that before the answer came.
+		read = { silentModeEngaged: false, etag: '"3"' };
+		await act(async () => {
+			await queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+		});
+		server.use(
+			http.get("*/admin/settings", async () => {
+				await deferred().promise;
+			}),
+		);
+		answer.resolve();
+
+		await screen.findByText(/Silent mode changed again after you saved it/u);
+		expect(screen.queryByText("Silent mode is on: workspace delivery is blocked")).toBeNull();
+		expect(screen.queryByRole("button", { name: "Turn off silent mode…" })).toBeNull();
+		await screen.findByRole("button", { name: "Turn on silent mode…" });
+	});
+
+	it("closes the dialog and shows On when the reads after turning it on never answer", async () => {
+		const user = userEvent.setup();
+		server.use(
+			http.get(
+				"*/admin/settings",
+				() => HttpResponse.json({ silentModeEngaged: false, etag: '"1"' }),
+				{ once: true },
+			),
+			http.get("*/admin/settings", async () => {
+				await deferred().promise;
+			}),
+			http.patch("*/admin/settings/silent-mode", () => HttpResponse.json(settings(2))),
+		);
+		renderRouteAt("/admin/settings");
+
+		await user.click(
+			await screen.findByRole("button", { name: "Turn on silent mode…" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.click(within(dialog).getByRole("button", { name: "Turn on silent mode" }));
+
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		const release = await screen.findByRole("button", { name: "Turn off silent mode…" });
+		await waitFor(() => expect(release).toHaveProperty("disabled", false));
+	});
+
+	it("keeps the open dialog while a failed read of the settings starts again", async () => {
+		const user = userEvent.setup();
+		const again = deferred();
+		server.use(
+			http.get("*/admin/settings", () =>
+				HttpResponse.json({ title: "Unavailable" }, { status: 503 }),
+			),
+		);
+		const queryClient = renderRouteAt("/admin/settings");
+
+		await screen.findByText("We could not load instance settings", undefined, ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("button", { name: "Turn on silent mode…" }));
+		await user.type(within(await screen.findByRole("dialog")).getByRole("textbox"), "bad feedback");
+		server.use(
+			http.get("*/admin/settings", async () => {
+				await again.promise;
+				return HttpResponse.json({ title: "Unavailable" }, { status: 503 });
+			}),
+		);
+		await act(async () => {
+			void queryClient.refetchQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+			const told = deferred();
+			notifyManager.schedule(() => told.resolve());
+			await told.promise;
+		});
+
+		await waitFor(() =>
+			expect(queryClient.isFetching({ queryKey: adminGetInstanceSettingsQueryKey() })).toBe(1),
+		);
+		expect(within(screen.getByRole("dialog")).getByRole("textbox")).toHaveProperty(
+			"value",
+			"bad feedback",
+		);
+		again.resolve();
+	});
+
+	it("keeps the typed reason when the instance settings change meanwhile", async () => {
+		const user = userEvent.setup();
+		let revision = 1;
+		server.use(
+			http.get("*/admin/settings", () =>
+				HttpResponse.json({ silentModeEngaged: false, etag: `"${revision}"` }),
+			),
+		);
+		const queryClient = renderRouteAt("/admin/settings");
+
+		await user.click(
+			await screen.findByRole("button", { name: "Turn on silent mode…" }, ROUTE_RENDER_WAIT),
+		);
+		await user.type(within(await screen.findByRole("dialog")).getByRole("textbox"), "bad feedback");
+		revision = 2;
+		await act(async () => {
+			await queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+			// TanStack Query tells React about a settled read later, in the order of this queue.
+			const told = deferred();
+			notifyManager.schedule(() => told.resolve());
+			await told.promise;
+		});
+
+		expect(within(screen.getByRole("dialog")).getByRole("textbox")).toHaveProperty(
+			"value",
+			"bad feedback",
+		);
+	});
+
+	it("asks for a fresh sign-in when turning silent mode off is refused", async () => {
+		const user = userEvent.setup();
+		server.use(
+			http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
+			http.patch("*/admin/settings/silent-mode", () =>
+				HttpResponse.json(
+					{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
+					{ status: 403 },
+				),
+			),
+		);
+		renderRouteAt("/admin/settings");
+
+		await user.click(
+			await screen.findByRole("button", { name: "Turn off silent mode…" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = await screen.findByRole("alertdialog");
+		await user.type(within(dialog).getByLabelText(/Enter turn off to confirm/u), "turn off");
+		await user.click(within(dialog).getByRole("button", { name: "Turn off silent mode" }));
+
+		await screen.findByRole("dialog", { name: "Confirm access" });
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 	});
 
 	it.each([
@@ -733,10 +946,15 @@ async function rereadSettings(queryClient: QueryClient) {
 
 /** Nothing the refused `settings(…)` read said, and no control that acts on it, stays on screen. */
 function expectSettingsWithdrawn() {
+	expectSettingsNotShown();
+	expect(screen.queryByRole("button", { name: /silent mode…/u })).toBeNull();
+}
+
+/** Nothing the refused `settings(…)` read said stays on screen, and no open dialog. */
+function expectSettingsNotShown() {
 	expect(screen.queryByText("Silent mode is on: workspace delivery is blocked")).toBeNull();
 	expect(screen.queryAllByText(/incident/u)).toStrictEqual([]);
 	expect(screen.queryAllByText(/account #42/u)).toStrictEqual([]);
-	expect(screen.queryByRole("button", { name: /silent mode…/u })).toBeNull();
 	expect(screen.queryByRole("alertdialog")).toBeNull();
 	expect(screen.queryByRole("dialog")).toBeNull();
 }
@@ -765,13 +983,15 @@ describe("silent mode settings read", () => {
 		await rereadSettings(queryClient);
 		expect(read.count).toBe(3);
 		await screen.findByText("We could not load instance settings");
-		expectSettingsWithdrawn();
+		// An outage tells nothing about access, so the brake is there again, without what was refused.
+		expectSettingsNotShown();
+		screen.getByRole("button", { name: "Turn on silent mode…" });
 		expect(screen.queryByText("We could not verify the current instance settings")).toBeNull();
 
 		read.answer = { status: 200, body: off(2, 7) };
 		await user.click(screen.getByRole("button", { name: "Retry (instance settings)" }));
-		await screen.findByRole("button", { name: "Turn on silent mode…" });
-		screen.getByText(/last changed by account #7/u);
+		await screen.findByText(/last changed by account #7/u);
+		screen.getByRole("button", { name: "Turn on silent mode…" });
 		expect(screen.queryByText("Silent mode is on: workspace delivery is blocked")).toBeNull();
 		expect(read.count).toBe(4);
 	});

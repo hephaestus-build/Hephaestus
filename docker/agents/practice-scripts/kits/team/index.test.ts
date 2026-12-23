@@ -154,7 +154,6 @@ async function staged(
 				},
 				scope: { kind: "ITEM", item: { id: item.id, kind }, version: item.versionId },
 				review: { id: "a69e5675-17c1-4336-9c8d-e3c74b130500", origin: "REQUEST", startedAt: now },
-				previous: null,
 			},
 		},
 		{

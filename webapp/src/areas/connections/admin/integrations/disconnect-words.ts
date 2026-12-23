@@ -65,8 +65,7 @@ export const TOOL_WORDS: Readonly<Record<DisconnectTool, ToolWords>> = {
 	SLACK: {
 		name: "Slack",
 		stops: "Hephaestus stops reading and answering in Slack.",
-		again:
-			"Add and activate each channel again. People must allow the use of their personal context again. Erased results and feedback do not come back.",
+		again: "Add and activate each channel again. Erased results and feedback do not come back.",
 		instead: "To replace only the token, cancel and select Reconnect Slack.",
 		answerSource: "these messages",
 		content: "messages in Slack",

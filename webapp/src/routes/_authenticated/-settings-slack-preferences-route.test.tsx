@@ -59,7 +59,7 @@ const BETA: WorkspaceSlackPreferences = {
 	bindingRevision: "revision-2",
 };
 
-/** Alpha with message use off, so both of its choices can be turned on. */
+/** Alpha with message use off. */
 const ALPHA_QUIET: WorkspaceSlackPreferences = { ...ALPHA, channelMessagesAllowed: false };
 
 const ALPHA_ON = {
@@ -221,20 +221,21 @@ function expectSettled(workspace: WorkspaceSlackPreferences, allowed: boolean) {
 	expect(control.getAttribute("aria-busy")).not.toBe("true");
 }
 
+/** The switch that withdraws a grant: absent without one. */
 function personalContextSwitch(workspace: WorkspaceSlackPreferences) {
 	const group = screen.getByRole("group", { name: `${workspace.workspaceName} Slack preferences` });
-	return within(group).getByRole("switch", { name: /^Use my personal context/u });
+	return within(group).queryByRole("switch", { name: /^Use my personal context/u });
 }
 
-/** Neither choice of the workspace can be turned on. */
-function expectNoneCanTurnOn(workspace: WorkspaceSlackPreferences) {
+/** Message use of the workspace cannot be turned on. */
+function expectCannotTurnOn(workspace: WorkspaceSlackPreferences) {
 	expect(channelMessagesSwitch(workspace).getAttribute("aria-readonly")).toBe("true");
-	expect(personalContextSwitch(workspace).getAttribute("aria-disabled")).toBe("true");
 }
 
-function expectBothCanTurnOn(workspace: WorkspaceSlackPreferences) {
-	expectSettled(workspace, false);
-	expect(personalContextSwitch(workspace).getAttribute("aria-disabled")).not.toBe("true");
+async function withdrawPersonalContext(user: UserEvent, workspace: WorkspaceSlackPreferences) {
+	const control = personalContextSwitch(workspace);
+	assert(control !== null);
+	await user.click(control);
 }
 
 async function confirmStop(user: UserEvent) {
@@ -333,7 +334,7 @@ describe("Slack channel-message choices on the settings page", () => {
 		}
 	});
 
-	it("offers neither choice of a rejected workspace until a read succeeds, whatever another workspace saves", async () => {
+	it("offers no new choice of a rejected workspace until a read succeeds, whatever another workspace saves", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack([ALPHA_QUIET, BETA]);
 		const queryClient = renderRouteAt("/settings");
@@ -348,10 +349,10 @@ describe("Slack channel-message choices on the settings page", () => {
 			slack.heldRead = failingRead;
 			settle(slack, ALPHA, "refuse");
 			await screen.findByText("Your Slack change was not saved");
-			expectNoneCanTurnOn(ALPHA_QUIET);
+			expectCannotTurnOn(ALPHA_QUIET);
 			failingRead.resolve("fail");
 			await screen.findByText("We could not refresh your Slack preferences", {}, ROUTE_RENDER_WAIT);
-			expectNoneCanTurnOn(ALPHA_QUIET);
+			expectCannotTurnOn(ALPHA_QUIET);
 
 			// Beta's save clears that failure while its own read is still out.
 			const nextRead = deferred<"answer" | "fail">();
@@ -361,14 +362,13 @@ describe("Slack channel-message choices on the settings page", () => {
 			await waitFor(() =>
 				expect(screen.queryByText("We could not refresh your Slack preferences")).toBeNull(),
 			);
-			expectNoneCanTurnOn(ALPHA_QUIET);
+			expectCannotTurnOn(ALPHA_QUIET);
 			await user.click(channelMessagesSwitch(ALPHA_QUIET));
-			await user.click(personalContextSwitch(ALPHA_QUIET));
 			expect(sent(slack)).toStrictEqual([ALPHA_ON, BETA_ON]);
 
 			reconnect(slack, ALPHA);
 			nextRead.resolve("answer");
-			await waitFor(() => expectBothCanTurnOn(ALPHA_QUIET));
+			await waitFor(() => expectSettled(ALPHA_QUIET, false));
 			expect(sent(slack)).toStrictEqual([ALPHA_ON, BETA_ON]);
 		} finally {
 			await releaseEveryWrite(slack, queryClient);
@@ -399,15 +399,12 @@ describe("Slack channel-message choices on the settings page", () => {
 			settle(slack, ALPHA, "refuse");
 			await screen.findByText("Your Slack change was not saved");
 
-			await user.click(personalContextSwitch(ALPHA_QUIET));
+			await withdrawPersonalContext(user, ALPHA_QUIET);
 
 			// The read is still out, so this is what the withdrawal itself changed.
-			await waitFor(() =>
-				expect(personalContextSwitch(ALPHA_QUIET).getAttribute("aria-checked")).toBe("false"),
-			);
+			await waitFor(() => expect(personalContextSwitch(ALPHA_QUIET)).toBeNull());
 			expect(withdrawals).toBe(1);
-			expect(screen.queryByText(/^On since /u)).toBeNull();
-			expectNoneCanTurnOn(ALPHA_QUIET);
+			expectCannotTurnOn(ALPHA_QUIET);
 			slack.workspaces = [ALPHA_QUIET];
 		} finally {
 			await releaseEveryWrite(slack, queryClient);
@@ -456,15 +453,13 @@ describe("Slack channel-message choices on the settings page", () => {
 			await user.click(channelMessagesSwitch(ALPHA_QUIET));
 			await waitFor(() => expect(sent(slack)).toStrictEqual([ALPHA_ON]));
 			slack.heldRead = deferred<"answer" | "fail">();
-			await user.click(personalContextSwitch(ALPHA_QUIET));
-			await waitFor(() =>
-				expect(personalContextSwitch(ALPHA_QUIET).getAttribute("aria-checked")).toBe("false"),
-			);
+			await withdrawPersonalContext(user, ALPHA_QUIET);
+			await waitFor(() => expect(personalContextSwitch(ALPHA_QUIET)).toBeNull());
 
 			settle(slack, ALPHA, "accept");
 
 			await waitFor(() => expectSettled(ALPHA, true));
-			expect(personalContextSwitch(ALPHA).getAttribute("aria-checked")).toBe("false");
+			expect(personalContextSwitch(ALPHA)).toBeNull();
 		} finally {
 			await releaseEveryWrite(slack, queryClient);
 		}
