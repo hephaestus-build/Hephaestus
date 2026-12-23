@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import type { StyleWithCustomProperties } from "./custom-properties";
 
-import { Hephaestus } from "./Hephaestus";
+import { HephaestusHolds } from "./Hephaestus";
 import {
 	LandingCard,
 	LandingGoal,
@@ -79,7 +79,7 @@ function Sign({ when, post, children }: SignProps) {
 	);
 }
 
-/** After the talk: what was before stands along the way, and Hephaestus brings the light. */
+/** After the talk: Hephaestus carries what was before along the street, to today. */
 export function LandingWayHomeSection() {
 	return (
 		<div className="dark">
@@ -126,11 +126,17 @@ export function LandingWayHomeSection() {
 						<Sign when="In March" post="8.5rem">
 							<LandingGoal />
 						</Sign>
-						<Sign when="In April" post="5rem">
-							<LandingWorkItem kind="issue" number={412} title="Two tickets for the last seat" />
-						</Sign>
-						<li className={cn(styles.lamp, "mx-auto lg:mr-28 lg:ml-auto")}>
-							<Hephaestus mood="glad" looks="left" lit />
+						<li className={cn(styles.lamp, "lg:mr-16 lg:ml-auto")}>
+							<HephaestusHolds mood="glad" looks="right" lit>
+								<LandingCard tilt={-2}>
+									<p className="px-3.5 pt-3 text-xs font-semibold text-highlight">In April</p>
+									<LandingWorkItem
+										kind="issue"
+										number={412}
+										title="Two tickets for the last seat"
+									/>
+								</LandingCard>
+							</HephaestusHolds>
 						</li>
 					</ol>
 				</div>

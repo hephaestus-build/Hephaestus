@@ -159,9 +159,11 @@
 		transition: transform 220ms var(--ease-enter);
 	}
 
-	/* Two blinks when the figure arrives. */
+	/* The eyes open, and a moment later they blink twice. */
 	.eyes {
-		animation: blink 220ms ease-in-out 900ms 2 both;
+		animation:
+			open 180ms var(--ease-enter) both,
+			blink 220ms ease-in-out 1100ms 2;
 	}
 
 	/* Hephaestus comes up from behind the card as the card comes into view. */
@@ -171,6 +173,12 @@
 			animation-timeline: view();
 			animation-range: entry 40% cover 32%;
 		}
+	}
+}
+
+@keyframes open {
+	from {
+		transform: scaleY(0.1);
 	}
 }
 

@@ -33,6 +33,13 @@ const TRIES: readonly Try[] = [
 			"Start at the door. Your note from Friday says the phones had no signal there. A printed ticket still works.",
 	},
 	{
+		label: "Lead a meeting",
+		mood: "calm",
+		you: "I lead my first meeting on Thursday. How do I start?",
+		hephaestus:
+			"Your agenda has six points, and one of them needs everybody: which seats we keep free. Start there.",
+	},
+	{
 		label: "Give feedback",
 		mood: "quiet",
 		you: "The new seat map is hard to read. How do I say that kindly?",

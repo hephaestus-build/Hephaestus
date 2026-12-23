@@ -77,7 +77,10 @@ export function Hephaestus({
 					<path d="M2 14h2M20 14h2" />
 					<rect className={styles.head} x="4" y="8" width="16" height="12" rx="3" />
 					<g className={styles.gaze}>
-						<g className={styles.eyes}>{EYES[mood]}</g>
+						{/* A new mood arrives through a blink: the key plays the opening of the eyes again. */}
+						<g key={mood} className={styles.eyes}>
+							{EYES[mood]}
+						</g>
 						{MOUTH[mood]}
 						<path className={styles.blush} d="M6.7 15.7h.4M16.9 15.7h.4" />
 					</g>

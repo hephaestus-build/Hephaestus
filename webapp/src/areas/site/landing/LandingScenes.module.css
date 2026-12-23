@@ -294,6 +294,8 @@
 
 .lamp {
 	position: relative;
+	width: min(100%, 21rem);
+	padding-bottom: 1.75rem;
 }
 
 /* The light of the bulb on what is near it. */
@@ -301,7 +303,7 @@
 	content: "";
 	position: absolute;
 	z-index: -1;
-	top: calc(var(--figure) * -1.4);
+	top: calc(var(--figure) * -1.35);
 	left: 50%;
 	width: calc(var(--figure) * 3);
 	aspect-ratio: 1;
