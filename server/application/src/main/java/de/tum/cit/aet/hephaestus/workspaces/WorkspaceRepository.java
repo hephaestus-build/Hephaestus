@@ -275,6 +275,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     Optional<String> lockStatusForShareOrSkip(@Param("id") long id);
 
     /** As {@link #lockStatusForShareOrSkip}, with the lock of a foreign key ({@code tryHoldKey}). */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(value = "SELECT status FROM workspace WHERE id = :id FOR KEY SHARE SKIP LOCKED", nativeQuery = true)
     Optional<String> lockStatusForKeyShareOrSkip(@Param("id") long id);
 

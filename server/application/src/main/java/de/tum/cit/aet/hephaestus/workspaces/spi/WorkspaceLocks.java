@@ -36,9 +36,10 @@ public interface WorkspaceLocks {
     Hold tryHold(long workspaceId);
 
     /**
-     * As {@link #tryHold}, but with the lock that a foreign key takes. A suspension and any other plain update of the
-     * workspace do not wait for the caller, and an update that is not committed does not make it {@link Hold#BUSY}. So
-     * the caller learns only of a suspension that committed before. A purge and an erasure still wait for the caller.
+     * As {@link #tryHold}, but with the lock that a foreign key takes. Only a deletion of the workspace row waits for the
+     * caller or makes it {@link Hold#BUSY}. A suspension, the purge of a team workspace and any other update do neither,
+     * so the caller learns only of one that committed before. A caller that writes rows of the workspace must also hold
+     * a row that the purge deletes before them, as the inbox holds its event. Else its rows can outlive the purge.
      */
     Hold tryHoldKey(long workspaceId);
 
