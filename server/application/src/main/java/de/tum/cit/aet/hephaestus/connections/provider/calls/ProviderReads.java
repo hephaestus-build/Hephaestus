@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +19,10 @@ import org.springframework.core.retry.RetryState;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.core.retry.Retryable;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
+import reactor.core.scheduler.Schedulers;
+import reactor.util.retry.Retry;
 
 /**
  * The one place that repeats a read of a provider: at most {@value #ATTEMPTS} attempts, after an outage or a broken
@@ -76,6 +82,35 @@ public class ProviderReads {
             allowed.set(true);
             // A timeout of zero is no valid timeout.
             return wholeCall.apply(Duration.ofNanos(Math.max(1_000_000, end - System.nanoTime())));
+        });
+    }
+
+    /**
+     * As {@link #read}, for a client that answers with a {@code Mono}. A repeat runs on a thread that may block, because
+     * the call can need a new token.
+     *
+     * @param wholeCall whether the call may still be made, then the request together with its whole body
+     */
+    public <T> Mono<T> readAsync(Duration atMost, Function<Duration, Mono<T>> wholeCall) {
+        return Mono.defer(() -> {
+            // The clock of the scheduler, so that a test can use virtual time.
+            Scheduler scheduler = Schedulers.boundedElastic();
+            long end = scheduler.now(TimeUnit.MILLISECONDS) + atMost.toMillis();
+            Supplier<Duration> left = () -> Duration.ofMillis(Math.max(1, end - scheduler.now(TimeUnit.MILLISECONDS)));
+            return Mono.defer(() -> wholeCall.apply(left.get()).timeout(left.get(), scheduler))
+                    .retryWhen(Retry.from(signals -> signals.concatMap(signal -> {
+                        Throwable failure = signal.failure();
+                        long repeats = signal.totalRetries();
+                        Duration wait = firstWait.multipliedBy(1L << repeats);
+                        if (repeats >= ATTEMPTS - 1 || !isOutage(failure) || wait.compareTo(left.get()) >= 0) {
+                            return Mono.error(failure);
+                        }
+                        log.warn(
+                                "Provider read repeats: attempt={}, error={}",
+                                repeats + 1,
+                                failure.getClass().getSimpleName());
+                        return Mono.delay(wait, scheduler);
+                    })));
         });
     }
 

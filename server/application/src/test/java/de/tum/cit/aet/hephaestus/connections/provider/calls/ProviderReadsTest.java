@@ -19,6 +19,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 class ProviderReadsTest extends BaseUnitTest {
     private final ProviderReads reads = ProviderReadsFixture.withoutWaits();
@@ -111,6 +113,69 @@ class ProviderReadsTest extends BaseUnitTest {
         var outage = answer(502);
 
         assertThatThrownBy(() -> slow.read(Duration.ofSeconds(1), () -> {}, left -> fail(outage)))
+                .isSameAs(outage);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @MethodSource("outages")
+    void shouldRepeatAnAsyncReadAtMostTwiceAfterAnOutage(RuntimeException outage) {
+        assertThatThrownBy(() -> reads.readAsync(LONG, left -> Mono.fromSupplier(() -> fail(outage)))
+                        .block())
+                .isSameAs(outage);
+
+        assertThat(calls).hasValue(3);
+    }
+
+    @ParameterizedTest
+    @MethodSource("answers")
+    void shouldNotRepeatAnAsyncReadThatGotAnAnswerOrALimit(RuntimeException answer) {
+        assertThatThrownBy(() -> reads.readAsync(LONG, left -> Mono.fromSupplier(() -> fail(answer)))
+                        .block())
+                .isSameAs(answer);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void shouldEndAnAsyncReadThatNobodyAnswersAtTheEndAfterOneAttempt() {
+        StepVerifier.withVirtualTime(() -> new ProviderReads(Duration.ofSeconds(1))
+                        .readAsync(
+                                LONG, left -> Mono.<String>never().doOnSubscribe(ignored -> calls.incrementAndGet())))
+                .expectSubscription()
+                .expectNoEvent(LONG.minusMillis(1))
+                .thenAwait(Duration.ofMillis(1))
+                .verifyError(TimeoutException.class);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void shouldGiveARepeatedAsyncReadOnlyTheTimeThatIsLeft() {
+        var given = new ArrayList<Duration>();
+
+        StepVerifier.withVirtualTime(() -> new ProviderReads(Duration.ofSeconds(4)).readAsync(LONG, left -> {
+                    given.add(left);
+                    return given.size() == 1
+                            ? Mono.delay(Duration.ofSeconds(10)).then(Mono.<String>error(answer(502)))
+                            : Mono.never();
+                }))
+                .expectSubscription()
+                .expectNoEvent(LONG.minusMillis(1))
+                .thenAwait(Duration.ofMillis(1))
+                .verifyError(TimeoutException.class);
+
+        assertThat(given).containsExactly(LONG, Duration.ofSeconds(16));
+    }
+
+    @Test
+    void shouldEndAnAsyncReadWithTheFailureItselfWhenTheNextWaitWouldPassTheEnd() {
+        var outage = answer(502);
+
+        assertThatThrownBy(() -> new ProviderReads(Duration.ofSeconds(4))
+                        .readAsync(Duration.ofSeconds(1), left -> Mono.fromSupplier(() -> fail(outage)))
+                        .block())
                 .isSameAs(outage);
 
         assertThat(calls).hasValue(1);
