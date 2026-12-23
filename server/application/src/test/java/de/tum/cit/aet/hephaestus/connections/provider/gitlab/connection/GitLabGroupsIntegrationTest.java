@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConnectionRepository.DisconnectedRow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -22,7 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class GitLabGroupsIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private GitLabConnectionRepository groupConnections;
+    private StoredConnectionQuery stored;
+
+    @Autowired
+    private StoredGitLabGroups groups;
 
     @Autowired
     private ConnectionRepository connections;
@@ -45,18 +48,51 @@ class GitLabGroupsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadOnlyTheDisconnectedConnectionsOfTheProviderInTheWorkspace() {
+    void shouldKnowTheGroupOfAWorkspaceAlsoAfterTheDisconnect() {
         var mine = workspace();
-        String url = "https://gitlab.example.test";
+        assertThat(groups.belongsToGroup(mine.getId())).isFalse();
+
         var connection = save(
-                new Connection(mine.getId(), IntegrationKind.GITLAB, new GitLabConfig(url, 41L, null)),
+                new Connection(
+                        mine.getId(),
+                        IntegrationKind.GITLAB,
+                        new GitLabConfig("https://gitlab.example.test", 41L, null)),
                 ConnectionState.ACTIVE);
-        assertThat(groupConnections.findDisconnected(mine.getId())).isEmpty();
+        assertThat(groups.belongsToGroup(mine.getId())).isTrue();
 
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connections.flush();
-        assertThat(groupConnections.findDisconnected(mine.getId()))
-                .containsExactly(new DisconnectedRow(connection.getId(), connection.getConfig()));
-        assertThat(groupConnections.findDisconnected(workspace().getId())).isEmpty();
+        assertThat(groups.belongsToGroup(mine.getId())).isTrue();
+        assertThat(groups.belongsToGroup(workspace().getId())).isFalse();
+    }
+
+    @Test
+    void shouldReadAConnectionInAnyStateButOnlyOfTheKindAndTheWorkspace() {
+        var mine = workspace();
+        var connection = save(
+                new Connection(
+                        mine.getId(),
+                        IntegrationKind.GITLAB,
+                        new GitLabConfig("https://gitlab.example.test", 41L, null)),
+                ConnectionState.ACTIVE);
+        assertThat(stored.findAll(mine.getId(), IntegrationKind.GITLAB))
+                .singleElement()
+                .satisfies(active -> {
+                    assertThat(active.active()).isTrue();
+                    assertThat(active.hasCredentials()).isTrue();
+                    assertThat(active.fencingToken()).isEqualTo(connection.fencingToken());
+                });
+
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connections.flush();
+        assertThat(stored.findAll(mine.getId(), IntegrationKind.GITLAB))
+                .singleElement()
+                .satisfies(ended -> {
+                    assertThat(ended.active()).isFalse();
+                    assertThat(ended.fencingToken()).isEqualTo(connection.fencingToken());
+                    assertThat(ended.config()).isEqualTo(connection.getConfig());
+                });
+        assertThat(stored.findAll(mine.getId(), IntegrationKind.OUTLINE)).isEmpty();
+        assertThat(stored.findAll(workspace().getId(), IntegrationKind.GITLAB)).isEmpty();
     }
 }

@@ -6,10 +6,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation.Disconnected;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConnectionRepository.DisconnectedRow;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -24,7 +26,7 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
     private static final InitiateRequest REQUEST = new InitiateRequest(11L, IntegrationKind.GITLAB, null, "fresh", 3L);
 
     @Mock
-    private GitLabConnectionRepository connections;
+    private StoredConnectionQuery connections;
 
     @Mock
     private WorkspaceRoots workspaces;
@@ -67,16 +69,22 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
                 .hasMessageStartingWith("This workspace has no disconnected GitLab connection.");
     }
 
-    private void disconnected(DisconnectedRow... rows) {
+    private void disconnected(StoredConnection... rows) {
         when(instance.require(null)).thenReturn(ORIGIN);
-        when(connections.findDisconnected(11L)).thenReturn(List.of(rows));
+        when(connections.findAll(11L, IntegrationKind.GITLAB)).thenReturn(List.of(rows));
     }
 
     private static Question question(long group) {
         return new Question(ORIGIN, "fresh", Long.toString(group), List.of());
     }
 
-    private static DisconnectedRow row(long id, String serverUrl, long group) {
-        return new DisconnectedRow(id, new GitLabConfig(serverUrl, group, null));
+    private static StoredConnection row(long id, String serverUrl, long group) {
+        return new StoredConnection(
+                11L,
+                new ConnectionFencingToken(id, IntegrationKind.GITLAB, 1L, 1L),
+                false,
+                new GitLabConfig(serverUrl, group, null),
+                false,
+                null);
     }
 }

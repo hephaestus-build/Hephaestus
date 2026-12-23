@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService.I
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
@@ -51,7 +52,7 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private GitLabConnectionRepository groups;
+    private StoredConnectionQuery storedConnections;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -174,7 +175,7 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
     private CheckedConnect checked(Workspace workspace, long groupOfTheToken) {
         var instance = mock(ConfiguredGitLabInstance.class);
         when(instance.require(null)).thenReturn(SERVER);
-        var reached = new GitLabConnectionStrategy(groups, roots, instance)
+        var reached = new GitLabConnectionStrategy(storedConnections, roots, instance)
                         .initiate(new InitiateRequest(workspace.getId(), IntegrationKind.GITLAB, null, "fresh", 3L))
                         .candidates()
                         .stream()

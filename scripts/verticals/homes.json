@@ -723,7 +723,6 @@
 		"connections.scm.github.webhook.GitHubWebhookEventNames": "connections.provider.github.webhook",
 		"connections.scm.github.webhook.GitHubWebhookSecretSource": "connections.provider.github.webhook",
 		"connections.scm.github.webhook.GitHubWebhookSignatureVerifier": "connections.provider.github.webhook",
-		"connections.scm.gitlab.GitLabConnectionRepository": "connections.provider.gitlab.connection",
 		"connections.scm.gitlab.GitLabConnectionStrategy": "connections.provider.gitlab.connection",
 		"connections.scm.gitlab.GitLabConnectionWebhookController": "connections.provider.gitlab.webhook",
 		"connections.scm.gitlab.GitLabCredentialProvider": "connections.provider.gitlab.credential",
