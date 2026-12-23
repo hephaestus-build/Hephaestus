@@ -15,8 +15,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
+/** Only the GitHub adapter holds a token, so only this class takes one. Every other module names whose access it uses. */
 @Component
-class GitHubClient implements GitHubCalls {
+public class GitHubClient implements GitHubCalls {
     private final GitHubCredentials credentials;
     private final GitHubLimits limits;
     private final GitHubRest rest;
@@ -67,7 +68,7 @@ class GitHubClient implements GitHubCalls {
         return token == null || token.isBlank() ? Optional.empty() : Optional.of(ofToken(token));
     }
 
-    @Override
+    /** A token that is no stored credential of a connection. If GitHub refuses it, no connection hears of it. */
     public Access ofToken(String token) {
         return access(credentials.ofToken(token));
     }

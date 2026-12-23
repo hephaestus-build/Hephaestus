@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubUserTokens;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -27,9 +27,9 @@ public class GitHubAppUserAuthorizationClient {
     private static final int PAGE_SIZE = 100;
 
     private final GitHubUserTokens tokens;
-    private final GitHubCalls calls;
+    private final GitHubClient calls;
 
-    public GitHubAppUserAuthorizationClient(GitHubUserTokens tokens, GitHubCalls calls) {
+    public GitHubAppUserAuthorizationClient(GitHubUserTokens tokens, GitHubClient calls) {
         this.tokens = tokens;
         this.calls = calls;
     }

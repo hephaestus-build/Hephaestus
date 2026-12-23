@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -453,14 +454,15 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
                 return chain.next(request);
             }
         };
-        var client = ScriptedGitHub.answering(gitHub.ofToken("test").graphQl(Duration.ofSeconds(30)), request -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                            .isFalse();
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                            .body(response.get())
-                            .build());
-                })
+        var client = ScriptedGitHub.answering(
+                        GitHubCallsFixture.ofToken(gitHub, "test").graphQl(Duration.ofSeconds(30)), request -> {
+                            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                                    .isFalse();
+                            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                                    .body(response.get())
+                                    .build());
+                        })
                 .mutate()
                 .interceptor(route)
                 .build();

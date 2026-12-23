@@ -74,31 +74,36 @@ public final class GitHubCallsFixture {
     }
 
     /** Each workspace has a connection with {@code token}, and so has each installation. */
-    public static GitHubCalls over(ExchangeFilterFunction github, String token) {
+    public static GitHubClient over(ExchangeFilterFunction github, String token) {
         return over(github, token, NO_MODEL, new SimpleMeterRegistry(), Clock.systemUTC());
     }
 
+    /** The access of {@code token} through the client of a started application, for a test of another module. */
+    public static GitHubCalls.Access ofToken(GitHubCalls client, String token) {
+        return ((GitHubClient) client).ofToken(token);
+    }
+
     /** No workspace asks. The configuration of the server names {@code token} for public data. */
-    public static GitHubCalls ofServerWith(@Nullable String token, ExchangeFilterFunction github) {
+    public static GitHubClient ofServerWith(@Nullable String token, ExchangeFilterFunction github) {
         var none = new GitHubCredentials(
                 mock(SourceCredentials.class), mock(InstallationTokens.class), mock(ConnectionProblemRecorder.class));
         return over(github, none, NO_MODEL, limits(Clock.systemUTC()), new PublicDataProperties(token));
     }
 
     /** As {@link #over(ExchangeFilterFunction, String)}, but {@code tokens} answers for each installation. */
-    public static GitHubCalls over(ExchangeFilterFunction github, String token, InstallationTokens tokens) {
+    public static GitHubClient over(ExchangeFilterFunction github, String token, InstallationTokens tokens) {
         return over(github, token, tokens, NO_MODEL, limits(Clock.systemUTC()));
     }
 
     /** As {@link #over(ExchangeFilterFunction, String)}, with the documents, the counts and the time of the test. */
-    public static GitHubCalls over(
+    public static GitHubClient over(
             ExchangeFilterFunction github, String token, GitHubGraphQlModel model, MeterRegistry metrics, Clock clock) {
         var tokens = mock(InstallationTokens.class);
         lenient().when(tokens.installationToken(anyLong(), any())).thenReturn(token);
         return over(github, token, tokens, model, new GitHubLimits(new ProviderLimits(clock), metrics, clock));
     }
 
-    private static GitHubCalls over(
+    private static GitHubClient over(
             ExchangeFilterFunction github,
             String token,
             InstallationTokens tokens,
@@ -118,7 +123,7 @@ public final class GitHubCallsFixture {
     }
 
     /** The credentials of the test, and who hears of a refusal. */
-    public static GitHubCalls over(
+    public static GitHubClient over(
             ExchangeFilterFunction github,
             SourceCredentials connections,
             InstallationTokens tokens,
@@ -126,7 +131,7 @@ public final class GitHubCallsFixture {
         return over(github, new GitHubCredentials(connections, tokens, problems), NO_MODEL, limits(Clock.systemUTC()));
     }
 
-    static GitHubCalls over(
+    static GitHubClient over(
             ExchangeFilterFunction github,
             GitHubCredentials credentials,
             GitHubGraphQlModel model,
@@ -134,7 +139,7 @@ public final class GitHubCallsFixture {
         return over(github, credentials, model, limits, new PublicDataProperties(null));
     }
 
-    private static GitHubCalls over(
+    private static GitHubClient over(
             ExchangeFilterFunction github,
             GitHubCredentials credentials,
             GitHubGraphQlModel model,

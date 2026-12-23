@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubClient;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
@@ -30,7 +30,7 @@ class GitHubFirstSourceRules implements FirstSourceRules {
     private static final Duration LONGEST_READ = Duration.ofSeconds(30);
 
     private final CurrentAccountUsers accounts;
-    private final GitHubCalls github;
+    private final GitHubClient github;
 
     @Override
     public IntegrationKind kind() {

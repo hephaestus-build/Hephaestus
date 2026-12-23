@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -84,7 +85,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         assumeGitHubCredentialsConfigured();
         String token = installationTokens.installationToken(githubInstallationId());
         fixtureService = new GitHubTestFixtureService(
-                gitHub.ofToken(token).graphQl(Duration.ofSeconds(60), operation -> {}), token);
+                GitHubCallsFixture.ofToken(gitHub, token).graphQl(Duration.ofSeconds(60), operation -> {}), token);
     }
 
     @BeforeEach

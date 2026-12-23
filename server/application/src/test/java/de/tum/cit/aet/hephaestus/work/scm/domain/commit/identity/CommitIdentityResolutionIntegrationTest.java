@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest.ReplyCase;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -370,7 +371,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> answeredAt(
                         endpoint,
                         // A limit that one case meets must not hold the next one.
-                        gitHub.ofToken(UUID.randomUUID().toString())
+                        GitHubCallsFixture.ofToken(gitHub, UUID.randomUUID().toString())
                                 .graphQl(Duration.ofSeconds(30), call.<ProviderReply.Exchange>getArgument(3))));
         var users = mock(GitHubUserProcessor.class);
         var reader = new CommitAuthorEnrichmentService(

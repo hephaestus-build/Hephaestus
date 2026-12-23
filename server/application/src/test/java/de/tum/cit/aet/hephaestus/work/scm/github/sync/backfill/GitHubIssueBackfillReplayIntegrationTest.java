@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -132,7 +133,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         when(repair.findRepository(target)).thenReturn(Optional.of(savedRepository));
         var requests = new AtomicInteger();
         var client = ScriptedGitHub.answering(
-                gitHub.ofToken("test").graphQl(Duration.ofSeconds(30)),
+                GitHubCallsFixture.ofToken(gitHub, "test").graphQl(Duration.ofSeconds(30)),
                 request -> Mono.fromSupplier(() -> {
                     boolean issuePage = requests.getAndIncrement() == 0;
                     if (issuePage && writeDuringRequest) {

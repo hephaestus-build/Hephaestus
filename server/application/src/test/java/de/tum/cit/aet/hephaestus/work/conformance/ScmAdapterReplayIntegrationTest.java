@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
@@ -345,8 +346,8 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             long scope = workspace.getId();
             var clients = mock(GitHubGraphQlClientProvider.class);
             when(clients.forScope(eq(scope), any()))
-                    .thenReturn(pages.client(
-                            context.getBean(GitHubCalls.class).ofToken("test").graphQl(Duration.ofSeconds(30))));
+                    .thenReturn(pages.client(GitHubCallsFixture.ofToken(context.getBean(GitHubCalls.class), "test")
+                            .graphQl(Duration.ofSeconds(30))));
             when(clients.getRateLimitRemaining(scope)).thenReturn(5000);
             var service = new GitHubMilestoneSyncService(
                     milestones,

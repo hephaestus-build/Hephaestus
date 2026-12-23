@@ -51,9 +51,6 @@ public interface GitHubCalls {
      */
     Optional<Access> ofThisServer();
 
-    /** A token that is no stored credential of a connection. If GitHub refuses it, no connection hears of it. */
-    Access ofToken(String token);
-
     /**
      * What GitHub last said about the workspace's GraphQL calls, with the time until which they wait. Empty when it has
      * answered none since this server started, and when the workspace has no active GitHub connection. It asks GitHub

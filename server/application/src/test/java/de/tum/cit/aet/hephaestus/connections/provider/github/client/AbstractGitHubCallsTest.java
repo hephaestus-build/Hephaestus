@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
@@ -53,7 +52,7 @@ abstract class AbstractGitHubCallsTest extends BaseUnitTest {
     int failedMints;
     HttpStatus mintStatus = HttpStatus.CREATED;
     boolean mintAnswers = true;
-    GitHubCalls calls;
+    GitHubClient calls;
 
     @BeforeEach
     void startGitHub() throws Exception {
