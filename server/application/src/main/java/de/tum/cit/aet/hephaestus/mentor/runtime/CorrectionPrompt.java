@@ -6,16 +6,19 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The prompt of the one correction call: the session's own prompt, then the refused answer and why it was refused. It
- * adds only what the model wrote and what the check of that session said, so it reads nothing that the session did not.
+ * The prompt of a correction call: the session's own prompt, then the last answer and what its check said. It adds only
+ * what the model wrote and what the check of that session said, so it reads nothing that the session did not.
  *
- * @param refused the arguments of the refused answer, or null when the model did not call the tool
+ * @param sent the arguments of the last answer, or null when the model did not call the tool
+ * @param reasons why the answer was refused, or how it can improve
+ * @param accepted whether the answer passed the check, so it stands when the next one does not pass
+ * @param last whether no further correction follows
  */
 record CorrectionPrompt(
-        ReviewModelCalls.Prompt first, @Nullable String refused, List<String> errors)
+        ReviewModelCalls.Prompt first, @Nullable String sent, List<String> reasons, boolean accepted, boolean last)
         implements ReviewModelCalls.Prompt {
     CorrectionPrompt {
-        errors = List.copyOf(errors);
+        reasons = List.copyOf(reasons);
     }
 
     @Override
@@ -31,12 +34,17 @@ record CorrectionPrompt(
     /** The session's input stays the beginning, so a provider can serve it from its prompt cache. */
     @Override
     public String input() {
-        String answer = refused == null
-                ? "You gave an answer without calling " + toolName() + ", so nothing was stored."
-                : "Your answer was refused, and nothing was stored. You sent:\n" + refused + "\n\nWhy it was refused:\n"
-                        + errors.stream().map(error -> "- " + error).collect(Collectors.joining("\n"));
+        String listed = reasons.stream().map(reason -> "- " + reason).collect(Collectors.joining("\n"));
+        String answer;
+        if (sent == null) answer = "You gave an answer without calling " + toolName() + ", so nothing was stored.";
+        else if (accepted)
+            answer = "Your answer passed the check. You sent:\n" + sent + "\n\nRead it again:\n" + listed;
+        else
+            answer = "Your answer was refused, and nothing was stored. You sent:\n" + sent + "\n\nWhy it was refused:\n"
+                    + listed;
         return first.input() + "\n\n" + answer + "\n\nCall " + toolName()
-                + " once more with the whole corrected answer. Change only what was refused. This is your last call.";
+                + " once more with the whole answer. Change only what is named here."
+                + (last ? " This is your last call." : "");
     }
 
     @Override

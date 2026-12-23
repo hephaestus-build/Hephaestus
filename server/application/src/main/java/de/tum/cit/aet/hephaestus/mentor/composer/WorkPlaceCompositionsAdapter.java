@@ -181,7 +181,8 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                             prompt.publicationContext(),
                             tool,
                             arguments),
-                    drafts);
+                    drafts,
+                    advice(job, session, composed, drafts));
         } catch (FeedbackTextRefusedException
                 | AdmissionConflictException
                 | EvidenceReceipts.CopyUnavailableException e) {
@@ -194,6 +195,18 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                                     : Objects.requireNonNullElse(
                                             e.getMessage(), e.getClass().getSimpleName())));
         }
+    }
+
+    private List<String> advice(
+            ReviewJob job,
+            WorkPlaceComposer.Session session,
+            ReviewOnWork.ComposedReview composed,
+            List<FeedbackDraft> drafts) {
+        var advice = new ArrayList<>(WorkPlaceComposer.repeats(session, composed));
+        if (workDrafts.repeatsLastSummary(job, drafts))
+            advice.add("The summary has the words of your last one on this work, so the whole review would be withheld,"
+                    + " also its line notes. Leave the summary out, or write only what is new.");
+        return advice;
     }
 
     // When every action is on a line, the command still needs a reply. Give it the notes' own support before

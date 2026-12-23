@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
@@ -63,6 +64,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     private final AccountMembershipQuery memberships;
     private final FeedbackPublicationContext publication;
     private final FeedbackSupersession replacements;
+    private final RepeatedSummaryCheck repeated;
 
     @Override
     public Optional<FeedbackHistoryEntry> find(long workspaceId, UUID feedbackId, long developerAccountId) {
@@ -218,6 +220,11 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     public Optional<FeedbackStopReason> publicationRefusal(
             long workspaceId, long itemId, UUID reviewId, long developerId, @Nullable String publicationContext) {
         return publication.refusal(workspaceId, itemId, reviewId, developerId, publicationContext);
+    }
+
+    @Override
+    public boolean repeatsLastSummary(long workspaceId, long itemId, long developerId, String summary) {
+        return repeated.repeats(workspaceId, itemId, developerId, DeveloperTextSanitizer.sanitize(summary));
     }
 
     private List<FeedbackHistoryEntry> read(

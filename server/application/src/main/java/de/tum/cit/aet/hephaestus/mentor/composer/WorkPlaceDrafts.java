@@ -65,6 +65,25 @@ class WorkPlaceDrafts {
         return refused;
     }
 
+    /**
+     * Whether the summary of the drafts repeats the last one on this work. Preparation withholds such a review with
+     * all of its new line notes.
+     */
+    boolean repeatsLastSummary(ReviewJob job, List<FeedbackDraft> drafts) {
+        return drafts.stream()
+                .filter(draft ->
+                        draft.destination() == FeedbackDestination.ON_WORK && draft.state() != FeedbackState.WITHHELD)
+                .anyMatch(draft -> {
+                    String summary = draft.body();
+                    Long itemId = draft.itemId();
+                    return summary != null
+                            && itemId != null
+                            && !ComposedFeedback.NOTES_REPLY.equals(summary)
+                            && publication.repeatsLastSummary(
+                                    job.getWorkspaceId(), itemId, draft.developerId(), summary);
+                });
+    }
+
     /** Bind edit_own to the same checked package as the legacy tool, independent of JSON layout and read time. */
     Check checkEdit(FeedbackPackage request, List<FeedbackDraft> drafts, UUID target) {
         if (drafts.size() != 1) throw new AdmissionConflictException();

@@ -454,8 +454,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
 
     /**
      * A mentor attempt has no review job: its call is budgeted on the review its attempt answers, and is served while
-     * the epoch's calls stay within what its runner can make: the work's, the practice page's, and for each a lean one
-     * after a cut and a correction after a refused answer.
+     * the epoch's calls stay within what its runner can make.
      */
     @Test
     void shouldServeAMentorCallOnItsOwnReviewWithoutAReviewJob() {

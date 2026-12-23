@@ -58,21 +58,22 @@ public final class ReviewCallRefusals {
                 refusal == null
                         ? "The mentor's review call was refused for a passing reason, which ends no attempt"
                         : end == null
-                                ? "The mentor's review call was refused, and the commit stored nothing"
+                                ? result instanceof CommitResult.WorkKept
+                                        ? "The mentor's review call was refused; the practice page is still decided"
+                                        : "The mentor's review call was refused, and the commit stored nothing"
                                 : "The mentor's review call was refused; the attempt and its request ended");
         return result;
     }
 
     /**
-     * A refusal of the practice page's call that leaves the work ({@link #leavesTheWork}), final or passing: {@code
-     * commit} ends the attempt with the refusal as the page's outcome, beside the stored work. No later claim calls for
-     * the page again.
+     * A final refusal of the practice page's call that leaves the work ({@link #leavesTheWork}): {@code commit} ends the
+     * attempt with the refusal as the page's outcome, beside the stored work.
      */
     CommitResult page(
             ReviewModelCalls.Call call,
             ReviewModelCalls.Answer.Refused answer,
             Function<ReviewOutcome, CommitResult> commit) {
-        var page = pageOutcome(answer);
+        var page = outcome(answer);
         counts.increment(pageCount(page));
         var result = commit.apply(page);
         MentorAttempt.@Nullable EndReason end = end(result);
@@ -86,6 +87,22 @@ public final class ReviewCallRefusals {
                         : "The mentor's practice-page call was refused; the attempt ended without practice-page"
                                 + " feedback");
         return result;
+    }
+
+    /**
+     * Whether a later claim can make the page's call that this one could not, beside the stored work: the reason is
+     * passing, or the page had only the time that the work's calls left of the lease.
+     */
+    static boolean later(ReviewModelCalls.Answer.Refused answer) {
+        return !answer.ended() || answer.reason().equals("WORK_TIME");
+    }
+
+    /**
+     * Whether the provider refused what this one call sent, so the person's practice page can still be asked for. Any
+     * other client error, such as a revoked key, would meet the page's call too.
+     */
+    static boolean onlyThisCall(ReviewModelCalls.Answer.Refused answer) {
+        return answer.reason().equals("STATUS_413") || answer.reason().equals("STATUS_400");
     }
 
     /**
@@ -104,10 +121,10 @@ public final class ReviewCallRefusals {
     }
 
     /**
-     * The advice outcome of a page call that the gateway refused while the work's feedback was kept. A provider that
+     * The outcome of a call that the gateway refused while the other session's feedback is kept. A provider that
      * refuses a long prompt with a plain 400 cannot be told apart from its other client errors.
      */
-    static ReviewOutcome pageOutcome(ReviewModelCalls.Answer.Refused answer) {
+    static ReviewOutcome outcome(ReviewModelCalls.Answer.Refused answer) {
         return switch (answer.reason()) {
             case "BUDGET", "BUDGET_HELD", "WORK_SPENT" -> ReviewOutcome.LIMIT_REACHED;
             case "WORK_TIME", "STATUS_408", "STATUS_504" -> ReviewOutcome.TIMED_OUT;
@@ -166,7 +183,7 @@ public final class ReviewCallRefusals {
         };
     }
 
-    /** The series of a page refusal. {@link #pageOutcome} gives no other outcome than the ones that have one. */
+    /** The series of a page refusal. {@link #outcome} gives no other outcome than the ones that have one. */
     private static MentorCount pageCount(ReviewOutcome page) {
         return switch (page) {
             case LIMIT_REACHED -> MentorCount.REVIEW_CALL_REFUSED_PAGE_LIMIT_REACHED;

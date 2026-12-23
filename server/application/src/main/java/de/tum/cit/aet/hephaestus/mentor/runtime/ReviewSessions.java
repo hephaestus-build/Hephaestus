@@ -25,6 +25,9 @@ import org.springframework.stereotype.Component;
 @ConditionalOnAgentRuntime
 @RequiredArgsConstructor
 class ReviewSessions {
+    /** How often one session asks again after an answer that the check refused or gave advice on. */
+    static final int CORRECTIONS = 2;
+
     private final ReviewModelCalls calls;
     private final PracticePageCompositions pages;
 
@@ -53,7 +56,8 @@ class ReviewSessions {
 
     /**
      * The model call of a session, then the check of its answer. An answer that the check refused for what it says, or
-     * one without the tool call, is asked for once more with the reasons. The second answer stands, whatever it is.
+     * one without the tool call, is asked for again with the reasons, at most {@link #CORRECTIONS} times. An answer that
+     * the check accepted with advice is asked for once more. It stands if the next one is no better.
      *
      * @param quiet whether the checked drafts say nothing
      */
@@ -70,12 +74,27 @@ class ReviewSessions {
             answer = calls.ask(call);
         }
         var checked = checked(answer, check);
-        var correction = correction(first.prompt(), answer, checked);
-        if (correction != null) {
+        for (int left = CORRECTIONS; left > 0; left--) {
+            boolean accepted = checked instanceof WorkPlaceCompositions.Check.Checked;
+            var correction = correction(first.prompt(), answer, checked, accepted || left == 1);
+            if (correction == null) break;
+            var stands = asked(call, answer, checked, quiet);
             call = call.asking(correction);
             answer = calls.ask(call);
             checked = checked(answer, check);
+            if (accepted)
+                return checked instanceof WorkPlaceCompositions.Check.Checked
+                        ? asked(call, answer, checked, quiet)
+                        : stands;
         }
+        return asked(call, answer, checked, quiet);
+    }
+
+    private static Asked asked(
+            ReviewModelCalls.Call call,
+            ReviewModelCalls.Answer answer,
+            WorkPlaceCompositions.@Nullable Check checked,
+            Predicate<List<FeedbackDraft>> quiet) {
         return switch (answer) {
             case ReviewModelCalls.Answer.Refused refused -> new Refused(call, refused);
             case ReviewModelCalls.Answer.NoCall _ -> Step.of(ReviewOutcome.ANSWER_INVALID);
@@ -84,7 +103,7 @@ class ReviewSessions {
                 switch (Objects.requireNonNull(checked)) {
                     case WorkPlaceCompositions.Check.Refused refused ->
                         new Step(ReviewOutcome.CHECK_REFUSED, List.of(), refused.reason());
-                    case WorkPlaceCompositions.Check.Checked(String ignoredDraftId, List<FeedbackDraft> drafts) ->
+                    case WorkPlaceCompositions.Check.Checked(String _, List<FeedbackDraft> drafts, List<String> _) ->
                         new Step(
                                 quiet.test(drafts) ? ReviewOutcome.NOTHING_TO_SAY : ReviewOutcome.SUBMITTED,
                                 drafts.stream()
@@ -102,16 +121,21 @@ class ReviewSessions {
                 : null;
     }
 
-    /** What to ask after a refused answer; null when the answer stands, or when no other answer could pass. */
+    /** What to ask after an answer; null when it stands, or when no other answer could pass. */
     private static @Nullable CorrectionPrompt correction(
             ReviewModelCalls.Prompt prompt,
             ReviewModelCalls.Answer answer,
-            WorkPlaceCompositions.@Nullable Check checked) {
+            WorkPlaceCompositions.@Nullable Check checked,
+            boolean last) {
         return switch (answer) {
-            case ReviewModelCalls.Answer.NoCall _ -> new CorrectionPrompt(prompt, null, List.of());
+            case ReviewModelCalls.Answer.NoCall _ -> new CorrectionPrompt(prompt, null, List.of(), false, last);
             case ReviewModelCalls.Answer.Called(String arguments, String _)
             when checked instanceof WorkPlaceCompositions.Check.Refused refused && refused.correctable() ->
-                new CorrectionPrompt(prompt, arguments, refused.errors());
+                new CorrectionPrompt(prompt, arguments, refused.errors(), false, last);
+            case ReviewModelCalls.Answer.Called(String arguments, String _)
+            when checked instanceof WorkPlaceCompositions.Check.Checked accepted
+                    && !accepted.advice().isEmpty() ->
+                new CorrectionPrompt(prompt, arguments, accepted.advice(), true, last);
             default -> null;
         };
     }

@@ -73,13 +73,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * review. A work place has no person, so no page.
  *
  * <p>An answer that the output limit cut is asked once more with a lean call; when that one is cut too, the outcome is
- * {@code OUTPUT_LIMIT}. An answer that the check refused is asked once more with the reasons, and never a third time. A
- * work call that the gateway refused for good, such as a spent budget, ends the attempt at once
- * with its refusal. One that it could not make for a passing reason commits nothing: the lease lapses, and a later claim
- * tries the attempt again until its claims run out. A refused page call ends the attempt for a reason that concerns the
- * whole attempt. Any other refusal commits the page's refusal as its outcome beside the stored work
- * ({@link ReviewCallRefusals#leavesTheWork}). An error while the page is decided lets the lease lapse, and a later claim
- * tries the page again.
+ * {@code OUTPUT_LIMIT}. An answer that the check refused is asked again with the reasons, a fixed number of times ({@link
+ * ReviewSessions#CORRECTIONS}). A work call that the gateway refused for good, such as a spent budget, ends the attempt
+ * at once with its refusal. When the provider refused only that call, the page is still decided. A call that the gateway
+ * could not make for a passing reason commits nothing: the lease lapses, and a later claim tries again until the claims
+ * run out, for the page alone when the work is stored. A page call refused for good ends the attempt for a reason that
+ * concerns the whole attempt. Any other final refusal commits the page's refusal as its outcome beside the stored work
+ * ({@link ReviewCallRefusals#leavesTheWork}). An error while the page is decided lets the lease lapse too.
  *
  * <p>Each request counts its work outcome once, when one of the runner's transactions stores it or settles the request
  * without it ({@link MentorMetrics#REVIEW_OUTCOME}): the decision's code, or {@code NOT_RUN} for a request that failed.
@@ -299,6 +299,11 @@ class MentorReviewRunner {
             Function<Outcome.Reviewed, CommitResult> keepWork,
             Function<Outcome, CommitResult> commit,
             boolean workKept) {
+        /** Whether no later claim follows. Each claim of an attempt starts an epoch. */
+        boolean last() {
+            return leaseEpoch >= MentorAttempt.MAX_CLAIMS;
+        }
+
         Work afterWork() {
             return new Work(scope, attemptId, leaseEpoch, leasedUntil, prepare, sealed, keepWork, commit, true);
         }
@@ -344,20 +349,23 @@ class MentorReviewRunner {
             return page(lease, account, route, review, null);
         WorkPlaceCompositions.@Nullable Session session =
                 workPlaces.prompt(review).orElse(null);
-        var work = switch (session) {
-            // No handoff leaves only the work silent: the page reads the person's own results, which a review with no
-            // copy on the work, such as one in a workspace whose work copy is off, still has.
-            case null -> Step.of(withoutHandoff(review));
-            case WorkPlaceCompositions.Session.Quiet(List<FeedbackDraft> drafts) ->
-                new Step(ReviewOutcome.NOTHING_TO_SAY, drafts, null);
-            case WorkPlaceCompositions.Session.Open(WorkPlaceCompositions.Prompt prompt) ->
-                sessions.ask(
-                        call(lease, lease.leasedUntil(), route, review, prompt),
-                        arguments ->
-                                workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments),
-                        MentorReviewRunner::silent);
-        };
+        var work = work(lease, route, review, session);
+        // Another review communicated on the work meanwhile: the session starts once more and reads what it said.
+        if (work instanceof Step(var _, var _, var refusal) && refusal == CheckRefusal.PUBLIC_HISTORY_CHANGED) {
+            session = workPlaces.prompt(review).orElse(null);
+            work = work(lease, route, review, session);
+        }
         return switch (work) {
+            // The provider will not take this one call, so the page is decided without it.
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused)
+            when lease.scope() instanceof ReviewScope.Personal(long account)
+                    && ReviewCallRefusals.onlyThisCall(refused) -> {
+                var kept = refusals.end(
+                        call, refused, _ -> keepWork(lease, review, Step.of(ReviewCallRefusals.outcome(refused))));
+                yield kept instanceof CommitResult.WorkKept
+                        ? page(lease.afterWork(), account, route, review, null)
+                        : kept;
+            }
             // After a passing refusal the lease lapses, and a later claim calls again.
             case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused) ->
                 refusals.end(call, refused, outcome -> commit(lease, outcome));
@@ -371,6 +379,24 @@ class MentorReviewRunner {
                         ? page(lease.afterWork(), account, route, review, null)
                         : kept;
             }
+        };
+    }
+
+    /** The work's session, and the check of its answer. */
+    private Asked work(
+            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.@Nullable Session session) {
+        return switch (session) {
+            // No handoff leaves only the work silent: the page reads the person's own results, which a review with no
+            // copy on the work, such as one in a workspace whose work copy is off, still has.
+            case null -> Step.of(withoutHandoff(review));
+            case WorkPlaceCompositions.Session.Quiet(List<FeedbackDraft> drafts) ->
+                new Step(ReviewOutcome.NOTHING_TO_SAY, drafts, null);
+            case WorkPlaceCompositions.Session.Open(WorkPlaceCompositions.Prompt prompt) ->
+                sessions.ask(
+                        call(lease, lease.leasedUntil(), route, review, prompt),
+                        arguments ->
+                                workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments),
+                        MentorReviewRunner::silent);
         };
     }
 
@@ -401,16 +427,23 @@ class MentorReviewRunner {
     private @Nullable CommitResult page(
             Work lease, long account, FrozenRoute route, SealedReviewRef review, @Nullable Step work) {
         // With no stored work, the page's call may use the whole lease.
-        // A claim's calls are at most CALLS_PER_EPOCH = 6: the work's and the page's, each with a lean call and a
-        // correction. A further call in one epoch must raise it.
+        // MentorAttemptCalls.CALLS_PER_EPOCH bounds a claim's calls. A further call in one epoch must raise it.
         Instant deadline = lease.workKept() ? lease.leasedUntil().minus(COMMIT_MARGIN) : lease.leasedUntil();
         return switch (sessions.page(review, account, prompt -> call(lease, deadline, route, review, prompt))) {
             case null -> submit(lease, review, work, null);
             case Step decided -> submit(lease, review, work, decided);
-            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused) ->
-                lease.workKept() && ReviewCallRefusals.leavesTheWork(call.scope(), refused)
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused) -> {
+                // Nothing is committed: the lease lapses, and a later claim asks for the page alone. The last claim
+                // stores the reason instead.
+                if (lease.workKept() && !lease.last() && ReviewCallRefusals.later(refused))
+                    yield refusals.end(
+                            call,
+                            new ReviewModelCalls.Answer.Refused(refused.reason(), false),
+                            outcome -> commit(lease, outcome));
+                yield lease.workKept() && ReviewCallRefusals.leavesTheWork(call.scope(), refused)
                         ? refusals.page(call, refused, outcome -> submit(lease, review, work, Step.of(outcome)))
                         : refusals.end(call, refused, outcome -> commit(lease, outcome));
+            }
         };
     }
 

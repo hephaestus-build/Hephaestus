@@ -301,6 +301,32 @@ class WorkPlaceCompositionsAdapterTest {
                         refused -> assertThat(refused.correctable()).isFalse());
     }
 
+    /**
+     * An answer that repeats itself or the last summary passes the check: the advice names what repeats, and the drafts
+     * are the ones that stand without it.
+     */
+    @Test
+    void shouldAcceptAnAnswerThatRepeatsAndSayWhatRepeats() throws IOException {
+        var rows = sealedPullRequest(Set.of());
+        var prompt = open(adapter.prompt(SEALED));
+        allowDraft(rows);
+        var draft = (ObjectNode) raisingBoth();
+        String summary = draft.path("summary").path("body").asString();
+
+        assertThat(adviceOn(prompt, draft)).noneMatch(line -> line.contains("last one on this work"));
+
+        when(publication.repeatsLastSummary(WORKSPACE, 1L, DEVELOPER, summary)).thenReturn(true);
+        assertThat(adviceOn(prompt, draft)).anyMatch(line -> line.contains("last one on this work"));
+    }
+
+    private List<String> adviceOn(WorkPlaceCompositions.Prompt prompt, JsonNode draft) {
+        var check = adapter.call(PlaceKind.WORK_PLACE, SEALED, prompt, prompt.toolName(), draft.toString());
+        assertThat(check).isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
+        var checked = (WorkPlaceCompositions.Check.Checked) check;
+        assertThat(checked.drafts()).isNotEmpty();
+        return checked.advice();
+    }
+
     @Test
     void shouldRefuseAnEditBeforeCheckingTheTargetWhenPublicHistoryChanged() throws IOException {
         var rows = sealedPullRequest(Set.of());

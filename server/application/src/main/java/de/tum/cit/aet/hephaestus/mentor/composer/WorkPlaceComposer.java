@@ -183,6 +183,23 @@ final class WorkPlaceComposer {
         return new Check(review, List.of());
     }
 
+    /** What a checked draft repeats of its own notes and of the notes that may still stand on the work, a line for each. */
+    static List<String> repeats(Session session, ReviewOnWork.ComposedReview review) {
+        var turn = session.turn();
+        return ReviewOnWork.repeats(review, turn.earlierNotes(), turn.restable()).stream()
+                .map(repeat -> {
+                    String problems = repeat.entry() + " cites " + String.join(", ", repeat.problemIds()) + ", ";
+                    String quote = repeat.quote() == null ? "" : " (\"" + repeat.quote() + "\")";
+                    return repeat.alreadyCitedBy() == null
+                            ? problems + "which an earlier note on this work raised" + quote
+                                    + ". Drop the entry, or keep it only when it says what the earlier note does not."
+                            : problems + "which " + repeat.alreadyCitedBy() + " already cites" + quote
+                                    + ". Merge the two, drop one, or keep both when each says something the other does"
+                                    + " not.";
+                })
+                .toList();
+    }
+
     /**
      * A refused answer. One that edits an earlier comment is not asked for again: the next answer could leave
      * {@code editOf} out, and a refused correction never posts a new comment.

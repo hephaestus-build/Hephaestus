@@ -116,10 +116,17 @@ public interface WorkPlaceCompositions {
          *
          * @param draftId names the draft for the commit: the same tool and arguments on the same prompt name the same
          *     draft
+         * @param advice what the composer may still improve, such as a note that repeats an earlier one; the answer
+         *     stands without it
          */
-        record Checked(String draftId, List<FeedbackDraft> drafts) implements Check {
+        record Checked(String draftId, List<FeedbackDraft> drafts, List<String> advice) implements Check {
             public Checked {
                 drafts = List.copyOf(drafts);
+                advice = List.copyOf(advice);
+            }
+
+            public Checked(String draftId, List<FeedbackDraft> drafts) {
+                this(draftId, drafts, List.of());
             }
         }
 
