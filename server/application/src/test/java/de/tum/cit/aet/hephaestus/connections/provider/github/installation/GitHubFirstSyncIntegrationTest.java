@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioning;
@@ -140,6 +141,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceActivationService activation;
 
     @Autowired
+    private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
     private InstallationConnections installationConnections;
 
     @Autowired
@@ -164,8 +168,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         installationId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         accountId = ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE);
         login = "acme-" + accountId;
-        long repository = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        repositories.returns(List.of(new InstallationRepository(repository, login + "/app", "app", false)));
+        gitHubLists("app");
     }
 
     @AfterEach
@@ -252,6 +255,40 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         event("unsuspend", false);
 
         assertJobs(connected(), INITIAL, INITIAL);
+    }
+
+    /** GitHub sends no event about the repositories while it suspends the installation. */
+    @Test
+    void shouldMonitorTheRepositoriesOfTheInstallationWhenGitHubReleasesTheWorkspace() throws Exception {
+        event("created", false);
+        assertJobs(connected(), INITIAL);
+        assertThat(monitored()).containsExactly(login + "/app");
+        event("suspend", true);
+        gitHubLists("website");
+
+        event("unsuspend", false);
+
+        assertJobs(connected(), INITIAL, INITIAL);
+        assertThat(monitored()).containsExactly(login + "/website");
+    }
+
+    /** The release finds the workspace paused by its admin and requests no sync, so the admin's resume starts it. */
+    @Test
+    void shouldMonitorTheRepositoriesOfTheInstallationWhenAnAdminResumesTheWorkspaceAfterGitHub() throws Exception {
+        event("created", false);
+        assertJobs(connected(), INITIAL);
+        String slug = workspaces.findById(connected()).orElseThrow().getWorkspaceSlug();
+        lifecycle.suspendWorkspace(slug);
+        event("suspend", true);
+        gitHubLists("website");
+        event("unsuspend", false);
+        assertJobs(connected(), INITIAL);
+        assertThat(monitored()).containsExactly(login + "/app");
+
+        lifecycle.resumeWorkspace(slug);
+
+        assertJobs(connected(), INITIAL, "RECONCILIATION");
+        assertThat(monitored()).containsExactly(login + "/website");
     }
 
     @Test
@@ -379,6 +416,17 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 List.of(),
                                 new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png")),
                         List.of()));
+    }
+
+    /** The installation covers only this repository. */
+    private void gitHubLists(String name) {
+        long repository = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        repositories.returns(List.of(new InstallationRepository(repository, login + "/" + name, name, false)));
+    }
+
+    private List<String> monitored() {
+        return jdbc.queryForList(
+                "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ?", String.class, connected());
     }
 
     private void gitHubHasTheInstallation() {

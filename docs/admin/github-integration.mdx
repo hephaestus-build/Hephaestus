@@ -165,6 +165,10 @@ A server restart checks the installation at GitHub. It cannot end a suspension t
 While an admin has a workspace suspended, Hephaestus still applies changes to the installation.
 These are a new account name, and repositories that you add or remove.
 While the installation is suspended at GitHub, GitHub sends none of these changes.
+
+When the workspace resumes, Hephaestus reads the repositories of the installation again, and then starts a sync.
+If it cannot read them, it keeps the repositories that it has until the next server start or resume.
+
 After the upgrade, an admin must resume a workspace that was already suspended because the previous version did not record who suspended it.
 
 ### Workspaces without the GitHub App

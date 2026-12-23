@@ -136,6 +136,39 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
         verify(sourceConnection, never()).syncCredential(9);
     }
 
+    @Test
+    void shouldStartAResumedWorkspaceWithTheFullSyncWhenAServerStartRunsNone() {
+        service = activationService(false, new TaskExecutorAdapter(Runnable::run));
+        when(workspaceRepository.findById(12L)).thenReturn(Optional.of(workspace(12)));
+        gitHubApp(12);
+
+        service.onResumed(new WorkspaceResumedEvent(12));
+
+        verify(gitHubTrigger).syncOnStartup(12, true);
+    }
+
+    @Test
+    void shouldNotStartAResumedWorkspaceThatPausedAgain() {
+        Workspace paused = workspace(12);
+        paused.suspend();
+        when(workspaceRepository.findById(12L)).thenReturn(Optional.of(paused));
+
+        service.onResumed(new WorkspaceResumedEvent(12));
+
+        verify(gitHubTrigger, never()).syncOnStartup(anyLong(), anyBoolean());
+    }
+
+    @Test
+    void shouldNotStartAResumedWorkspaceWithoutItsToken() {
+        when(workspaceRepository.findById(7L)).thenReturn(Optional.of(workspace(7)));
+        when(sourceConnection.syncCredential(7)).thenReturn(new SyncCredential.Missing(IntegrationKind.GITLAB));
+        lenient().when(sourceConnection.activeKind(7)).thenReturn(Optional.of(IntegrationKind.GITLAB));
+
+        service.onResumed(new WorkspaceResumedEvent(7));
+
+        verify(gitLabTrigger, never()).syncOnStartup(anyLong(), anyBoolean());
+    }
+
     /** An administrator can disconnect the source after the start found the workspace connected. */
     @Test
     void shouldStartNoSyncOfAnyToolForAWorkspaceWithoutASource() {

@@ -318,6 +318,9 @@ If an admin also suspended the workspace, select **Resume workspace** after GitH
 Otherwise the workspace resumes by itself.
 Until then, Hephaestus refuses **Resume workspace** and says why.
 
+When the workspace resumes, Hephaestus reads the repositories of the GitHub App installation again.
+It monitors the ones that were added, and stops monitoring the ones that were removed.
+
 ### A closed workspace
 
 A workspace closes when someone uninstalls the Hephaestus app in GitHub.
