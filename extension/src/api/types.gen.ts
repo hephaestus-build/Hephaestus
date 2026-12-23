@@ -13729,6 +13729,14 @@ export type AdminEraseNamespaceData = {
 
 export type AdminEraseNamespaceErrors = {
 	/**
+	 * The list of connections is missing or not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
 	 * The workspace is not a purged personal workspace with this namespace left, or a connection is not one of its source-control connections
 	 */
 	409: ProblemDetail;

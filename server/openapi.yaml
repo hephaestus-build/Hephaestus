@@ -2228,6 +2228,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErasedNamespaceResult"
           description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The list of connections is missing or not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
         "409":
           content:
             application/problem+json:
