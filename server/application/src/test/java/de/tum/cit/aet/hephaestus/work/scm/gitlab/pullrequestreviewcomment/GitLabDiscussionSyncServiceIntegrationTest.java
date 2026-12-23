@@ -495,7 +495,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var repository = Objects.requireNonNull(pr.getRepository());
         var clients = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
-        when(clients.forScope(workspaceId)).thenReturn(client);
+        when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
         when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
         Map<String, Object> node = Map.of(
                 "id",
@@ -587,7 +587,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var empty = Map.of(
                 "issue",
                 Map.of("id", "gid://gitlab/Issue/1", "notes", Map.of("nodes", List.of(), "pageInfo", end, "count", 0)));
-        when(clients.forScope(workspaceId)).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(clients.forScope(eq(workspaceId), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             var data = switch (request.document()) {
                 case "GetProjectIssues" -> listing;
                 case "GetIssueNotes" -> empty;
@@ -917,7 +917,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 false,
                 "notes",
                 Map.of("nodes", notes, "pageInfo", Map.of("hasNextPage", false)));
-        when(clients.forScope(workspaceId)).thenReturn(client);
+        when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
         when(client.documentName("GetMergeRequestDiscussions")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));

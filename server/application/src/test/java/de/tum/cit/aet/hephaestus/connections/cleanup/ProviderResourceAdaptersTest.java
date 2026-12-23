@@ -75,7 +75,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.codec.DecodingException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -533,7 +532,7 @@ class ProviderResourceAdaptersTest {
         when(resources.removalCredential(old, OWNERS))
                 .thenReturn(Optional.of(new BearerToken("replacement-token", null)));
         assertThat(adapter.remove(old, OWNERS, () -> true)).isEqualTo(Removal.NEEDS_AUTHORIZATION);
-        verify(client, never()).revokeStrict(anyString());
+        verify(client, never()).revokeStrict(anyString(), anyString());
     }
 
     static Stream<RuntimeException> gitlabFailures() {
@@ -626,16 +625,32 @@ class ProviderResourceAdaptersTest {
                 resources);
         when(client.botIdentity(TOKEN.token()))
                 .thenThrow(new SlackOAuthException("internal_error"))
-                .thenThrow(new ResourceAccessException("connection reset"))
+                .thenThrow(new SlackOAuthException("transport_failure"))
                 .thenThrow(new SlackOAuthException("invalid_auth"))
                 .thenReturn(new SlackOAuthClient.BotIdentity(true, "T1", "U1", null));
-        doThrow(new SlackOAuthException("internal_error")).when(client).revokeStrict(TOKEN.token());
+        doThrow(new SlackOAuthException("internal_error")).when(client).revokeStrict("T1", TOKEN.token());
 
         assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> fail("sent"))).isEqualTo(Removal.AWAITING_CONFIRMATION);
         assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> fail("sent"))).isEqualTo(Removal.AWAITING_CONFIRMATION);
         assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> fail("sent"))).isEqualTo(Removal.NEEDS_AUTHORIZATION);
         assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
-        verify(client).revokeStrict(TOKEN.token());
+        verify(client).revokeStrict("T1", TOKEN.token());
+    }
+
+    @Test
+    void slackSaysThatALimitStoppedTheRemoval() {
+        SlackOAuthClient client = mock(SlackOAuthClient.class);
+        var adapter = new SlackResourceAdapter(
+                new StaticListableBeanFactory(Map.of("slack", client)).getBeanProvider(SlackOAuthClient.class),
+                resources);
+        var limited = new SlackOAuthException("ratelimited", new ThrottleException(Instant.now()));
+        when(client.botIdentity(TOKEN.token()))
+                .thenReturn(new SlackOAuthClient.BotIdentity(true, "T1", "U1", null))
+                .thenThrow(limited);
+        doThrow(limited).when(client).revokeStrict("T1", TOKEN.token());
+
+        assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> true)).isEqualTo(Removal.LIMITED);
+        assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> fail("sent"))).isEqualTo(Removal.LIMITED);
     }
 
     @Test
@@ -645,14 +660,31 @@ class ProviderResourceAdaptersTest {
         when(app.isAppConfigured()).thenReturn(true);
         var adapter = new GitHubResourceAdapter(app);
         var cannotSign = wrapped(new IllegalStateException("Failed to sign"));
-        doThrow(wrapped(unanswered())).doThrow(cannotSign).when(app).deleteInstallation(42L);
+        var late = new IllegalStateException("Timeout on blocking read", new TimeoutException());
+        doThrow(wrapped(unanswered()), wrapped(late), cannotSign).when(app).deleteInstallation(42L);
 
-        assertThat(adapter.remove(INSTALLATION, List.of(), () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
+        for (int failure = 0; failure < 2; failure++) {
+            assertThat(adapter.remove(INSTALLATION, List.of(), () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
+        }
         assertThatThrownBy(() -> adapter.remove(INSTALLATION, List.of(), () -> true))
                 .isSameAs(cannotSign);
         when(app.installation(42L)).thenThrow(cannotSign);
         assertThatThrownBy(() -> adapter.remove(INSTALLATION, List.of(), () -> fail("sent")))
                 .isSameAs(cannotSign);
+    }
+
+    @Test
+    void githubSaysThatALimitStoppedTheRemoval() {
+        GitHubAppTokenService app = mock(GitHubAppTokenService.class);
+        when(app.appId()).thenReturn(77L);
+        when(app.isAppConfigured()).thenReturn(true);
+        var adapter = new GitHubResourceAdapter(app);
+        var limited = wrapped(new ThrottleException(Instant.now()));
+        doThrow(limited).when(app).deleteInstallation(42L);
+
+        assertThat(adapter.remove(INSTALLATION, List.of(), () -> true)).isEqualTo(Removal.LIMITED);
+        when(app.installation(42L)).thenThrow(limited);
+        assertThat(adapter.remove(INSTALLATION, List.of(), () -> fail("sent"))).isEqualTo(Removal.LIMITED);
     }
 
     /** A fault of Hephaestus must reach the dispatcher, which counts it. An adapter must not call it the provider's. */

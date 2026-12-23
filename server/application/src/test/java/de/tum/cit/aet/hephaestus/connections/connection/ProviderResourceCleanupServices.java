@@ -10,8 +10,11 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.RequestingConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -86,6 +89,20 @@ public final class ProviderResourceCleanupServices {
                         beans.getBean(ProviderResourceOperationRepository.class),
                         new StoredGauges(metrics, clock),
                         metrics)));
+    }
+
+    /** The registrar of the application publishes its removals, and then the application sends them before the test does. */
+    public WebhookRegistrar registrar() {
+        return new WebhookRegistrar(
+                beans.getBean(ConnectionService.class),
+                resources,
+                registrations,
+                beans.getBean(WorkspaceProviderAccounts.class),
+                beans.getBean(WorkspaceSummaryQuery.class),
+                beans.getBean(RepositoryMonitorSources.class),
+                beans.getBean(ConnectionProblemService.class),
+                beans.getBean(ClusterLock.class),
+                clock);
     }
 
     public static RequestingConnection requesting(Connection connection) {

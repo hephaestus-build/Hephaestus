@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.slack.thread;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -60,6 +62,7 @@ public class SlackThreadProjector implements ThreadProjection {
     private final ObjectMapper objectMapper;
     private final PersonDataCopyRecorder personCopies;
     private final SlackConnections connections;
+    private final ConnectionQueries activeConnections;
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry providers;
     private final SlackParticipantConsentGate participantConsent;
@@ -70,6 +73,7 @@ public class SlackThreadProjector implements ThreadProjection {
             ObjectMapper objectMapper,
             PersonDataCopyRecorder personCopies,
             SlackConnections connections,
+            ConnectionQueries activeConnections,
             AccountIdentityQuery identities,
             GitProviderRegistry providers,
             SlackParticipantConsentGate participantConsent) {
@@ -78,6 +82,7 @@ public class SlackThreadProjector implements ThreadProjection {
         this.objectMapper = objectMapper;
         this.personCopies = personCopies;
         this.connections = connections;
+        this.activeConnections = activeConnections;
         this.identities = identities;
         this.providers = providers;
         this.participantConsent = participantConsent;
@@ -146,7 +151,7 @@ public class SlackThreadProjector implements ThreadProjection {
 
         // Threads are found by the account that ingest linked to each Slack sender. An account without a Slack
         // identity in the workspace's team took part in nothing that can be found: unknown, not none.
-        List<String> teams = connections.findActiveRefs(workspaceId).stream()
+        List<String> teams = activeConnections.findActiveRefs(workspaceId, IntegrationKind.SLACK).stream()
                 .map(WorkspaceConnectionRef::providerAccountId)
                 .filter(Objects::nonNull)
                 .toList();

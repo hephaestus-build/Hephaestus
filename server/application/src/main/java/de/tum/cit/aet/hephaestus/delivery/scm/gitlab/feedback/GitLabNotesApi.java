@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.M
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -39,11 +37,12 @@ class GitLabNotesApi {
 
     static final JsonMapper MAPPER = new JsonMapper();
 
-    private final GitLabGraphQlClientProvider gitLabProvider;
+    /** One note of an item. The client knows a limit of GitLab by this text. */
+    static final String NOTE = "/notes/{note}";
+
     private final OutboundEgressGuard egressGuard;
 
-    GitLabNotesApi(GitLabGraphQlClientProvider gitLabProvider, OutboundEgressGuard egressGuard) {
-        this.gitLabProvider = gitLabProvider;
+    GitLabNotesApi(OutboundEgressGuard egressGuard) {
         this.egressGuard = egressGuard;
     }
 
@@ -71,19 +70,17 @@ class GitLabNotesApi {
      * @throws ProviderReply.ThrottleException if GitLab limits a read. A limited write is an answer: GitLab stored
      *     nothing
      */
-    Answer exchange(long scopeId, HttpMethod method, Request target, @Nullable Map<String, Object> body) {
+    Answer exchange(HttpMethod method, Request target, @Nullable Map<String, Object> body) {
         try {
             var answer = HttpMethod.GET.equals(method)
                     ? target.gitlab().read(GRAPHQL_TIMEOUT, String.class, target.uri(), target.variables())
                     : write(target, method, body);
-            gitLabProvider.updateRateLimit(scopeId, answer.getHeaders());
             String text = Objects.requireNonNullElse(answer.getBody(), "");
             // A 204 such as bulk_publish's carries no body, so only a non-empty success body is JSON.
             boolean success = answer.getStatusCode().is2xxSuccessful();
             return new Answer(
                     answer.getStatusCode().value(), success && !text.isBlank() ? MAPPER.readTree(text) : null, text);
         } catch (WebClientResponseException refusal) {
-            gitLabProvider.updateRateLimit(scopeId, refusal.getHeaders());
             return new Answer(refusal.getStatusCode().value(), null, refusal.getResponseBodyAsString());
         }
     }
@@ -133,7 +130,7 @@ class GitLabNotesApi {
     }
 
     /** The project's page. Each segment is encoded on its own, so the slashes of the namespace stay. */
-    static String projectUrl(ServerAccess access, MrCoordinates mr) {
+    static String projectUrl(GitLabCalls.Access access, MrCoordinates mr) {
         return access.serverUrl() + "/" + GitLabDiscussionNotes.encodedPath(mr.projectPath());
     }
 
@@ -152,8 +149,8 @@ class GitLabNotesApi {
     }
 
     /** Whether the account can read the merge request or issue at {@code item}. */
-    boolean readable(long scopeId, Request item, int iid) {
-        Answer answer = exchange(scopeId, HttpMethod.GET, item, null);
+    boolean readable(Request item, int iid) {
+        Answer answer = exchange(HttpMethod.GET, item, null);
         JsonNode json = answer.status() == 200 ? answer.json() : null;
         return json != null
                 && json.path("iid").isIntegralNumber()
@@ -161,8 +158,8 @@ class GitLabNotesApi {
     }
 
     // The token's own account is the only author whose copy a correction may edit.
-    long currentUser(long scopeId, Request user) {
-        Answer answer = exchange(scopeId, HttpMethod.GET, user, null);
+    long currentUser(Request user) {
+        Answer answer = exchange(HttpMethod.GET, user, null);
         JsonNode json = answer.json();
         if (answer.status() != 200
                 || json == null

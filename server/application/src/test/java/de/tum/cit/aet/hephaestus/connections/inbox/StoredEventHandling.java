@@ -66,7 +66,7 @@ public final class StoredEventHandling {
         var provider = IntegrationKind.valueOf(
                 subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
         store.store(List.of(
-                new EventIntake.Arrival(workspaceId, provider, subject, delivery, false, Map.of(), new byte[0])));
+                new InboxArrivals.Arrival(workspaceId, provider, subject, delivery, false, Map.of(), new byte[0])));
         Long id = jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery);
         if (id == null) throw new IllegalStateException("The event was not stored");
         return id;
@@ -93,7 +93,7 @@ public final class StoredEventHandling {
         var provider = IntegrationKind.valueOf(
                 subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
         store.store(
-                List.of(new EventIntake.Arrival(workspaceId, provider, subject, delivery, false, Map.of(), payload)));
+                List.of(new InboxArrivals.Arrival(workspaceId, provider, subject, delivery, false, Map.of(), payload)));
         for (int attempt = 0; attempt < 100; attempt++) {
             String state = jdbc.queryForObject(
                     "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, delivery);

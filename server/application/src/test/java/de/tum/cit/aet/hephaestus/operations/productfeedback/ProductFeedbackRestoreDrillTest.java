@@ -114,7 +114,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         previousDestination = destinations.findById(ProductFeedbackDestination.SINGLETON);
         var destination = new ProductFeedbackDestination();
         destination.setPublicRepository(PUBLIC.fullName());
-        destination.setPrivateRepository(PRIVATE.fullName());
+        destination.setPrivateRepository(PRIVATE.fullName(), PRIVATE.id());
         destinations.save(destination);
         when(issues.repository(PUBLIC.fullName())).thenReturn(Optional.of(PUBLIC));
         when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.of(PRIVATE));

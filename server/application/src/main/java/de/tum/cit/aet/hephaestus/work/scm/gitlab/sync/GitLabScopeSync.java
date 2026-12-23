@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncSer
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -33,7 +33,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Runs one GitLab scope's full sync in its phase order: the missing group webhook, the group's projects, its
+ * Runs one GitLab scope's full sync in its phase order: the group's projects, its
  * memberships and issue types, the repository phases of {@link GitLabRepositorySync}, the teams, the members of
  * selected projects, and, on a {@code RECONCILIATION}, the deletion sweep. Each group phase calls its own entity sync
  * service; a {@code null} one skips its phase. {@link GitLabDataSyncScheduler} runs it for each scope on the cron; a
@@ -48,7 +48,7 @@ public class GitLabScopeSync {
     private final SyncTargetProvider syncTargetProvider;
     private final SyncContextProvider syncContextProvider;
     private final GitLabDeletionSweepService deletionSweepService;
-    private final GitLabInitializationService initializationService;
+    private final GitLabOrganizationLinkService organizationLinkService;
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final WorkspaceLookup workspaceLookup;
     private final GitLabRepositorySync repositorySync;
@@ -62,7 +62,7 @@ public class GitLabScopeSync {
             SyncTargetProvider syncTargetProvider,
             SyncContextProvider syncContextProvider,
             GitLabDeletionSweepService deletionSweepService,
-            GitLabInitializationService initializationService,
+            GitLabOrganizationLinkService organizationLinkService,
             GitLabRepositoryMonitors repositoryMonitors,
             WorkspaceLookup workspaceLookup,
             GitLabRepositorySync repositorySync,
@@ -74,7 +74,7 @@ public class GitLabScopeSync {
         this.syncTargetProvider = syncTargetProvider;
         this.syncContextProvider = syncContextProvider;
         this.deletionSweepService = deletionSweepService;
-        this.initializationService = initializationService;
+        this.organizationLinkService = organizationLinkService;
         this.repositoryMonitors = repositoryMonitors;
         this.workspaceLookup = workspaceLookup;
         this.repositorySync = repositorySync;
@@ -119,11 +119,23 @@ public class GitLabScopeSync {
      * the SCM manual runner. A cancel observed during the repo phase skips the remaining post-repo/team
      * phases.
      */
-    void run(SyncSession session, @Nullable SyncExecutionHandle handle, SyncJobType type) {
-        Long scopeId = session.scopeId();
-        syncContextProvider.setContext(session.syncContext());
+    void run(SyncSession started, @Nullable SyncExecutionHandle handle, SyncJobType type) {
+        Long scopeId = started.scopeId();
+        syncContextProvider.setContext(started.syncContext());
         try {
             log.info("Starting GitLab workspace sync: scopeId={}", scopeId);
+
+            SyncSession session = atPresentGroupPath(started, handle);
+            if (session == null) {
+                log.info("Stopped GitLab workspace sync: reason=scopeNotEligible, scopeId={}", scopeId);
+                GitLabSyncReports.warn(
+                        handle,
+                        SyncResult.Status.ABORTED_ERROR,
+                        SyncPhase.CONNECTION,
+                        "Sync eligibility check",
+                        started.accountLogin());
+                return;
+            }
 
             if (session.accountLogin() == null || session.accountLogin().isBlank()) {
                 log.warn("No accountLogin for GitLab workspace, skipping: scopeId={}", scopeId);
@@ -131,9 +143,6 @@ public class GitLabScopeSync {
                         handle, SyncResult.Status.ABORTED_ERROR, SyncPhase.CONNECTION, "Connected group check", null);
                 return;
             }
-
-            // Phase 0: Open a group webhook an earlier initialization had to leave closed
-            openMissingWebhook(session, handle);
 
             // Phase 1: Sync group projects (discovers new repositories and heals their identities)
             syncGroupProjects(session, handle);
@@ -226,25 +235,32 @@ public class GitLabScopeSync {
         }
     }
 
-    private void openMissingWebhook(SyncSession session, @Nullable SyncExecutionHandle handle) {
+    /**
+     * The session with the path that the connected group has now, because each phase asks for the group by its path.
+     * When GitLab does not answer, the stored path stays: each phase compares the ID in its answer. {@code null} when
+     * the connection ended or its token was replaced during the read, or when the workspace does not sync under the new
+     * path.
+     */
+    private @Nullable SyncSession atPresentGroupPath(SyncSession session, @Nullable SyncExecutionHandle handle) {
+        if (teamSync == null) return session;
         try {
-            if (initializationService.initializeIfWebhookMissing(session.scopeId())) {
-                GitLabSyncReports.warn(
-                        handle,
-                        SyncResult.Status.ABORTED_ERROR,
-                        SyncPhase.CONNECTION,
-                        "Webhook setup",
-                        session.accountLogin());
-            }
-        } catch (Exception e) {
-            log.error("Failed GitLab webhook recovery: scopeId={}", session.scopeId(), e);
+            if (!teamSync.refreshGroupPath(session.scopeId())) return session;
+        } catch (ConnectionEndedException e) {
+            return null;
+        } catch (RuntimeException e) {
+            log.warn("Failed to read the connected GitLab group: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(
                     handle,
                     SyncResult.Status.ABORTED_ERROR,
                     SyncPhase.CONNECTION,
-                    "Webhook setup",
+                    "Connected group check",
                     session.accountLogin());
+            return session;
         }
+        log.info("Stored the new path of a GitLab group: scopeId={}", session.scopeId());
+        return syncTargetProvider
+                .getSyncSession(session.scopeId(), IntegrationKind.GITLAB)
+                .orElse(null);
     }
 
     private void syncGroupProjects(SyncSession session, @Nullable SyncExecutionHandle handle) {
@@ -260,25 +276,26 @@ public class GitLabScopeSync {
                     result.synced().size(),
                     result.pagesCompleted());
 
-            // Discover monitors only from a complete listing. Missing projects retain their work.
-            if (result.status() == GitLabSyncResult.Status.COMPLETED) {
-
-                // A complete listing also monitors projects created since the workspace was set up.
-                workspaceLookup
-                        .find(session.scopeId())
-                        .ifPresent(workspace -> repositoryMonitors.monitorAllowed(workspace, result.synced()));
-            } else {
-                GitLabSyncReports.warn(
-                        handle,
-                        switch (result.status()) {
-                            case COMPLETED_WITH_ERRORS -> SyncResult.Status.COMPLETED_WITH_WARNINGS;
-                            case ABORTED_RATE_LIMIT -> SyncResult.Status.ABORTED_RATE_LIMIT;
-                            case COMPLETED, ABORTED_ERROR -> SyncResult.Status.ABORTED_ERROR;
-                        },
-                        SyncPhase.REPOSITORIES,
-                        "Project discovery",
-                        session.accountLogin());
+            // This also monitors projects created since the workspace was set up, and links the organization that an
+            // earlier discovery did not find. A partial listing proves the projects that it holds, and a project that
+            // it misses keeps its monitor and its work.
+            if (!result.synced().isEmpty()) {
+                workspaceLookup.find(session.scopeId()).ifPresent(workspace -> {
+                    organizationLinkService.link(workspace);
+                    repositoryMonitors.monitorAllowed(workspace, result.synced());
+                });
             }
+            GitLabSyncReports.warn(
+                    handle,
+                    switch (result.status()) {
+                        case COMPLETED -> SyncResult.Status.COMPLETED;
+                        case COMPLETED_WITH_ERRORS -> SyncResult.Status.COMPLETED_WITH_WARNINGS;
+                        case ABORTED_RATE_LIMIT -> SyncResult.Status.ABORTED_RATE_LIMIT;
+                        case ABORTED_ERROR -> SyncResult.Status.ABORTED_ERROR;
+                    },
+                    SyncPhase.REPOSITORIES,
+                    "Project discovery",
+                    session.accountLogin());
         } catch (Exception e) {
             log.error("Failed GitLab group project sync: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(

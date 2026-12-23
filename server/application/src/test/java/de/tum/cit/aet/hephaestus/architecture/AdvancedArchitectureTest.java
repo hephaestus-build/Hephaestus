@@ -255,8 +255,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                             || javaClass.getSimpleName().equals("InstanceSettingsService")
                             // So does the owner of the restore barrier for its last hold.
                             || javaClass.getSimpleName().equals("RestoreBarrier")
-                            || // Rate limit trackers implement RateLimitTracker SPI
-                            javaClass.getSimpleName().endsWith("Manifest")
+                            || javaClass.getSimpleName().endsWith("Manifest")
                             || // Per-kind IntegrationManifest impls
                             javaClass
                                     .getSimpleName()

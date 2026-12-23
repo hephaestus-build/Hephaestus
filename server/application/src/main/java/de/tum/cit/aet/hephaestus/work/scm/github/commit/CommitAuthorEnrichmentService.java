@@ -1,17 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
-
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -52,8 +46,6 @@ import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Enriches commits with unresolved author/committer by querying the database
@@ -445,29 +437,16 @@ public class CommitAuthorEnrichmentService {
     }
 
     /**
-     * Fetches a single batch of commit SHAs via GraphQL with full error handling.
-     * Follows the gold standard pattern: transport retry, GraphQL error classification,
-     * rate limit tracking, and exception classification.
+     * Reads a single batch of commit SHAs. An answer with a passing error, and a short limit, get another attempt.
      */
     private void fetchBatch(
             String queryString, Long scopeId, String nameWithOwner, Consumer<ClientGraphQlResponse> onResponse) {
         int retryAttempt = 0;
         while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
             try {
-                // Execute with Mono.defer() for transport retry coverage
                 var client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = Mono.defer(
-                                () -> client.document(queryString).execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying commit enrichment after transport error: repo={}, attempt={}, error={}",
-                                        nameWithOwner,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(GRAPHQL_TIMEOUT);
+                ClientGraphQlResponse response =
+                        client.document(queryString).execute().block(GRAPHQL_TIMEOUT);
 
                 // Classify GraphQL errors
                 if (response == null || !response.isValid()) {
@@ -497,9 +476,6 @@ public class CommitAuthorEnrichmentService {
                             response != null ? response.getErrors() : "null");
                     break;
                 }
-
-                // Track rate limit
-                graphQlClientProvider.trackRateLimit(scopeId, response);
 
                 // Extract results from aliased fields
                 onResponse.accept(response);
@@ -551,11 +527,13 @@ public class CommitAuthorEnrichmentService {
                         batch,
                         actors);
             } catch (RuntimeException failure) {
+                var limited = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
+                if (limited != null) return new CommitActors(actors, limited.until());
                 var refusal = ProviderReply.refusalOf(failure);
                 reply = refusal == null
                         ? new ProviderReply.Failed(failure.getClass().getSimpleName())
                         : ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now());
-                if (!(reply instanceof ProviderReply.Throttled) && TransientFailures.isTransient(failure)) {
+                if (TransientFailures.isTransient(failure)) {
                     return new CommitActors(actors, Instant.now().plus(ProviderReply.UNNAMED_WAIT), true);
                 }
             }
@@ -580,16 +558,10 @@ public class CommitAuthorEnrichmentService {
             Map<String, List<CommitActor>> actors) {
         var exchange = new ProviderReply.Exchange();
         var client = graphQlClientProvider.forCredential(scopeId, credential, exchange);
-        var response = Mono.defer(() -> client.document(queryString).execute())
-                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                        .jitter(JITTER_FACTOR)
-                        .filter(ScmTransportErrors::isTransportError))
-                .block(GRAPHQL_TIMEOUT);
+        var response = client.document(queryString).execute().block(GRAPHQL_TIMEOUT);
         if (response == null) {
             return new ProviderReply.Failed("no response");
         }
-        graphQlClientProvider.trackRateLimit(scopeId, response);
         var reply = ProviderReply.classify(
                 ProviderReply.graphQlSignal(response, exchange, error -> commitAlias(error) != null), Instant.now());
         if (reply instanceof ProviderReply.Ok || reply instanceof ProviderReply.Throttled) {
@@ -636,14 +608,8 @@ public class CommitAuthorEnrichmentService {
         }
         for (int i = 0; i < batch.size(); i++) {
             if (spoiled.contains("commit" + i)) continue;
-            ClientResponseField field = response.field("repository.commit" + i);
-            if (field.getValue() == null) {
-                continue;
-            }
-            Map<String, Object> commitData = field.toEntity(MAP_TYPE_REF);
-            if (commitData == null) {
-                continue;
-            }
+            // The value as GitHub sent it. The mapper of the client leaves out each null, and a null user is an answer.
+            if (!(response.field("repository.commit" + i).getValue() instanceof Map<?, ?> commitData)) continue;
             List<Object> found = new ArrayList<>();
             found.add(commitData.get("author"));
             found.add(commitData.get("committer"));

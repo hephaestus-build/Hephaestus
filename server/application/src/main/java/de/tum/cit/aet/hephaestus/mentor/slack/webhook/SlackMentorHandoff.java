@@ -2,10 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
-import de.tum.cit.aet.hephaestus.connections.inbox.InboxWriter;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackPersonInDelivery;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -23,7 +22,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -38,7 +36,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Decides on each Slack delivery in the transaction that stores it, without a provider call: whether a channel message
@@ -51,7 +49,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-class SlackMentorHandoff implements InboxWriter {
+class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     private static final Logger log = LoggerFactory.getLogger(SlackMentorHandoff.class);
 
     /**
@@ -60,7 +58,8 @@ class SlackMentorHandoff implements InboxWriter {
      */
     private static final Duration LOCK_WAIT = Duration.ofMillis(100);
 
-    private final EventIntake intake;
+    private static final Answer AS_IT_CAME = new Answer.Later(null);
+
     private final SlackConnections slack;
     private final ConnectionActivationQuery connections;
     private final SlackConversationIdentityResolver identities;
@@ -68,10 +67,8 @@ class SlackMentorHandoff implements InboxWriter {
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentGate consent;
     private final boolean conversationIngestEnabled;
-    private final ObjectMapper mapper;
 
     SlackMentorHandoff(
-            EventIntake intake,
             SlackConnections slack,
             ConnectionActivationQuery connections,
             SlackConversationIdentityResolver identities,
@@ -79,9 +76,7 @@ class SlackMentorHandoff implements InboxWriter {
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentGate consent,
             @Value("${hephaestus.integration.slack.conversation-ingest.enabled:true}")
-                    boolean conversationIngestEnabled,
-            ObjectMapper mapper) {
-        this.intake = intake;
+                    boolean conversationIngestEnabled) {
         this.slack = slack;
         this.connections = connections;
         this.identities = identities;
@@ -89,7 +84,6 @@ class SlackMentorHandoff implements InboxWriter {
         this.channels = channels;
         this.consent = consent;
         this.conversationIngestEnabled = conversationIngestEnabled;
-        this.mapper = mapper;
     }
 
     @Override
@@ -98,24 +92,33 @@ class SlackMentorHandoff implements InboxWriter {
     }
 
     @Override
+    public Class<JsonNode> payloadType() {
+        return JsonNode.class;
+    }
+
+    @Override
+    public Duration lockWait() {
+        return LOCK_WAIT;
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int store(long connectionId, Arrival arrival) {
-        long workspaceId = Objects.requireNonNull(arrival.workspaceId());
-        var envelope = mapper.readTree(arrival.payload());
+    public Answer receive(JsonNode envelope, EventArrival arrival) {
+        long workspaceId = arrival.workspaceId();
         String team = slack.findActiveTeamId(workspaceId).orElse(null);
         if (needsConsent(envelope.path("event"))) {
             return team == null || !conversationIngestEnabled
                     ? withoutConsent(workspaceId)
-                    : channelMessage(workspaceId, team, envelope.path("event"), arrival);
+                    : channelMessage(workspaceId, team, envelope.path("event"));
         }
         var event = team == null
                 ? null
                 : SlackMentorEvent.from(
                                 envelope, team, slack.findBotUserId(workspaceId).orElse(null))
                         .orElse(null);
-        if (event == null) return intake.store(arrival);
-        var binding = new Binding(workspaceId, connectionId, event.teamId());
-        var audience = new Audience(Transport.SLACK, connectionId, event.channelId(), event.threadRoot());
+        if (event == null) return AS_IT_CAME;
+        var binding = new Binding(workspaceId, arrival.connectionId(), event.teamId());
+        var audience = new Audience(Transport.SLACK, arrival.connectionId(), event.channelId(), event.threadRoot());
         return event.kind() == IngressKind.MESSAGE
                 ? message(binding, audience, event, arrival)
                 : change(binding, audience, event, arrival);
@@ -127,32 +130,31 @@ class SlackMentorHandoff implements InboxWriter {
                 && !"im".equals(event.path("channel_type").asString(""));
     }
 
-    private int channelMessage(long workspaceId, String team, JsonNode event, Arrival arrival) {
+    private Answer channelMessage(long workspaceId, String team, JsonNode event) {
         String channelId = event.path("channel").asString("");
         if ("message_deleted".equals(event.path("subtype").asString(""))) {
             // A channel that is paused keeps its messages, so a deletion applies in each state after the first
             // activation.
             return channels.findConsentAnnouncedAt(workspaceId, channelId).isPresent()
-                    ? intake.store(deletion(arrival, team, channelId, event))
+                    ? new Answer.Later(deletion(team, channelId, event))
                     : withoutConsent(workspaceId);
         }
         // The channel stays shared until this transaction ends. So a pause or a revocation waits for the stored event,
         // which a revocation then erases, and one that committed first keeps the message out of every table.
-        intake.boundLocks(LOCK_WAIT);
         return channels.holdForWrite(workspaceId, channelId).isPresent()
                         && consent.ingestAllowed(workspaceId, team, channelId)
-                ? intake.store(arrival)
+                ? AS_IT_CAME
                 : withoutConsent(workspaceId);
     }
 
-    private static int withoutConsent(long workspaceId) {
+    private static Answer withoutConsent(long workspaceId) {
         log.info("Slack channel message not stored: workspaceId={}, reason=no-consent", workspaceId);
-        return 0;
+        return new Answer.StoreNothing();
     }
 
     /** Slack quotes the deleted message with its author and words. The event keeps only which message it was. */
-    private Arrival deletion(Arrival arrival, String team, String channelId, JsonNode event) {
-        var kept = mapper.createObjectNode().put("team_id", team);
+    private static JsonNode deletion(String team, String channelId, JsonNode event) {
+        var kept = JsonNodeFactory.instance.objectNode().put("team_id", team);
         kept.putObject("event")
                 .put("type", "message")
                 .put("subtype", "message_deleted")
@@ -163,51 +165,46 @@ class SlackMentorHandoff implements InboxWriter {
                                 .asString(event.path("previous_message")
                                         .path("ts")
                                         .asString("")));
-        return arrival.with(arrival.headers(), mapper.writeValueAsBytes(kept));
+        return kept;
     }
 
-    private int message(Binding binding, Audience audience, SlackMentorEvent event, Arrival arrival) {
-        if (mentor.route(binding, audience) != Producer.MENTOR) return intake.store(arrival);
+    private Answer message(Binding binding, Audience audience, SlackMentorEvent event, EventArrival arrival) {
+        if (mentor.route(binding, audience) != Producer.MENTOR) return AS_IT_CAME;
         // Hephaestus and other apps post in the DM too, and none of them asks the mentor.
-        if (event.fromApp()) return 0;
-        intake.boundLocks(LOCK_WAIT);
+        if (event.fromApp()) return new Answer.StoreNothing();
         // A message from before the latest activation belongs to an earlier installation, whatever delivers it now.
         var actor = linkedActor(event, event.author())
                 .filter(ignored -> connections
                         .latestActivation(binding.workspaceId(), binding.connectionId())
                         .map(activated -> event.occurredAt().isAfter(activated))
                         .orElse(true));
-        // The receipt holds no content while the admission decides: only a captured question keeps its message.
-        var receipt = intake.storeHandled(binding.workspaceId(), forMentor(arrival, event, actor.isPresent()));
-        if (receipt.isEmpty()) return 0;
-        if (actor.isPresent()
-                && admit(binding, audience, event, actor.get(), receipt.get()) instanceof Admission.Admitted admitted
-                && admitted.request() != null) {
-            intake.keepPayload(binding.workspaceId(), receipt.get(), arrival.payload());
-        }
-        return 1;
+        // A disconnect erases the mentor's rows by the producer, and a person's erasure by the author. Only a captured
+        // question keeps its message.
+        var headers = new LinkedHashMap<String, String>();
+        headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
+        if (actor.isEmpty()) return new Answer.Handled(headers, false);
+        headers.put(SlackPersonInDelivery.SOURCE, source(event));
+        headers.put(SlackPersonInDelivery.SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
+        boolean captured = admit(binding, audience, event, actor.get(), arrival) instanceof Admission.Admitted admitted
+                && admitted.request() != null;
+        return new Answer.Handled(headers, captured);
     }
 
-    private int change(Binding binding, Audience audience, SlackMentorEvent event, Arrival arrival) {
-        intake.boundLocks(LOCK_WAIT);
-        var receipt = intake.enqueue(binding.workspaceId(), arrival);
-        if (receipt.isEmpty()) return 0;
+    private Answer change(Binding binding, Audience audience, SlackMentorEvent event, EventArrival arrival) {
         if (!event.fromApp()) {
-            linkedActor(event, author(binding, event, arrival))
-                    .ifPresent(actor -> admit(binding, audience, event, actor, receipt.get()));
+            linkedActor(event, author(event, arrival))
+                    .ifPresent(actor -> admit(binding, audience, event, actor, arrival));
         }
-        return 1;
+        return AS_IT_CAME;
     }
 
     /**
-     * Slack omits the author of some changes. The mentor's receipt of the original message names the verified author,
-     * and a message that the mentor holds no receipt for has no author to act for.
+     * Slack omits the author of some changes. The mentor's row of the original message names the verified author, and a
+     * message that the mentor holds no row for has no author to act for.
      */
-    private @Nullable String author(Binding binding, SlackMentorEvent event, Arrival arrival) {
+    private static @Nullable String author(SlackMentorEvent event, EventArrival arrival) {
         if (event.author() != null) return event.author();
-        return intake.handledHeader(
-                        binding.workspaceId(),
-                        arrival.provider(),
+        return arrival.earlierHeader(
                         Map.of(
                                 ProviderEvent.PRODUCER,
                                 Producer.MENTOR.name(),
@@ -225,11 +222,7 @@ class SlackMentorHandoff implements InboxWriter {
     }
 
     private Admission admit(
-            Binding binding,
-            Audience audience,
-            SlackMentorEvent event,
-            VerifiedActor actor,
-            EventIntake.Receipt receipt) {
+            Binding binding, Audience audience, SlackMentorEvent event, VerifiedActor actor, EventArrival arrival) {
         return mentor.admit(new IngressEnvelope(
                 event.kind(),
                 new ProviderEventKey(binding.connectionId(), event.eventId()),
@@ -237,26 +230,12 @@ class SlackMentorHandoff implements InboxWriter {
                 binding,
                 audience,
                 new MessageRef(event.sourceTs(), event.revision()),
-                "provider-event:" + receipt.id(),
+                "provider-event:" + arrival.rowId(),
                 event.occurredAt(),
-                receipt.receivedAt()));
+                arrival.receivedAt()));
     }
 
     private static String source(SlackMentorEvent event) {
         return event.channelId() + "/" + event.sourceTs();
-    }
-
-    /**
-     * The receipt of a question holds no content yet. A disconnect erases the mentor's receipts by the producer, and a
-     * person's erasure by the author.
-     */
-    private static Arrival forMentor(Arrival arrival, SlackMentorEvent event, boolean linked) {
-        var headers = new LinkedHashMap<>(arrival.headers());
-        headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
-        if (linked) {
-            headers.put(SlackPersonInDelivery.SOURCE, source(event));
-            headers.put(SlackPersonInDelivery.SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
-        }
-        return arrival.with(headers, "{}".getBytes(StandardCharsets.UTF_8));
     }
 }

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -83,8 +84,12 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     }
 
     private GitLabResourceAdapter adapter() {
+        return adapter(client());
+    }
+
+    private static GitLabResourceAdapter adapter(GitLabWebhookClient client) {
         var beans = new StaticListableBeanFactory();
-        beans.addBean("client", client());
+        beans.addBean("client", client);
         var resources = mock(ConnectionResources.class);
         when(resources.removalCredential(any(), eq(OWNERS)))
                 .thenReturn(Optional.of(new BearerToken("test-token", null)));
@@ -171,8 +176,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         hooks.put(3L, OWN + "key/route");
         limited = true;
 
-        assertThat(adapter().remove(target(), OWNERS, () -> true))
-                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
+        assertThat(adapter().remove(target(), OWNERS, () -> true)).isEqualTo(ProviderResourceAdapter.Removal.LIMITED);
         assertThat(hooks).containsKey(3L);
     }
 
@@ -186,13 +190,26 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         var permitted = new ArrayList<Long>();
 
         assertThat(adapter.remove(target(3L), OWNERS, () -> permitted.add(3L)))
-                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
+                .isEqualTo(ProviderResourceAdapter.Removal.LIMITED);
         limitedRemovals = false;
         assertThat(adapter.remove(target(4L), OWNERS, () -> permitted.add(4L)))
-                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
+                .isEqualTo(ProviderResourceAdapter.Removal.LIMITED);
 
         assertThat(permitted).containsExactly(3L);
         assertThat(deleted).isEmpty();
+    }
+
+    /** An operator took the private host of a connection off the list while its removal was open. */
+    @Test
+    void shouldLeaveTheRemovalOpenWhenTheServerNoLongerAcceptsTheAddress() {
+        var gitlab = mock(GitLabCalls.class);
+        when(gitlab.ofToken(any(), any())).thenThrow(new IllegalArgumentException("private host"));
+        var adapter = adapter(new GitLabWebhookClient(gitlab));
+
+        assertThat(adapter.remove(target(), OWNERS, () -> true))
+                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
+        assertThat(adapter.discoverRegistration(target(), OWNERS))
+                .isEqualTo(new ProviderResourceAdapter.Discovery.Unconfirmed());
     }
 
     @Test

@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,9 +29,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -70,18 +75,27 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private OutlineApiKeyClient outline;
 
+    @Autowired
+    private ConnectionProblemService connectionProblemService;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
+
     private Workspace workspace;
 
     @BeforeEach
     void setUp() {
         reset(outline);
         String suffix = UUID.randomUUID().toString();
-        workspace = createWorkspace(
-                "problem-" + suffix, "Problems", "problem-org", AccountType.ORG, persistUser("problem-" + suffix));
+        workspace = createWorkspaceFor("problem-" + suffix);
         lenient()
                 .when(outline.validateToken(OUTLINE_URL, "replacement"))
                 .thenAnswer(invocation -> new OutlineIdentity(TEAM, "Acme", "user-1"));
         lenient().when(outline.describeToken(anyString(), anyString())).thenReturn(Optional.empty());
+    }
+
+    private Workspace createWorkspaceFor(String name) {
+        return createWorkspace(name, "Problems", "problem-org", AccountType.ORG, persistUser(name));
     }
 
     @AfterEach
@@ -122,6 +136,57 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                 .containsExactly(problem);
 
         take(problem.action(), connection);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNameTheProjectsWithoutAWebhookUntilTheProviderRefusesNone() {
+        ensureAdminMembership(workspace);
+        long first = ThreadLocalRandom.current().nextLong(1L << 40, 1L << 50);
+        monitor(workspace, "acme/web", first);
+        monitor(workspace, "acme/api", first + 1);
+        monitor(workspace, "acme/docs", first + 2);
+        // Another workspace can monitor the same project under a name that is only its own.
+        monitor(createWorkspaceFor("other-" + UUID.randomUUID()), "other/web", first);
+        var connection = new Connection(
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.invalid", 42L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        ConnectionFencingToken token = connections.saveAndFlush(connection).fencingToken();
+
+        // The last project is no longer monitored, so nobody names it.
+        connectionProblemService.reportUnconfirmedWebhooks(
+                token, workspace.getId(), Set.of(first, first + 1, first + 3), true);
+        var found = Objects.requireNonNull(detail(connection).problem());
+        assertThat(found.type()).isEqualTo(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+        assertThat(found.projects()).containsExactly("acme/api", "acme/web");
+        assertThat(get("/connections/catalog", IntegrationCatalogEntryDTO[].class))
+                .filteredOn(entry -> entry.kind() == IntegrationKind.GITLAB)
+                .extracting(IntegrationCatalogEntryDTO::problem)
+                .containsExactly(found);
+        assertThat(get("/connections", ConnectionSummaryDTO[].class))
+                .extracting(ConnectionSummaryDTO::problem)
+                .containsExactly(found);
+
+        connectionProblemService.reportUnconfirmedWebhooks(token, workspace.getId(), Set.of(first), true);
+        var changed = Objects.requireNonNull(detail(connection).problem());
+        assertThat(changed.projects()).containsExactly("acme/web");
+        assertThat(changed.since()).isEqualTo(found.since());
+
+        connectionProblemService.reportUnconfirmedWebhooks(token, workspace.getId(), Set.of(), true);
+        assertThat(Objects.requireNonNull(detail(connection).problem()).projects())
+                .isNull();
+
+        connectionProblemService.observeWebhooks(
+                token, workspace.getId(), ConnectionProblemType.WEBHOOK_UNAVAILABLE, true);
+        assertThat(detail(connection).problem()).isNull();
+    }
+
+    private void monitor(Workspace owner, String name, long nativeId) {
+        var monitor = new RepositoryToMonitor();
+        monitor.setWorkspace(owner);
+        monitor.setNameWithOwner(name);
+        monitor.setNativeId(nativeId);
+        monitors.saveAndFlush(monitor);
     }
 
     /** The one request that each action stands for. */

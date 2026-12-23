@@ -92,19 +92,16 @@ public class GitLabUserService {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        GitLabGraphQlClientProvider clients = graphQlClientProvider.getObject();
+        var client = graphQlClientProvider.getObject().forScope(scopeId, gitLabProperties.graphqlTimeout());
         GitLabGraphQlResponseHandler handler = responseHandler.getObject();
         Map<Long, GitLabUserLookup> users = new HashMap<>();
         for (int start = 0; start < ids.size(); start += GitLabSyncConstants.LARGE_PAGE_SIZE) {
             List<Long> page = ids.subList(start, Math.min(ids.size(), start + GitLabSyncConstants.LARGE_PAGE_SIZE));
             List<String> globalIds = new ArrayList<>(page.size());
             page.forEach(id -> globalIds.add(USER_GLOBAL_ID_PREFIX + id));
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    clients.forScope(scopeId)
-                            .documentName(GET_USERS_BY_IDS_DOCUMENT)
-                            .variable("ids", globalIds)
-                            .variable("first", globalIds.size()),
-                    gitLabProperties.graphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_USERS_BY_IDS_DOCUMENT)
+                    .variable("ids", globalIds)
+                    .variable("first", globalIds.size()));
             if (handler.handle(response, "users", log).action()
                             != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE
                     || !Objects.requireNonNull(response).getErrors().isEmpty()

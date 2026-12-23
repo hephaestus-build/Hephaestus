@@ -14,11 +14,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillSummary;
@@ -62,7 +62,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     private SourceConnections sources;
 
     @Mock
-    private ScopedRateLimitTracker rateLimitTracker;
+    private GitHubCalls gitHub;
 
     @Mock
     private InstallationSuspensionTracker suspensionTracker;
@@ -89,14 +89,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private GitHubConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {
         return new GitHubConnectionSyncStateProvider(
-                sources,
-                rateLimitTracker,
-                suspensionTracker,
-                properties,
-                monitors,
-                repositoryRepository,
-                countReader,
-                clock);
+                sources, gitHub, suspensionTracker, properties, monitors, repositoryRepository, countReader, clock);
     }
 
     private GitHubConnectionSyncStateProvider provider(SyncSchedulerProperties properties) {
@@ -158,11 +151,11 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
         }
 
         @Test
-        void rateLimitSnapshot_passedThroughFromTracker() {
+        void rateLimitSnapshot_passedThroughFromTheClient() {
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
             RateLimitSnapshot snapshot =
                     new RateLimitSnapshot(5000, 4200, Instant.now().plusSeconds(1800), Instant.now(), null);
-            when(rateLimitTracker.snapshot(WORKSPACE_ID)).thenReturn(snapshot);
+            when(gitHub.limitOf(WORKSPACE_ID)).thenReturn(Optional.of(snapshot));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 

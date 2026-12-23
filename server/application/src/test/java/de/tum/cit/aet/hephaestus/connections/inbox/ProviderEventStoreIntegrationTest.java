@@ -2,18 +2,19 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlFailures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -46,8 +47,11 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
 
 class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
@@ -92,8 +96,6 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                   (workspace_id, provider, subject, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
                 VALUES (?, ?, ?, 'legacy', 'same', '{}'::bytea, 'QUEUED', 0, 0, 0)
                 """, workspaceId, stored, subject);
-        assertThat(events.findByWorkspaceIdAndProviderAndDeliveryKey(workspaceId, kind, "same"))
-                .isPresent();
         assertThat(store.store(List.of(new Arrival(
                         workspaceId, kind, subject, "same", false, Map.of(), "{}".getBytes(StandardCharsets.UTF_8)))))
                 .isZero();
@@ -230,10 +232,25 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 502, "Bad Gateway", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8);
     }
 
+    /** What a GraphQL read ends with after GitLab answered each of its attempts with an outage. */
+    private static Throwable exhaustedGraphQlRead() {
+        var gitlab = GitLabCallsFixture.answeredBy(
+                1L,
+                "https://gitlab.example.com",
+                "fixture-token",
+                request ->
+                        Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY).build()));
+        return catchThrowable(() -> gitlab.ofWorkspace(1L)
+                .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS)
+                .document("query Probe { currentUser { id } }")
+                .execute()
+                .block());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void keepsRetryingUntilTheFirstTransientFailureIsSixHoursOld(boolean gitLab) {
-        Throwable failure = gitLab ? GitLabGraphQlFailures.exhaustedBadGateway() : badGateway();
+        Throwable failure = gitLab ? exhaustedGraphQlRead() : badGateway();
         if (gitLab) assertThat(failure).hasCauseInstanceOf(RuntimeException.class);
         store.store(List.of(arrival("github.?.?.installation", "outage")));
         jdbc.update(

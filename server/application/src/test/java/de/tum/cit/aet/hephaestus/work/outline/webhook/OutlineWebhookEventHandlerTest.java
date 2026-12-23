@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
@@ -25,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -136,6 +139,16 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
         verify(syncScheduler).syncWorkspaceNow(GRANT);
         verify(syncScheduler, never()).refreshDocumentNow(any(), anyString(), anyString(), any());
         // No document id → nothing to attribute an event row to.
+    }
+
+    @Test
+    void shouldGiveTheEventBackToTheInboxWhenOutlineLimitsTheReconcile() {
+        when(access.forDelivery("sub-1", ROUTE)).thenReturn(Optional.of(GRANT));
+        var limited = new ThrottleException(Instant.now().plusSeconds(600));
+        doThrow(limited).when(syncScheduler).syncWorkspaceNow(GRANT);
+
+        assertThatThrownBy(() -> handler().onMessage(message("sub-1", "documents.update", null)))
+                .isSameAs(limited);
     }
 
     @Test

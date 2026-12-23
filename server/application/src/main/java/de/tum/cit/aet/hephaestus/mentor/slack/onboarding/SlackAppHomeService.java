@@ -12,6 +12,7 @@ import static com.slack.api.model.block.element.BlockElements.button;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.composition.ConfirmationDialogObject;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.Conse
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -91,7 +93,7 @@ public class SlackAppHomeService {
             return;
         }
         long ws = workspaceId.get();
-        publishHome(ws, teamId, slackUserId, null, () -> true);
+        publishHome(ws, teamId, slackUserId, null, Purpose.WORK, () -> true);
     }
 
     /** Slack rejects a deferred refresh once a newer view replaces the one that initiated the withdrawal. */
@@ -100,13 +102,14 @@ public class SlackAppHomeService {
             String teamId,
             String slackUserId,
             @Nullable String homeViewHash,
+            Purpose purpose,
             BooleanSupplier eligible) {
         messageService.publishHomeView(
                 workspaceId,
                 teamId,
                 slackUserId,
-                buildHomeView(workspaceId, teamId, slackUserId),
-                homeViewHash,
+                new HomeView(buildHomeView(workspaceId, teamId, slackUserId), homeViewHash),
+                purpose,
                 eligible);
     }
 

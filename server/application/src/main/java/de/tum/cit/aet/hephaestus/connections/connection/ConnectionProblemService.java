@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.Locale;
@@ -27,6 +28,9 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     private static final Set<ConnectionProblemType> DELIVERY_PROBLEMS =
             EnumSet.of(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemType.WEBHOOK_HTTP_ERROR);
 
+    /** A provider that gives no answer for this time does not recover soon, so the admins hear about it. */
+    private static final Duration LASTING = Duration.ofHours(1);
+
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
@@ -40,6 +44,76 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     @Transactional
     public void report(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered) {
         recordChange(connectionId, workspaceId, problem, recovered);
+    }
+
+    /**
+     * Reports what a check of the webhooks found. After a disconnect, a reconnect or a new credential since that check read
+     * the connection, it reports nothing.
+     */
+    @Transactional
+    public void observeWebhooks(
+            ConnectionFencingToken fencingToken, long workspaceId, ConnectionProblemType problem, boolean recovered) {
+        lockUnchanged(fencingToken, workspaceId)
+                .ifPresent(connection -> recordChange(connection.getId(), workspaceId, problem, recovered));
+    }
+
+    /**
+     * Reports that the provider refuses webhooks, or does not say whether they exist, with the same limit as
+     * {@link #observeWebhooks}. The page shows it at once. The alert goes out once: at a refusal, or when the provider
+     * gave no answer for {@link #LASTING}. When only the projects changed, no other alert goes out. A connection whose
+     * credential is refused shows only that, also when the refusal answered a request of this check.
+     *
+     * @param projectIds the projects without a confirmed webhook, or none when the connection has none at all
+     * @param refused whether the provider refused one of them. Otherwise it gave no answer, and the next try can work
+     */
+    @Transactional
+    public void reportUnconfirmedWebhooks(
+            ConnectionFencingToken fencingToken, long workspaceId, Set<Long> projectIds, boolean refused) {
+        lockUnchanged(fencingToken, workspaceId)
+                .filter(connection -> !connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED))
+                .ifPresent(connection -> {
+                    Instant now = clock.instant();
+                    boolean announced = connection.hasAnnounced(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+                    boolean announces = refused || lasts(connection, now);
+                    var reported = connection.reportUnconfirmedWebhooks(projectIds, now, announces);
+                    if (!announced && announces) {
+                        publish(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false, reported.revision(), now);
+                    }
+                });
+    }
+
+    private static boolean lasts(Connection connection, Instant now) {
+        var reported = connection.getProblems().get(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+        return reported != null
+                && reported.since() != null
+                && !now.isBefore(reported.since().plus(LASTING));
+    }
+
+    /** The connection under its lock. It is empty after a disconnect, a reconnect or a new credential. */
+    private Optional<Connection> lockUnchanged(ConnectionFencingToken fencingToken, long workspaceId) {
+        connections.acquireLifecycleLock(fencingToken.connectionId(), workspaceId);
+        return connections
+                .findByIdAndWorkspaceId(fencingToken.connectionId(), workspaceId)
+                .filter(connection -> isUnchanged(connection, fencingToken));
+    }
+
+    private static boolean isUnchanged(Connection connection, ConnectionFencingToken fencingToken) {
+        return connection.getState() == ConnectionState.ACTIVE
+                && connection.fencingToken().equals(fencingToken);
+    }
+
+    /** A webhook delivers again after a time in which it did not. The owner of the data fetches what was missed. */
+    @Transactional
+    public void reportRestoredWebhooks(long connectionId, long workspaceId) {
+        connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
+                .ifPresent(this::publishRestored);
+    }
+
+    private void publishRestored(Connection connection) {
+        events.publishEvent(new ConnectionWebhooksRestoredEvent(
+                connection.getId(), connection.getWorkspaceId(), connection.getKind()));
     }
 
     @Override
@@ -68,10 +142,16 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE
                         && webhooks.find(workspaceId, connectionId).equals(observed))
-                .ifPresent(connection -> DELIVERY_PROBLEMS.stream()
-                        // A webhook without an answer can be the one that failed, so it ends no problem.
-                        .filter(type -> everyHookAnswered || failures.contains(type))
-                        .forEach(type -> recordChange(connectionId, workspaceId, type, !failures.contains(type))));
+                .ifPresent(connection -> {
+                    boolean failed = DELIVERY_PROBLEMS.stream().anyMatch(connection::hasReported);
+                    DELIVERY_PROBLEMS.stream()
+                            // A webhook without an answer can be the one that failed, so it ends no problem.
+                            .filter(type -> everyHookAnswered || failures.contains(type))
+                            .forEach(type -> recordChange(connectionId, workspaceId, type, !failures.contains(type)));
+                    if (failed && DELIVERY_PROBLEMS.stream().noneMatch(connection::hasReported)) {
+                        publishRestored(connection);
+                    }
+                });
     }
 
     @Override
@@ -109,8 +189,7 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
 
     private static boolean isNews(
             Connection connection, ConnectionFencingToken fencingToken, Instant askedAt, boolean refused) {
-        if (connection.getState() != ConnectionState.ACTIVE
-                || !connection.fencingToken().equals(fencingToken)) return false;
+        if (!isUnchanged(connection, fencingToken)) return false;
         var refusal = connection.getProblems().get(ConnectionProblemType.CREDENTIAL_REFUSED);
         if (refused) return refusal == null;
         return refusal != null && (refusal.since() == null || !askedAt.isBefore(refusal.since()));
@@ -133,6 +212,8 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     private void change(Connection connection, long workspaceId, ConnectionProblemType problem, boolean recovered) {
         long connectionId = connection.getId();
         Instant now = clock.instant();
+        // Nobody waits for the end of a problem that no event told about.
+        boolean silent = recovered && !connection.hasAnnounced(problem);
         if (recovered) connection.endProblems(problem);
         else connection.reportProblem(problem, now);
         if (problem == ConnectionProblemType.CREDENTIAL_REFUSED) {
@@ -155,13 +236,18 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                                 connection.getKind());
             }
         }
+        if (!silent) publish(connection, problem, recovered, connection.getProblemsRevision(), now);
+    }
+
+    private void publish(
+            Connection connection, ConnectionProblemType problem, boolean recovered, long revision, Instant now) {
         events.publishEvent(new ConnectionProblemChangedEvent(
-                connectionId,
-                workspaceId,
+                connection.getId(),
+                connection.getWorkspaceId(),
                 connection.getKind(),
                 problem,
                 recovered,
-                connection.getProblemsRevision(),
+                revision,
                 now));
     }
 

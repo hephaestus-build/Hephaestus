@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdatePro
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -44,6 +45,7 @@ class DestinationService {
     private final Clock clock;
     private final ApplicationEventPublisher events;
     private final ProductFeedbackMeters meters;
+    private final WorkspaceRepositoryExclusion exclusion;
 
     DestinationService(
             ProductFeedbackDestinationRepository repository,
@@ -55,7 +57,9 @@ class DestinationService {
             ProductFeedbackAudit audit,
             Clock clock,
             ApplicationEventPublisher events,
-            ProductFeedbackMeters meters) {
+            ProductFeedbackMeters meters,
+            WorkspaceRepositoryExclusion exclusion) {
+        this.exclusion = exclusion;
         this.events = events;
         this.meters = meters;
         this.repository = repository;
@@ -81,7 +85,11 @@ class DestinationService {
                 destination.isPaused(),
                 destination.getNoticeVersion(),
                 check(destination.getPublicRepository(), publicRepository, false, privateRepository),
-                check(destination.getPrivateRepository(), privateRepository, true, publicRepository),
+                privateRepository
+                        .filter(destination::isAnotherRepository)
+                        .map(another -> RepositoryCheck.ANOTHER_REPOSITORY)
+                        .orElseGet(() ->
+                                check(destination.getPrivateRepository(), privateRepository, true, publicRepository)),
                 filings.countDraftedSince(now.truncatedTo(ChronoUnit.DAYS)),
                 destination.getPrivateRepository() == null || destination.isPaused()
                         ? 0
@@ -97,11 +105,13 @@ class DestinationService {
     ProductFeedbackDestinationsDTO update(UpdateProductFeedbackDestinationsDTO request, long accountId) {
         String publicName = blankToNull(request.publicRepository());
         String privateName = blankToNull(request.privateRepository());
+        Long privateNativeId = null;
         if (privateName != null) {
             var found = issues.repository(privateName)
                     .orElseThrow(() -> invalid(
                             "The app cannot reach " + privateName + ". Install it there with Issues: read and write."));
             if (!found.isPrivate()) throw invalid(privateName + " is public. The private repository must be private.");
+            privateNativeId = found.id();
         }
         if (publicName != null) {
             var found = issues.repository(publicName)
@@ -111,6 +121,7 @@ class DestinationService {
         }
         if (publicName != null && publicName.equalsIgnoreCase(privateName))
             throw invalid("The public and private repositories must differ.");
+        Long foundNativeId = privateNativeId;
         transactions.executeWithoutResult(status -> {
             ProductFeedbackDestination destination = repository
                     .findForUpdate(ProductFeedbackDestination.SINGLETON)
@@ -118,7 +129,14 @@ class DestinationService {
             if (privateName == null && destination.getPrivateRepository() != null) refuseRemovingPrivate();
             boolean publicChanged = !Objects.equals(lower(destination.getPublicRepository()), lower(publicName));
             destination.setPublicRepository(publicName);
-            destination.setPrivateRepository(privateName);
+            boolean privateChanged = !Objects.equals(lower(destination.getPrivateRepository()), lower(privateName));
+            Long storedNativeId = destination.getPrivateRepositoryNativeId();
+            // Another repository can have the name by now. A save of another field must not hand it the reports, and
+            // free the saved one for the workspaces, so the admin has to accept it.
+            Long keptNativeId = privateChanged || storedNativeId == null || request.acceptAnotherRepository()
+                    ? foundNativeId
+                    : storedNativeId;
+            destination.setPrivateRepository(privateName, keptNativeId);
             destination.setLlmModelId(request.llmModelId());
             destination.setDailyDraftLimit(request.dailyDraftLimit());
             destination.setPaused(request.paused());
@@ -131,18 +149,28 @@ class DestinationService {
             destination.setUpdatedByAccountId(accountId);
             repository.save(destination);
             if (!audit.recordDestinationsChanged(
-                    accountId, publicName, privateName, request.paused(), destination.getNoticeVersion()))
+                    accountId, publicName, privateName, keptNativeId, request.paused(), destination.getNoticeVersion()))
                 throw new IllegalStateException("The destination change could not be audited");
         });
         // After the save commits: a failure here must not lose the setting, and the repair run tries again.
-        if (privateName != null) withdraw(privateName);
+        withdraw();
         refreshSnapshot();
         return get();
     }
 
-    private void withdraw(String privateRepository) {
+    /** Takes the saved private repository out of the workspaces. Without its ID, nothing proves which one that is. */
+    private void withdraw() {
         try {
-            events.publishEvent(new RepositoryExcludedFromWorkspacesEvent(privateRepository));
+            var excluded = exclusion.current().orElse(null);
+            if (excluded == null) return;
+            Long nativeId = excluded.nativeId();
+            if (nativeId == null) {
+                meters.step("private_repository", "not_withdrawn");
+                log.error("Could not take the private repository out of the workspaces: reason=idNotKnown");
+                return;
+            }
+            events.publishEvent(
+                    new RepositoryExcludedFromWorkspacesEvent(excluded.kind(), excluded.serverUrl(), nativeId));
         } catch (RuntimeException failure) {
             meters.step("private_repository", "not_withdrawn");
             log.error(
@@ -154,23 +182,37 @@ class DestinationService {
     /**
      * Repairs what no save covers: a private repository set before this rule existed, a failed run, or a monitor that a
      * workspace committed while the destination was saved. Each run starts from the saved setting, so a replaced
-     * repository is no longer touched and can be monitored again.
+     * repository is no longer touched and can be monitored again. It fills in an ID that is missing, and reports a
+     * name that now leads to another repository, but it never changes a stored ID.
      */
     @Scheduled(fixedDelayString = "PT15M", initialDelayString = "PT1M")
     @SchedulerLock(name = "product-feedback-private-repository", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("The repository leaves every workspace that monitors it")
     void keepPrivateRepositoryOutOfWorkspaces() {
-        String privateRepository;
+        checkPrivateRepository();
+        withdraw();
+    }
+
+    private void checkPrivateRepository() {
         try {
-            privateRepository = settings.current().getPrivateRepository();
+            ProductFeedbackDestination destination = settings.current();
+            String name = destination.getPrivateRepository();
+            if (name == null) return;
+            var found = issues.repository(name).orElse(null);
+            if (found == null) return;
+            if (destination.isAnotherRepository(found)) {
+                meters.step("private_repository", "another_repository");
+                log.error("The name of the private repository leads to another repository, so no report goes there");
+            } else if (destination.getPrivateRepositoryNativeId() == null && found.isPrivate()) {
+                transactions.executeWithoutResult(status -> repository.fillPrivateRepositoryNativeId(
+                        ProductFeedbackDestination.SINGLETON, name, found.id()));
+            }
         } catch (RuntimeException failure) {
-            meters.step("private_repository", "not_withdrawn");
-            log.error(
-                    "Could not take the private repository out of the workspaces: errorType={}",
+            // The withdrawal still runs with what is stored, and counts a missing ID.
+            log.warn(
+                    "Could not check the private repository: errorType={}",
                     failure.getClass().getSimpleName());
-            return;
         }
-        if (privateRepository != null) withdraw(privateRepository);
     }
 
     /**

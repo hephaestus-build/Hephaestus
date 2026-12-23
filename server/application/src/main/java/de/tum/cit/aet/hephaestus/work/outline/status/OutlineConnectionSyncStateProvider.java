@@ -65,8 +65,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     @Override
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         var source = sources.find(ref.workspaceId(), connectionId);
-        Boolean webhookRegistered = source.map(ignored ->
-                        !hooks.find(ref.workspaceId(), connectionId).hooks().isEmpty())
+        Boolean webhookRegistered = source.map(ignored -> hooks.hasWebhook(ref.workspaceId(), connectionId))
                 .orElse(null);
 
         RateLimitSnapshot rateLimit = source.flatMap(c -> Optional.ofNullable(c.serverUrl()))

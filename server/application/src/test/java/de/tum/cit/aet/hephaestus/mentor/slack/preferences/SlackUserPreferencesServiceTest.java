@@ -78,6 +78,9 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     private ConnectionQueries connectionQueries;
 
     @Mock
+    private ConnectionQueries.Removed removedConnections;
+
+    @Mock
     private BindingGenerations bindings;
 
     @Mock
@@ -97,6 +100,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 workspaceSummaryQuery,
                 grants,
                 connectionQueries,
+                removedConnections,
                 bindings,
                 accounts);
         when(gitProviderRegistry.resolveProviderId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL))
@@ -214,7 +218,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     @Test
     void shouldListAndRecordAnOptOutWhileTheDataOfARemovedConnectionWaits() {
         givenWorkspaceSummary();
-        when(connectionQueries.findAwaitingErasure(1L, IntegrationKind.SLACK)).thenReturn(List.of(slackConnection()));
+        when(removedConnections.findAwaitingErasure(1L, IntegrationKind.SLACK)).thenReturn(List.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
         when(membershipQuery.membershipsForAccount(ACCOUNT_ID))

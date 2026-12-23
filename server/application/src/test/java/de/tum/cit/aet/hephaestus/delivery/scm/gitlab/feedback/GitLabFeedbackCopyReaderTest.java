@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -20,8 +21,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -33,7 +32,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
@@ -74,12 +72,10 @@ class GitLabFeedbackCopyReaderTest {
     void shouldNotReadThePositionsFromAnotherConnection() {
         var connection = new ReplacedGitLabConnection(1L);
         var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(eq(1L), any(), any()))
-                .thenReturn(FeedbackReadbackFixtures.client("gitlab", data(note())));
+        when(provider.forReads(any(), any())).thenReturn(FeedbackReadbackFixtures.client("gitlab", data(note())));
         var reader = new GitLabFeedbackCopyReader(
                 provider,
                 ScmFeedbackFixtures.resolver(),
-                connection.tokens(),
                 GitLabCallsFixture.over(
                         connection.credentials(),
                         () -> connection.recorded(
@@ -231,22 +227,33 @@ class GitLabFeedbackCopyReaderTest {
                 .isLessThanOrEqualTo(ActionExecutor.LEASE.dividedBy(2));
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = HttpStatus.class,
-            names = {"TOO_MANY_REQUESTS", "SERVICE_UNAVAILABLE"})
-    void shouldEndTheReadWhenGitLabItselfFails(HttpStatus failure) {
+    @Test
+    void shouldEndTheReadWhenGitLabItselfFails() {
         var requests = new AtomicInteger();
 
         assertThat(readLargestPackage(request -> {
                     requests.incrementAndGet();
-                    return Mono.just(ClientResponse.create(failure).build());
+                    return Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
+                            .build());
                 }))
                 .hasSize(31)
                 .containsOnly(CopyReadback.Status.UNAVAILABLE);
-        // An outage is asked again, a limit is not.
-        int attempts = failure == HttpStatus.SERVICE_UNAVAILABLE ? 3 : 1;
-        assertThat(requests).hasValueLessThanOrEqualTo(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS * attempts);
+        // Each read asks three times during an outage.
+        assertThat(requests).hasValueLessThanOrEqualTo(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS * 3);
+    }
+
+    @Test
+    void shouldTellTheCallerThatGitLabLimitsTheRead() {
+        var requests = new AtomicInteger();
+
+        assertThatThrownBy(() -> readLargestPackage(request -> {
+                    requests.incrementAndGet();
+                    return Mono.just(
+                            ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS).build());
+                }))
+                .satisfies(limit -> assertThat(ProviderReply.causeOf(limit, ProviderReply.ThrottleException.class))
+                        .isNotNull());
+        assertThat(requests).hasValueLessThanOrEqualTo(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS);
     }
 
     @Test
@@ -391,14 +398,10 @@ class GitLabFeedbackCopyReaderTest {
 
     private static GitLabFeedbackCopyReader reader(ObjectNode data, ExchangeFunction rest) {
         var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(1L, "synthetic-test-credential", SERVER))
-                .thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.access(1L)).thenReturn(new ServerAccess(SERVER, "synthetic-test-credential"));
+        when(provider.forReads(any(), any())).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
         return new GitLabFeedbackCopyReader(
                 provider,
                 ScmFeedbackFixtures.resolver(),
-                tokens,
                 GitLabCallsFixture.answeredBy(1L, SERVER, "synthetic-test-credential", rest));
     }
 

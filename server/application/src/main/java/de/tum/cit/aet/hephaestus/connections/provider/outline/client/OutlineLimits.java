@@ -10,6 +10,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -28,6 +30,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 class OutlineLimits {
+    private static final Logger log = LoggerFactory.getLogger(OutlineLimits.class);
+
     private final ProviderLimits limits;
     private final MeterRegistry meters;
     private final Clock clock;
@@ -59,6 +63,7 @@ class OutlineLimits {
                         count(headers, "RateLimit-Limit"), count(headers, "RateLimit-Remaining"), until, now, until));
         meters.counter(OutlineMetricNames.OUTLINE_API_RATELIMIT_THROTTLES, "route", route)
                 .increment();
+        log.warn("Outline limits our calls: route={}, until={}", route, until);
         return new ProviderReply.ThrottleException(until);
     }
 

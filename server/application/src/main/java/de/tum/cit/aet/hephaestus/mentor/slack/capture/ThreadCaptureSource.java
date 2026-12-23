@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -47,16 +48,19 @@ public class ThreadCaptureSource {
     private final SlackThreadProjector projection;
     private final SlackThreadRepository threads;
     private final SlackConnections connections;
+    private final ConnectionQueries activeConnections;
 
     public ThreadCaptureSource(
             ObjectMapper mapper,
             SlackThreadProjector projection,
             SlackThreadRepository threads,
-            SlackConnections connections) {
+            SlackConnections connections,
+            ConnectionQueries activeConnections) {
         this.mapper = mapper;
         this.projection = projection;
         this.threads = threads;
         this.connections = connections;
+        this.activeConnections = activeConnections;
     }
 
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
@@ -186,7 +190,7 @@ public class ThreadCaptureSource {
     private boolean connected(WorkspaceConnectionRef pinned) {
         String team = pinned.providerAccountId();
         if (team == null || team.isBlank()) return false;
-        var matches = connections.findActiveRefs(pinned.workspaceId()).stream()
+        var matches = activeConnections.findActiveRefs(pinned.workspaceId(), IntegrationKind.SLACK).stream()
                 .filter(ref -> team.equals(ref.providerAccountId()))
                 .toList();
         return matches.size() == 1 && pinned.equals(matches.getFirst());

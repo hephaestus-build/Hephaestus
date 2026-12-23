@@ -6,7 +6,6 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -30,12 +29,15 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest.ReplyCase;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.core.database.CommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -67,6 +69,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -99,26 +102,28 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.ExchangeFunctions;
 import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     private static final String EMAIL = "someone@example.com";
+
+    /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
+    private static final String GITLAB = "https://identity.gitlab.example.test";
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -188,12 +193,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private ReplaceToken tokenReplacement;
 
     @Autowired
-    @Qualifier("gitHubGraphQlClient")
-    private HttpGraphQlClient githubClient;
+    private GitHubCalls gitHub;
 
     @Autowired
-    @Qualifier("gitLabGraphQlClient")
-    private HttpGraphQlClient gitlabClient;
+    private WebClient.Builder applicationWebClients;
 
     @BeforeEach
     void setUp() {
@@ -234,9 +237,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     void shouldApplyProviderRepliesToTheQueue(ReplyCase reply, Instant tableTime) throws Exception {
         Repository project;
         if (reply.kind() == IntegrationKind.GITLAB) {
-            String server = "https://gitlab.com";
-            connectGitLab(server);
-            project = repository(provider(IdentityProviderType.GITLAB, server));
+            connectGitLab();
+            project = repository(provider(IdentityProviderType.GITLAB, GITLAB));
         } else {
             project = repository();
         }
@@ -352,22 +354,20 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private CommitIdentityProvider providerAt(IntegrationKind kind, String endpoint) {
         var suppression = mock(PersonProcessingSuppression.class);
         if (kind == IntegrationKind.GITLAB) {
-            var clients = mock(GitLabGraphQlClientProvider.class);
-            when(clients.forCredential(anyLong(), any(), any()))
-                    .thenAnswer(call -> redirect(
-                            gitlabClient,
-                            endpoint,
-                            GitLabGraphQlClientProvider.EXCHANGE_ATTRIBUTE,
-                            call.getArgument(2)));
-            var properties = mock(GitLabSyncProperties.class);
-            when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(10));
-            return new GitLabCommitIdentityProvider(
-                    clients, properties, mock(GitLabUserService.class), suppression, sourceCredentials, pauses);
+            var socket = ExchangeFunctions.create(new ReactorClientHttpConnector());
+            return gitLabIdentities(
+                    request -> socket.exchange(ClientRequest.from(request)
+                            .url(URI.create(endpoint))
+                            .build()),
+                    suppression);
         }
         var clients = mock(GitHubGraphQlClientProvider.class);
         when(clients.forCredential(anyLong(), any(), any()))
-                .thenAnswer(call -> redirect(
-                        githubClient, endpoint, GitHubGraphQlClientProvider.EXCHANGE_ATTRIBUTE, call.getArgument(2)));
+                .thenAnswer(call -> answeredAt(
+                        endpoint,
+                        // A limit that one case meets must not hold the next one.
+                        gitHub.ofToken(UUID.randomUUID().toString())
+                                .graphQl(Duration.ofSeconds(30), call.<ProviderReply.Exchange>getArgument(2))));
         var users = mock(GitHubUserProcessor.class);
         var reader = new CommitAuthorEnrichmentService(
                 commits,
@@ -383,15 +383,28 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         return new GitHubCommitIdentityProvider(reader, users, suppression);
     }
 
-    /** Keep the real client filters and codecs. Use an HTTP socket in place of the shared scripted exchange. */
-    private static HttpGraphQlClient redirect(
-            HttpGraphQlClient client, String endpoint, String attribute, ProviderReply.Exchange exchange) {
-        return client.mutate()
-                .webClient(builder -> builder.baseUrl(endpoint)
-                        .exchangeFunction(ExchangeFunctions.create(
-                                new ReactorClientHttpConnector(), ExchangeStrategies.withDefaults()))
-                        .defaultRequest(request -> request.attribute(attribute, exchange)))
-                .build();
+    private GitLabCommitIdentityProvider gitLabIdentities(
+            ExchangeFunction answers, PersonProcessingSuppression suppression) {
+        var gitlab = GitLabCallsFixture.over(
+                sourceCredentials, () -> applicationWebClients.clone().exchangeFunction(answers));
+        var properties = mock(GitLabSyncProperties.class);
+        when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(10));
+        return new GitLabCommitIdentityProvider(
+                gitlab,
+                new GitLabGraphQlClientProvider(gitlab),
+                properties,
+                mock(GitLabUserService.class),
+                suppression,
+                sourceCredentials,
+                pauses);
+    }
+
+    private static HttpGraphQlClient answeredAt(String endpoint, HttpGraphQlClient client) {
+        var socket = ExchangeFunctions.create(new ReactorClientHttpConnector(), ExchangeStrategies.withDefaults());
+        return ScriptedGitHub.answering(
+                client,
+                request -> socket.exchange(
+                        ClientRequest.from(request).url(URI.create(endpoint)).build()));
     }
 
     private static void assertDeadline(
@@ -769,9 +782,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 2})
     void shouldKeepTheLastAttemptAvailableWhenGitLabRotatesATokenMidBatch(int rotateOnRequest) throws Exception {
-        String server = "https://gitlab.com";
-        connectGitLab(server);
-        var repository = repository(provider(IdentityProviderType.GITLAB, server));
+        connectGitLab();
+        var repository = repository(provider(IdentityProviderType.GITLAB, GITLAB));
         long first = commit(repository, null, null, "first@example.com");
         long second = commit(repository, null, null, EMAIL);
         jdbc.update("""
@@ -779,56 +791,31 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 VALUES (?, ?, 'AUTHOR', 'PENDING', 0), (?, ?, 'AUTHOR', 'PENDING', 4)
                 """, repository.getId(), first, repository.getId(), second);
 
-        var clientProvider = mock(GitLabGraphQlClientProvider.class);
-        var gitLabProperties = mock(GitLabSyncProperties.class);
-        when(gitLabProperties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
         var calls = new AtomicInteger();
         var revoked = new AtomicInteger();
-        var old = sourceCredentials.withToken(scope).orElseThrow();
         String sha = commits.findById(second).orElseThrow().getSha();
-        var healthy = HttpGraphQlClient.create(WebClient.builder()
-                .baseUrl(server)
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                        .body("""
-                                {"data":{"project":{"repository":{"commit":{"sha":"%s","authorEmail":"%s","author":null}}}}}
-                                """.formatted(sha, EMAIL))
-                        .build()))
-                .build());
-        when(clientProvider.forCredential(eq(scope), any(), any())).thenAnswer(invocation -> {
-            SourceAccess used = invocation.getArgument(1);
-            var client = mock(HttpGraphQlClient.class);
-            var request = mock(GraphQlClient.RequestSpec.class, RETURNS_SELF);
-            when(client.documentName("GetCommitIdentity")).thenReturn(request);
-            when(request.execute()).thenReturn(Mono.defer(() -> {
-                int call = calls.incrementAndGet();
-                if (call == rotateOnRequest) {
-                    ConnectionFixtures.storeToken(
-                            tokenReplacement, connectionRows, scope, IntegrationKind.GITLAB, "new-test-token");
-                }
-                if (call > 1
-                        && used.source().fencingToken().credentialGeneration()
-                                == old.source().fencingToken().credentialGeneration()) {
-                    revoked.incrementAndGet();
-                    return Mono.error(WebClientResponseException.create(
-                            401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], null));
-                }
-                return healthy.document("{ __typename }").execute();
-            }));
-            return client;
-        });
+        ExchangeFunction gitlab = request -> {
+            int call = calls.incrementAndGet();
+            if (call == rotateOnRequest) {
+                ConnectionFixtures.storeToken(
+                        tokenReplacement, connectionRows, scope, IntegrationKind.GITLAB, "new-test-token");
+            }
+            boolean refused =
+                    call > 1 && "Bearer old-test-token".equals(request.headers().getFirst(HttpHeaders.AUTHORIZATION));
+            if (refused) revoked.incrementAndGet();
+            return Mono.just(ClientResponse.create(refused ? HttpStatus.UNAUTHORIZED : HttpStatus.OK)
+                    .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                    .body(refused ? "{}" : """
+                            {"data":{"project":{"repository":{"commit":{"sha":"%s","authorEmail":"%s","author":null}}}}}
+                            """.formatted(sha, EMAIL))
+                    .build());
+        };
         job = new CommitIdentityResolutionJob(
                 resolutions,
                 pauses,
                 service,
                 new CommitIdentityResolutionProperties(true, 50),
-                List.of(new GitLabCommitIdentityProvider(
-                        clientProvider,
-                        gitLabProperties,
-                        mock(GitLabUserService.class),
-                        mock(PersonProcessingSuppression.class),
-                        sourceCredentials,
-                        pauses)),
+                List.of(gitLabIdentities(gitlab, mock(PersonProcessingSuppression.class))),
                 scopes,
                 sourceCredentials,
                 meters);
@@ -1493,11 +1480,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         return repository(github);
     }
 
-    private void connectGitLab(String server) {
+    private void connectGitLab() {
         var workspace = workspaces.findById(scope).orElseThrow();
         var original = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
         ConnectionFixtures.end(connectionLifecycle, original);
-        connect(workspace, IntegrationKind.GITLAB, new GitLabConfig(server, 1L, null), "old-test-token");
+        connect(workspace, IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 1L, null), "old-test-token");
     }
 
     private Repository repository(IdentityProvider provider) {

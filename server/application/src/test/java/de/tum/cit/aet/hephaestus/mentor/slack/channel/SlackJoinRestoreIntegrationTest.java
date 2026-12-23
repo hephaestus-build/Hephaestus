@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -204,6 +206,8 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
 
     private void lookup(SlackMessageService.ConversationLookup answer) {
         when(slack.lookupConversationDetailed(workspace, CHANNEL)).thenReturn(answer);
+        when(slack.lookupConversationDetailed(workspace, CHANNEL, Purpose.RESTORE_READBACK))
+                .thenReturn(answer);
     }
 
     private Map<String, @Nullable Object> row() {
@@ -224,6 +228,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 channels,
                 events,
                 slackConnections,
+                context.getBean(WorkspaceSummaryQuery.class),
                 context.getBean(ObjectMapper.class));
     }
 }

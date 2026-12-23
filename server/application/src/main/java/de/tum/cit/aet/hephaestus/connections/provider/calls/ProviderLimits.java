@@ -18,14 +18,15 @@ import org.springframework.stereotype.Component;
 /**
  * What the providers said about their limits. The adapter names the limit that a call falls under, because only it knows
  * what its provider counts by. This class stores, for each name, the lowest remaining count of the current window and the
- * latest time until which the provider asked us to wait.
+ * latest time until which the provider asked us to wait. If the provider names no end of the window, it stores the newest
+ * count.
  *
  * <p>It reserves no estimated cost: a call beyond the limit gets a refusal, and then we wait. Each server learns a limit
  * on its own, and a restart forgets it.
  */
 @Component
 public class ProviderLimits {
-    /** A wrong header must not hold the calls or the window of a limit for longer. It is also how long an unused name is kept. */
+    /** A wrong header must not hold the calls of a limit for longer. It is also how long an unused name is kept. */
     private static final Duration LONGEST_WAIT = Duration.ofDays(1);
 
     /** A refusal can come without a time. The waits for it double from {@link ProviderReply#UNNAMED_WAIT} up to this one. */
@@ -108,29 +109,38 @@ public class ProviderLimits {
         return new RateLimitSnapshot(
                 answer.limit(),
                 answer.remaining(),
-                earlier(answer.resetAt(), latest),
+                // A window that ends so late is a wrong header. Kept, it would make each correct answer an older one.
+                isAfter(answer.resetAt(), latest) ? null : answer.resetAt(),
                 answer.observedAt(),
-                earlier(answer.throttledUntil(), latest));
+                isAfter(answer.throttledUntil(), latest) ? latest : answer.throttledUntil());
     }
 
-    private static @Nullable Instant earlier(@Nullable Instant named, Instant latest) {
-        return named == null || named.isBefore(latest) ? named : latest;
+    private static boolean isAfter(@Nullable Instant named, Instant latest) {
+        return named != null && named.isAfter(latest);
     }
 
-    /** Answers arrive out of order, so an older window or a higher count never replaces what is known. */
+    /**
+     * Answers arrive out of order, so an older window or a higher count never replaces what is known. Without the end of
+     * a window nothing tells two windows apart, so the newer count is the one that holds.
+     */
     private static RateLimitSnapshot join(RateLimitSnapshot known, RateLimitSnapshot answer) {
         Instant reset = later(known.resetAt(), answer.resetAt());
         return new RateLimitSnapshot(
                 answer.limit() == null ? known.limit() : answer.limit(),
-                lower(remainingIn(reset, known), remainingIn(reset, answer)),
+                reset == null ? newer(known, answer) : lower(remainingIn(reset, known), remainingIn(reset, answer)),
                 reset,
                 known.observedAt().isAfter(answer.observedAt()) ? known.observedAt() : answer.observedAt(),
                 later(known.throttledUntil(), answer.throttledUntil()));
     }
 
     /** The count of {@code answer}, or null if it belongs to another window than the one that ends at {@code reset}. */
-    private static @Nullable Integer remainingIn(@Nullable Instant reset, RateLimitSnapshot answer) {
-        return reset == null || reset.equals(answer.resetAt()) ? answer.remaining() : null;
+    private static @Nullable Integer remainingIn(Instant reset, RateLimitSnapshot answer) {
+        return reset.equals(answer.resetAt()) ? answer.remaining() : null;
+    }
+
+    private static @Nullable Integer newer(RateLimitSnapshot known, RateLimitSnapshot answer) {
+        boolean keep = answer.remaining() == null || known.observedAt().isAfter(answer.observedAt());
+        return keep && known.remaining() != null ? known.remaining() : answer.remaining();
     }
 
     private static @Nullable Integer lower(@Nullable Integer one, @Nullable Integer other) {

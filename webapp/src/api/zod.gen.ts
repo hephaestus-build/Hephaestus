@@ -694,6 +694,7 @@ export const zConnectionProblemType = z.string();
  */
 export const zConnectionProblem = z.object({
 	action: zConnectionProblemAction,
+	projects: z.array(z.string()).optional(),
 	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	type: zConnectionProblemType,
 });
@@ -1493,6 +1494,7 @@ export const zFilingRepositoryCheck = z.enum([
 	"UNSET",
 	"INSTALLED",
 	"MISSING",
+	"ANOTHER_REPOSITORY",
 	"NOT_PRIVATE",
 	"NOT_PUBLIC",
 	"DIFFERENT_OWNER",
@@ -8125,6 +8127,7 @@ export const zUpdatePracticeRequest = z.object({
 });
 
 export const zUpdateProductFeedbackDestinations = z.object({
+	acceptAnotherRepository: z.boolean(),
 	dailyDraftLimit: z.int().gte(0).lte(1000),
 	llmModelId: z.int().optional(),
 	newNoticeVersion: z.boolean(),

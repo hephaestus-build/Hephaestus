@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
@@ -112,7 +113,6 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
         }
         lenient().when(appTokens.appId()).thenReturn(APP);
         lenient().when(appTokens.isAppConfigured()).thenReturn(true);
-        lenient().when(appTokens.generateAppJWT()).thenReturn("app-jwt");
         binding = new GitHubInstallationBinding(
                 appTokens,
                 copies,
@@ -227,7 +227,8 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
                 .exchangeFunction(request -> request.url().getPath().endsWith("/installations")
                         ? answer(status, installations)
                         : answer(HttpStatus.OK, "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}"));
-        new GitHubInstallationReconciler(appTokens, binding, workspaceService, github).reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
+                .reconcile();
     }
 
     private static Mono<ClientResponse> answer(HttpStatus status, String body) {

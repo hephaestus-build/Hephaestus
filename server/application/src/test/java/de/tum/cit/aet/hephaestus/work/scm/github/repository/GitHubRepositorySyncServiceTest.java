@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -282,12 +282,12 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithdrawRenamedExcludedRepositoryBeforeStoringItsMetadata() {
+    void shouldStoreNothingOfARenamedRepositoryThatAScopeRefusesByItsId() {
         var repositories = mock(RepositoryObservationStore.class);
         var organizations = mock(OrganizationRepository.class);
         var targets = mock(SyncTargetProvider.class);
         var filter = mock(RepositoryScopeFilter.class);
-        when(filter.isRepositoryAllowed("course/reports")).thenReturn(false);
+        when(filter.isRepositoryAllowed("course/reports", 123L)).thenReturn(false);
         var service =
                 graphQlService(HttpStatus.OK, """
                 {"data":{"repository":{"databaseId":123,"name":"reports","nameWithOwner":"course/reports",
@@ -391,13 +391,13 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 .containsExactly(0, 1, 2);
         assertThat(asked.getAllValues())
                 .extracting(context -> context.classification().category())
-                .containsOnly(GitHubExceptionClassifier.Category.RETRYABLE);
+                .containsOnly(GitHubExceptionClassifier.Category.UNAVAILABLE);
         verify(clients, times(3)).forScope(7L);
         verifyNoInteractions(repositories, organizations);
     }
 
     @Test
-    void shouldTreatAGitHubThatDoesNotAnswerWithinTheTimeoutAsRetryable() throws Exception {
+    void shouldTreatAGitHubThatDoesNotAnswerWithinTheTimeoutAsUnavailable() throws Exception {
         var requested = new CountDownLatch(1);
         var webClient = WebClient.builder()
                 .exchangeFunction(request -> {
@@ -426,7 +426,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         var asked = ArgumentCaptor.forClass(GraphQlClassificationContext.class);
         verify(coordinator).handleGraphQlClassification(asked.capture());
         assertThat(asked.getValue().classification().category())
-                .isEqualTo(GitHubExceptionClassifier.Category.RETRYABLE);
+                .isEqualTo(GitHubExceptionClassifier.Category.UNAVAILABLE);
         verifyNoInteractions(repositories, organizations);
     }
 

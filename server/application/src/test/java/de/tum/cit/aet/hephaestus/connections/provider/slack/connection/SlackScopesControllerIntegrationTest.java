@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -78,7 +79,7 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
         granted.remove("im:history");
         granted.remove("chat:write");
         granted.add("commands");
-        when(slackOAuthClient.grantedScopes(TOKEN)).thenReturn(granted);
+        when(slackOAuthClient.grantedScopes(anyString(), eq(TOKEN))).thenReturn(granted);
 
         SlackScopesDTO scopes = getScopes()
                 .expectStatus()
@@ -96,7 +97,7 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldAnswerWithAProblemWhenSlackRefusesTheToken() {
         ensureAdminMembership(workspace);
         connectSlack();
-        when(slackOAuthClient.grantedScopes(TOKEN)).thenThrow(new SlackOAuthException("invalid_auth"));
+        when(slackOAuthClient.grantedScopes(anyString(), eq(TOKEN))).thenThrow(new SlackOAuthException("invalid_auth"));
 
         getScopes()
                 .expectStatus()
@@ -126,7 +127,7 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .jsonPath("$.slackError")
                 .isEqualTo("no_active_slack_connection");
 
-        verify(slackOAuthClient, never()).grantedScopes(anyString());
+        verify(slackOAuthClient, never()).grantedScopes(anyString(), anyString());
     }
 
     @Test
@@ -137,7 +138,7 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
 
         getScopes().expectStatus().isForbidden().expectBody(Void.class);
 
-        verify(slackOAuthClient, never()).grantedScopes(anyString());
+        verify(slackOAuthClient, never()).grantedScopes(anyString(), anyString());
     }
 
     private void connectSlack() {

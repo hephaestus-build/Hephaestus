@@ -1528,7 +1528,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         private GitLabDiscussionSyncService service(Map<String, @Nullable Object>... pages) {
             AtomicInteger next = new AtomicInteger();
             GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
-            when(clients.forScope(any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+            when(clients.forScope(any(), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
                 Map<String, @Nullable Object> page = pages[Math.min(next.getAndIncrement(), pages.length - 1)];
                 return Mono.just(GraphQlResponses.of(
                         Map.of(
@@ -1560,7 +1560,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
             AtomicInteger asked = new AtomicInteger();
             GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
             AtomicInteger next = new AtomicInteger();
-            when(clients.forScope(any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+            when(clients.forScope(any(), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
                 if (asked.getAndIncrement() == 0) {
                     first.run();
                 }

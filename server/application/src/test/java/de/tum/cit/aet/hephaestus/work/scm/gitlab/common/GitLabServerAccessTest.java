@@ -177,6 +177,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
     private static GitLabCommitSyncService commits(GitLabCalls gitlab) {
         var admission = mock(GitLabProjectAdmission.class);
         lenient().when(admission.runWrite(any(), any())).thenReturn(true);
+        lenient().when(admission.renewed(any(ProjectRead.class))).thenAnswer(call -> call.getArgument(0));
         lenient().when(admission.current(any())).thenReturn(true);
         return new GitLabCommitSyncService(
                 mock(CommitRepository.class),
@@ -205,8 +206,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
         var admission = mock(GitLabProjectAdmission.class);
         // The project is still in the workspace, so the result tells how the run ended.
         lenient().when(admission.current(any())).thenReturn(true);
-        return new GitLabIssueDependencySyncService(
-                issues, mock(RepositoryRepository.class), gitlab, mock(GitLabRateLimitTracker.class), admission);
+        return new GitLabIssueDependencySyncService(issues, mock(RepositoryRepository.class), gitlab, admission);
     }
 
     private static Repository repository() {

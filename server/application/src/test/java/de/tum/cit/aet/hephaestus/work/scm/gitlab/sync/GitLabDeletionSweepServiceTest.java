@@ -25,6 +25,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -56,6 +57,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -65,9 +67,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
+import org.springframework.graphql.GraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
+import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -145,7 +149,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 .when(organizationLinkService.mayWriteRepository(eq(SCOPE_ID), any()))
                 .thenReturn(true);
 
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
@@ -302,21 +306,26 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                     numbers.forEach(number -> removed.add(call.getArgument(0) + "/" + number));
                     return numbers.size();
                 });
-        ClientGraphQlResponse refused = mock(ClientGraphQlResponse.class);
-        lenient()
-                .when(responseHandler.handle(eq(refused), anyString(), any()))
-                .thenReturn(new HandleResult(HandleResult.Action.RETRY, null));
         Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
-        Mono<ClientGraphQlResponse> second = switch (answer) {
+        var longest = new AtomicReference<>(Duration.ZERO);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenAnswer(call -> {
+            longest.set(call.getArgument(1));
+            return client;
+        });
+        Supplier<Mono<ClientGraphQlResponse>> second = () -> switch (answer) {
             case COMPLETE -> Mono.just(issuePage(List.of(3), false, 2));
             case INCOMPLETE -> Mono.just(issuePage(List.of(), false, 2));
-            case SLOW -> Mono.never();
-            case LIMITED -> Mono.just(refused);
+            // The client ends the read after the time that the sweep gave it.
+            case SLOW -> Mono.<ClientGraphQlResponse>never().timeout(longest.get());
+            case LIMITED ->
+                Mono.error(new GraphQlTransportException(
+                        "fixture limit",
+                        new ProviderReply.ThrottleException(Instant.now().plus(Duration.ofHours(1))),
+                        mock(GraphQlRequest.class)));
         };
         Mono<ClientGraphQlResponse> mergeRequests = Mono.just(mergeRequestPage(List.of(), false, 0));
-        // GitLab's sweep asks a limited page again, so the refusal must outlast its attempts.
         AtomicInteger calls = new AtomicInteger();
-        var issueRequest = answering(() -> calls.getAndIncrement() == 0 ? first : second);
+        var issueRequest = answering(() -> calls.getAndIncrement() == 0 ? first : second.get());
         var mergeRequestRequest = answering(() -> mergeRequests);
         lenient().when(client.documentName("GetProjectIssueNumbers")).thenReturn(issueRequest);
         lenient().when(client.documentName("GetProjectMergeRequestNumbers")).thenReturn(mergeRequestRequest);

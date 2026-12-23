@@ -132,6 +132,13 @@ groups:
         annotations:
           summary: The product feedback private repository could not be taken out of the workspaces; their members can still see what they hold of it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusPrivateRepositoryNameTaken
+        expr: sum(increase(product_feedback_steps_total{job="hephaestus",step="private_repository",outcome="another_repository"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The name of the product feedback private repository leads to another repository; no private report is filed there unless an admin accepts it
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The daily sync proves and renews each repository's readers; a proof that waits 26 hours missed a sync.
       - alert: HephaestusRepositoryReadersWaiting
         expr: max(monitored_repository_readers_waiting_seconds{job="hephaestus"}) > 93600

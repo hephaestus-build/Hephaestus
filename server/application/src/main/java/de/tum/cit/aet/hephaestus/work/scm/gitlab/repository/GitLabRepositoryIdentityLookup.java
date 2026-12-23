@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryOriginNotSupportedException;
@@ -20,6 +21,7 @@ public class GitLabRepositoryIdentityLookup implements RepositoryIdentityLookup 
     private final GitLabProjectSyncService projects;
     private final SourceCredentials connections;
     private final GitLabTokenService tokens;
+    private final GitLabCalls gitlab;
 
     @Override
     public IntegrationKind kind() {
@@ -27,25 +29,27 @@ public class GitLabRepositoryIdentityLookup implements RepositoryIdentityLookup 
     }
 
     /**
-     * The token and the server it is sent to come from one read of the workspace's active connection, before GitLab is
-     * asked; neither is read again. Empty without an active GitLab connection that stores a token.
+     * Empty without an active GitLab connection that stores a token. The access is taken before the server is checked, so
+     * a connection that another one replaces in between asks nothing.
      *
-     * @throws RepositoryOriginNotSupportedException before any token is read, when the server GitLab would be asked
-     *     on is not the server this connection's repositories are recorded under
+     * @throws RepositoryOriginNotSupportedException before GitLab is asked, when the server is not the one that this
+     *     connection's repositories are recorded under
      */
     @Override
     public Optional<RepositoryIdentity> resolve(long workspaceId, String fullPath) {
-        var connection = connections
+        GitLabCalls.Access access;
+        try {
+            access = gitlab.ofWorkspace(workspaceId);
+        } catch (IllegalStateException notConnected) {
+            return Optional.empty();
+        }
+        if (connections
                 .findActiveBearerConnection(workspaceId, IntegrationKind.GITLAB, tokens::serverUrlOf)
-                .orElse(null);
-        if (connection == null || connection.bearer().token().isBlank()) return Optional.empty();
-        var bearer = connection.bearer();
-        String serverUrl = connection.serverUrl();
-        return projects.fetchProject(workspaceId, bearer.token(), serverUrl, fullPath)
-                .flatMap(project -> {
-                    String reportedPath = project.fullPath();
-                    if (reportedPath == null) return Optional.empty();
-                    return Optional.of(new RepositoryIdentity(extractNumericId(project.id()), reportedPath));
-                });
+                .isEmpty()) return Optional.empty();
+        return projects.fetchProject(access, fullPath).flatMap(project -> {
+            String reportedPath = project.fullPath();
+            if (reportedPath == null) return Optional.empty();
+            return Optional.of(new RepositoryIdentity(extractNumericId(project.id()), reportedPath));
+        });
     }
 }

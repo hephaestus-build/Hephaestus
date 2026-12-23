@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.Reconnec
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -58,7 +57,6 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -129,9 +127,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private GitLabWebhookClient webhookProvider;
-
-    @Autowired
-    private GitLabWebhookService webhookRegistration;
 
     @Autowired
     private PublicApiUrls publicApiUrls;
@@ -520,7 +515,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         ConnectionFixtures.reachState(previous, ConnectionState.ACTIVE);
         Connection saved = connectionRepository.saveAndFlush(previous);
         long previousId = persistedId(saved.getId());
-        // A pending removal cannot lend its hook ID to the reconnect. The provider creates a fresh hook.
+        // A pending removal cannot lend its hook ID to the reconnect, which registers a fresh hook when it starts.
         var hooks = new ConcurrentHashMap<Long, WebhookInfo>();
         String oldRoute = publicApiUrls
                 .originUri(GitLabWebhookSignatureVerifier.PATH_PREFIX + "{id}/key/route", previousId)
@@ -594,13 +589,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .doesNotExist()
                 .jsonPath("$.connection.id")
                 .isEqualTo(previousId);
-
-        assertThat(connectionWebhooks
-                        .find(persistedId(workspace.getId()), previousId)
-                        .hooks())
-                .isEmpty();
-        // Activation detaches the old hook. The registration job later assigns a fresh provider resource.
-        webhookRegistration.registerWebhook(SourceAccount.from(workspace));
 
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .singleElement()

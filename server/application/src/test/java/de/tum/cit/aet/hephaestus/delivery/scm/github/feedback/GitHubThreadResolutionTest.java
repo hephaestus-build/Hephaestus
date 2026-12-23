@@ -11,7 +11,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -20,8 +23,9 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,9 +35,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
+import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -51,6 +57,10 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     private final List<String> mutations = new ArrayList<>();
     private @Nullable Map<String, Object> thread;
     private boolean confirms = true;
+
+    /** GitHub answers no call while this is set. */
+    private boolean limited;
+
     private GitHubThreadResolutionWriter writer;
 
     @BeforeEach
@@ -63,7 +73,14 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
             String document = call.getArgument(0);
             var request = mock(GraphQlClient.RequestSpec.class);
             lenient().when(request.variable(anyString(), any())).thenReturn(request);
-            lenient().when(request.execute()).thenAnswer(execute -> Mono.just(answer(document)));
+            lenient()
+                    .when(request.execute())
+                    .thenAnswer(execute -> limited
+                            ? Mono.error(new GraphQlTransportException(
+                                    new ProviderReply.ThrottleException(
+                                            Instant.now().plusSeconds(60)),
+                                    mock(ClientGraphQlRequest.class)))
+                            : Mono.just(answer(document)));
             return request;
         });
         thread = thread(false, NOTE, true);
@@ -140,18 +157,16 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     void shouldDeferTheChangeWhenSilentModeStartsBetweenTheCheckAndTheSend() {
         var answers = List.of(false, true).iterator();
         var silentNow = EgressGuards.of(answers::next, () -> false);
-        var factory = new ProviderGraphQlClientFactory();
         var sent = new AtomicInteger();
-        var client = factory.create(
-                WebClient.builder()
-                        .baseUrl("https://github.example.test/graphql")
-                        .exchangeFunction(request -> {
+        var gitHub = GitHubCallsFixture.over(
+                        WebClient.builder().exchangeFunction(request -> {
                             sent.incrementAndGet();
                             return Mono.error(new AssertionError("The write must stay here"));
-                        })
-                        .build(),
-                Mono::just);
-        when(provider.forWrites(eq(1L), any())).thenAnswer(call -> factory.withWriteGuard(client, call.getArgument(1)));
+                        }),
+                        "token")
+                .ofWorkspace(1L);
+        when(provider.forWrites(eq(1L), any()))
+                .thenAnswer(call -> gitHub.graphQl(Duration.ofSeconds(5), call.<ProviderWriteGuard>getArgument(1)));
 
         var change = new GitHubThreadResolutionWriter(provider, silentNow, ScmFeedbackFixtures.resolver())
                 .resolveThread(TARGET, copy(), true, BOT);
@@ -210,6 +225,15 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         confirms = false;
 
         assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
+    }
+
+    @Test
+    void shouldDeferTheChangeWhileGitHubLimitsItsCalls() {
+        limited = true;
+
+        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
+        assertThat(writer.readResolved(TARGET, copy())).isNull();
+        assertThat(mutations).isEmpty();
     }
 
     @Test

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.platform.security.SigningSecrets;
 import java.time.Clock;
 import java.util.List;
@@ -21,8 +21,17 @@ public class GitHubWebhookSecretSource {
 
     private final @Nullable SigningSecrets secrets;
 
-    public GitHubWebhookSecretSource(WebhookProperties properties, Clock clock) {
+    /**
+     * A routing key signs credentials bound to one connection, so it must not be a secret of GitHub: an administrator of
+     * the GitHub App or of any repository webhook that holds such a secret can read it.
+     */
+    public GitHubWebhookSecretSource(
+            GitHubWebhookProperties properties, WebhookRoutingProperties routing, Clock clock) {
         String current = properties.secret();
+        if (routing.contains(current) || routing.contains(properties.previousSecret())) {
+            throw new IllegalStateException(
+                    "hephaestus.webhook.routing secrets must differ from hephaestus.webhook.secret and its previous value");
+        }
         this.secrets = current == null || current.isBlank()
                 ? null
                 : new SigningSecrets(

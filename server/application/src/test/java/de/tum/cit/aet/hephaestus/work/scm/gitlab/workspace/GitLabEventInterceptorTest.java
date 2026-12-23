@@ -93,6 +93,7 @@ class GitLabEventInterceptorTest {
 
     private static final String ORIGIN = "https://gitlab.fixture.invalid";
     private static final String GROUP = "course.fixture.invalid/workshop";
+    private static final String RENAMED_GROUP = "course.fixture.invalid/renamed";
     private static final long CONNECTION_ID = 7L;
     private static final long WORKSPACE_ID = 3L;
     private static final long GROUP_ID = 42L;
@@ -226,7 +227,6 @@ class GitLabEventInterceptorTest {
         void shouldNotAdmitARouteThatNoLongerMatches() {
             assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_WORKSPACE, "4"));
             assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_GROUP_ID, "43"));
-            assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_GROUP_PATH, "hephaestustest"));
             assertNotAdmitted(4L, h -> {});
             assertNotAdmitted(WORKSPACE_ID, h -> h.remove(ProviderEvent.ROUTE_ORIGIN));
             assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_LIFECYCLE, "3"));
@@ -235,6 +235,30 @@ class GitLabEventInterceptorTest {
             assertNotAdmitted(WORKSPACE_ID, h -> {});
             activeConnection(CONNECTION_ID + 1, ORIGIN);
             assertNotAdmitted(WORKSPACE_ID, h -> {});
+        }
+
+        @Test
+        void shouldAdmitAHookThatNamesAnEarlierPathOfTheGroup() {
+            AtomicReference<GitLabEventInterceptor.@Nullable AdmittedRoute> seen = new AtomicReference<>();
+
+            boolean admitted = interceptor.admit(
+                    WORKSPACE_ID,
+                    message(
+                            NEUTRAL_EVENT,
+                            h -> h.put(ProviderEvent.ROUTE_GROUP_PATH, "course.fixture.invalid/earlier")),
+                    () -> seen.set(GitLabEventInterceptor.current().orElseThrow()));
+
+            assertThat(admitted).isTrue();
+            assertThat(seen.get()).isEqualTo(route);
+        }
+
+        @Test
+        void shouldFailTheDeliveryWhenTheGroupGetsAnotherPathBeforeTheWrite() {
+            assertThatThrownBy(() -> interceptor.admit(WORKSPACE_ID, message(NEUTRAL_EVENT, h -> {}), () -> {
+                        workspace.setAccountLogin(RENAMED_GROUP);
+                        routeWrites.holdActive(route);
+                    }))
+                    .isInstanceOf(ConnectionEndedException.class);
         }
 
         @Test
@@ -373,7 +397,60 @@ class GitLabEventInterceptorTest {
             when(repositoryRepository.findByNativeIdAndProviderId(PROJECT_A, PROVIDER_ID))
                     .thenReturn(Optional.of(monitored));
             assertProjectAdmitted(workEvent(PROJECT_A, GROUP + "/a"));
-            verify(projectSync, never()).fetchProject(any(), anyString());
+            verify(projectSync, never()).fetchProject(anyLong(), anyString());
+            verify(teamSync, never()).refreshGroupPath(anyLong());
+        }
+
+        @Test
+        void shouldHandleWorkUnderThePathThatTheGroupHasNow() {
+            String path = RENAMED_GROUP + "/a";
+            Repository project = repository(PROJECT_A, path);
+            permittedRepositories.add(project);
+            when(repositoryRepository.findByNativeIdAndProviderId(PROJECT_A, PROVIDER_ID))
+                    .thenReturn(Optional.of(project));
+            when(repositoryRepository.findByNameWithOwnerAndProviderId(path, PROVIDER_ID))
+                    .thenReturn(Optional.of(project));
+            when(monitors.monitorsPath(WORKSPACE_ID, path)).thenReturn(true);
+            when(teamSync.refreshGroupPath(WORKSPACE_ID)).thenAnswer(invocation -> {
+                workspace.setAccountLogin(RENAMED_GROUP);
+                return true;
+            });
+            installOriginalPermits();
+            AtomicReference<GitLabEventInterceptor.@Nullable AdmittedRoute> seen = new AtomicReference<>();
+
+            boolean admitted = interceptor.admit(
+                    WORKSPACE_ID,
+                    message(workEvent(PROJECT_A, path), h -> {}),
+                    () -> seen.set(GitLabEventInterceptor.current().orElseThrow()));
+
+            assertThat(admitted).isTrue();
+            assertThat(seen.get())
+                    .isEqualTo(new GitLabEventInterceptor.AdmittedRoute(
+                            CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP_ID, RENAMED_GROUP, PROOF));
+            verify(syncTargets, never()).recordRepositoryLoss(any());
+            assertNothingRemoved();
+        }
+
+        @Test
+        void shouldSkipWorkOutsideThePathOfTheGroupWithoutAnotherRead() {
+            when(teamSync.refreshGroupPath(WORKSPACE_ID)).thenReturn(false);
+
+            assertProjectNotAdmitted(workEvent(PROJECT_A, RENAMED_GROUP + "/a"));
+
+            verify(projectSync, never()).fetchProject(anyLong(), anyString());
+            verify(projectSync, never()).fetchProjectById(any(), anyLong());
+        }
+
+        @Test
+        void shouldRedeliverWhenGitLabCannotReportThePathOfTheGroup() {
+            when(teamSync.refreshGroupPath(WORKSPACE_ID)).thenThrow(new IllegalStateException("GitLab unavailable"));
+            Runnable handling = mock(Runnable.class);
+
+            assertThatThrownBy(() -> interceptor.admit(
+                            WORKSPACE_ID, message(workEvent(PROJECT_A, RENAMED_GROUP + "/a"), h -> {}), handling))
+                    .hasMessage("GitLab unavailable");
+
+            verify(handling, never()).run();
         }
 
         @Test

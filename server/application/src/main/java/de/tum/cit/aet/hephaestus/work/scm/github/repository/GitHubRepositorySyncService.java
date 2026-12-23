@@ -1,10 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -12,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -54,7 +49,6 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 import reactor.core.scheduler.Schedulers;
-import reactor.util.retry.Retry;
 
 /**
  * Service for syncing GitHub repository metadata via GraphQL API.
@@ -208,15 +202,6 @@ public class GitHubRepositorySyncService {
                                     .variable("owner", repoOwner)
                                     .variable("name", repoName)
                                     .execute())
-                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                    .jitter(JITTER_FACTOR)
-                                    .filter(ScmTransportErrors::isTransportError)
-                                    .doBeforeRetry(signal -> log.warn(
-                                            "Retrying repository sync after transport error: repoName={}, attempt={}, error={}",
-                                            safeNameWithOwner,
-                                            signal.totalRetries() + 1,
-                                            signal.failure().getClass().getSimpleName())))
                             .timeout(syncProperties.graphqlTimeout(), timeouts),
                     syncProperties.graphqlTimeout());
 
@@ -250,9 +235,6 @@ public class GitHubRepositorySyncService {
                         response != null ? response.getErrors() : "null response");
                 return Optional.empty();
             }
-
-            // Track rate limit from response
-            graphQlClientProvider.trackRateLimit(scopeId, response);
 
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                 if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
@@ -288,11 +270,12 @@ public class GitHubRepositorySyncService {
                 throw new RepositoryIdentityMismatchException(nameWithOwner, expectedNativeId, githubDatabaseId);
             }
 
-            // GitHub answers with the current name, which a rename may have turned into a repository no workspace may
-            // hold. It is checked here, before anything of it is stored.
+            // GitHub answers with the current name, which a rename may have moved outside the allow-lists. That name
+            // and the ID are checked here, before anything of the repository is stored.
             String answeredName = repoData.getNameWithOwner();
             if (answeredName != null
-                    && scopeFilters.stream().anyMatch(filter -> !filter.isRepositoryAllowed(answeredName))) {
+                    && scopeFilters.stream()
+                            .anyMatch(filter -> !filter.isRepositoryAllowed(answeredName, githubDatabaseId))) {
                 syncTargets.forEach(targets ->
                         targets.reconcileSyncTargetsForRepository(providerId, githubDatabaseId, answeredName));
                 log.info(

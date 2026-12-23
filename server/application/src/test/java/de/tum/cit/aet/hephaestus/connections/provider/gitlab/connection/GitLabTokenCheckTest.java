@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
@@ -36,40 +37,41 @@ class GitLabTokenCheckTest extends BaseUnitTest {
     private static final String OWN_SERVER = "https://gitlab.own.example.com";
 
     private final List<String> asked = new ArrayList<>();
-    private final ScmServerEndpointPolicy endpoints = mock(ScmServerEndpointPolicy.class);
+    private ExchangeFunction gitlab = request -> Mono.error(new IllegalStateException("The test answers nothing"));
     private List<Long> monitored = List.of();
-    private final GitLabTokenCheck check = new GitLabTokenCheck(endpoints);
+    /** What GitLab says about the token itself. */
+    private ClientResponse.Builder ownToken = json(HttpStatus.OK, "{\"scopes\":[\"api\"]}");
+
+    private final GitLabTokenCheck check = new GitLabTokenCheck(GitLabCallsFixture.answeredBy(
+            mock(SourceCredentials.class),
+            request -> Mono.defer(() -> request.url().getPath().endsWith("/personal_access_tokens/self")
+                    ? Mono.just(ownToken.build())
+                    : gitlab.exchange(request))));
 
     private void answer(HttpStatus status, String body) {
-        WebClient client = WebClient.builder()
-                .exchangeFunction(request -> {
-                    asked.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
-                    return Mono.just(ClientResponse.create(status)
-                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                            .body(body)
-                            .build());
-                })
-                .build();
-        when(endpoints.clientFor(OWN_SERVER)).thenReturn(client);
+        gitlab = request -> {
+            asked.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
+            return Mono.just(ClientResponse.create(status)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body(body)
+                    .build());
+        };
     }
 
     /** Answers the group, and each page of its projects by {@code visibility} and page number. */
-    private void answerProjects(Map<String, ClientResponse> pages) {
-        WebClient client = WebClient.builder()
-                .exchangeFunction(request -> {
-                    var query = UriComponentsBuilder.fromUri(request.url()).build();
-                    if (request.url().getPath().endsWith("/groups/42")) {
-                        return Mono.just(json(HttpStatus.OK, "{\"id\":42,\"name\":\"Group\",\"full_path\":\"group\"}")
-                                .build());
-                    }
-                    var parameters = query.getQueryParams();
-                    String visibility = parameters.getFirst("visibility");
-                    String page = (visibility == null ? "all" : visibility) + " " + parameters.getFirst("page");
-                    asked.add(page);
-                    return Mono.just(Objects.requireNonNull(pages.get(page), page));
-                })
-                .build();
-        when(endpoints.clientFor(OWN_SERVER)).thenReturn(client);
+    private void answerProjects(Map<String, ClientResponse.Builder> pages) {
+        gitlab = request -> {
+            var query = UriComponentsBuilder.fromUri(request.url()).build();
+            if (request.url().getPath().endsWith("/groups/42")) {
+                return Mono.just(json(HttpStatus.OK, "{\"id\":42,\"name\":\"Group\",\"full_path\":\"group\"}")
+                        .build());
+            }
+            var parameters = query.getQueryParams();
+            String visibility = parameters.getFirst("visibility");
+            String page = (visibility == null ? "all" : visibility) + " " + parameters.getFirst("page");
+            asked.add(page);
+            return Mono.just(Objects.requireNonNull(pages.get(page), page).build());
+        };
     }
 
     private static ClientResponse.Builder json(HttpStatus status, String body) {
@@ -78,14 +80,13 @@ class GitLabTokenCheckTest extends BaseUnitTest {
                 .body(body);
     }
 
-    private static ClientResponse projects(String nextPage, long... ids) {
+    private static ClientResponse.Builder projects(String nextPage, long... ids) {
         return json(
                         HttpStatus.OK,
                         LongStream.of(ids)
                                 .mapToObj(id -> "{\"id\":" + id + "}")
                                 .collect(Collectors.joining(",", "[", "]")))
-                .header("X-Next-Page", nextPage)
-                .build();
+                .header("X-Next-Page", nextPage);
     }
 
     private void monitored(long... ids) {
@@ -117,15 +118,11 @@ class GitLabTokenCheckTest extends BaseUnitTest {
 
     /** Answers each path, still encoded, with a body. Every other path is an error of the test. */
     private void answerPaths(Map<String, ClientResponse.Builder> answers) {
-        WebClient client = WebClient.builder()
-                .exchangeFunction(request -> {
-                    String path = request.url().getRawPath().replace("/api/v4/", "");
-                    asked.add(path);
-                    return Mono.just(
-                            Objects.requireNonNull(answers.get(path), path).build());
-                })
-                .build();
-        when(endpoints.clientFor(OWN_SERVER)).thenReturn(client);
+        gitlab = request -> {
+            String path = request.url().getRawPath().replace("/api/v4/", "");
+            asked.add(path);
+            return Mono.just(Objects.requireNonNull(answers.get(path), path).build());
+        };
     }
 
     private static ClientResponse.Builder group(long id, String path) {
@@ -260,6 +257,19 @@ class GitLabTokenCheckTest extends BaseUnitTest {
                         unanswered -> assertThat(unanswered.limit()).isNotNull());
     }
 
+    /** A person tries again at once, and GitLab counts each request during a limit. */
+    @Test
+    void shouldAskNothingWhileGitLabLimitsTheToken() {
+        answerPaths(
+                Map.of("groups/42", json(HttpStatus.TOO_MANY_REQUESTS, "{}").header(HttpHeaders.RETRY_AFTER, "90")));
+        var question = new Question(OWN_SERVER, "fresh", "42", List.of());
+
+        var first = check.check(question);
+
+        assertThat(check.check(question)).isEqualTo(first);
+        assertThat(asked).hasSize(1);
+    }
+
     /**
      * The group's path is not compared: a group renamed on GitLab keeps its ID. No project is available, so none is
      * asked for: a workspace whose projects are all gone still gets a working token.
@@ -283,6 +293,46 @@ class GitLabTokenCheckTest extends BaseUnitTest {
         answer(HttpStatus.valueOf(answered), "{}");
 
         assertRefused(reason);
+    }
+
+    /** Such a token reads everything that the check asks for, and fails at the first comment. */
+    @ParameterizedTest
+    @ValueSource(strings = {"[\"read_api\"]", "[\"read_api\",\"self_rotate\"]", "[]"})
+    void shouldRefuseATokenThatOnlyReads(String scopes) {
+        answer(HttpStatus.OK, "{\"id\":42,\"full_path\":\"group\"}");
+        ownToken = json(HttpStatus.OK, "{\"scopes\":" + scopes + "}");
+
+        assertRefused("Create a token with the api scope");
+    }
+
+    /** GitLab did not name the scopes, so nobody knows that one is missing. */
+    @ParameterizedTest
+    @CsvSource({"OK, {}", "FORBIDDEN, {}", "NOT_FOUND, {}"})
+    void shouldNotRefuseATokenWhoseScopesGitLabDoesNotName(HttpStatus answered, String body) {
+        answer(HttpStatus.OK, "{\"id\":42,\"full_path\":\"group\"}");
+        ownToken = json(answered, body);
+
+        assertConfirmed();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TOO_MANY_REQUESTS", "FORBIDDEN"})
+    void shouldPassOnTheLimitThatStopsTheReadOfTheScopes(HttpStatus limited) {
+        answer(HttpStatus.OK, "{\"id\":42,\"full_path\":\"group\"}");
+        ownToken = json(limited, "{}").header(HttpHeaders.RETRY_AFTER, "90");
+
+        assertThat(check())
+                .isInstanceOfSatisfying(
+                        Answer.Unanswered.class,
+                        unanswered -> assertThat(unanswered.limit()).isNotNull());
+    }
+
+    @Test
+    void shouldNotDecideWhenGitLabFailsToNameTheScopes() {
+        answer(HttpStatus.OK, "{\"id\":42,\"full_path\":\"group\"}");
+        ownToken = json(HttpStatus.BAD_GATEWAY, "{}");
+
+        assertUnanswered();
     }
 
     /**
@@ -356,7 +406,7 @@ class GitLabTokenCheckTest extends BaseUnitTest {
     @Test
     void shouldNotDecideFromAListThatDoesNotSayWhereItEnds() {
         monitored(1L);
-        answerProjects(Map.of("private 1", json(HttpStatus.OK, "[]").build()));
+        answerProjects(Map.of("private 1", json(HttpStatus.OK, "[]"), "all 1", projects("")));
 
         assertUnanswered();
     }
@@ -364,8 +414,7 @@ class GitLabTokenCheckTest extends BaseUnitTest {
     @Test
     void shouldNotDecideWhenGitLabDoesNotListTheProjects() {
         monitored(1L);
-        answerProjects(
-                Map.of("private 1", json(HttpStatus.SERVICE_UNAVAILABLE, "{}").build()));
+        answerProjects(Map.of("private 1", json(HttpStatus.SERVICE_UNAVAILABLE, "{}")));
 
         assertUnanswered();
     }
@@ -375,7 +424,7 @@ class GitLabTokenCheckTest extends BaseUnitTest {
     @CsvSource({"true, 1", "false, 0"})
     void shouldCheckTokensOnlyWhileGitLabIsOnForTheServer(boolean enabled, int checks) {
         new ApplicationContextRunner()
-                .withBean(ScmServerEndpointPolicy.class, () -> endpoints)
+                .withBean(GitLabCalls.class, () -> mock(GitLabCalls.class))
                 .withUserConfiguration(GitLabTokenCheck.class, GitLabTokenValidationService.class)
                 .withBean(ConfiguredGitLabInstance.class, () -> mock(ConfiguredGitLabInstance.class))
                 .withPropertyValues("hephaestus.integration.gitlab.enabled=" + enabled)

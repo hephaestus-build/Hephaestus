@@ -43,18 +43,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -109,16 +106,6 @@ class ConnectionControllerTest extends BaseUnitTest {
                 new TokenChecks(List.of(outlineCheck, gitlabCheck)),
                 BROWSER_BINDING,
                 PUBLIC_URLS);
-    }
-
-    @Test
-    @DisplayName("read 404s when connection belongs to a different workspace")
-    void read_wrongWorkspace_throwsNotFound() {
-        when(admin.findInWorkspaceOrThrow(999L, 7L))
-                .thenThrow(new NoSuchElementException("Connection not found in workspace 999: id=7"));
-        assertThatThrownBy(() -> controller.read(ctx(999L), 7L))
-                .isInstanceOf(NoSuchElementException.class)
-                .hasMessageContaining("workspace 999");
     }
 
     @Test
@@ -267,14 +254,6 @@ class ConnectionControllerTest extends BaseUnitTest {
                 ctx(42L), 7L, ConnectionSummaryDTO.from(c).etag());
 
         verify(admin).disconnect(same(c), anyLong(), any(), isNull(), any());
-    }
-
-    @Test
-    void exceptionHandler_notFound_to404ProblemDetail() {
-        ProblemDetail problem = controller.handleNotFound(new NoSuchElementException("Connection not found: id=999"));
-        assertThat(problem.getStatus()).isEqualTo(404);
-        assertThat(problem.getDetail()).isEqualTo("We could not find this connection.");
-        assertThat(problem.getTitle()).isEqualTo("Resource not found");
     }
 
     private static WorkspaceContext ctx(long workspaceId) {

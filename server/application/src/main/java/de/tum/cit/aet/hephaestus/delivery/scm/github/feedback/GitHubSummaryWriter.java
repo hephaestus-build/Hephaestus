@@ -92,10 +92,6 @@ public class GitHubSummaryWriter implements SummaryWriter {
             throw new FeedbackDeliveryException(
                     "Cannot edit a GitHub comment in place. The external comment id is missing.");
         }
-        if (gitHubProvider.isRateLimitCritical(scopeId)) {
-            return CopyUpdateReceipt.transientFailure(
-                    content.copyId(), "The GitHub rate limit is critical for scope " + scopeId);
-        }
 
         ClientGraphQlResponse response;
         // A pull request summary is the body of its feedback review; any other summary is an issue comment.
@@ -123,7 +119,6 @@ public class GitHubSummaryWriter implements SummaryWriter {
             return CopyUpdateReceipt.transientFailure(
                     content.copyId(), "The updateIssueComment mutation returned no response");
         }
-        gitHubProvider.trackRateLimit(scopeId, response);
 
         // A deleted comment, one that the token cannot see and one that the account may not edit all
         // surface as a top-level GraphQL error.

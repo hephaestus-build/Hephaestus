@@ -17,6 +17,8 @@ public enum ActionStopReason {
     WITHDRAWN,
     /** A later generation owns this work copy. */
     SUPERSEDED,
+    /** The workspace is not active: suspended, purged or gone. A later resume does not send it. */
+    WORKSPACE_INACTIVE,
     /** Silent Mode held it back. */
     SILENCED,
     /** Every attempt failed before a write could start. */
@@ -32,5 +34,24 @@ public enum ActionStopReason {
     /** The lease expired after a write may have started, and no attempt may follow. */
     LEASE_LOST_AFTER_WRITE,
     /** A restore check could not prove the effect, or the barrier ended the action without proof. It is never sent. */
-    RESTORE_UNPROVEN
+    RESTORE_UNPROVEN;
+
+    /** Whether the effect may exist at the provider although nobody could prove it. Such an action ends uncertain. */
+    public boolean outcomeUnknown() {
+        return switch (this) {
+            case WRITE_UNCONFIRMED, LEASE_LOST_AFTER_WRITE, RESTORE_UNPROVEN -> true;
+            case COMPLETED,
+                    REJECTED,
+                    RECIPIENT_UNAVAILABLE,
+                    NOT_CONFIGURED,
+                    WITHDRAWN,
+                    SUPERSEDED,
+                    WORKSPACE_INACTIVE,
+                    SILENCED,
+                    ATTEMPTS_EXHAUSTED,
+                    EXPIRED,
+                    RESTORE_HELD,
+                    ABSENT -> false;
+        };
+    }
 }

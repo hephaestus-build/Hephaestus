@@ -113,6 +113,7 @@ public class GitLabMilestoneSyncService {
         boolean errorAborted = false;
 
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Reached max pagination pages: scopeId={}, projectPath={}", scopeId, safeProjectPath);
@@ -131,21 +132,17 @@ public class GitLabMilestoneSyncService {
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.LARGE_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+                var pageRead = admission.renewed(read);
 
                 // The processor lets a read begun after a milestone's last write settle an equal version.
                 Instant pageRequestedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_PROJECT_MILESTONES_DOCUMENT)
+                ClientGraphQlResponse response =
+                        ScmGraphQlRead.execute(client.documentName(GET_PROJECT_MILESTONES_DOCUMENT)
                                 .variable("fullPath", projectPath)
                                 .variable("first", pageSize)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                                .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "milestones for " + safeProjectPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                     errorAborted = true;
                     break;
@@ -178,7 +175,7 @@ public class GitLabMilestoneSyncService {
                     if (dto != null) {
                         syncedNumbers.add(dto.iid());
                         Milestone milestone = admission
-                                .write(read, () -> milestoneProcessor.process(dto, repository, context))
+                                .write(pageRead, () -> milestoneProcessor.process(dto, repository, context))
                                 .orElse(null);
                         if (milestone != null) {
                             totalSynced++;
@@ -312,6 +309,7 @@ public class GitLabMilestoneSyncService {
         // The processor lets a read begun after a milestone's last write settle an equal version.
         Instant readStartedAt = Instant.now();
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn(
@@ -333,21 +331,15 @@ public class GitLabMilestoneSyncService {
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.LARGE_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_GROUP_MILESTONES_DOCUMENT)
+                ClientGraphQlResponse response =
+                        ScmGraphQlRead.execute(client.documentName(GET_GROUP_MILESTONES_DOCUMENT)
                                 .variable("fullPath", groupFullPath)
                                 .variable("first", pageSize)
                                 .variable("after", cursor)
                                 .variable("includeAncestors", true)
-                                .variable("includeDescendants", true),
-                        gitLabProperties.graphqlTimeout());
+                                .variable("includeDescendants", true));
 
                 var handleResult = responseHandler.handle(response, "group milestones for " + safeGroupPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                     errorAborted = true;
                     break;

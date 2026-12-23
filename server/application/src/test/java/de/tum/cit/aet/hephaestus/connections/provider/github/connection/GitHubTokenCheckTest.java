@@ -7,7 +7,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Duration;

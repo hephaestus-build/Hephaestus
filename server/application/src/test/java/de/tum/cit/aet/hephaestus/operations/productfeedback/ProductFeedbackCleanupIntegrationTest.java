@@ -211,12 +211,12 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 destinationRows.findById(ProductFeedbackDestination.SINGLETON).orElse(null);
         @Nullable String previousPrivate = before == null ? null : before.getPrivateRepository();
         ProductFeedbackDestination destination = before == null ? new ProductFeedbackDestination() : before;
-        destination.setPrivateRepository(PRIVATE_REPOSITORY.fullName());
+        destination.setPrivateRepository(PRIVATE_REPOSITORY.fullName(), PRIVATE_REPOSITORY.id());
         destinationRows.save(destination);
         record(true, 40L, "I_40", Instant.now());
         try {
             assertThatThrownBy(() -> destinationService.update(
-                            new UpdateProductFeedbackDestinationsDTO(null, null, null, 50, false, false),
+                            new UpdateProductFeedbackDestinationsDTO(null, null, null, 50, false, false, false),
                             Objects.requireNonNull(admin.getId())))
                     .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
                         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -230,7 +230,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             if (before == null) {
                 destinationRows.deleteById(ProductFeedbackDestination.SINGLETON);
             } else {
-                destination.setPrivateRepository(previousPrivate);
+                destination.setPrivateRepository(previousPrivate, null);
                 destinationRows.save(destination);
             }
         }
@@ -247,12 +247,13 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 destinationRows.findById(ProductFeedbackDestination.SINGLETON).orElse(null);
         @Nullable String previousPrivate = before == null ? null : before.getPrivateRepository();
         ProductFeedbackDestination destination = before == null ? new ProductFeedbackDestination() : before;
-        destination.setPrivateRepository(PRIVATE_REPOSITORY.fullName());
+        destination.setPrivateRepository(PRIVATE_REPOSITORY.fullName(), PRIVATE_REPOSITORY.id());
         destinationRows.save(destination);
         long adminId = Objects.requireNonNull(admin.getId());
         try {
             assertThatThrownBy(() -> destinationService.update(
-                            new UpdateProductFeedbackDestinationsDTO(null, null, null, 50, false, false), adminId))
+                            new UpdateProductFeedbackDestinationsDTO(null, null, null, 50, false, false, false),
+                            adminId))
                     .isInstanceOfSatisfying(
                             ResponseStatusException.class,
                             refused -> assertThat(refused.getReason())
@@ -262,7 +263,8 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
             // Replacing it is allowed: Make private moves the issue into whichever private repository is set.
             destinationService.update(
-                    new UpdateProductFeedbackDestinationsDTO(null, other.fullName(), null, 50, false, false), adminId);
+                    new UpdateProductFeedbackDestinationsDTO(null, other.fullName(), null, 50, false, false, false),
+                    adminId);
             assertThat(destinationRows.findById(ProductFeedbackDestination.SINGLETON))
                     .get()
                     .extracting(ProductFeedbackDestination::getPrivateRepository)
@@ -274,7 +276,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             if (before == null) {
                 destinationRows.delete(row);
             } else {
-                row.setPrivateRepository(previousPrivate);
+                row.setPrivateRepository(previousPrivate, null);
                 destinationRows.save(row);
             }
             reports.deleteById(report);
@@ -334,7 +336,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 destinationRows.findById(ProductFeedbackDestination.SINGLETON).orElse(null);
         @Nullable String previousPrivate = before == null ? null : before.getPrivateRepository();
         ProductFeedbackDestination destination = before == null ? new ProductFeedbackDestination() : before;
-        destination.setPrivateRepository(PRIVATE_REPOSITORY.fullName());
+        destination.setPrivateRepository(PRIVATE_REPOSITORY.fullName(), PRIVATE_REPOSITORY.id());
         destinationRows.save(destination);
         try {
             when(issues.repository(PRIVATE_REPOSITORY.fullName())).thenReturn(Optional.of(PRIVATE_REPOSITORY));
@@ -359,7 +361,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             if (before == null) {
                 destinationRows.deleteById(ProductFeedbackDestination.SINGLETON);
             } else {
-                destination.setPrivateRepository(previousPrivate);
+                destination.setPrivateRepository(previousPrivate, null);
                 destinationRows.save(destination);
             }
         }
@@ -518,7 +520,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         ProductFeedbackDestination destination = destinationRows
                 .findById(ProductFeedbackDestination.SINGLETON)
                 .orElseGet(ProductFeedbackDestination::new);
-        destination.setPrivateRepository(name);
+        destination.setPrivateRepository(name, null);
         destinationRows.save(destination);
     }
 

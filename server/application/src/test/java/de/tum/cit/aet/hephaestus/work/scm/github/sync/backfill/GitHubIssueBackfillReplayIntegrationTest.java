@@ -6,7 +6,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -30,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -38,9 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -66,8 +67,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
     private IssueRepository issues;
 
     @Autowired
-    @Qualifier("gitHubGraphQlClient")
-    private HttpGraphQlClient baseClient;
+    private GitHubCalls gitHub;
 
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
     private final GitHubBackfillRepair repair = mock(GitHubBackfillRepair.class);
@@ -129,9 +129,9 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 .build();
         when(repair.findRepository(target)).thenReturn(Optional.of(savedRepository));
         var requests = new AtomicInteger();
-        var client = baseClient
-                .mutate()
-                .webClient(builder -> builder.exchangeFunction(request -> Mono.fromSupplier(() -> {
+        var client = ScriptedGitHub.answering(
+                gitHub.ofToken("test").graphQl(Duration.ofSeconds(30)),
+                request -> Mono.fromSupplier(() -> {
                     boolean issuePage = requests.getAndIncrement() == 0;
                     if (issuePage && writeDuringRequest) {
                         stored.setTitle("Webhook title");
@@ -153,8 +153,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                             .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
                             .body(body)
                             .build();
-                })))
-                .build();
+                }));
         when(clients.forScope(workspace.getId())).thenReturn(client);
 
         assertThat(service().backfillRepository(target, 1, BackfillPageObserver.NOOP))

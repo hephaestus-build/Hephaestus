@@ -2413,6 +2413,14 @@ export const ConnectionProblemSchema = {
 		action: {
 			$ref: "#/components/schemas/ConnectionProblemAction",
 		},
+		projects: {
+			type: "array",
+			description:
+				"Names of the projects that have the problem, in order; absent when the whole connection has it. A project that the workspace no longer monitors has no name here, so the list can be empty",
+			items: {
+				type: "string",
+			},
+		},
 		since: {
 			type: "string",
 			format: "date-time",
@@ -5931,7 +5939,15 @@ export const FilingReportStateSchema = {
 
 export const FilingRepositoryCheckSchema = {
 	type: "string",
-	enum: ["UNSET", "INSTALLED", "MISSING", "NOT_PRIVATE", "NOT_PUBLIC", "DIFFERENT_OWNER"],
+	enum: [
+		"UNSET",
+		"INSTALLED",
+		"MISSING",
+		"ANOTHER_REPOSITORY",
+		"NOT_PRIVATE",
+		"NOT_PUBLIC",
+		"DIFFERENT_OWNER",
+	],
 } as const;
 
 export const FirstAgreementSchema = {
@@ -22948,6 +22964,10 @@ export const UpdatePracticeReviewSettingsRequestSchema = {
 export const UpdateProductFeedbackDestinationsSchema = {
 	type: "object",
 	properties: {
+		acceptAnotherRepository: {
+			type: "boolean",
+			description: "true to replace the saved private repository by the one that has its name now",
+		},
 		dailyDraftLimit: {
 			type: "integer",
 			format: "int32",
@@ -22978,7 +22998,7 @@ export const UpdateProductFeedbackDestinationsSchema = {
 			pattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",
 		},
 	},
-	required: ["dailyDraftLimit", "newNoticeVersion", "paused"],
+	required: ["acceptAnotherRepository", "dailyDraftLimit", "newNoticeVersion", "paused"],
 } as const;
 
 export const UpdateProductFeedbackSharingSchema = {

@@ -424,7 +424,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
 
             var provider = mock(GitLabGraphQlClientProvider.class);
             when(provider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
-            when(provider.forScope(SCOPE_ID)).thenReturn(ScriptedGraphQlClient.of(request -> {
+            when(provider.forScope(eq(SCOPE_ID), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
                 assertThat(request.document()).isEqualTo(kind.document);
                 assertThat(request.variables()).containsEntry("fullPath", REPO).containsKey("after");
                 String after = (String) request.variables().get("after");

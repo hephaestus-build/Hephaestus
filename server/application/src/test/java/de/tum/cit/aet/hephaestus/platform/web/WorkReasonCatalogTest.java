@@ -102,6 +102,14 @@ class WorkReasonCatalogTest {
     }
 
     @Test
+    void shouldConcludeAnUnknownEffectForTheSameReasonsAsDelivery() {
+        for (var reason : ActionStopReason.values())
+            assertThat(reason.outcomeUnknown())
+                    .as(reason.name())
+                    .isEqualTo(WorkReason.valueOf(reason.name()).conclusion() == Conclusion.UNKNOWN);
+    }
+
+    @Test
     void shouldGiveEachReasonOneConclusionAndFixedTextInEveryReleaseLanguage() {
         for (var language : Set.of("en", "de")) verify(MentoringCopy.catalog(language));
     }

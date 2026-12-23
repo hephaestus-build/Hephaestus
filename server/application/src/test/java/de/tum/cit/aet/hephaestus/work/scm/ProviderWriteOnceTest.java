@@ -2,23 +2,14 @@ package de.tum.cit.aet.hephaestus.work.scm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
-import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlConfig;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.InetAddress;
-import java.time.Clock;
+import java.net.URI;
 import java.time.Duration;
-import java.util.List;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.SocketEffect;
@@ -27,9 +18,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.mock.env.MockEnvironment;
+import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.WebClient;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A write that got no clear answer may have arrived. Only the writer can find out, by reading the provider, so the
@@ -116,26 +106,18 @@ class ProviderWriteOnceTest extends BaseUnitTest {
     /** The client as the application builds it, with the address of the test server. */
     private HttpGraphQlClient client(Provider kind) {
         String origin = "http://127.0.0.1:" + provider.getPort();
-        var factory = new ProviderGraphQlClientFactory();
-        var mapper = JsonMapper.builder().build();
-        var metrics = new SimpleMeterRegistry();
-        HttpGraphQlClient client = switch (kind) {
+        return switch (kind) {
             case GITHUB -> {
-                var config = new GitHubGraphQlConfig(metrics, Clock.systemUTC());
-                var refusals = new GitHubCredentialRefusalFilter(mock(ConnectionProblemRecorder.class));
-                yield config.gitHubGraphQlClient(
-                        config.gitHubGraphQlWebClient(mapper, WebClient.builder(), refusals), factory);
+                var address = URI.create(origin + "/graphql");
+                var http = WebClient.builder()
+                        .filter((request, next) -> next.exchange(
+                                ClientRequest.from(request).url(address).build()));
+                yield GitHubCallsFixture.over(http, "token").ofWorkspace(1L).graphQl(PATIENCE, operation -> {});
             }
-            case GITLAB -> {
-                var environment = new MockEnvironment().withProperty("hephaestus.e2e.scm-origin", origin);
-                environment.setActiveProfiles("e2e");
-                var endpoints = new ScmServerEndpointPolicy(
-                        environment, WebClient.builder(), new ScmEgressProperties(List.of()));
-                var config = new GitLabGraphQlConfig(
-                        new GitLabRateLimitTracker(metrics), endpoints, Clock.systemUTC(), metrics);
-                yield config.gitLabGraphQlClient(config.gitLabGraphQlWebClient(mapper, WebClient.builder()), factory);
-            }
+            case GITLAB ->
+                GitLabCallsFixture.over(GitLabCallsFixture.connected(1L, origin, "token"), WebClient::builder)
+                        .ofWorkspace(1L)
+                        .graphQl(PATIENCE, GitLabCallsFixture.NO_DOCUMENTS, operation -> {});
         };
-        return factory.withWriteGuard(factory.withBearerToken(client, origin + "/graphql", "token"), operation -> {});
     }
 }

@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -29,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -42,11 +45,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -106,8 +107,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    @Qualifier("gitHubGraphQlClient")
-    private HttpGraphQlClient baseClient;
+    private GitHubCalls gitHub;
 
     private IdentityProvider github;
     private IdentityProvider gitlab;
@@ -451,17 +451,16 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
                 return chain.next(request);
             }
         };
-        var client = baseClient
-                .mutate()
-                .interceptor(route)
-                .webClient(builder -> builder.exchangeFunction(request -> {
+        var client = ScriptedGitHub.answering(gitHub.ofToken("test").graphQl(Duration.ofSeconds(30)), request -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isFalse();
                     return Mono.just(ClientResponse.create(HttpStatus.OK)
                             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                             .body(response.get())
                             .build());
-                }))
+                })
+                .mutate()
+                .interceptor(route)
                 .build();
         var boundary = mock(GitHubGraphQlClientProvider.class);
         when(boundary.forScope(workspace.getId())).thenReturn(client);

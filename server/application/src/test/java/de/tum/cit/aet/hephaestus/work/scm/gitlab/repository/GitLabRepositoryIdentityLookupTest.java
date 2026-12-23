@@ -2,19 +2,19 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials.BearerConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
@@ -35,15 +35,18 @@ class GitLabRepositoryIdentityLookupTest extends BaseUnitTest {
     private final GitLabProjectSyncService projects = mock(GitLabProjectSyncService.class);
     private final SourceCredentials credentials = mock(SourceCredentials.class);
     private final GitLabTokenService tokens = mock(GitLabTokenService.class);
+    private final GitLabCalls gitlab = mock(GitLabCalls.class);
+    private final GitLabCalls.Access access = mock(GitLabCalls.Access.class);
     private GitLabRepositoryIdentityLookup lookup;
 
     @BeforeEach
     void setUp() {
         lenient().when(tokens.serverUrlOf(CONFIGURED)).thenReturn(SERVER);
-        lookup = new GitLabRepositoryIdentityLookup(projects, credentials, tokens);
+        lookup = new GitLabRepositoryIdentityLookup(projects, credentials, tokens, gitlab);
     }
 
     private void storedToken() {
+        when(gitlab.ofWorkspace(WORKSPACE_ID)).thenReturn(access);
         when(credentials.findActiveBearerConnection(eq(WORKSPACE_ID), eq(IntegrationKind.GITLAB), any()))
                 .thenAnswer(invocation -> {
                     Function<String, @Nullable String> destination = invocation.getArgument(2);
@@ -53,24 +56,36 @@ class GitLabRepositoryIdentityLookupTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSendTheStoredTokenOnlyToTheServerTheSameConnectionNames() {
+    void shouldResolveTheProjectWithTheAccessOfTheWorkspace() {
         storedToken();
         GitLabProjectResponse project = mock(GitLabProjectResponse.class);
         when(project.id()).thenReturn("gid://gitlab/Project/7101");
         when(project.fullPath()).thenReturn(PATH);
-        when(projects.fetchProject(WORKSPACE_ID, TOKEN, SERVER, PATH)).thenReturn(Optional.of(project));
+        when(projects.fetchProject(access, PATH)).thenReturn(Optional.of(project));
 
         assertThat(lookup.resolve(WORKSPACE_ID, PATH)).contains(new RepositoryIdentity(7101L, PATH));
         verify(credentials).findActiveBearerConnection(eq(WORKSPACE_ID), eq(IntegrationKind.GITLAB), any());
-        // The scope's token and server are never resolved again on their own.
-        verify(projects, never()).fetchProject(anyLong(), anyString());
     }
 
     @Test
     void shouldAskNothingWithoutAStoredToken() {
+        when(gitlab.ofWorkspace(WORKSPACE_ID)).thenThrow(new IllegalStateException("no stored token"));
+
         assertThat(lookup.resolve(WORKSPACE_ID, PATH)).isEmpty();
-        verify(projects, never()).fetchProject(anyLong(), anyString(), anyString(), anyString());
-        verify(projects, never()).fetchProject(anyLong(), anyString());
+        verifyNoInteractions(projects, credentials);
+    }
+
+    /** The access is taken first, so a connection that replaced it before the server was checked cannot use it. */
+    @Test
+    void shouldTakeTheAccessBeforeItChecksTheServer() {
+        when(gitlab.ofWorkspace(WORKSPACE_ID)).thenReturn(access);
+
+        assertThat(lookup.resolve(WORKSPACE_ID, PATH)).isEmpty();
+
+        var order = inOrder(gitlab, credentials);
+        order.verify(gitlab).ofWorkspace(WORKSPACE_ID);
+        order.verify(credentials).findActiveBearerConnection(eq(WORKSPACE_ID), eq(IntegrationKind.GITLAB), any());
+        verifyNoInteractions(projects);
     }
 
     @Test
@@ -79,7 +94,7 @@ class GitLabRepositoryIdentityLookupTest extends BaseUnitTest {
         GitLabProjectResponse project = mock(GitLabProjectResponse.class);
         lenient().when(project.id()).thenReturn("gid://gitlab/Project/7101");
         when(project.fullPath()).thenReturn(null);
-        when(projects.fetchProject(WORKSPACE_ID, TOKEN, SERVER, PATH)).thenReturn(Optional.of(project));
+        when(projects.fetchProject(access, PATH)).thenReturn(Optional.of(project));
 
         assertThat(lookup.resolve(WORKSPACE_ID, PATH)).isEmpty();
     }

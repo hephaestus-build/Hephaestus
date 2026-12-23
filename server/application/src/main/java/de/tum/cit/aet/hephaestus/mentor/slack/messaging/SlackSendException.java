@@ -14,7 +14,7 @@ public class SlackSendException extends RuntimeException {
         return PROVIDER_UNAVAILABLE.contains(slackError);
     }
 
-    /** Nothing left: the connection ended or holds no token. */
+    /** Nothing left: the connection ended or holds no token, or the workspace is not active. */
     public boolean isNotConnected() {
         return SlackMessageService.NO_CONNECTION.equals(slackError);
     }
@@ -74,7 +74,7 @@ public class SlackSendException extends RuntimeException {
     }
 
     /**
-     * The delay in milliseconds from a Slack 429 or an active recorded throttle, else {@link #NOT_RATE_LIMITED}.
+     * The delay in milliseconds until Slack takes the call again, else {@link #NOT_RATE_LIMITED}.
      */
     public long retryAfterMillis() {
         return retryAfterMillis;

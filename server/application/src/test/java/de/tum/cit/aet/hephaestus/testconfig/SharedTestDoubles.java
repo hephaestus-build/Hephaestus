@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ToolChoiceTestError;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
@@ -125,6 +126,15 @@ public class SharedTestDoubles {
     @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
     GitLabWebhookClient gitLabWebhookTransport() {
         return mock(GitLabWebhookClient.class);
+    }
+
+    /** Each new GitLab connection asks for its token at once. An unstubbed look is one without an answer. */
+    @Bean
+    @Primary
+    @Profile("!live")
+    @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
+    GitLabTokenRotationClient gitLabTokenRotationTransport() {
+        return mock(GitLabTokenRotationClient.class);
     }
 
     @Bean

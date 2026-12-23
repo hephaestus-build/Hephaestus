@@ -10,7 +10,9 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -25,6 +27,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Component
 class GitLabLimits {
     private static final String LIMIT = "RateLimit-Limit";
+    private static final String REMAINING = "RateLimit-Remaining";
     private static final String RESET = "RateLimit-Reset";
 
     /** The two names that a call falls under. */
@@ -72,19 +75,57 @@ class GitLabLimits {
             if (refusal.getStatusCode().is4xxClientError()) answered(names, askedAt, headers);
             return null;
         }
-        String limit = headers.getFirst(LIMIT) == null ? names.address() : names.general();
-        if (headers.getFirst(HttpHeaders.RETRY_AFTER) == null && headers.getFirst(RESET) == null) {
-            return new ProviderReply.ThrottleException(limits.refusedWithoutTime(limit, askedAt));
+        return refused(names, askedAt, headers, throttled.until(), true);
+    }
+
+    /**
+     * As {@link #limited}, for a GraphQL answer. GitLab names the limit of one operation only in the errors, and the
+     * headers beside them can show that the general limit has calls left.
+     */
+    ProviderReply.@Nullable ThrottleException limitedInBody(
+            Names names, Instant askedAt, ClientGraphQlResponse answer, ProviderReply.Exchange exchange) {
+        var headers = new HttpHeaders();
+        exchange.headers().forEach(headers::set);
+        if (!(ProviderReply.classify(ProviderReply.graphQlSignal(answer, exchange, error -> false), now())
+                instanceof ProviderReply.Throttled throttled)) {
+            answered(names, askedAt, headers);
+            return null;
         }
-        limits.observed(limit, snapshot(headers, throttled.until()));
-        return new ProviderReply.ThrottleException(throttled.until());
+        boolean headersNameIt = exchange.status() == 429 || "0".equals(headers.getFirst(REMAINING));
+        return refused(names, askedAt, headers, throttled.until(), headersNameIt);
+    }
+
+    private ProviderReply.ThrottleException refused(
+            Names names, Instant askedAt, HttpHeaders headers, Instant until, boolean headersNameIt) {
+        boolean general = headersNameIt && headers.getFirst(LIMIT) != null;
+        String limit = general ? names.general() : names.address();
+        boolean timed =
+                headers.getFirst(HttpHeaders.RETRY_AFTER) != null || (headersNameIt && headers.getFirst(RESET) != null);
+        if (!timed) return new ProviderReply.ThrottleException(limits.refusedWithoutTime(limit, askedAt));
+        limits.observed(
+                limit, general ? snapshot(headers, until) : new RateLimitSnapshot(null, null, null, now(), until));
+        return new ProviderReply.ThrottleException(until);
+    }
+
+    /** What GitLab last said about the calls with a token: the count, and the latest wait, also of one address. */
+    Optional<RateLimitSnapshot> of(String serverUrl, @Nullable String token) {
+        String caller = names(serverUrl, token, "", "").general();
+        var count = limits.latest(caller::equals);
+        var last = limits.latest(name -> name.startsWith(caller));
+        if (count.isEmpty() || last.isEmpty() || last.get().throttledUntil() == null) return count.or(() -> last);
+        return count.map(known -> new RateLimitSnapshot(
+                known.limit(),
+                known.remaining(),
+                known.resetAt(),
+                last.get().observedAt(),
+                last.get().throttledUntil()));
     }
 
     private RateLimitSnapshot snapshot(HttpHeaders headers, @Nullable Instant until) {
         String reset = headers.getFirst(RESET);
         return new RateLimitSnapshot(
                 count(headers, LIMIT),
-                count(headers, "RateLimit-Remaining"),
+                count(headers, REMAINING),
                 reset != null && reset.matches("[0-9]{1,10}") ? Instant.ofEpochSecond(Long.parseLong(reset)) : null,
                 now(),
                 until);

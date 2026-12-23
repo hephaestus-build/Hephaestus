@@ -7,8 +7,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.endsWith;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -909,13 +907,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         when(spec.variable(anyString(), any())).thenReturn(spec);
         var pager = mock(ClientGraphQlResponse.class);
         lenient().when(pager.isValid()).thenReturn(true);
-        when(spec.execute()).thenReturn(Mono.just(pager));
-        doAnswer(invocation -> {
-                    critical.set(true);
-                    return null;
-                })
-                .when(clients)
-                .trackRateLimit(eq(workspaceId), eq(pager));
+        when(spec.execute()).thenAnswer(invocation -> {
+            critical.set(true);
+            return Mono.just(pager);
+        });
     }
 
     private static <T> ClientGraphQlResponse valid(String path, Class<T> type, T entity) {

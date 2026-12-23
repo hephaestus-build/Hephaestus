@@ -367,7 +367,7 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private long dead(@Nullable Long workspaceId, String marker, String payload, String provider) {
         String delivery = UUID.randomUUID().toString() + "-" + marker;
-        store.store(List.of(new EventIntake.Arrival(
+        store.store(List.of(new InboxArrivals.Arrival(
                 workspaceId,
                 IntegrationKind.valueOf(provider.toUpperCase(Locale.ROOT)),
                 workspaceId == null ? provider + ".?.?.installation" : provider + ".acme.repo.issues",

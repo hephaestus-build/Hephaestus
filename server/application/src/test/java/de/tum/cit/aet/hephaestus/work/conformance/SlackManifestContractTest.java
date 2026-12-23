@@ -7,7 +7,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -57,8 +59,8 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     Read readableItem(Connection connection) {
-        var connections = mock(SlackConnections.class);
-        when(connections.findActiveRefs(WORKSPACE))
+        var activeConnections = mock(ConnectionQueries.class);
+        when(activeConnections.findActiveRefs(WORKSPACE, IntegrationKind.SLACK))
                 .thenReturn(List.of(new WorkspaceConnectionRef(
                         connection.getKind(), WORKSPACE, connection.getProviderAccountId(), connection.getId())));
         var threads = mock(SlackThreadRepository.class);
@@ -81,7 +83,8 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                 mock(ThreadCaptureSource.class),
                 mock(GitProviderRegistry.class),
                 new ObjectMapper(),
-                connections);
+                mock(SlackConnections.class),
+                activeConnections);
         return new Read(
                 reader,
                 ThreadEvents.THREAD,
@@ -91,7 +94,8 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                             when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE))
                                     .thenReturn(Optional.empty());
                         case DISCONNECTED ->
-                            when(connections.findActiveRefs(WORKSPACE)).thenReturn(List.of());
+                            when(activeConnections.findActiveRefs(WORKSPACE, IntegrationKind.SLACK))
+                                    .thenReturn(List.of());
                         case FOREIGN_INSTANCE -> when(thread.getSlackTeamId()).thenReturn("T2");
                         case OTHER_WORKSPACE ->
                             when(threads.findConsentedCandidateRow(WORKSPACE + 1, SOURCE))

@@ -21,10 +21,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -40,7 +43,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryOriginNotSupportedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
@@ -52,6 +54,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,7 +62,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.Resource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
@@ -131,7 +133,10 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     private CredentialBundleConverter credentialConverter;
 
     @MockitoBean
-    private GitLabGraphQlClientProvider gitLabClients;
+    private GitLabCalls gitlab;
+
+    @Autowired
+    private SourceCredentials sourceCredentials;
 
     @MockitoBean
     private GitHubGraphQlClientProvider gitHubClients;
@@ -149,10 +154,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         Issue issue = issue(shared);
         PullRequest pull = pullRequest(shared);
         // Each workspace's own credential: GitLab confirms the project to A and names no project to B.
-        when(gitLabClients.forScope(authorized.getId(), tokenOf(authorized), origin))
-                .thenReturn(answering(origin, "graphql/gitlab/", project(origin, nativeId, path)));
-        when(gitLabClients.forScope(refused.getId(), tokenOf(refused), origin))
-                .thenReturn(answering(origin, "graphql/gitlab/", "{\"data\":{\"project\":null}}"));
+        answerGitLab(authorized, origin, request -> Mono.just(ok(project(origin, nativeId, path))));
+        answerGitLab(refused, origin, request -> Mono.just(ok("{\"data\":{\"project\":null}}")));
 
         // The inverse: A's own authority reuses the shared mirror at its native identity and lists its work.
         monitorService.addRepositoryToMonitor(authorized.getWorkspaceSlug(), path);
@@ -191,8 +194,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 new RepositoryMonitoringChangedEvent(authorized.getId(), List.of(shared.getId()))));
         assertThat(directoryText(authorized)).contains(ISSUE_TITLE, PULL_TITLE);
         // B's own token: GitHub resolves no such repository for it, whatever it is asked about this path.
-        when(gitHubClients.withToken(tokenOf(refused)))
-                .thenReturn(answering("https://api.github.com", "graphql/github/", """
+        when(gitHubClients.withToken(tokenOf(refused))).thenReturn(answering("""
                 {"data":null,"errors":[{"type":"NOT_FOUND","path":["repository"],
                   "message":"Could not resolve to a Repository with the name '%s'."}]}
                 """.formatted(path)));
@@ -218,8 +220,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
         // GitHub names the repository, at the mirror's id, to this workspace's own token.
-        when(gitHubClients.withToken(tokenOf(confirmed)))
-                .thenReturn(answering("https://api.github.com", "graphql/github/", gitHubRepository(9201L, path)));
+        when(gitHubClients.withToken(tokenOf(confirmed))).thenReturn(answering(gitHubRepository(9201L, path)));
 
         monitorService.addRepositoryToMonitor(confirmed.getWorkspaceSlug(), path);
 
@@ -296,18 +297,15 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 gitLab ? project(source.getServerUrl(), nativeId, path) : gitHubRepository(nativeId, path);
         var asked = new CountDownLatch(1);
         var answer = new CompletableFuture<String>();
-        HttpGraphQlClient heldClient = client(
-                gitLab ? source.getServerUrl() : "https://api.github.com",
-                gitLab ? "graphql/gitlab/" : "graphql/github/",
-                request -> {
-                    asked.countDown();
-                    return Mono.fromFuture(answer).map(ManualRepositoryAuthorityIntegrationTest::ok);
-                });
-        // Only the client built from this connection's stored token, for its stored server, reaches the transport.
-        if (gitLab)
-            when(gitLabClients.forScope(own.getId(), tokenOf(own), source.getServerUrl()))
-                    .thenReturn(heldClient);
-        else when(gitHubClients.withToken(tokenOf(own))).thenReturn(heldClient);
+        var requests = new AtomicInteger();
+        ExchangeFunction held = request -> {
+            requests.incrementAndGet();
+            asked.countDown();
+            return Mono.fromFuture(answer).map(ManualRepositoryAuthorityIntegrationTest::ok);
+        };
+        // Only a request with this connection's stored token, to its stored server, is answered.
+        if (gitLab) answerGitLab(own, source.getServerUrl(), held);
+        else when(gitHubClients.withToken(tokenOf(own))).thenReturn(gitHubClient(held));
 
         try (var threads = Executors.newSingleThreadExecutor()) {
             Future<?> add = threads.submit(() -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), path));
@@ -346,12 +344,9 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                                 .isEmpty();
                         softly.assertThat(listed).doesNotContain(MARKER);
                     });
-                    // One client, built once from the captured token for the captured server. The scope was not
-                    // resolved again.
-                    if (gitLab) {
-                        verify(gitLabClients, times(1)).forScope(anyLong(), anyString(), anyString());
-                        verify(gitLabClients, never()).forScope(anyLong());
-                    } else {
+                    // The provider was asked once, for the connection as it was before the change.
+                    assertThat(requests).hasValue(1);
+                    if (!gitLab) {
                         verify(gitHubClients, times(1)).withToken(anyString());
                         verify(gitHubClients, never()).forScope(anyLong());
                     }
@@ -554,8 +549,17 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     /** A provider client bound to one workspace's credential that answers every request with {@code body}. */
-    private static HttpGraphQlClient answering(String origin, String documents, String body) {
-        return client(origin, documents, request -> Mono.just(ok(body)));
+    private static HttpGraphQlClient answering(String body) {
+        return gitHubClient(request -> Mono.just(ok(body)));
+    }
+
+    /** GitLab answers this workspace, if the request carries its stored token to its stored server. */
+    private void answerGitLab(Workspace workspace, String origin, ExchangeFunction answers) {
+        GitLabCallsFixture.answer(gitlab, sourceCredentials, workspace.getId(), request -> {
+            assertThat(request.url()).hasToString(origin + "/api/graphql");
+            assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + tokenOf(workspace));
+            return answers.exchange(request);
+        });
     }
 
     private static ClientResponse ok(String body) {
@@ -566,20 +570,17 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     /** A provider client bound to one workspace's credential whose requests {@code exchange} answers. */
-    private static HttpGraphQlClient client(String origin, String documents, ExchangeFunction exchange) {
-        List<Resource> fragments = documents.equals("graphql/github/")
-                ? List.of(
-                        new ClassPathResource(GitHubGraphQlFragments.ACTOR_FRAGMENTS_RESOURCE),
-                        new ClassPathResource(GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE))
-                : List.of(new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql"));
+    private static HttpGraphQlClient gitHubClient(ExchangeFunction exchange) {
         return HttpGraphQlClient.builder(WebClient.builder().exchangeFunction(exchange))
-                .url(origin + "/api/graphql")
+                .url("https://api.github.com/graphql")
                 .documentSource(new FragmentMergingDocumentSource(
                         List.of(
-                                new ClassPathResource(documents + "operations/"),
-                                new ClassPathResource(documents + "fragments/")),
+                                new ClassPathResource("graphql/github/operations/"),
+                                new ClassPathResource("graphql/github/fragments/")),
                         List.of(".graphql", ".gql"),
-                        fragments))
+                        List.of(
+                                new ClassPathResource(GitHubGraphQlFragments.ACTOR_FRAGMENTS_RESOURCE),
+                                new ClassPathResource(GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE))))
                 .build();
     }
 }

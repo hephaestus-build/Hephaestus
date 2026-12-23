@@ -20,7 +20,10 @@ public final class SlackConsentTestSupport {
     private SlackConsentTestSupport() {}
 
     public static ActionAdapter adapter(
-            SlackMessageService client, SlackChannelActivation activation, ObjectMapper mapper) {
+            SlackMessageService client,
+            SlackChannelActivation activation,
+            WorkspaceSummaryQuery workspaces,
+            ObjectMapper mapper) {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         var posts = new SlackPostAdapter(
                 beans.getBeanProvider(SlackMessageService.class),
@@ -29,7 +32,7 @@ public final class SlackConsentTestSupport {
                 mock(ConversationTurnCompletion.class),
                 mock(ModelLinkHosts.class),
                 mapper,
-                mock(WorkspaceSummaryQuery.class),
+                workspaces,
                 EgressGuards.open());
         return new SlackConsentAdapter(posts, activation, beans.getBeanProvider(SlackMessageService.class), mapper);
     }

@@ -28,19 +28,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -49,14 +42,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Administrative REST surface for managing per-workspace
- * {@link de.tum.cit.aet.hephaestus.connections.connection.Connection} rows — list, read,
- * connect and disconnect.
+ * {@link de.tum.cit.aet.hephaestus.connections.connection.Connection} rows: connect and
+ * disconnect. {@link ConnectionCatalogController} reads them.
  *
  * <p>Thin HTTP adapter: all repository access lives in {@link ConnectionAdminService};
  * the state machine + audit invariants live in {@link ConnectionLifecycle}; per-kind
  * vendor flows live in {@link ConnectionStrategy} implementations. The controller's
- * only jobs are HTTP wire mapping (DTO ↔ entity), strategy resolution, and exception
- * translation.
+ * only jobs are HTTP wire mapping (DTO ↔ entity) and strategy resolution.
  *
  * <p>{@link WorkspaceScopedController} prefixes every route with
  * {@code /workspaces/{workspaceSlug}} (the repo-wide convention) so the
@@ -75,8 +67,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
         description = "The account is not an admin of this workspace",
         content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class ConnectionController {
-
-    private static final Logger log = LoggerFactory.getLogger(ConnectionController.class);
 
     private static final String NEXT_ACTION_EXAMPLE = "{\"nextAction\":{\"type\":\"REDIRECT\","
             + "\"url\":\"https://provider.example.com/authorize?state=example-state\","
@@ -99,38 +89,6 @@ public class ConnectionController {
         this.browserBinding = browserBinding;
         this.publicApiUrls = publicApiUrls;
         this.strategies = strategies;
-    }
-
-    @GetMapping
-    @ApiResponse(responseCode = "200", description = "Each connection of the workspace")
-    @ApiResponse(
-            responseCode = "404",
-            description = "The workspace does not exist, or the account cannot open it",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<List<ConnectionSummaryDTO>> list(WorkspaceContext workspace) {
-        return ResponseEntity.ok(admin.listForWorkspace(workspace.id()));
-    }
-
-    @GetMapping("/catalog")
-    @Operation(summary = "Every integration kind this workspace could connect, joined against existing connections")
-    @ApiResponse(responseCode = "200", description = "Each integration, with the connection that the workspace has")
-    @ApiResponse(
-            responseCode = "404",
-            description = "The workspace does not exist, or the account cannot open it",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<List<IntegrationCatalogEntryDTO>> getIntegrationCatalog(WorkspaceContext workspace) {
-        return ResponseEntity.ok(admin.catalog(workspace.id()));
-    }
-
-    @GetMapping("/{id}")
-    @ApiResponse(responseCode = "200", description = "The connection")
-    @ApiResponse(
-            responseCode = "404",
-            description = "The workspace has no connection with this ID",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<ConnectionDetailDTO> read(WorkspaceContext workspace, @PathVariable Long id) {
-        Connection connection = admin.findInWorkspaceOrThrow(workspace.id(), id);
-        return ResponseEntity.ok(ConnectionDetailDTO.from(connection));
     }
 
     @PostMapping
@@ -293,24 +251,5 @@ public class ConnectionController {
                 locked -> EntityTagPrecondition.requireExact(
                         precondition, Long.toString(locked.getLifecycleGeneration())));
         return ResponseEntity.noContent().build();
-    }
-
-    /**
-     * Not-found is signalled as {@link NoSuchElementException} by {@code ConnectionAdminService}
-     * (deliberately undistinguished from cross-workspace reads to avoid leaking workspace
-     * boundaries). It is mapped locally — rather than globally — so a stray {@code Optional.get()}
-     * elsewhere in the app still surfaces as a 500, not a misleading 404.
-     * {@code EntityNotFoundException}, {@code InvalidInputException} and {@code DataIntegrityViolationException}
-     * are handled by {@code GlobalControllerAdvice}; a generic {@code IllegalArgumentException} or
-     * {@code IllegalStateException} gets fixed text there or in {@code WorkspaceControllerAdvice}.
-     */
-    @ExceptionHandler(NoSuchElementException.class)
-    ProblemDetail handleNotFound(NoSuchElementException e) {
-        // An empty Optional throws this type with a message for developers, so the response carries fixed text.
-        log.info("Connection lookup 404: {}", e.getClass().getSimpleName());
-        ProblemDetail problem =
-                ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "We could not find this connection.");
-        problem.setTitle("Resource not found");
-        return problem;
     }
 }

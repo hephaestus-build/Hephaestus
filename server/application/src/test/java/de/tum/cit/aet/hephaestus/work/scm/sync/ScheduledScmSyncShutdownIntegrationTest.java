@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
@@ -32,13 +32,14 @@ import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDataSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabRepositorySync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -468,7 +469,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                         issueTypes,
                         mock(GitHubIssueDependencySyncService.class),
                         mock(GitHubTeamSyncService.class),
-                        mock(RateLimitTracker.class),
+                        mock(GitHubGraphQlClientProvider.class),
                         mock(GitHubHeadCheckRunsReread.class)));
     }
 
@@ -479,16 +480,17 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
             scheduledSync.set(Thread.currentThread());
             return sessions;
         });
-        GitLabInitializationService initialization = mock(GitLabInitializationService.class);
-        when(initialization.initializeIfWebhookMissing(sessions.getFirst().scopeId()))
+        GitLabIssueTypeSyncService issueTypes = mock(GitLabIssueTypeSyncService.class);
+        when(issueTypes.syncIssueTypesForGroup(
+                        sessions.getFirst().scopeId(), sessions.getFirst().accountLogin()))
                 .thenAnswer(ignored -> {
                     passGate();
-                    return false;
+                    return 0;
                 });
         GitLabRepositorySync repositorySync = new GitLabRepositorySync(
                 targets,
                 mock(RepositoryRepository.class),
-                mock(GitLabRateLimitTracker.class),
+                mock(GitLabGraphQlClientProvider.class),
                 mock(WorkspaceActorSelector.class),
                 mock(GitLabProjectSyncService.class),
                 mock(ActivityLedgerRepair.class),
@@ -513,13 +515,13 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                         targets,
                         contextProvider(),
                         mock(GitLabDeletionSweepService.class),
-                        initialization,
+                        mock(GitLabOrganizationLinkService.class),
                         mock(GitLabRepositoryMonitors.class),
                         workspaceLookup,
                         repositorySync,
                         null,
                         null,
-                        null,
+                        issueTypes,
                         null,
                         null));
     }

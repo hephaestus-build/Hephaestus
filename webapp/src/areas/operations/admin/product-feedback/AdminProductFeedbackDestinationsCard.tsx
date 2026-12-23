@@ -134,6 +134,13 @@ function DestinationsForm({
 	const [limit, setLimit] = useState(String(saved.dailyDraftLimit));
 	const [paused, setPaused] = useState(saved.paused);
 	const [newNoticeVersion, setNewNoticeVersion] = useState(false);
+	const [acceptAnother, setAcceptAnother] = useState(false);
+	const nameTaken = saved.privateCheck === "ANOTHER_REPOSITORY";
+	const anotherRepository = nameTaken && privateRepository.trim() === saved.privateRepository;
+	// An answered tick must not stay for the next repository that takes the name.
+	if (acceptAnother && !nameTaken) {
+		setAcceptAnother(false);
+	}
 
 	const publicInvalid = !isRepository(publicRepository);
 	const privateInvalid = !isRepository(privateRepository);
@@ -166,6 +173,7 @@ function DestinationsForm({
 					dailyDraftLimit: limitValue,
 					paused,
 					newNoticeVersion,
+					acceptAnotherRepository: anotherRepository && acceptAnother,
 				});
 			}}
 		>
@@ -185,7 +193,7 @@ function DestinationsForm({
 					<RepositoryField
 						id={`${id}-private`}
 						label="Private repository"
-						description="Reports that stay private become issues here. Saving removes this repository from every workspace, with its issues, Activity and the text of its work items. The data stays on GitHub. Until removal finishes, workspace members can still see copies. After you rename or transfer it, update it here, or a workspace can monitor it again. A repository you replace can be monitored again."
+						description="Reports that stay private become issues here. Saving removes this repository from every workspace, with its issues, Activity and the text of its work items. The data stays on GitHub. Until removal finishes, workspace members can still see copies. After you rename or transfer it, enter its new name here, so that reports can reach it. A repository you replace can be monitored again."
 						value={privateRepository}
 						saved={saved.privateRepository}
 						check={saved.privateCheck}
@@ -193,6 +201,22 @@ function DestinationsForm({
 						disabled={pending}
 						onChange={setPrivateRepository}
 					/>
+					{anotherRepository && (
+						<Field orientation="horizontal">
+							<Checkbox
+								checked={acceptAnother}
+								disabled={pending}
+								onCheckedChange={setAcceptAnother}
+							/>
+							<FieldContent>
+								<FieldLabel>Use this different repository</FieldLabel>
+								<FieldDescription>
+									Private reports then go to the repository that has this name now. A workspace can
+									monitor your earlier repository again, with the reports in it.
+								</FieldDescription>
+							</FieldContent>
+						</Field>
+					)}
 					<Field orientation="responsive">
 						<FieldContent>
 							<FieldLabel>Model</FieldLabel>

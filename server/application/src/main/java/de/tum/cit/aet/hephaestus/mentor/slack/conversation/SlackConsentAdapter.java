@@ -36,6 +36,8 @@ class SlackConsentAdapter implements ActionAdapter {
     /** The channel holds the announcement, but its text does not describe what this release reads. */
     static final String NOTICE_OUTDATED = "NOTICE_OUTDATED";
 
+    private static final Duration UNTIL_RESUME = Duration.ofMinutes(5);
+
     private final SlackPostAdapter posts;
     private final SlackChannelActivation activation;
     private final ObjectProvider<SlackMessageService> clients;
@@ -63,6 +65,9 @@ class SlackConsentAdapter implements ActionAdapter {
         var request = mapper.treeToValue(attempt.payload(), SlackConsentAnnouncement.class);
         if (!activation.isCurrent(workspace, request))
             return SlackPostAdapter.unavailable(attempt, ActionStopReason.WITHDRAWN);
+        // An end would fail the activation of the channel, and a wait spends no attempt. A write without an answer does
+        // not wait: Defer clears its write marker, and the next attempt could post again without a read back.
+        if (!attempt.writeStarted() && !posts.workspaceActive(workspace)) return new ActionResult.Defer(UNTIL_RESUME);
         var client = clients.getIfAvailable();
         if (client == null) return SlackPostAdapter.unavailable(attempt, ActionStopReason.NOT_CONFIGURED);
         var lookup = client.lookupConversationDetailed(workspace, request.channelId());
@@ -93,6 +98,9 @@ class SlackConsentAdapter implements ActionAdapter {
             }
             return new ActionResult.Done(Long.toString(micros));
         }
+        // The workspace stopped during this attempt, before anything left.
+        if (result instanceof ActionResult.Cancelled stopped && stopped.reason() == ActionStopReason.WORKSPACE_INACTIVE)
+            return new ActionResult.Defer(UNTIL_RESUME);
         return result;
     }
 

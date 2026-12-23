@@ -3,12 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -16,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -54,8 +49,6 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.annotation.Transactional;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Service for synchronizing GitHub pull request reviews via GraphQL API.
@@ -181,31 +174,19 @@ public class GitHubPullRequestReviewSyncService {
             }
 
             try {
-                final String currentCursor = cursor;
-                final int currentPage = pageCount;
 
+                SourceGrant pageGrant = sourceWrites.renewed(grant);
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
-                                        .variable("owner", ownerAndName.owner())
-                                        .variable("name", ownerAndName.name())
-                                        .variable("number", pullRequest.getNumber())
-                                        .variable(
-                                                "first",
-                                                adaptPageSize(
-                                                        DEFAULT_PAGE_SIZE,
-                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying review sync after transport error: prNumber={}, page={}, attempt={}, error={}",
-                                                pullRequest.getNumber(),
-                                                currentPage,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
+                        client.documentName(QUERY_DOCUMENT)
+                                .variable("owner", ownerAndName.owner())
+                                .variable("name", ownerAndName.name())
+                                .variable("number", pullRequest.getNumber())
+                                .variable(
+                                        "first",
+                                        adaptPageSize(
+                                                DEFAULT_PAGE_SIZE,
+                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                .variable("after", cursor),
                         syncProperties.graphqlTimeout());
 
                 if (response == null || !response.isValid()) {
@@ -240,9 +221,6 @@ public class GitHubPullRequestReviewSyncService {
                             response != null ? response.getErrors() : "null");
                     break;
                 }
-
-                // Track rate limit from response
-                graphQlClientProvider.trackRateLimit(scopeId, response);
 
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
@@ -283,7 +261,7 @@ public class GitHubPullRequestReviewSyncService {
 
                 // Persist the page in its own transaction with deadlock retry
                 int pageSynced = persistReviewPageWithRetry(
-                        grant,
+                        pageGrant,
                         connection.getNodes(),
                         pullRequest.getId(),
                         scopeId,
@@ -493,29 +471,15 @@ public class GitHubPullRequestReviewSyncService {
             }
 
             try {
-                final String currentCursor = cursor;
-                final int currentPage = fetchedPages;
 
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(REVIEW_COMMENTS_QUERY_DOCUMENT)
-                                        .variable("reviewId", reviewId)
-                                        .variable(
-                                                "first",
-                                                adaptPageSize(
-                                                        LARGE_PAGE_SIZE,
-                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying review comments fetch after transport error: reviewId={}, page={}, attempt={}, error={}",
-                                                reviewId,
-                                                currentPage,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
+                        client.documentName(REVIEW_COMMENTS_QUERY_DOCUMENT)
+                                .variable("reviewId", reviewId)
+                                .variable(
+                                        "first",
+                                        adaptPageSize(
+                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                .variable("after", cursor),
                         syncProperties.graphqlTimeout());
 
                 if (response == null || !response.isValid()) {
@@ -540,9 +504,6 @@ public class GitHubPullRequestReviewSyncService {
                             response != null ? response.getErrors() : "null");
                     break;
                 }
-
-                // Track rate limit from response
-                graphQlClientProvider.trackRateLimit(scopeId, response);
 
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {

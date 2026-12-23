@@ -11,7 +11,7 @@ package de.tum.cit.aet.hephaestus.work.spi;
  * <p>Each integration reports only the phases it actually has. Nothing here is mandatory.
  */
 public enum SyncPhase {
-    /** Connection credentials, event consumer and webhook setup. */
+    /** The connection, its credential and its account at the provider. */
     CONNECTION("connection"),
     /** Organization / group / workspace-level metadata. */
     ORGANIZATION("organization"),

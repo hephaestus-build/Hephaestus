@@ -1,18 +1,24 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import java.time.Duration;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
 /**
- * GitHub's REST API. The caller names whose access it uses and never gets the token.
+ * GitHub's REST and GraphQL APIs. The caller names whose access it uses and never gets the token.
  *
  * <p>A read repeats after an outage and waits for no limit: it ends with {@link ProviderReply.ThrottleException}, and
  * the job waits. Every other refusal ends it with a {@code WebClientResponseException}. A write ends in the same two
- * ways, but leaves at most once.
+ * ways, but leaves at most once. A GraphQL client gives each of these failures as the cause of its
+ * {@code GraphQlTransportException}.
  */
 public interface GitHubCalls {
     /**
@@ -24,13 +30,55 @@ public interface GitHubCalls {
      */
     Access ofWorkspace(long workspaceId);
 
+    /**
+     * As {@link #ofWorkspace(long)}, for the connection that the caller has read already. If that one has ended since, no
+     * request leaves.
+     */
+    Access ofWorkspace(long workspaceId, ConnectionFencingToken connection);
+
     /** The access of an installation of this server's App, whether or not a workspace is connected to it. */
     Access ofInstallation(long installationId);
 
     /** A token that is no stored credential of a connection. If GitHub refuses it, no connection hears of it. */
     Access ofToken(String token);
 
-    interface Access {
+    /**
+     * What GitHub last said about the workspace's GraphQL calls, with the time until which they wait. Empty when it has
+     * answered none since this server started, and when the workspace has no active GitHub connection. It asks GitHub
+     * nothing.
+     */
+    Optional<RateLimitSnapshot> limitOf(long workspaceId);
+
+    interface Access extends Rest {
+        /**
+         * A GraphQL client that only reads: it refuses a mutation.
+         *
+         * @param longest for all attempts of one read together
+         * @throws RuntimeException if there is no usable credential now, for example because the installation is gone
+         */
+        HttpGraphQlClient graphQl(Duration longest);
+
+        /**
+         * As {@link #graphQl(Duration)}, for a caller that decides about each answer itself. An answer with the status 200
+         * comes out also when it names a limit. The next call waits for that limit all the same.
+         *
+         * @param answer gets the status and the headers of the last answer
+         */
+        HttpGraphQlClient graphQl(Duration longest, ProviderReply.Exchange answer);
+
+        /**
+         * As {@link #graphQl(Duration)}, for a caller that also writes. A mutation leaves once. After an outage it may have
+         * arrived, so only its writer can read GitHub and decide. Its answer comes out also beside a limit if it has a
+         * value, because then it has written.
+         *
+         * @param longest also for the answer to a mutation, once it leaves
+         * @param guard asked with {@code scm.graphql.<operation>} as the last step before a mutation leaves
+         */
+        HttpGraphQlClient graphQl(Duration longest, ProviderWriteGuard guard);
+    }
+
+    /** The REST half. */
+    interface Rest {
         /**
          * @param longest for all attempts together
          * @param uri a path below GitHub's API, or a whole link of the same API as GitHub gave it for the next page
@@ -48,6 +96,7 @@ public interface GitHubCalls {
          * right.
          *
          * @param longest for the answer, once the request leaves
+         * @param payload null for a request without a body
          * @param guard asked with {@code operation} as the last step before the request leaves. What it throws comes
          *     out as it is
          */
@@ -56,7 +105,7 @@ public interface GitHubCalls {
                 ProviderWriteGuard guard,
                 String operation,
                 HttpMethod method,
-                Object payload,
+                @Nullable Object payload,
                 Class<T> body,
                 String uri,
                 Object... variables);

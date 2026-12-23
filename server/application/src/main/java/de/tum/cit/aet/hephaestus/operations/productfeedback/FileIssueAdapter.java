@@ -181,10 +181,11 @@ class FileIssueAdapter implements ActionAdapter {
         String marker = payload.feedbackId().toString();
         var filed = issues.findByMarker(payload.repository(), marker, payload.since());
         if (filed.isPresent()) return new CheckResult.Found(ref(filed.get(), null));
-        String privateName = destinations.current().getPrivateRepository();
-        if (payload.repository().isPrivate() || privateName == null) return new CheckResult.Absent();
+        var destination = destinations.current();
+        if (payload.repository().isPrivate() || destination.getPrivateRepository() == null)
+            return new CheckResult.Absent();
         // The app cannot reach the repository that may hold the moved issue, so its absence is not proved.
-        var moved = issues.repository(privateName).orElse(null);
+        var moved = destination.reachPrivateRepository(issues).orElse(null);
         if (moved == null) return new CheckResult.Unknown();
         return issues.findByMarker(moved, marker, payload.since())
                 .<CheckResult>map(issue -> new CheckResult.Found(ref(issue, moved)))

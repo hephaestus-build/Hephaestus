@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -60,7 +61,10 @@ class ConnectionTest extends BaseUnitTest {
 
         assertThat(pat.problem())
                 .isEqualTo(new ConnectionProblem(
-                        ConnectionProblemType.CREDENTIAL_UNREADABLE, ConnectionProblemAction.REPLACE_TOKEN, failedAt));
+                        ConnectionProblemType.CREDENTIAL_UNREADABLE,
+                        ConnectionProblemAction.REPLACE_TOKEN,
+                        failedAt,
+                        Set.of()));
         // The App connection runs on its installation, not on the stored blob.
         assertThat(app.problem()).isNull();
         assertThat(app.getCredentialsReencryptionFailedAt()).isEqualTo(failedAt);

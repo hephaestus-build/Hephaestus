@@ -46,11 +46,7 @@ public class OutlineTokenCheck implements TokenCheck {
                 case 403 ->
                     new Answer.Refused("Outline refused this key for reading. Give the key read access to the API.");
                 default -> {
-                    Throwable failure = e.getCause() == null ? e : e.getCause();
-                    log.warn(
-                            "Outline key check failed: status={}, error={}",
-                            status,
-                            failure.getClass().getSimpleName());
+                    log.warn("Outline key check failed: reason={}", reasonOf(e));
                     yield new Answer.Unanswered("Outline did not confirm this key");
                 }
             };
@@ -63,5 +59,14 @@ public class OutlineTokenCheck implements TokenCheck {
                     "This key belongs to another Outline workspace. Use a key of the connected Outline workspace.");
         }
         return new Answer.Confirmed(new OutlineConfig(question.serverUrl(), identity.teamId()));
+    }
+
+    /** Never the text of the failure, which can hold data of Outline. */
+    private static String reasonOf(OutlineApiException failure) {
+        if (failure.reason() != null) return failure.reason().name();
+        Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+        return cause instanceof WebClientResponseException wire
+                ? "HTTP " + wire.getStatusCode().value()
+                : cause.getClass().getSimpleName();
     }
 }

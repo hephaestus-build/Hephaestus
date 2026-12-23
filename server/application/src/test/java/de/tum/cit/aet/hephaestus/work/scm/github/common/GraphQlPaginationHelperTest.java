@@ -3,10 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -321,24 +319,6 @@ class GraphQlPaginationHelperTest {
             // Verify the initial cursor was used
             verify(requestSpec).variable("after", initialCursor);
         }
-
-        @Test
-        void shouldTrackRateLimitForEachPage() {
-            GHPageInfo pageInfo1 = pageInfo("cursor1", true);
-            GHPageInfo pageInfo2 = pageInfo("cursor2", false);
-
-            TestConnection connection1 = new TestConnection(List.of("item1"), pageInfo1);
-            TestConnection connection2 = new TestConnection(List.of("item2"), pageInfo2);
-
-            ClientGraphQlResponse response1 = mockValidResponse(connection1);
-            ClientGraphQlResponse response2 = mockValidResponse(connection2);
-
-            mockClientExecutionSequence(response1, response2);
-
-            helper.paginate(createRequest(conn -> true));
-
-            verify(graphQlClientProvider, times(2)).trackRateLimit(eq(SCOPE_ID), any(ClientGraphQlResponse.class));
-        }
     }
 
     @Nested
@@ -417,21 +397,6 @@ class GraphQlPaginationHelperTest {
 
             assertThat(result.terminationReason()).isEqualTo(TerminationReason.INVALID_RESPONSE);
             assertThat(result.pagesProcessed()).isEqualTo(1);
-        }
-
-        @Test
-        void shouldTrackRateLimitEvenWhenProcessorStops() {
-            // Given - processor returns false (stop) on first page
-            GHPageInfo pageInfo = pageInfo("cursor1", true);
-            TestConnection connection = new TestConnection(List.of("item1"), pageInfo);
-            ClientGraphQlResponse response = mockValidResponse(connection);
-            mockClientExecution(response);
-
-            PaginationResult result = helper.paginate(createRequest(conn -> false));
-
-            assertThat(result.terminationReason()).isEqualTo(TerminationReason.PROCESSOR_STOP);
-            // Rate limit tracking should still have been called
-            verify(graphQlClientProvider).trackRateLimit(eq(SCOPE_ID), any(ClientGraphQlResponse.class));
         }
 
         @AfterEach

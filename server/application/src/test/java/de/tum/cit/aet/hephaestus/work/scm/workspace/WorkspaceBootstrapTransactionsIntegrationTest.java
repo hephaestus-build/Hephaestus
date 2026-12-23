@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
@@ -25,7 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -54,16 +52,14 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
 
 class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest {
+    private static final String GITLAB = "https://bootstrap.gitlab.example.test";
+
     @Autowired
     private ApplicationContext context;
 
@@ -255,7 +251,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         String group = "waits-" + UUID.randomUUID();
         long providerId = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> context.getBean(IdentityProviderLookup.Registration.class)
-                        .registerIdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+                        .registerIdentityProvider(IdentityProviderType.GITLAB, GITLAB)));
         var service = service(group, nativeId, connect, new AtomicInteger());
 
         assertOwnerFreeWhileWaiting(
@@ -342,7 +338,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
             }
 
             @Override
-            public Owner find(String token, String asked) {
+            public Owner find(String serverUrl, String token, String asked) {
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                         .isFalse();
                 assertThat(asked).isEqualTo(login);
@@ -351,7 +347,8 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                         reportedLogin,
                         "Pat Owner",
                         "https://avatars.example.com/p",
-                        "https://github.com/" + reportedLogin);
+                        "https://github.com/" + reportedLogin,
+                        null);
             }
         };
         var settings = new WorkspaceProperties(
@@ -376,7 +373,6 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 context.getBean(MembershipService.class),
                 new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}),
                 context.getBean(SourceConnections.class),
-                mock(ScmServerEndpointPolicy.class),
                 List.of(github),
                 List.of(),
                 transactions,
@@ -385,28 +381,26 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
 
     private WorkspaceProvisioningService service(
             String group, long nativeId, ConnectionProvisioning connector, AtomicInteger calls) {
-        String origin = "https://gitlab.com";
-        var endpoints = mock(ScmServerEndpointPolicy.class);
-        var client = WebClient.builder()
-                .exchangeFunction(request -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                            .isFalse();
-                    assertThat(workspaces.findAllByAccountLoginIgnoreCase(group))
-                            .isEmpty();
-                    calls.incrementAndGet();
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header("Content-Type", "application/json")
-                            .body("{\"id\":" + nativeId + ",\"username\":\"" + group
-                                    + "\",\"name\":\"Bootstrap owner\",\"bot\":false}")
-                            .build());
-                })
-                .build();
-        when(endpoints.clientFor(origin)).thenReturn(client);
+        var gitlab = new BootstrapOwnerLookup() {
+            @Override
+            public IntegrationKind kind() {
+                return IntegrationKind.GITLAB;
+            }
+
+            @Override
+            public Owner find(String serverUrl, String token, String account) {
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                        .isFalse();
+                assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).isEmpty();
+                calls.incrementAndGet();
+                return new Owner(nativeId, group, "Bootstrap owner", null, null, false);
+            }
+        };
         var settings = new WorkspaceProperties(
                 false,
                 null,
                 true,
-                new WorkspaceProperties.GitLabDefaultProperties(group, "token-of-" + group, origin),
+                new WorkspaceProperties.GitLabDefaultProperties(group, "token-of-" + group, GITLAB),
                 null);
         return new WorkspaceProvisioningService(
                 settings,
@@ -422,10 +416,9 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                new UnaskedSource(IntegrationKind.GITLAB, origin, connector, calls::incrementAndGet),
+                new UnaskedSource(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet),
                 context.getBean(SourceConnections.class),
-                endpoints,
-                List.of(),
+                List.of(gitlab),
                 List.of(),
                 transactions,
                 List.of());

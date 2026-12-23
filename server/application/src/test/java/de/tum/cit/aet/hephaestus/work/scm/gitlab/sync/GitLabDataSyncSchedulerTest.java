@@ -25,6 +25,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -32,7 +33,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotF
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
@@ -47,7 +50,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabC
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.subissue.GitLabSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
@@ -68,6 +71,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
@@ -83,6 +87,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -127,17 +132,25 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     private GitLabDeletionSweepService deletionSweepService;
 
     @Mock
-    private GitLabInitializationService initializationService;
+    private GitLabOrganizationLinkService organizationLinkService;
+
+    @Mock
+    private GitLabRepositoryMonitors repositoryMonitors;
+
+    @Mock
+    private WorkspaceLookup workspaceLookup;
 
     @Mock
     private SyncJobHandle syncJobHandle;
 
     private final GitLabProjectSyncService projectSyncService = mock(GitLabProjectSyncService.class);
+    private final ActivityLedgerRepair activityLedgerRepair = mock(ActivityLedgerRepair.class);
 
     // The sync services a test sets; every other one is null, so its phase no-ops and the run reaches the sweep.
     private @Nullable GitLabGroupSyncService groupSyncService;
     private @Nullable GitLabLabelSyncService labelSyncService;
     private @Nullable GitLabIssueSyncService issueSyncService;
+    private @Nullable GitLabCommitBackfillService commitBackfillService;
     private @Nullable GitLabMergeRequestSyncService mergeRequestSyncService;
     private @Nullable GitLabCollaboratorSyncService collaboratorSyncService;
     private @Nullable GitLabGroupMemberSyncService groupMemberSyncService;
@@ -258,7 +271,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         order.verify(syncTargetProvider).getSyncSessions(IntegrationKind.GITLAB);
         order.verify(sources).findActive(WORKSPACE_ID, IntegrationKind.GITLAB);
         verify(syncJobService, never()).run(any(), any());
-        verifyNoInteractions(syncContextProvider, initializationService, deletionSweepService);
+        verifyNoInteractions(syncContextProvider, organizationLinkService, deletionSweepService);
     }
 
     @Test
@@ -596,6 +609,26 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         verify(syncTargetProvider, never()).updateSyncTimestamp(eq(77L), eq(SyncType.LABELS), any());
     }
 
+    /** A group with one project that GitLab hides never has a complete listing. */
+    @ParameterizedTest
+    @EnumSource(GitLabSyncResult.Status.class)
+    void shouldLinkTheOrganizationAndMonitorTheProjectsThatADiscoveryFound(GitLabSyncResult.Status status) {
+        var workspace = new Workspace();
+        var found = new Repository();
+        var groupSync = mock(GitLabGroupSyncService.class);
+        groupSyncService = groupSync;
+        when(groupSync.syncGroupProjects(WORKSPACE_ID, "my-group", "https://gitlab.com"))
+                .thenReturn(new GitLabSyncResult(status, List.of(found), 1, 0, 0, 0));
+        when(workspaceLookup.find(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(organizationLinkService).link(workspace);
+        verify(repositoryMonitors).monitorAllowed(workspace, List.of(found));
+        verify(syncJobHandle, times(status == GitLabSyncResult.Status.COMPLETED ? 0 : 1))
+                .reportWarnings(any());
+    }
+
     @Test
     void shouldPreserveWorkAndMonitorWhenProjectIsNoLongerAccessible() {
         prepareProject();
@@ -927,6 +960,77 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         else verify(syncJobHandle, never()).reportWarnings(any(SyncProgress.class));
     }
 
+    @Test
+    void shouldAskForTheGroupByThePathThatItHasNow() {
+        var teams = mock(GitLabTeamSyncService.class);
+        teamSyncService = teams;
+        when(teams.refreshGroupPath(WORKSPACE_ID)).thenReturn(true);
+        SyncSession renamed = new SyncSession(
+                WORKSPACE_ID,
+                "my-workspace",
+                "My Workspace",
+                "renamed-group",
+                null,
+                "https://gitlab.com",
+                List.of(),
+                session.syncContext());
+        when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(session))
+                .thenReturn(Optional.of(renamed));
+        when(teams.syncTeamsForGroup(WORKSPACE_ID, "renamed-group"))
+                .thenReturn(new GitLabTeamSyncService.Result(2, true));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(teams).refreshGroupPath(WORKSPACE_ID);
+        verify(teams).syncTeamsForGroup(WORKSPACE_ID, "renamed-group");
+        verify(teams, never()).syncTeamsForGroup(WORKSPACE_ID, "my-group");
+        verify(syncJobHandle, never()).reportWarnings(any(SyncProgress.class));
+    }
+
+    /** Each phase compares the ID in its answer, so the stored path can stay until GitLab answers. */
+    @Test
+    void shouldWarnAndKeepTheStoredPathWhenGitLabDoesNotReportTheGroup() {
+        var teams = mock(GitLabTeamSyncService.class);
+        teamSyncService = teams;
+        when(teams.refreshGroupPath(WORKSPACE_ID)).thenThrow(new IllegalStateException("Group unavailable"));
+        when(teams.syncTeamsForGroup(WORKSPACE_ID, "my-group")).thenReturn(new GitLabTeamSyncService.Result(2, true));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(teams).syncTeamsForGroup(WORKSPACE_ID, "my-group");
+        verifyWarning(SyncPhase.CONNECTION, "Connected group check did not complete.");
+    }
+
+    @Test
+    void shouldStopWhenTheWorkspaceDoesNotSyncUnderTheNewPath() {
+        var teams = mock(GitLabTeamSyncService.class);
+        teamSyncService = teams;
+        when(teams.refreshGroupPath(WORKSPACE_ID)).thenReturn(true);
+        when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(session))
+                .thenReturn(Optional.empty());
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
+
+        verify(teams, never()).syncTeamsForGroup(anyLong(), any());
+        verify(deletionSweepService, never()).sweepScope(any(), any());
+        verifyWarning(SyncPhase.CONNECTION, "Sync eligibility check did not complete.");
+    }
+
+    @Test
+    void shouldStopWhenTheConnectionEndsWhileGitLabReportsTheGroup() {
+        var teams = mock(GitLabTeamSyncService.class);
+        teamSyncService = teams;
+        when(teams.refreshGroupPath(WORKSPACE_ID)).thenThrow(new ConnectionEndedException(WORKSPACE_ID));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
+
+        verify(teams, never()).syncTeamsForGroup(anyLong(), any());
+        verify(deletionSweepService, never()).sweepScope(any(), any());
+        verifyWarning(SyncPhase.CONNECTION, "Sync eligibility check did not complete.");
+    }
+
     /** An issue type failure warns, and the team phase after it still runs. */
     @Test
     void shouldWarnOnAnIssueTypeFailureAndStillSyncTheTeams() {
@@ -942,6 +1046,45 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
         verify(teams).syncTeamsForGroup(WORKSPACE_ID, "my-group");
         verifyWarning(SyncPhase.ISSUES, "Issue type sync did not complete.");
+    }
+
+    /** The merge requests go on with the renewed token. What follows them must write with it too. */
+    @Test
+    void shouldWriteWithTheRenewedTokenAfterItWasRenewedDuringTheMergeRequests() throws InterruptedException {
+        var mergeRequests = mock(GitLabMergeRequestSyncService.class);
+        var collaborators = mock(GitLabCollaboratorSyncService.class);
+        var backfill = mock(GitLabCommitBackfillService.class);
+        var subIssues = mock(GitLabSubIssueSyncService.class);
+        mergeRequestSyncService = mergeRequests;
+        collaboratorSyncService = collaborators;
+        commitBackfillService = backfill;
+        subIssueSyncService = subIssues;
+        Repository project = prepareProject();
+        project.setVisibility(Repository.Visibility.PRIVATE);
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
+        var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
+        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenAnswer(invocation -> {
+                    renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
+                    return new RecentSyncResult(SyncResult.completed(1), null);
+                });
+        when(collaborators.syncCollaboratorsForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenReturn(SyncResult.completed(1));
+        var refused = new ReaderListing.NotListable();
+        when(collaborators.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
+                .thenReturn(refused);
+        when(backfill.backfillCommits(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
+        when(subIssues.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenReturn(SyncResult.completed(1));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(collaborators).syncCollaboratorsForRepository(WORKSPACE_ID, project, renewed.get());
+        verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.COLLABORATORS), any());
+        verify(syncTargetProvider).recordRepositoryReaders(any(), eq(refused));
+        verify(backfill).backfillCommits(WORKSPACE_ID, project, renewed.get());
+        verify(activityLedgerRepair).reconcileRepository(WORKSPACE_ID, 99L);
+        verify(subIssues).syncSubIssuesForRepository(WORKSPACE_ID, project, renewed.get());
     }
 
     /**
@@ -1094,15 +1237,15 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         return project;
     }
 
-    /** A scope sync over the sync services this test set; the rate-limit tracker is absent. */
+    /** A scope sync over the sync services this test set. No limit holds it. */
     private GitLabScopeSync scopeSync() {
         var repositorySync = new GitLabRepositorySync(
                 syncTargetProvider,
                 repositoryRepository,
-                null,
+                mock(GitLabGraphQlClientProvider.class),
                 mock(WorkspaceActorSelector.class),
                 projectSyncService,
-                mock(ActivityLedgerRepair.class),
+                activityLedgerRepair,
                 projectAdmission,
                 labelSyncService,
                 null,
@@ -1110,7 +1253,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
                 mergeRequestSyncService,
                 collaboratorSyncService,
                 null,
-                null,
+                commitBackfillService,
                 mergeRequestLinker,
                 subIssueSyncService,
                 null);
@@ -1118,9 +1261,9 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
                 syncTargetProvider,
                 syncContextProvider,
                 deletionSweepService,
-                initializationService,
-                mock(GitLabRepositoryMonitors.class),
-                mock(WorkspaceLookup.class),
+                organizationLinkService,
+                repositoryMonitors,
+                workspaceLookup,
                 repositorySync,
                 groupSyncService,
                 groupMemberSyncService,

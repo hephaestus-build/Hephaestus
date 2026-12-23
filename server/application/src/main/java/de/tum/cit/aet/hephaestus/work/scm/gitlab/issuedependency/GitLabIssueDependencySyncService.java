@@ -5,11 +5,11 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Duration;
@@ -33,8 +33,8 @@ import org.springframework.stereotype.Service;
  * link types to the {@code issue_blocking} join table.
  * <p>
  * Every run reads the links of every issue, because no webhook reports a link change. The calls run one at a time, and
- * {@link GitLabRateLimitTracker} stops the run when the rate limit is critically low. A run that stops, or that could
- * not read some issues' links, does not report itself complete.
+ * the run stops when GitLab limits them. A run that stops, or that could not read some issues' links, does not report
+ * itself complete.
  * <p>
  * GitLab reports a link from both of its issues, so the blocked issue's own read removes an edge that GitLab dropped.
  * <p>
@@ -51,19 +51,16 @@ public class GitLabIssueDependencySyncService {
     private final IssueRepository issueRepository;
     private final RepositoryRepository repositoryRepository;
     private final GitLabCalls gitlab;
-    private final GitLabRateLimitTracker rateLimitTracker;
     private final GitLabProjectAdmission admission;
 
     public GitLabIssueDependencySyncService(
             IssueRepository issueRepository,
             RepositoryRepository repositoryRepository,
             GitLabCalls gitlab,
-            GitLabRateLimitTracker rateLimitTracker,
             GitLabProjectAdmission admission) {
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.gitlab = gitlab;
-        this.rateLimitTracker = rateLimitTracker;
         this.admission = admission;
     }
 
@@ -95,20 +92,13 @@ public class GitLabIssueDependencySyncService {
 
         int totalDeps = 0;
         int unread = 0;
+        var outage = new RepeatedOutage();
 
         for (Issue issue : issuesToProcess) {
-            // Check rate limit before each API call
-            if (rateLimitTracker.isCritical(scopeId)) {
-                log.info(
-                        "Rate limit critical, stopping dependency sync: project={}, remaining={}",
-                        safeProjectPath,
-                        rateLimitTracker.getRemaining(scopeId));
-                return SyncResult.abortedRateLimit(totalDeps);
-            }
-
             try {
-                int deps = processIssueDependencies(access, nativeId, issue, repository, read);
+                int deps = processIssueDependencies(access, nativeId, issue, repository, admission.renewed(read));
                 totalDeps += deps;
+                outage.answered();
             } catch (ProviderReply.ThrottleException limited) {
                 log.info(
                         "GitLab dependency sync stopped at the rate limit: project={}, until={}",
@@ -125,6 +115,12 @@ public class GitLabIssueDependencySyncService {
                         safeProjectPath,
                         issue.getNumber(),
                         e);
+                outage.failed(e);
+                if (outage.endsThePass()) {
+                    log.warn(
+                            "Stopped GitLab dependency sync: reason=twoFailedReadsInARow, project={}", safeProjectPath);
+                    return admission.current(read) ? SyncResult.abortedError(totalDeps) : SyncResult.completed(0);
+                }
             }
         }
 

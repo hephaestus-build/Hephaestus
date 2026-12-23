@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -80,7 +81,7 @@ class GitLabTeamSyncServiceMembershipLookupTest extends BaseUnitTest {
         when(response.field("group.groupMembers.nodes")).thenReturn(nodes);
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         request = mock(GraphQlClient.RequestSpec.class);
-        when(graphQlClientProvider.forScope(1L)).thenReturn(client);
+        when(graphQlClientProvider.forScope(eq(1L), any())).thenReturn(client);
         when(client.documentName("GetGroupMember")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));

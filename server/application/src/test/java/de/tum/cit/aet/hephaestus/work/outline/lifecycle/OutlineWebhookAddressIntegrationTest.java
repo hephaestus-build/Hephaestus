@@ -16,18 +16,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSubscriptionRegistrar;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSetup;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -51,7 +53,10 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
     private static final String OUTLINE = "https://outline.example.test";
 
     @Autowired
-    private OutlineWebhookSubscriptionRegistrar subscriptionRegistrar;
+    private WebhookRegistrar registrar;
+
+    @Autowired
+    private OutlineWebhookSetup setup;
 
     @Autowired
     private OutlineWebhookClient client;
@@ -108,6 +113,10 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         reset(client);
     }
 
+    private void check(long workspace) {
+        registrar.check(workspace, setup, true, Duration.ofMinutes(1));
+    }
+
     @Test
     void shouldShowASubscriptionAtAnotherPublicAddressUntilItIsDeletedInOutline() {
         String live = "subscription-" + UUID.randomUUID();
@@ -115,7 +124,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         ConnectionWebhookFixtures.store(transactions, connections, webhooks, workspaceId, connection.getId(), copied);
         outline.put(live, OLD_ORIGIN + "/webhooks/outline/key/route");
 
-        subscriptionRegistrar.ensureSubscription(workspaceId);
+        check(workspaceId);
 
         assertThat(problems()).containsExactly(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
         assertThat(held()).isEqualTo(copied);
@@ -124,7 +133,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         verify(client, never()).deleteWebhookSubscription(any(), any(), any());
 
         outline.clear();
-        subscriptionRegistrar.ensureSubscription(workspaceId);
+        check(workspaceId);
 
         assertThat(problems()).isEmpty();
         assertThat(outline.keySet()).containsExactlyElementsOf(ConnectionWebhookFixtures.nativeIds(held()));
@@ -140,8 +149,8 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         String address = PublicAddressRows.stored(jdbc);
         Connection other = connect();
 
-        subscriptionRegistrar.ensureSubscription(workspaceId);
-        subscriptionRegistrar.ensureSubscription(other.getWorkspaceId());
+        check(workspaceId);
+        check(other.getWorkspaceId());
 
         assertThat(PublicAddressRows.stored(jdbc)).isEqualTo(address);
         assertThat(held()).isEqualTo(stored);
@@ -158,7 +167,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         outline.put(old, OLD_ORIGIN + "/webhooks/outline/key/route");
         PublicAddressRows.becomeUndecided(jdbc, urls);
 
-        subscriptionRegistrar.ensureSubscription(workspaceId);
+        check(workspaceId);
 
         assertThat(PublicAddressRows.stored(jdbc))
                 .as("the subscription decides")
@@ -167,7 +176,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         assertThat(outline).containsOnlyKeys(old);
 
         PublicAddressRows.confirmMove(jdbc, urls);
-        subscriptionRegistrar.ensureSubscription(workspaceId);
+        check(workspaceId);
 
         assertThat(ConnectionWebhookFixtures.nativeIds(held()))
                 .singleElement()

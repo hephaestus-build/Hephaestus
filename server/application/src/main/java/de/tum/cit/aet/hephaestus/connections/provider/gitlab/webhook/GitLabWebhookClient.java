@@ -73,8 +73,8 @@ public class GitLabWebhookClient {
         return register(scopeId, HookParent.PROJECT, projectId, config);
     }
 
-    /** A registration that never reached GitLab, so it cannot have created a webhook. */
-    static final class NotSentException extends IllegalStateException {
+    /** A request that never reached GitLab, so it changed nothing. */
+    public static final class NotSentException extends IllegalStateException {
         @Serial
         private static final long serialVersionUID = 1L;
 
@@ -148,7 +148,7 @@ public class GitLabWebhookClient {
             long parentId,
             long webhookId,
             ProviderWriteGuard permit) {
-        var response = gitlab.ofToken(serverUrl, token)
+        var response = access(serverUrl, token)
                 .send(
                         REQUEST_TIMEOUT,
                         permit,
@@ -163,14 +163,23 @@ public class GitLabWebhookClient {
         return response.getStatusCode().value() == 204;
     }
 
+    /** @throws NotSentException when the server no longer accepts this address, for example a private host */
+    private GitLabCalls.Access access(String serverUrl, String token) {
+        try {
+            return gitlab.ofToken(serverUrl, token);
+        } catch (IllegalArgumentException refused) {
+            throw new NotSentException(refused);
+        }
+    }
+
     /** Complete, authorized group-hook listing with the captured credential, independent of resumed configuration. */
     public List<WebhookInfo> listGroupWebhooksWithCredentials(String serverUrl, String token, long groupId) {
-        return hooks(gitlab.ofToken(serverUrl, token), HookParent.GROUP, groupId);
+        return hooks(access(serverUrl, token), HookParent.GROUP, groupId);
     }
 
     /** Complete, authorized project-hook listing with the captured credential. */
     public List<WebhookInfo> listProjectWebhooksWithCredentials(String serverUrl, String token, long projectId) {
-        return hooks(gitlab.ofToken(serverUrl, token), HookParent.PROJECT, projectId);
+        return hooks(access(serverUrl, token), HookParent.PROJECT, projectId);
     }
 
     /**
@@ -178,12 +187,12 @@ public class GitLabWebhookClient {
      * for, while the same credential reads the group, was deleted or moved out of the group.
      */
     public boolean projectReadableWithCredentials(String serverUrl, String token, long projectId) {
-        return readable(gitlab.ofToken(serverUrl, token), "/projects/{id}", projectId);
+        return readable(access(serverUrl, token), "/projects/{id}", projectId);
     }
 
     /** Whether the credential reads group {@code groupId} ({@code false} on 404). */
     public boolean groupReadableWithCredentials(String serverUrl, String token, long groupId) {
-        return readable(gitlab.ofToken(serverUrl, token), "/groups/{id}?with_projects=false", groupId);
+        return readable(access(serverUrl, token), "/groups/{id}?with_projects=false", groupId);
     }
 
     private static boolean readable(GitLabCalls.Access access, String uri, long id) {
@@ -384,6 +393,14 @@ public class GitLabWebhookClient {
             case 400, 401, 403, 404, 422 -> true;
             default -> false;
         };
+    }
+
+    /**
+     * A refusal of this one webhook that the same request meets again. A refused token (401) concerns every request, has
+     * its own problem, and can be accepted again.
+     */
+    static boolean isLastingRefusal(HttpStatusCode status) {
+        return isRefusal(status) && status.value() != 401;
     }
 
     /**

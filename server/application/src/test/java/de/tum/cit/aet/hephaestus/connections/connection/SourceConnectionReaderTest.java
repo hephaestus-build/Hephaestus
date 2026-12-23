@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -119,7 +120,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     private static SourceConnectionRow row(
             IntegrationKind kind, ConnectionConfig config, @Nullable ConnectionProblemType problem) {
         Map<ConnectionProblemType, ReportedProblem> reported =
-                problem == null ? Map.of() : Map.of(problem, new ReportedProblem(null, 1));
+                problem == null ? Map.of() : Map.of(problem, new ReportedProblem(null, 1, Set.of(), true));
         return new SourceConnectionRow(7L, kind, ConnectionState.ACTIVE, 2L, 3L, 5L, config, "instance", reported);
     }
 

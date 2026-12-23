@@ -516,7 +516,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                         "",
                         "late-subscription",
                         ownership),
-                hooks -> WebhookSet.subscription(
+                hooks -> ConnectionWebhookFixtures.subscription(
                         UUID.randomUUID(),
                         new WebhookSet.Hook(UUID.randomUUID(), null, "late-subscription", ownership),
                         "key-1/late-route"));

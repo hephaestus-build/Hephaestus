@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabSyncSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -591,7 +590,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var listingPasses = new ArrayList<Boolean>();
         var clientProvider = mock(GitLabGraphQlClientProvider.class);
         when(clientProvider.getRateLimitRemaining(workspace.getId())).thenReturn(100);
-        when(clientProvider.forScope(workspace.getId())).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(clientProvider.forScope(eq(workspace.getId()), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             assertThat(request.document()).isEqualTo("GetGroupProjects");
             boolean recursive = Boolean.TRUE.equals(request.variables().get("includeSubgroups"));
             listingPasses.add(recursive);
@@ -668,7 +667,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         String renamed = first.getNameWithOwner() + "-renamed";
         var transport = mock(GitLabGraphQlClientProvider.class);
         when(transport.getRateLimitRemaining(workspace.getId())).thenReturn(100);
-        when(transport.forScope(workspace.getId())).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(transport.forScope(eq(workspace.getId()), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             if (Boolean.TRUE.equals(request.variables().get("includeSubgroups"))) {
                 return Mono.just(projectListing("public"));
             }
@@ -709,7 +708,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 service.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl());
 
         assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
-        verify(transport, times(2)).forScope(workspace.getId());
+        verify(transport, times(2)).forScope(eq(workspace.getId()), any());
         var repository = repositoryRepository.findById(first.getId()).orElseThrow();
         assertThat(repository.getNameWithOwner()).isEqualTo(renamed);
         assertThat(repository.getDefaultBranch()).isEqualTo("release");
@@ -797,7 +796,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         GitLabInitializationService initialization = new GitLabInitializationService(
                 workspaceLookup,
                 groupSync,
-                absent.getBeanProvider(GitLabSyncSetup.class),
                 absent.getBeanProvider(GitLabDataSyncTrigger.class),
                 discoveryConfig,
                 credentials,
@@ -815,7 +813,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var repositorySync = new GitLabRepositorySync(
                 targets,
                 repositoryRepository,
-                null,
+                mock(GitLabGraphQlClientProvider.class),
                 actorSelector,
                 projects,
                 activityLedgerRepair,
@@ -834,7 +832,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 targets,
                 syncContextProvider,
                 mock(GitLabDeletionSweepService.class),
-                initialization,
+                organizationLinkService,
                 repositoryMonitors,
                 workspaceLookup,
                 repositorySync,

@@ -4,6 +4,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
@@ -337,7 +338,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         membershipService.createMembership(workspace, ensureAccount(owner), WorkspaceRole.OWNER);
 
         clients = mock(GitLabGraphQlClientProvider.class);
-        when(clients.forScope(anyLong())).thenReturn(gitLabClient());
+        when(clients.forScope(anyLong(), any())).thenReturn(gitLabClient());
         memberSync = memberSync(erased);
         teamSync = new GitLabTeamSyncService(
                 teams,

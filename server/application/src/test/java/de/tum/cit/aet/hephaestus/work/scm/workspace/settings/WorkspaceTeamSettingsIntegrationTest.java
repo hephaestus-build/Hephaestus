@@ -96,8 +96,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         User owner = persistUser("team-settings-owner-" + System.nanoTime());
         String org = "team-settings-org-" + System.nanoTime();
         workspace = createWorkspace("team-settings-" + System.nanoTime(), "Team settings", org, AccountType.ORG, owner);
-        linkSyncedOrganization(org);
-        team = createTeam("platform", org);
+        // The organization has another login than the workspace stored.
+        String organization = org + "-now";
+        linkSyncedOrganization(organization);
+        team = createTeam("platform", organization);
         repository = createRepository(org + "/service");
         label = createLabel("backend", repository);
         connectActivitySource(workspace, ensureGitHubProvider());

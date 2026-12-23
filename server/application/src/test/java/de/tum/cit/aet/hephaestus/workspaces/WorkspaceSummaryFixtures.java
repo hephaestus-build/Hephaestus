@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -22,5 +23,16 @@ public final class WorkspaceSummaryFixtures {
                 .when(workspaces.findState(workspaceId))
                 .thenReturn(Optional.of(new WorkspaceState(workspaceId, "active", "ACTIVE", true)));
         return workspaces;
+    }
+
+    /** From now on, a fixture of {@link #active} says that the workspace is suspended. */
+    public static void suspend(WorkspaceSummaryQuery workspaces, long workspaceId) {
+        when(workspaces.findState(workspaceId))
+                .thenReturn(Optional.of(new WorkspaceState(workspaceId, "active", "SUSPENDED", false)));
+    }
+
+    public static void resume(WorkspaceSummaryQuery workspaces, long workspaceId) {
+        when(workspaces.findState(workspaceId))
+                .thenReturn(Optional.of(new WorkspaceState(workspaceId, "active", "ACTIVE", true)));
     }
 }

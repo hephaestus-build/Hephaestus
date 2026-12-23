@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.label;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmissio
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,6 +58,7 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
     private GitLabProjectAdmission admission;
 
     private Repository repository;
+    private GitLabProjectAdmission.ProjectRead start;
     private GitLabLabelSyncService service;
 
     @BeforeEach
@@ -65,7 +68,7 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         repository.setNativeId(4001L);
         repository.setNameWithOwner("acme/widgets");
         repository.setProviderId(77L);
-        GitLabAdmissionTestFixtures.permit(admission, WORKSPACE_ID, repository, 3L);
+        start = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE_ID, repository, 3L);
         lenient().when(clients.getRateLimitRemaining(WORKSPACE_ID)).thenReturn(100);
         lenient().when(processor.delete(anyLong(), any(), any())).thenReturn(true);
         var stored = new Label();
@@ -126,16 +129,38 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         verify(processor).delete(eq(STORED_ID), any(), any());
     }
 
-    private void answer(String project) {
-        answerWith("{\"data\":{\"project\":" + project + "}}");
+    /** A page is worth what authorized it. That a label is gone is worth what authorized the whole list. */
+    @Test
+    void shouldStoreEachPageWithItsOwnGrantAndRemoveWithTheFirst() {
+        var renewed = new GitLabProjectAdmission.ProjectRead(
+                start.connection(), start.repositoryId(), start.nativeId(), start.monitorId() + 1);
+        when(admission.renewed(start)).thenReturn(start, renewed);
+        answer(
+                "{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[{\"title\":\"first\"}],"
+                        + "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"next\"}}}",
+                "{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[{\"title\":\"second\"}],"
+                        + "\"pageInfo\":{\"hasNextPage\":false}}}");
+
+        service.syncLabelsForRepository(WORKSPACE_ID, repository);
+
+        verify(processor).process(argThat(label -> label.title().equals("first")), any(), any(), eq(start));
+        verify(processor).process(argThat(label -> label.title().equals("second")), any(), any(), eq(renewed));
+        verify(processor).delete(eq(STORED_ID), any(), eq(start));
     }
 
-    private void answerWith(String body) {
-        when(clients.forScope(WORKSPACE_ID))
+    private void answer(String... projects) {
+        answerWith(Stream.of(projects)
+                .map(project -> "{\"data\":{\"project\":" + project + "}}")
+                .toArray(String[]::new));
+    }
+
+    private void answerWith(String... bodies) {
+        var pages = List.of(bodies).iterator();
+        when(clients.forScope(eq(WORKSPACE_ID), any()))
                 .thenReturn(HttpGraphQlClient.builder(WebClient.builder()
                                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
                                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                                        .body(body)
+                                        .body(pages.next())
                                         .build())))
                         .url("https://gitlab.example/api/graphql")
                         .documentSource(new FragmentMergingDocumentSource(

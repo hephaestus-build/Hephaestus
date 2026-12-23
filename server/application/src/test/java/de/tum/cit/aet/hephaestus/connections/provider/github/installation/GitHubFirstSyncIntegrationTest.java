@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
@@ -79,6 +80,9 @@ import reactor.core.publisher.Mono;
 class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String INITIAL = "INITIAL";
+
+    /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
+    private static final String GITLAB = "https://first-sync.gitlab.example.test";
 
     /** One thread, so a second request leaves a second job. Two threads could let the job lock hide it. */
     @TestBean(name = "monitoringExecutor")
@@ -253,7 +257,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSyncOnceWhenTheServerStartFindsANewInstallation() throws Exception {
         doReturn(true).when(appTokens).isAppConfigured();
-        doReturn("app-jwt").when(appTokens).generateAppJWT();
         doReturn(false).when(appTokens).isInstallationSuspended(installationId);
 
         startServer(mock(WorkspaceProvisioning.class), reconciler());
@@ -278,7 +281,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL);
         event("suspend", true);
         doReturn(true).when(appTokens).isAppConfigured();
-        doReturn("app-jwt").when(appTokens).generateAppJWT();
 
         startServer(mock(WorkspaceProvisioning.class), reconciler());
 
@@ -302,11 +304,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace = workspace();
 
         startServer(new TokenBootstrap(() -> connect.withToken(
-                workspace.getId(),
-                new GitLabConfig("https://gitlab.com", accountId, null),
-                login,
-                "token",
-                "bootstrap-" + login)));
+                workspace.getId(), new GitLabConfig(GITLAB, accountId, null), login, "token", "bootstrap-" + login)));
 
         assertJobs(workspace.getId());
         verify(gitLabInitialization).initializeAsync(workspace.getId());
@@ -440,7 +438,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                         ? installation
                                         : "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                         .build()));
-        return new GitHubInstallationReconciler(appTokens, binding, workspaceService, github);
+        return new GitHubInstallationReconciler(
+                appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github));
     }
 
     /** Waits until the requested syncs ran, and then reads the workspace's jobs from the oldest. */

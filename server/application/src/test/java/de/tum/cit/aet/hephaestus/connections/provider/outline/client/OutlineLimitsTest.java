@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
@@ -13,6 +16,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
@@ -67,6 +71,26 @@ class OutlineLimitsTest extends BaseUnitTest {
         assertLimited(() -> client.exportDocument(SERVER, "second workspace", "doc-2"));
 
         assertThat(sent).containsExactly("/api/documents.export");
+    }
+
+    @Test
+    void shouldLogTheRouteAndTheEndOfEachRefusalAndNoAddress() {
+        var logger = (Logger) LoggerFactory.getLogger(OutlineLimits.class);
+        var lines = new ListAppender<ILoggingEvent>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            var client = OutlineClientFixture.client(outline, new MutableClock(NOW, ZoneOffset.UTC), SERVER);
+            assertLimited(() -> client.exportDocument(SERVER, "key", "doc-1"));
+            assertLimited(() -> client.exportDocument(SERVER, "key", "doc-2"));
+        } finally {
+            logger.detachAppender(lines);
+            lines.stop();
+        }
+
+        assertThat(lines.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly("Outline limits our calls: route=/api/documents.export, until=" + NOW.plusSeconds(30));
     }
 
     @Test

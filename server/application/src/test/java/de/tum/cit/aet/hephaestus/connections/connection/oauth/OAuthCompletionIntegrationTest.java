@@ -144,7 +144,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(active.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(rowsOfTheTeam()).isZero();
-        verify(client, never()).revokeStrict(anyString());
+        verify(client, never()).revokeStrict(anyString(), anyString());
     }
 
     @Test
@@ -251,7 +251,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(((SlackConfig) active.getConfig()).botTokenFingerprint())
                 .isEqualTo(SlackHeldResources.tokenFingerprint(replacement));
         assertThat(rowsOfTheTeam()).isZero();
-        verify(client, never()).revokeStrict(anyString());
+        verify(client, never()).revokeStrict(anyString(), anyString());
     }
 
     @Test
@@ -458,7 +458,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
         assertThatThrownBy(() -> callbacks.completeConnection(owner, completed, actorAccountId))
                 .isInstanceOf(IllegalStateException.class);
-        verify(client, never()).revokeStrict(anyString());
+        verify(client, never()).revokeStrict(anyString(), anyString());
         assertThat(connections.findById(owner.getId()).orElseThrow().getState())
                 .isEqualTo(ConnectionState.DISCONNECTED);
     }

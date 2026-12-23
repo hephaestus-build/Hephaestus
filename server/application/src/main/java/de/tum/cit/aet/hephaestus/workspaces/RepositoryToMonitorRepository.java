@@ -94,11 +94,6 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @Query("SELECT m.workspace.id FROM RepositoryToMonitor m WHERE m.nameWithOwner = :nameWithOwner"
             + " ORDER BY m.workspace.id")
     List<Long> findWorkspaceIdsByNameWithOwner(@Param("nameWithOwner") String nameWithOwner);
-    /** Every workspace that holds this path in any case, because a provider's paths ignore case. */
-    @WorkspaceAgnostic("An excluded repository leaves every workspace that monitors it")
-    @Query("SELECT m FROM RepositoryToMonitor m JOIN FETCH m.workspace WHERE LOWER(m.nameWithOwner) ="
-            + " LOWER(:nameWithOwner) ORDER BY m.workspace.id")
-    List<RepositoryToMonitor> findAllWithWorkspaceByNameIgnoringCase(@Param("nameWithOwner") String nameWithOwner);
 
     /** Resolve monitors by provider-stable id across workspaces; a renamed path cannot serve as the lookup key. */
     @WorkspaceAgnostic(

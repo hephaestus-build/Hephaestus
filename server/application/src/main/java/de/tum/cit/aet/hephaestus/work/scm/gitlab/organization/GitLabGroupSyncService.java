@@ -142,39 +142,32 @@ public class GitLabGroupSyncService {
                 return GitLabSyncResult.aborted(GitLabSyncResult.Status.ABORTED_ERROR, List.of(), 0, 0);
             }
 
+            HttpGraphQlClient client =
+                    graphQlClientProvider.forScope(scopeId, gitLabProperties.extendedGraphqlTimeout());
             do {
-                // Rate limit values are automatically updated by the WebClient exchange filter
-                // that parses RateLimit-* response headers per-request.
-                if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
-                    try {
-                        graphQlClientProvider.waitIfRateLimitLow(scopeId);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        log.warn("Interrupted while waiting for rate limit reset: scopeId={}", scopeId);
-                        return GitLabSyncResult.aborted(
-                                GitLabSyncResult.Status.ABORTED_RATE_LIMIT,
-                                List.copyOf(syncedRepositories.values()),
-                                pageCount,
-                                projectsSkipped);
-                    }
+                try {
+                    graphQlClientProvider.waitIfRateLimitLow(scopeId);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    log.warn("Interrupted while waiting for rate limit reset: scopeId={}", scopeId);
+                    return GitLabSyncResult.aborted(
+                            GitLabSyncResult.Status.ABORTED_RATE_LIMIT,
+                            List.copyOf(syncedRepositories.values()),
+                            pageCount,
+                            projectsSkipped);
                 }
 
                 int pageSize =
                         adaptPageSize(GROUP_PROJECTS_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
                 var metadata = admission.beginRepositoryReads(read);
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_GROUP_PROJECTS_DOCUMENT)
-                                .variable("fullPath", groupFullPath)
-                                .variable("first", pageSize)
-                                .variable("after", cursor)
-                                .variable("includeSubgroups", true),
-                        gitLabProperties.extendedGraphqlTimeout());
+                var pageRead = admission.renewed(read);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_PROJECTS_DOCUMENT)
+                        .variable("fullPath", groupFullPath)
+                        .variable("first", pageSize)
+                        .variable("after", cursor)
+                        .variable("includeSubgroups", true));
 
                 var handleResult = responseHandler.handle(response, "group projects for " + safeGroupPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                     hadApiFailure = true;
                     break;
@@ -207,7 +200,7 @@ public class GitLabGroupSyncService {
                             Objects.requireNonNull(response).field("group").toEntity(GitLabGroupResponse.class);
                     if (groupData != null) {
                         topLevelOrganization = admission
-                                .writeGroup(read, () -> groupProcessor.processId(groupData, providerId))
+                                .writeGroup(pageRead, () -> groupProcessor.processId(groupData, providerId))
                                 .orElse(null);
                     }
                     if (topLevelOrganization == null) {
@@ -240,7 +233,7 @@ public class GitLabGroupSyncService {
                         long nativeId = extractEntityId(project.id());
                         listedNativeIds.add(nativeId);
                         var applied = admission.discover(
-                                read, nativeId, Objects.requireNonNull(project.fullPath()), effectiveUrl, () -> {
+                                pageRead, nativeId, Objects.requireNonNull(project.fullPath()), effectiveUrl, () -> {
                                     Long projectOrg = resolveProjectOrganization(project, root, providerId);
                                     return Optional.ofNullable(projectProcessor.processGraphQlResponse(
                                             project, projectOrg, providerId, metadata.forRepository(nativeId)));
@@ -432,6 +425,8 @@ public class GitLabGroupSyncService {
             String previousReconCursor = null;
             int reconPageCount = 0;
 
+            HttpGraphQlClient client =
+                    graphQlClientProvider.forScope(scopeId, gitLabProperties.extendedGraphqlTimeout());
             do {
                 // This waits up to 70s for rate limit reset (GitLab resets every 60s) instead
                 // of skipping reconciliation — consistent with all other GitLab sync services.
@@ -446,19 +441,14 @@ public class GitLabGroupSyncService {
                 int pageSize =
                         adaptPageSize(GROUP_PROJECTS_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
                 var metadata = admission.beginRepositoryReads(read);
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_GROUP_PROJECTS_DOCUMENT)
-                                .variable("fullPath", groupFullPath)
-                                .variable("first", pageSize)
-                                .variable("after", reconCursor)
-                                .variable("includeSubgroups", false),
-                        gitLabProperties.extendedGraphqlTimeout());
+                var pageRead = admission.renewed(read);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_PROJECTS_DOCUMENT)
+                        .variable("fullPath", groupFullPath)
+                        .variable("first", pageSize)
+                        .variable("after", reconCursor)
+                        .variable("includeSubgroups", false));
 
                 var handleResult = responseHandler.handle(response, "reconciliation for " + safeGroupPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                     break;
                 }
@@ -480,7 +470,7 @@ public class GitLabGroupSyncService {
                         long nativeId = extractEntityId(project.id());
                         listedNativeIds.add(nativeId);
                         var applied = admission.discover(
-                                read,
+                                pageRead,
                                 nativeId,
                                 Objects.requireNonNull(project.fullPath()),
                                 serverUrl,

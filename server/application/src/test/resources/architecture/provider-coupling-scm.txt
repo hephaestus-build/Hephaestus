@@ -52,7 +52,6 @@ de/tum/cit/aet/hephaestus/work/scm/domain/pullrequest/RequestedReviewer.java GIT
 de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreview/ErasedGitLabReviews.java GITLAB x5 | Only GitLab reviews of an erased reviewer need this lookup.
 de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreview/PullRequestReviewRepository.java GITLAB x3 | The review order puts a standing GitLab approval first.
 de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreviewcomment/PullRequestReviewComment.java GITHUB x1 | GitHub's original commit is the reviewed one, and GitLab's is the base.
-de/tum/cit/aet/hephaestus/work/scm/domain/repository/RepositoryRepository.java GITHUB x2 | The exclusion of a repository name applies to GitHub only.
 de/tum/cit/aet/hephaestus/work/scm/domain/repository/collaborator/RepositoryCollaborator.java GITHUB x2 | Each provider has its own roles that can read work.
 de/tum/cit/aet/hephaestus/work/scm/domain/repository/collaborator/RepositoryCollaborator.java GITLAB x1 | Each provider has its own roles that can read work.
 de/tum/cit/aet/hephaestus/work/scm/domain/workurl/ReviewedWorkUrls.java GITHUB x7 | Each provider has its own web addresses and note IDs.
@@ -66,7 +65,6 @@ de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonMirrorLookup.java GITHUB x1 
 de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonMirrorLookup.java GITLAB x1 | The privacy lookup lists the source-control providers.
 de/tum/cit/aet/hephaestus/work/scm/sync/backfill/HistoricalBackfillScheduler.java GITHUB x4 | The scheduler calls the history sync of each provider by its class.
 de/tum/cit/aet/hephaestus/work/scm/sync/backfill/HistoricalBackfillScheduler.java GITLAB x14 | The scheduler calls the history sync of each provider by its class.
-de/tum/cit/aet/hephaestus/work/scm/workspace/ExcludedRepositoryWithdrawalService.java GITHUB x1 | The exclusion of a repository name applies to GitHub only.
 de/tum/cit/aet/hephaestus/work/scm/workspace/ManualRepositoryMonitorService.java GITHUB x7 | GitHub and GitLab add a repository in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/ManualRepositoryMonitorService.java GITLAB x6 | GitHub and GitLab add a repository in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryManagementNotAllowedException.java GITHUB x1 | The message explains that a GitHub App installation manages the repositories.
@@ -75,9 +73,9 @@ de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryProviderNotConnectedExcep
 de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryProviderNotConnectedException.java GITLAB x1 | The message names the providers that can hold a repository.
 de/tum/cit/aet/hephaestus/work/scm/workspace/ScmWorkspaceController.java GITLAB x32 | The controller has routes for the project selection that only GitLab offers.
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITHUB x12 | GitHub and GitLab create a workspace in different ways.
-de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITLAB x39 | GitHub and GitLab create a workspace in different ways.
-de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB x17 | GitHub and GitLab monitor repositories in different ways.
-de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITLAB x11 | GitHub and GitLab monitor repositories in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITLAB x31 | GitHub and GitLab create a workspace in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB x15 | GitHub and GitLab monitor repositories in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITLAB x10 | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/RepositoryRemovalRecoveryAdapter.java GITLAB x3 | Only the removal of a GitLab project stores a stop that a retry reads.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceOrganizationMembershipAdapter.java GITLAB x2 | Only the grants of a GitLab group are compared with the connection.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceTeamMembershipAdapter.java GITLAB x1 | Team events come only from GitLab.

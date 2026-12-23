@@ -335,25 +335,23 @@ public class WorkspaceRepositoryMonitorService {
         }
     }
 
-    void withdrawExcludedRepository(Long workspaceId, Long monitorId) {
-        // The project of an active GitLab connection on the same path is another repository, and is kept.
-        // An uninstalled one is history, and its workspace may monitor GitHub now.
-        if (sources.findActive(workspaceId, IntegrationKind.GITLAB).isPresent()) return;
-        if (workspaceLocks.lock(workspaceId).isEmpty()) throw new EntityNotFoundException("Workspace", workspaceId);
-        // Re-read under the workspace lock, and ask the exclusion again: the destination may have been replaced, or the
-        // monitor renamed, since the caller looked.
-        monitorSources
-                .find(monitorId)
-                .filter(monitor -> Objects.equals(
-                        Objects.requireNonNull(monitor.getWorkspace()).getId(), workspaceId))
-                .filter(monitor -> workspaceScopeFilter.isExcluded(monitor.getNameWithOwner()))
-                .ifPresent(monitor -> {
-                    log.info(
-                            "Removed an excluded repository from a workspace: workspaceId={}, syncTargetId={}",
-                            workspaceId,
-                            monitorId);
-                    removeMonitors(workspaceId, List.of(removalOf(monitor, true)));
-                });
+    void withdrawExcludedRepository(long workspaceId, long nativeId) {
+        // A workspace deleted since the caller looked keeps nothing.
+        if (workspaceLocks.lock(workspaceId).isEmpty()) return;
+        // Asked again under the workspace lock: the destination may have been replaced since the caller looked.
+        if (!isExcludedAtSource(workspaceId, nativeId)) return;
+        monitors.monitorOf(workspaceId, nativeId).ifPresent(monitor -> {
+            log.info("Removed an excluded repository from a workspace: workspaceId={}", workspaceId);
+            removeMonitors(workspaceId, List.of(removalOf(monitor, true)));
+        });
+    }
+
+    /** The same ID at another provider or server is another repository, also after the workspace disconnected. */
+    private boolean isExcludedAtSource(long workspaceId, long nativeId) {
+        return workspaceScopeFilter.exclusionsOf(nativeId).stream()
+                .anyMatch(excluded -> sources.findLastActive(workspaceId)
+                        .filter(source -> source.kind() == excluded.kind() && source.isAt(excluded.serverUrl()))
+                        .isPresent());
     }
 
     @Transactional
@@ -487,15 +485,15 @@ public class WorkspaceRepositoryMonitorService {
         Set<Long> listedIds = snapshots.stream()
                 .map(InstallationRepositoryListing.InstallationRepository::id)
                 .collect(Collectors.toSet());
-        Set<Long> excludedIds = snapshots.stream()
-                .filter(snapshot -> workspaceScopeFilter.isExcluded(snapshot.nameWithOwner()))
-                .map(InstallationRepositoryListing.InstallationRepository::id)
+        // Only its ID takes a monitored repository away. One that has nothing but the excluded name keeps its monitor.
+        Set<Long> excludedIds = monitoredIds.stream()
+                .filter(id -> !workspaceScopeFilter.exclusionsOf(id).isEmpty())
                 .collect(Collectors.toSet());
         Set<String> protectedNames = protectedRepositories == null
                 ? Set.of()
                 : protectedRepositories.stream()
                         .filter(name -> !StringUtils.isBlank(name))
-                        .filter(name -> workspaceScopeFilter.isGitHubRepositoryAllowed(name))
+                        .filter(name -> workspaceScopeFilter.isRepositoryAllowed(name))
                         .map(name -> name.toLowerCase(Locale.ENGLISH))
                         .collect(Collectors.toSet());
 
@@ -510,18 +508,17 @@ public class WorkspaceRepositoryMonitorService {
                     boolean listed = listedIds.contains(id);
                     return excludedIds.contains(id) || (!listed && !protectedNames.contains(name));
                 })
-                .map(monitor -> removalOf(
-                        monitor,
-                        excludedIds.contains(monitor.getNativeId())
-                                || workspaceScopeFilter.isExcluded(monitor.getNameWithOwner())))
+                .map(monitor -> removalOf(monitor, excludedIds.contains(monitor.getNativeId())))
                 .toList();
         removeMonitors(workspace.getId(), removals);
 
         // A repository outside the allow-lists gets no monitor and no mirror row. If it has a monitor, it takes its
         // current name, and that name keeps it out of the sync.
         List<InstallationRepositoryListing.InstallationRepository> recorded = snapshots.stream()
-                .filter(snapshot -> workspaceScopeFilter.isGitHubRepositoryAllowed(snapshot.nameWithOwner())
-                        || (monitoredIds.contains(snapshot.id()) && !excludedIds.contains(snapshot.id())))
+                .filter(snapshot -> monitoredIds.contains(snapshot.id())
+                        ? !excludedIds.contains(snapshot.id())
+                        : workspaceScopeFilter.isRepositoryAllowed(snapshot.nameWithOwner())
+                                && !workspaceScopeFilter.refusesNew(snapshot.nameWithOwner(), snapshot.id()))
                 .sorted(Comparator.comparingLong(InstallationRepositoryListing.InstallationRepository::id))
                 .toList();
         if (recorded.size() < snapshots.size()) {
@@ -559,7 +556,7 @@ public class WorkspaceRepositoryMonitorService {
             return;
         }
         Optional<IntegrationKind> source = sources.findActive(workspace.getId()).map(SourceConnection::kind);
-        if (workspaceScopeFilter.mayMonitor(workspace, source.orElse(null), monitor.getNameWithOwner())) {
+        if (workspaceScopeFilter.mayMonitor(workspace, source.orElse(null), monitor)) {
             // Sync the just-persisted target through the bound kind's trigger (async, looked up
             // by monitor id). No trigger for the active kind = no sync wiring, not an error.
             source.ifPresent(kind -> {

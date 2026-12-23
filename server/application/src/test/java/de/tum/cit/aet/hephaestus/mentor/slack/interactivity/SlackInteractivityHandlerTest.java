@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -213,13 +215,15 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                 .sendEphemeralForTeam(
                         eq(WORKSPACE_ID),
                         eq(TEAM),
-                        eq(CHANNEL),
-                        eq(USER),
+                        eq(new Reader(CHANNEL, USER)),
                         eq(new EphemeralMessage(
                                 SlackConsentBlocks.optOutConfirmation(), SlackConsentBlocks.confirmationText())),
+                        eq(Purpose.CONSENT_WITHDRAWAL),
                         eligible.capture());
         assertThat(eligible.getValue().getAsBoolean()).isTrue();
-        verify(appHomeService).publishHome(WORKSPACE_ID, TEAM, USER, "original-view", eligible.getValue());
+        verify(appHomeService)
+                .publishHome(
+                        WORKSPACE_ID, TEAM, USER, "original-view", Purpose.CONSENT_WITHDRAWAL, eligible.getValue());
     }
 
     @Test
@@ -237,7 +241,13 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
 
         var eligible = ArgumentCaptor.forClass(BooleanSupplier.class);
         verify(appHomeService)
-                .publishHome(eq(WORKSPACE_ID), eq(TEAM), eq(USER), eq("original-view"), eligible.capture());
+                .publishHome(
+                        eq(WORKSPACE_ID),
+                        eq(TEAM),
+                        eq(USER),
+                        eq("original-view"),
+                        eq(Purpose.CONSENT_WITHDRAWAL),
+                        eligible.capture());
         assertThat(eligible.getValue().getAsBoolean()).isFalse();
         verify(participantConsentService).isCurrentWithdrawal(WORKSPACE_ID, TEAM, USER, SIGNED_AT);
         verifyNoInteractions(workspaceResolver);

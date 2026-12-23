@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
@@ -25,7 +27,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
 
 /** Reads GitLab's own author account for an email on a representative commit. */
@@ -35,6 +37,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
 
+    private final GitLabCalls gitlab;
     private final GitLabGraphQlClientProvider clients;
     private final GitLabSyncProperties properties;
     private final GitLabUserService users;
@@ -72,6 +75,13 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
         Map<Question, Answer> answers = new HashMap<>();
         String serverUrl = initialCredential.source().serverUrl();
         Pause outage = null;
+        HttpGraphQlClient client;
+        try {
+            // Before the connection is compared below, so that a later connection answers nothing.
+            client = clients.forReads(gitlab.ofWorkspace(scopeId), properties.graphqlTimeout());
+        } catch (IllegalStateException | CredentialUnreadableException | MissingCredentialKeyException unusable) {
+            return new Batch(answers, new CredentialLost());
+        }
         for (var question : questions) {
             var current = current(scopeId, serverUrl);
             if (current.isEmpty()) {
@@ -85,20 +95,13 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
             }
             boolean answered = false;
             try {
-                var exchange = new ProviderReply.Exchange();
-                var response = clients.forCredential(scopeId, credential, exchange)
-                        .documentName("GetCommitIdentity")
+                var response = client.documentName("GetCommitIdentity")
                         .variable("fullPath", nameWithOwner)
                         .variable("sha", question.sha())
                         .execute()
-                        .block(properties.graphqlTimeout());
+                        .block();
                 answered = true;
-                var reply = response == null ? new ProviderReply.Failed("no response") : classify(exchange, response);
-                if (reply instanceof ProviderReply.Throttled throttled) {
-                    return new Batch(answers, new Pause(throttled.until(), generation));
-                }
                 if (response == null
-                        || !(reply instanceof ProviderReply.Ok)
                         || !response.isValid()
                         || !response.getErrors().isEmpty()) {
                     continue;
@@ -139,17 +142,19 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                     answers.put(question, new Answer.Account(local.getId(), nativeId));
                 }
             } catch (RuntimeException exception) {
+                var limited = ProviderReply.causeOf(exception, ProviderReply.ThrottleException.class);
+                if (limited != null) {
+                    return new Batch(answers, new Pause(limited.until(), generation));
+                }
+                if (ProviderReply.causeOf(exception, ConnectionEndedException.class) != null) {
+                    return new Batch(answers, new CredentialLost());
+                }
                 var refusal = ProviderReply.refusalOf(exception);
-                if (refusal != null) {
-                    var reply = ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now());
-                    if (reply instanceof ProviderReply.Throttled throttled) {
-                        return new Batch(answers, new Pause(throttled.until(), generation));
-                    }
-                    if (reply instanceof ProviderReply.AuthLost
-                            && !connections.isCurrent(
-                                    scopeId, credential.source().fencingToken())) {
-                        return new Batch(answers, new CredentialLost());
-                    }
+                if (refusal != null
+                        && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                                instanceof ProviderReply.AuthLost
+                        && !connections.isCurrent(scopeId, credential.source().fencingToken())) {
+                    return new Batch(answers, new CredentialLost());
                 }
                 if (!answered && TransientFailures.isTransient(exception)) {
                     // One failing SHA must not prevent the next question. Stop after a second transport failure.
@@ -176,9 +181,5 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
             // The connection records the unreadable credential. The answers so far stay.
             return Optional.empty();
         }
-    }
-
-    private static ProviderReply classify(ProviderReply.Exchange exchange, ClientGraphQlResponse response) {
-        return ProviderReply.classify(ProviderReply.graphQlSignal(response, exchange, error -> false), Instant.now());
     }
 }

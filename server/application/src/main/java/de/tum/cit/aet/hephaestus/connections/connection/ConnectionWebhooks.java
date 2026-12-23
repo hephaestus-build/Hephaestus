@@ -39,8 +39,13 @@ public class ConnectionWebhooks implements ConnectionWebhookQueries, WebhookDeli
             Hook hook,
             @Nullable String route) {}
 
-    /** Reads the rows, not an entity, so it is current after the caller took the lifecycle lock. */
     @Override
+    @Transactional(readOnly = true)
+    public boolean hasWebhook(long workspaceId, long connectionId) {
+        return !read(workspaceId, connectionId).hooks().isEmpty();
+    }
+
+    /** Reads the rows, not an entity, so it is current after the caller took the lifecycle lock. */
     @Transactional(readOnly = true)
     public WebhookSet find(long workspaceId, long connectionId) {
         return read(workspaceId, connectionId);

@@ -2,11 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.ISSUE_SYNC_PAGE_SIZE;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -14,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -55,8 +50,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Service for synchronizing GitHub issues via GraphQL API.
@@ -233,37 +226,20 @@ public class GitHubIssueSyncService {
 
             try {
                 // Every page keeps the same time bound, including a resumed cursor.
-                // Use Mono.defer() to wrap the entire execute() call so retries cover body streaming.
-                // This is CRITICAL: WebClient ExchangeFilterFunction retries only cover the HTTP exchange,
-                // not body consumption. PrematureCloseException occurs DURING body streaming.
-                final String currentCursor = cursor;
-                final int currentPage = pageCount;
 
+                SourceGrant pageGrant = sourceWrites.renewed(grant);
                 Instant observedAt = Instant.now();
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> {
-                                    var requestBuilder = client.documentName(QUERY_DOCUMENT)
-                                            .variable("owner", ownerAndName.owner())
-                                            .variable("name", ownerAndName.name())
-                                            .variable(
-                                                    "first",
-                                                    adaptPageSize(
-                                                            ISSUE_SYNC_PAGE_SIZE,
-                                                            graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                            .variable("after", currentCursor)
-                                            .variable("since", sinceDateTime.toString());
-                                    return requestBuilder.execute();
-                                })
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying issue sync after transport error: repoName={}, page={}, attempt={}, error={}",
-                                                safeNameWithOwner,
-                                                currentPage,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
+                        client.documentName(QUERY_DOCUMENT)
+                                .variable("owner", ownerAndName.owner())
+                                .variable("name", ownerAndName.name())
+                                .variable(
+                                        "first",
+                                        adaptPageSize(
+                                                ISSUE_SYNC_PAGE_SIZE,
+                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                .variable("after", cursor)
+                                .variable("since", sinceDateTime.toString()),
                         timeout);
 
                 if (response == null || !response.isValid()) {
@@ -293,9 +269,6 @@ public class GitHubIssueSyncService {
                     break;
                 }
 
-                // Track rate limit from response (per-scope tracking)
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
@@ -316,7 +289,7 @@ public class GitHubIssueSyncService {
 
                 // Process the page within its own transaction to keep transactions short
                 final Long repoId = repositoryId;
-                PageResult pageResult = sourceWrites.write(grant, () -> {
+                PageResult pageResult = sourceWrites.write(pageGrant, () -> {
                     Repository repo = repositoryRepository
                             .findByIdWithOrganization(repoId)
                             .orElse(null);
@@ -400,6 +373,13 @@ public class GitHubIssueSyncService {
                                 safeNameWithOwner,
                                 classification.message());
                         abortReason = SyncResult.Status.ABORTED_RATE_LIMIT;
+                    }
+                    case UNAVAILABLE -> {
+                        log.warn(
+                                "Aborting issue sync, GitHub gave no answer: repoName={}, error={}",
+                                safeNameWithOwner,
+                                classification.message());
+                        abortReason = SyncResult.Status.ABORTED_ERROR;
                     }
                     case NOT_FOUND -> {
                         // Resource not found - skip and continue
@@ -547,20 +527,10 @@ public class GitHubIssueSyncService {
             String safeNameWithOwner) {
         try {
             ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    Mono.defer(() -> client.documentName("GetRepositoryIssueCount")
-                                    .variable("owner", ownerAndName.owner())
-                                    .variable("name", ownerAndName.name())
-                                    .variable("since", sinceDateTime.toString())
-                                    .execute())
-                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                    .jitter(JITTER_FACTOR)
-                                    .filter(ScmTransportErrors::isTransportError)
-                                    .doBeforeRetry(signal -> log.warn(
-                                            "Retrying after transport error: context=issueCountProbe, repoName={}, attempt={}, error={}",
-                                            safeNameWithOwner,
-                                            signal.totalRetries() + 1,
-                                            signal.failure().getClass().getSimpleName()))),
+                    client.documentName("GetRepositoryIssueCount")
+                            .variable("owner", ownerAndName.owner())
+                            .variable("name", ownerAndName.name())
+                            .variable("since", sinceDateTime.toString()),
                     timeout);
 
             if (response == null || !response.isValid()) {

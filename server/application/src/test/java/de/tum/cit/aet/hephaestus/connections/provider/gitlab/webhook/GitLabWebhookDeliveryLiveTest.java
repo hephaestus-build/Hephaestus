@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
@@ -145,7 +144,8 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
                     connectionWebhooks,
                     workspace,
                     connectionId,
-                    WebhookSet.group(registration, new Hook(hook, null, Long.toString(nativeHook), null)));
+                    ConnectionWebhookFixtures.group(
+                            registration, new Hook(hook, null, Long.toString(nativeHook), null)));
             Instant before = Instant.now();
             String subjectPrefix = "gitlab.?connection." + connectionId + ".";
 

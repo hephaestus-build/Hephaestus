@@ -19,6 +19,7 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
@@ -108,10 +109,10 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                                 former.getProviderAccountId(),
                                 former.getDisplayName()))
                 .noneMatch(row -> row.id() == foreignId);
-        assertThat(slack.findActiveRefs(mine.getId()))
+        assertThat(queries.findActiveRefs(mine.getId(), IntegrationKind.SLACK))
                 .containsExactly(
                         new WorkspaceConnectionRef(IntegrationKind.SLACK, mine.getId(), "T-" + suffix, active.getId()));
-        assertThat(slack.findActiveRefs(other.getId()))
+        assertThat(queries.findActiveRefs(other.getId(), IntegrationKind.SLACK))
                 .containsExactly(new WorkspaceConnectionRef(
                         IntegrationKind.SLACK, other.getId(), "foreign-" + suffix, foreignId));
         assertThat(queries.findActive(mine.getId(), IntegrationKind.SLACK))
@@ -146,7 +147,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
 
         mine.suspend();
         workspaces.saveAndFlush(mine);
-        assertThat(slack.findActiveRefs(mine.getId())).isEmpty();
+        assertThat(queries.findActiveRefs(mine.getId(), IntegrationKind.SLACK)).isEmpty();
     }
 
     /** A step can hold its reference while the workspace disconnects the tool and connects another account. */
@@ -219,7 +220,8 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                     assertThat(row.reported())
                             .containsExactly(entry(
                                     ConnectionProblemType.CREDENTIAL_REFUSED,
-                                    new Connection.ReportedProblem(Instant.parse("2026-09-02T00:00:00Z"), 1)));
+                                    new Connection.ReportedProblem(
+                                            Instant.parse("2026-09-02T00:00:00Z"), 1, Set.of(), true)));
                 });
 
         assertThat(rows)

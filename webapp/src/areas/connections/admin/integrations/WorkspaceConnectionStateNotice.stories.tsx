@@ -20,7 +20,7 @@ const meta = preview.meta({
 
 const GITLAB = { displayName: "GitLab", kind: "GITLAB" };
 
-/** GitLab refused every webhook, so the connection is live but changes wait for a sync. */
+/** No webhook of the connection is confirmed, so it is live but changes wait for a sync. */
 export const WebhookUnavailable = meta.story({
 	args: {
 		...GITLAB,
@@ -30,6 +30,76 @@ export const WebhookUnavailable = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("New work shows only after a sync")).toBeVisible();
 		await expect(canvas.getByText(/maintainer role on its projects/iu)).toBeVisible();
+	},
+});
+
+/** Only the webhooks of these projects are not confirmed. The other projects show their changes at once. */
+export const WebhookUnavailableForSomeProjects = meta.story({
+	args: {
+		...GITLAB,
+		problem: {
+			type: "WEBHOOK_UNAVAILABLE",
+			action: "GRANT_WEBHOOK_ACCESS",
+			since: daysBefore(1),
+			projects: ["acme/api", "acme/web"],
+		},
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("New work in some projects shows only after a sync"),
+		).toBeVisible();
+		const notice = canvas.getByRole("status");
+		await expect(notice).toHaveTextContent("the webhooks of 2 projects: acme/api and acme/web.");
+		await expect(notice).toHaveTextContent("Maintainer role on these projects");
+	},
+});
+
+export const WebhookUnavailableForOneProject = meta.story({
+	args: {
+		...GITLAB,
+		problem: {
+			type: "WEBHOOK_UNAVAILABLE",
+			action: "GRANT_WEBHOOK_ACCESS",
+			projects: ["acme/api"],
+		},
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const notice = canvas.getByRole("status");
+		await expect(notice).toHaveTextContent("the webhook of 1 project: acme/api.");
+		await expect(notice).toHaveTextContent("Maintainer role on this project");
+	},
+});
+
+/** Outline has no groups and no projects, so the repair names the key. */
+export const OutlineWebhookUnavailable = meta.story({
+	args: {
+		displayName: "Outline",
+		kind: "OUTLINE",
+		problem: { type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS" },
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/can manage webhooks in Outline/u)).toBeVisible();
+	},
+});
+
+/** A long list names the first projects and counts the others. */
+export const WebhookUnavailableForManyProjects = meta.story({
+	args: {
+		...GITLAB,
+		problem: {
+			type: "WEBHOOK_UNAVAILABLE",
+			action: "GRANT_WEBHOOK_ACCESS",
+			projects: Array.from({ length: 12 }, (_, index) => `acme/platform/service-${index + 1}`),
+		},
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent(
+			"the webhooks of 12 projects: acme/platform/service-1, acme/platform/service-2, acme/platform/service-3 and 9 more.",
+		);
 	},
 });
 

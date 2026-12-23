@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
@@ -66,8 +67,6 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
     public ThreadChange resolveThread(FeedbackTarget target, CopyReceipt copy, boolean resolved, String actor) {
         targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
-        if (gitHubProvider.isRateLimitCritical(workspaceId))
-            return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "The GitHub rate limit is critical");
         String thread = copy.threadRef();
         String note = copy.externalRef();
         if (thread == null || thread.isBlank() || note == null || note.isBlank())
@@ -127,6 +126,8 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
             // Silent Mode engaged between the check and the write: nothing was written.
             return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "Silent Mode holds the change");
         } catch (RuntimeException e) {
+            if (ProviderReply.causeOf(e, ProviderReply.ThrottleException.class) != null)
+                return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "GitHub limits its calls now");
             return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.TRANSIENT, "Provider thread change failed");
         }
     }
@@ -137,12 +138,14 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
         long workspaceId = target.item().workspaceId();
         String thread = copy.threadRef();
         String note = copy.externalRef();
-        if (thread == null
-                || thread.isBlank()
-                || note == null
-                || note.isBlank()
-                || gitHubProvider.isRateLimitCritical(workspaceId)) return null;
-        var response = readThread(workspaceId, thread);
+        if (thread == null || thread.isBlank() || note == null || note.isBlank()) return null;
+        ClientGraphQlResponse response;
+        try {
+            response = readThread(workspaceId, thread);
+        } catch (RuntimeException failure) {
+            if (ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) == null) throw failure;
+            return null;
+        }
         if (response == null || !response.getErrors().isEmpty()) return null;
         if (!(response.field("node").getValue() instanceof Map<?, ?> found)
                 || !thread.equals(found.get("id"))

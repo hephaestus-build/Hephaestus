@@ -7,9 +7,11 @@ import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -78,6 +80,22 @@ class CacheLoadsTest extends BaseUnitTest {
         loader.join();
 
         assertThat(cache.synchronous().getIfPresent("k")).isNull();
+    }
+
+    @Test
+    void shouldWaitForTheLoadOfAnotherCallerOnlyUntilTheEndTime() throws Exception {
+        Thread loader = Thread.ofVirtual().start(() -> CacheLoads.get(cache, "k", this::slowLoad));
+        assertThat(loading.await(10, TimeUnit.SECONDS)).isTrue();
+        try {
+            assertThatThrownBy(() -> CacheLoads.get(
+                            cache, "k", this::slowLoad, Instant.now().plusMillis(50)))
+                    .hasCauseInstanceOf(TimeoutException.class);
+        } finally {
+            release.countDown();
+            loader.join();
+        }
+        assertThat(cache.synchronous().getIfPresent("k")).as("the load goes on").isEqualTo("k-1");
+        assertThat(loads).hasValue(1);
     }
 
     @Test

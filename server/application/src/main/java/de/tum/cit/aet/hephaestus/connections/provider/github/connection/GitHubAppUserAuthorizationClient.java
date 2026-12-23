@@ -1,27 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
-import static de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi.BASE_URL;
-
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubUserTokens;
+import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * GitHub as the person who just authorized the GitHub App: exchanges the code GitHub returns when an installation
@@ -33,32 +22,21 @@ import org.springframework.web.client.RestClientException;
  */
 @Component
 @ConditionalOnServerRole
-@EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
 public class GitHubAppUserAuthorizationClient {
 
     private static final int PAGE_SIZE = 100;
 
-    private final GitHubProperties.App app;
-    private final RestClient web;
-    private final RestClient api;
+    private final GitHubUserTokens tokens;
+    private final GitHubCalls calls;
 
-    public GitHubAppUserAuthorizationClient(
-            GitHubProperties properties,
-            @Value("${hephaestus.integration.github.app.web-base-url:https://github.com}") String webBaseUrl,
-            @Value("${hephaestus.integration.github.app.api-base-url:" + BASE_URL + "}") String apiBaseUrl,
-            RestClient.Builder restClients) {
-        this.app = properties.app();
-        this.web = restClients.clone().baseUrl(webBaseUrl).build();
-        this.api = restClients
-                .baseUrl(apiBaseUrl)
-                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(GitHubRestApi::setVersion)
-                .build();
+    public GitHubAppUserAuthorizationClient(GitHubUserTokens tokens, GitHubCalls calls) {
+        this.tokens = tokens;
+        this.calls = calls;
     }
 
     /** Whether the App's client credentials are configured, without which no code can be exchanged. */
     public boolean isConfigured() {
-        return app.hasUserAuthorization();
+        return tokens.isConfigured();
     }
 
     /**
@@ -71,20 +49,10 @@ public class GitHubAppUserAuthorizationClient {
         if (!isConfigured()) {
             throw new GitHubUserAuthorizationException("GitHub App client credentials are not configured");
         }
-        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("client_id", app.clientId());
-        form.add("client_secret", app.clientSecret());
-        form.add("code", code);
-        TokenResponse response;
+        GitHubUserTokens.@Nullable Answer response;
         try {
-            response = web.post()
-                    .uri("/login/oauth/access_token")
-                    .accept(MediaType.APPLICATION_JSON)
-                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                    .body(form)
-                    .retrieve()
-                    .body(TokenResponse.class);
-        } catch (RestClientException e) {
+            response = tokens.exchange(code);
+        } catch (RuntimeException e) {
             throw new GitHubUserAuthorizationException("GitHub did not complete the code exchange", e);
         }
         if (response == null
@@ -129,8 +97,8 @@ public class GitHubAppUserAuthorizationClient {
         try {
             membership = get(userToken, "/user/memberships/orgs/{org}", Membership.class, login);
         } catch (GitHubUserAuthorizationException e) {
-            if (e.getCause() instanceof HttpClientErrorException http
-                    && (http.getStatusCode() == HttpStatus.NOT_FOUND || http.getStatusCode() == HttpStatus.FORBIDDEN)) {
+            if (e.getCause() instanceof WebClientResponseException.NotFound
+                    || e.getCause() instanceof WebClientResponseException.Forbidden) {
                 return false;
             }
             throw e;
@@ -141,12 +109,10 @@ public class GitHubAppUserAuthorizationClient {
     private <T> T get(String userToken, String uri, Class<T> type, Object... variables) {
         T body;
         try {
-            body = api.get()
-                    .uri(uri, variables)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)
-                    .retrieve()
-                    .body(type);
-        } catch (RestClientException e) {
+            body = calls.ofToken(userToken)
+                    .read(WebClientConnectors.READ_TIMEOUT, type, uri, variables)
+                    .getBody();
+        } catch (RuntimeException e) {
             throw new GitHubUserAuthorizationException("GitHub did not answer GET " + uri, e);
         }
         if (body == null) {
@@ -169,16 +135,6 @@ public class GitHubAppUserAuthorizationClient {
         public record Account(
                 @JsonProperty("id") long id,
                 @JsonProperty("login") @Nullable String login) {}
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private record TokenResponse(
-            @JsonProperty("access_token") @Nullable String accessToken,
-            @JsonProperty("error") @Nullable String error) {
-        @Override
-        public String toString() {
-            return "TokenResponse[accessToken=***, error=" + error + "]";
-        }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

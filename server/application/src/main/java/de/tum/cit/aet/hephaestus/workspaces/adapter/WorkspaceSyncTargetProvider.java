@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
@@ -658,12 +657,6 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                 rtm.setNameWithOwner(Objects.requireNonNull(resolvedNameWithOwner));
                 dirty = true;
                 nameChanged = true;
-                // The monitor now names a repository that no workspace may hold. The withdrawal runs after
-                // this commit, in a transaction for each workspace, so it sees the new name.
-                Workspace owner = Objects.requireNonNull(rtm.getWorkspace());
-                if (workspaceScopeFilter.isExcluded(resolvedNameWithOwner, source(owner))) {
-                    eventPublisher.publishEvent(new RepositoryExcludedFromWorkspacesEvent(resolvedNameWithOwner));
-                }
             }
 
             if (dirty) {
@@ -758,7 +751,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     private Predicate<RepositoryToMonitor> allowedIn(Workspace workspace) {
         IntegrationKind source = source(workspace);
-        return monitor -> workspaceScopeFilter.mayMonitor(workspace, source, monitor.getNameWithOwner());
+        return monitor -> workspaceScopeFilter.mayMonitor(workspace, source, monitor);
     }
 
     @Override

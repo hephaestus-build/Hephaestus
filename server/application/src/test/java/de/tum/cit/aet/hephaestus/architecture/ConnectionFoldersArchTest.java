@@ -7,6 +7,7 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaFieldAccess.AccessType;
@@ -15,9 +16,12 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -245,6 +249,50 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
+    /**
+     * A provider compares and creates its webhooks. Connection decides when, records each creation before it is sent, and
+     * stores the result. A provider that did this itself would need its own answer to a refusal and to a lost reply.
+     */
+    @Test
+    void shouldLetOnlyConnectionStoreAndScheduleWebhooks() {
+        assertThat(classes.get(WebhookSetup.class).getAllSubclasses()).isNotEmpty();
+        noClasses()
+                .that()
+                .resideInAPackage(PROVIDER + "..")
+                .should()
+                .dependOnClassesThat()
+                .areAssignableTo(ProviderResourceRegistrations.class)
+                .check(classes);
+        noClasses()
+                .that()
+                .resideOutsideOfPackages(CONNECTIONS + ".connection", PROVIDER + "..")
+                .should()
+                .dependOnClassesThat()
+                .areAssignableTo(WebhookSetup.class)
+                .check(classes);
+    }
+
+    /** A provider looks at a token and renews it. Connection decides when, and stores the result. */
+    @Test
+    void shouldLetOnlyConnectionRenewAndStoreTokens() {
+        assertThat(classes.get(TokenRenewal.class).getAllSubclasses()).isNotEmpty();
+        var renewals = DescribedPredicate.describe(
+                "implement TokenRenewal", (JavaClass type) -> type.isAssignableTo(TokenRenewal.class));
+        noClasses()
+                .that(renewals)
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(CONNECTIONS + ".connection")
+                .check(classes);
+        noClasses()
+                .that()
+                .resideOutsideOfPackages(CONNECTIONS + ".connection", PROVIDER + "..")
+                .should()
+                .dependOnClassesThat()
+                .areAssignableTo(TokenRenewal.class)
+                .check(classes);
+    }
+
     /** The exact package: {@code provider.slack.connection} is not {@code connection}. */
     @Test
     void shouldWriteAConnectionOnlyInItsOwnFolder() {
@@ -267,6 +315,23 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 "connection-writers",
                 found,
                 "Only connections.connection reads the rows and changes a connection. Ask a service of that folder");
+    }
+
+    /** A repository over the entity counts as a use of it. */
+    @Test
+    void shouldLetNoProviderUseTheStoredConnection() {
+        var adapters = connections().stream()
+                .filter(type -> !providerFolder(type).isEmpty())
+                .toList();
+        assertThat(adapters).as("the classes of the providers").isNotEmpty();
+        LegacyBoundaryBaseline.assertMatches(
+                "connection-provider-rows",
+                adapters.stream()
+                        .filter(type -> used(type).stream().anyMatch(used -> used.isEquivalentTo(Connection.class)))
+                        .map(type -> type.getName() + " uses the stored connection")
+                        .toList(),
+                "An adapter asks its provider and reports the answer. Only connections.connection reads and changes the"
+                        + " stored connection. Ask a service of that folder");
     }
 
     /** "Workspace" alone is a workspace of Hephaestus. A provider's name before it means the provider's own. */

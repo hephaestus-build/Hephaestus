@@ -1,20 +1,29 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -37,6 +46,8 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     private static final long PROVIDER_ID = 10L;
     private static final long OWNER = 1L;
     private static final long SECOND = 2L;
+    private static final ConnectionFencingToken FENCING_TOKEN =
+            new ConnectionFencingToken(7L, IntegrationKind.GITLAB, 0, 0);
 
     @Mock
     private WorkspaceRoots workspaces;
@@ -51,6 +62,9 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     private OrganizationRepository organizationRepository;
 
     @Mock
+    private OrganizationService organizations;
+
+    @Mock
     private WorkspaceActorSelector actorSelector;
 
     @Mock
@@ -58,6 +72,9 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     @Mock
     private SourceConnections sources;
+
+    @Mock
+    private ConnectionLocks locks;
 
     private GitLabOrganizationLinkService service;
     private Organization group;
@@ -70,9 +87,11 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
                 workspaceLookup,
                 providerAccounts,
                 organizationRepository,
+                organizations,
                 actorSelector,
                 monitors,
-                sources);
+                sources,
+                locks);
         IdentityProvider gitLab = TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB);
         group = new Organization();
         group.setId(5L);
@@ -89,6 +108,9 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         lenient().when(workspaceLookup.find(OWNER)).thenReturn(Optional.of(owner));
         lenient().when(workspaceLookup.find(SECOND)).thenReturn(Optional.of(second));
         lenient().when(providerAccounts.organizationBound(5L)).thenReturn(true);
+        lenient()
+                .when(providerAccounts.providerAccount(OWNER))
+                .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount(GROUP, null)));
         lenient().when(actorSelector.connectedProviderId(OWNER)).thenReturn(Optional.of(PROVIDER_ID));
         lenient().when(actorSelector.connectedProviderId(SECOND)).thenReturn(Optional.of(PROVIDER_ID));
         lenient()
@@ -140,6 +162,50 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
         assertThat(second.getOrganizationId()).isNull();
         verify(organizationRepository, never()).findByLoginIgnoreCaseAndProviderId(any(), anyLong());
+    }
+
+    @Test
+    void shouldStoreThePathThatTheConnectedGroupHasNow() {
+        when(locks.share(OWNER, FENCING_TOKEN)).thenReturn(true);
+        when(sources.findActive(OWNER, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(gitLab(7L, 42L, "https://gitlab.example.com")));
+
+        assertThat(service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
+                .isTrue();
+
+        // Every writer of the two rows locks the workspace first.
+        var order = inOrder(workspaces, locks, organizations);
+        order.verify(workspaces).renameAccount(OWNER, "course/renamed");
+        order.verify(locks).share(OWNER, FENCING_TOKEN);
+        order.verify(organizations).follow(42L, GROUP, "course/renamed", PROVIDER_ID);
+    }
+
+    @Test
+    void shouldLeaveTheTeamsAtTheEarlierPathWhenAnotherWorkspaceHasItsGroupThere() {
+        when(locks.share(OWNER, FENCING_TOKEN)).thenReturn(true);
+        when(sources.findActive(OWNER, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(gitLab(7L, 42L, "https://gitlab.example.com")));
+        when(workspaceLookup.findByAccountLogin(GROUP)).thenReturn(List.of(workspace(SECOND)));
+
+        service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed");
+
+        verify(organizations).follow(42L, "course/renamed", "course/renamed", PROVIDER_ID);
+    }
+
+    @Test
+    void shouldStoreNothingWhenTheGroupKeptItsPath() {
+        assertThat(service.storeGroupPath(OWNER, FENCING_TOKEN, GROUP)).isFalse();
+
+        verifyNoInteractions(workspaces, locks, organizations);
+    }
+
+    @Test
+    void shouldFailWhenTheConnectionEndedAfterThePathWasRead() {
+        when(locks.share(OWNER, FENCING_TOKEN)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
+                .isInstanceOf(ConnectionEndedException.class);
+        verifyNoInteractions(organizations);
     }
 
     private static Workspace workspace(long id) {

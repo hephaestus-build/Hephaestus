@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
@@ -21,9 +20,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Reacts to a Connection crossing the ACTIVE boundary (published in the transaction of the change):
- * activation registers the webhook subscription and kicks an initial recency sync the moment
- * an admin connects — instead of waiting for the next scheduler tick — and deactivation tears the
- * upstream subscription down.
+ * activation starts an initial recency sync the moment an admin connects, instead of waiting for the next
+ * scheduler tick. Connections registers the webhook subscription by itself.
  *
  * <p>Runs async AFTER_COMMIT (model: {@code CommitEnrichmentEventListener}), so the connect transaction
  * never waits on Outline and a failure here can only cost freshness — every path is wrapped and logged,
@@ -39,15 +37,10 @@ public class OutlineConnectionStateListener {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionStateListener.class);
 
-    private final OutlineWebhookSubscriptions webhookSubscriptions;
     private final OutlineDocumentSyncScheduler syncScheduler;
     private final SyncJobService syncJobService;
 
-    public OutlineConnectionStateListener(
-            OutlineWebhookSubscriptions webhookSubscriptions,
-            OutlineDocumentSyncScheduler syncScheduler,
-            SyncJobService syncJobService) {
-        this.webhookSubscriptions = webhookSubscriptions;
+    public OutlineConnectionStateListener(OutlineDocumentSyncScheduler syncScheduler, SyncJobService syncJobService) {
         this.syncScheduler = syncScheduler;
         this.syncJobService = syncJobService;
     }
@@ -59,7 +52,6 @@ public class OutlineConnectionStateListener {
             return;
         }
         try {
-            webhookSubscriptions.ensureSubscription(event.workspaceId());
             // Initial recency sync — a harmless no-op while no collections are registered yet.
             runInitialSyncJob(event);
         } catch (RuntimeException e) {

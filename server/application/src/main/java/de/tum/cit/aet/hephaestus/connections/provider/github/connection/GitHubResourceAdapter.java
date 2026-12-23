@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import org.springframework.core.codec.CodecException;
 import org.springframework.stereotype.Component;
@@ -52,10 +54,17 @@ public class GitHubResourceAdapter implements ProviderResourceAdapter {
         return Removal.AWAITING_CONFIRMATION;
     }
 
-    /** The client wraps every failure in the same exception, also its own, such as a key that cannot sign. */
+    /**
+     * The token service wraps every failure in the same exception, also its own, such as a key that cannot sign. A
+     * request that ended at its time limit may have arrived.
+     */
     private static Removal unconfirmed(UncheckedIOException failure) {
         Throwable cause = Objects.requireNonNull(failure.getCause()).getCause();
-        if (cause instanceof WebClientException || cause instanceof CodecException) {
+        // GitHub refuses a limited request, and the client holds back what would follow it.
+        if (cause instanceof ProviderReply.ThrottleException) return Removal.LIMITED;
+        if (cause instanceof WebClientException
+                || cause instanceof CodecException
+                || ProviderReply.causeOf(failure, TimeoutException.class) != null) {
             return Removal.AWAITING_CONFIRMATION;
         }
         throw failure;

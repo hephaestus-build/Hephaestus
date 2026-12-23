@@ -2,18 +2,22 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.slack.api.Slack;
 import com.slack.api.methods.MethodsClient;
 import com.slack.api.methods.request.chat.ChatDeleteRequest;
 import com.slack.api.methods.request.chat.ChatPostMessageRequest;
+import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Call;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.NotAdmitted;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackTransport.Caller;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackTransport.Use;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
 import java.net.ProtocolException;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -71,7 +75,11 @@ class SlackTransportTest {
     }
 
     private MethodsClient under(Use use) {
-        return SlackTransport.under(slack, TOKEN, use, answers::add).methods();
+        var limits =
+                new SlackLimits(new ProviderLimits(Clock.systemUTC()), new SimpleMeterRegistry(), Clock.systemUTC());
+        var caller = new Caller("T1", TOKEN, answers::add);
+        return SlackTransport.under(slack, limits, caller, use, SlackCalls.LONGEST_CALL)
+                .methods();
     }
 
     @Test
@@ -245,33 +253,26 @@ class SlackTransportTest {
         assertThatThrownBy(() -> under(new Use.Read())
                         .runPostForm(new FormBody.Builder(), method)
                         .close())
-                .isInstanceOf(ProtocolException.class);
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(slackApi.getRequestCount()).isZero();
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "chat.postEphemeral, 1",
-        "conversations.join, 1",
-        "views.publish, 1",
-        "conversations.history, 2",
-        "users.info, 2"
-    })
-    void shouldRepeatOnlyAReadWhenTheConnectionBreaksAfterTheRequest(String method, int requests) throws Exception {
-        // OkHttp repeats a request only on a connection that already carried one.
+    @ValueSource(strings = {"chat.postEphemeral", "conversations.join", "views.publish", "users.info"})
+    void shouldSendARequestOnceWhenTheConnectionBreaksAfterIt(String method) throws Exception {
+        // OkHttp would repeat a request on a connection that already carried one.
         under(new Use.Read()).authTest(request -> request);
         slackApi.enqueue(new MockResponse.Builder()
                 .onResponseStart(new SocketEffect.CloseSocket())
                 .build());
         slackApi.enqueue(OK);
-        Use use = requests == 1 ? new Use.Write() : new Use.Read();
 
-        var failure = catchThrowable(
-                () -> under(use).runPostForm(new FormBody.Builder(), method).close());
+        assertThatThrownBy(() -> under(new Use.Write())
+                        .runPostForm(new FormBody.Builder(), method)
+                        .close())
+                .isInstanceOf(IOException.class);
 
-        assertThat(failure != null).isEqualTo(requests == 1);
         assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/auth.test");
-        assertThat(slackApi.getRequestCount() - 1).isEqualTo(requests);
-        assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/" + method);
+        assertThat(slackApi.getRequestCount() - 1).isOne();
     }
 }

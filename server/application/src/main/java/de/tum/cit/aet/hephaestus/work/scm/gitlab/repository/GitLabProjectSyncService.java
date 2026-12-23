@@ -29,7 +29,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -123,7 +122,7 @@ public class GitLabProjectSyncService {
             if (read == null) return Optional.empty();
             var metadata = admission.beginRepositoryReads(read);
             ClientGraphQlResponse response = query(
-                    () -> graphQlClientProvider.forScope(scopeId),
+                    graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout()),
                     GET_PROJECT_DOCUMENT,
                     "fullPath",
                     projectFullPath,
@@ -152,19 +151,18 @@ public class GitLabProjectSyncService {
      * GitLab reports no such project, and a response GitLab could not give throws, so a caller can retry.
      */
     public Optional<GitLabProjectResponse> fetchProject(Long scopeId, String projectFullPath) {
-        return fetchProject(() -> graphQlClientProvider.forScope(scopeId), projectFullPath);
+        return fetchProject(
+                graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout()), projectFullPath);
     }
 
     /**
-     * As {@link #fetchProject(Long, String)}, with a token and server URL the caller read together from one stored
-     * connection, so the token is only ever sent to the server it was stored with.
+     * As {@link #fetchProject(Long, String)}, with the access of the connection that the caller checked.
      */
-    public Optional<GitLabProjectResponse> fetchProject(
-            Long scopeId, String token, String serverUrl, String projectFullPath) {
-        return fetchProject(() -> graphQlClientProvider.forScope(scopeId, token, serverUrl), projectFullPath);
+    public Optional<GitLabProjectResponse> fetchProject(GitLabCalls.Access access, String projectFullPath) {
+        return fetchProject(graphQlClientProvider.forReads(access, gitLabProperties.graphqlTimeout()), projectFullPath);
     }
 
-    private Optional<GitLabProjectResponse> fetchProject(Supplier<HttpGraphQlClient> client, String projectFullPath) {
+    private Optional<GitLabProjectResponse> fetchProject(HttpGraphQlClient client, String projectFullPath) {
         ClientGraphQlResponse response = query(
                 client,
                 GET_PROJECT_DOCUMENT,
@@ -182,7 +180,7 @@ public class GitLabProjectSyncService {
     public Optional<GitLabProjectResponse> fetchProjectById(Long scopeId, long nativeId) {
         String globalId = PROJECT_GLOBAL_ID_PREFIX + nativeId;
         ClientGraphQlResponse response = query(
-                () -> graphQlClientProvider.forScope(scopeId),
+                graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout()),
                 GET_PROJECTS_BY_IDS_DOCUMENT,
                 "ids",
                 List.of(globalId),
@@ -279,15 +277,10 @@ public class GitLabProjectSyncService {
      * read as an absent project.
      */
     private ClientGraphQlResponse query(
-            Supplier<HttpGraphQlClient> client,
-            String document,
-            String name,
-            Object value,
-            String context,
-            boolean complete) {
+            HttpGraphQlClient client, String document, String name, Object value, String context, boolean complete) {
         // An HTTP error answers the whole request, so it says nothing about this project.
-        ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                client.get().documentName(document).variable(name, value), gitLabProperties.graphqlTimeout());
+        ClientGraphQlResponse response =
+                ScmGraphQlRead.execute(client.documentName(document).variable(name, value));
         var handled = complete && response != null && !response.getErrors().isEmpty()
                 ? new GitLabGraphQlResponseHandler.HandleResult(
                         GitLabGraphQlResponseHandler.HandleResult.Action.ABORT,

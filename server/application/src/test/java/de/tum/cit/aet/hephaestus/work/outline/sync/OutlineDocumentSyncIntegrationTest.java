@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -483,6 +484,36 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    /** The first try of the pass meets a change of the connection that takes longer than both attempts. */
+    @Test
+    void shouldStoreADocumentInTheSamePassWhenALockSkippedItFirst() throws Exception {
+        stubCollection(List.of(DOC_ONE, DOC_TWO), T1, T2);
+        var change = new CompletableFuture<HeldTransaction>();
+        when(outlineApiClient.exportDocument(any(), eq(DOC_TWO))).thenAnswer(call -> {
+            if (!change.isDone()) {
+                change.complete(HeldTransaction.holdIn(
+                        transactions,
+                        eventJdbc,
+                        () -> connectionRepository.acquireLifecycleLock(connectionId, workspaceId)));
+            }
+            return "# Beta";
+        });
+
+        var pass = CompletableFuture.runAsync(scheduler::syncAllNow);
+        change.get(20, TimeUnit.SECONDS)
+                .commitAfter(
+                        pass,
+                        () -> assertThat(
+                                        documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_TWO))
+                                .isEmpty());
+        pass.get(30, TimeUnit.SECONDS);
+
+        assertThat(documentById(DOC_TWO).getBodyMarkdown()).isEqualTo("# Beta");
+        assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        verify(outlineApiClient, times(1)).exportDocument(any(), eq(DOC_ONE));
+        verify(outlineApiClient, times(2)).exportDocument(any(), eq(DOC_TWO));
+    }
+
     @Test
     void shouldFinishBothAttemptsBeforeAConcurrentLifecycleLockIsReleased() throws Exception {
         var queued = grant();
@@ -502,7 +533,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         doc.setCollectionId(COLLECTION_ID);
                         doc.setTitle("Contended");
                     }));
-            assertThat(write.get(5, TimeUnit.SECONDS)).isNull();
+            assertThatThrownBy(() -> write.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
             assertThat(attempts.get()).isEqualTo(2);
         } finally {
             release.countDown();
@@ -542,13 +574,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var queued = grant();
         saveBody(connectionId, COLLECTION_ID, "saved");
         var write = new AtomicInteger();
-        mirrorWriter.upsertDocument(queued, DOC_ONE, T2, doc -> {
-            write.incrementAndGet();
-            doc.setBodyMarkdown("stale");
-            var current = storedConnection(connectionId);
-            current.setCredentials(new BearerToken("different", null), credentialConverter);
-            connectionRepository.saveAndFlush(current);
-        });
+        assertThatThrownBy(() -> mirrorWriter.upsertDocument(queued, DOC_ONE, T2, doc -> {
+                    write.incrementAndGet();
+                    doc.setBodyMarkdown("stale");
+                    var current = storedConnection(connectionId);
+                    current.setCredentials(new BearerToken("different", null), credentialConverter);
+                    connectionRepository.saveAndFlush(current);
+                }))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
         assertThat(write.get()).isEqualTo(2);
         assertThat(grant()).isEqualTo(queued);
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("saved");

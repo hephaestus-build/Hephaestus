@@ -345,7 +345,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("admission-" + UUID.randomUUID()));
         String delivery = UUID.randomUUID().toString();
         try (var erasure = copyFence.erase()) {
-            assertThat(store.store(List.of(new EventIntake.Arrival(
+            assertThat(store.store(List.of(new InboxArrivals.Arrival(
                             workspace.getId(),
                             IntegrationKind.SLACK,
                             "slack.T1.C1.message",
@@ -569,7 +569,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
             Workspace workspace, String subject, Map<String, String> headers, String body) {
         String delivery = UUID.randomUUID().toString();
         byte[] payload = body.getBytes(StandardCharsets.UTF_8);
-        store.store(List.of(new EventIntake.Arrival(
+        store.store(List.of(new InboxArrivals.Arrival(
                 workspace.getId(),
                 IntegrationKind.valueOf(
                         subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT)),

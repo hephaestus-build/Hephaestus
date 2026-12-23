@@ -98,7 +98,6 @@ public class GitHubCommitCheckRuns {
                 log.warn("Check run read got no whole answer: repoName={}, sha={}", sanitizeForLog(nameWithOwner), sha);
                 return Optional.empty();
             }
-            clients.trackRateLimit(scopeId, response);
             GHStatusCheckRollup rollup =
                     response.field("repository.object.statusCheckRollup").toEntity(GHStatusCheckRollup.class);
             GHCheckSuiteConnection suites =

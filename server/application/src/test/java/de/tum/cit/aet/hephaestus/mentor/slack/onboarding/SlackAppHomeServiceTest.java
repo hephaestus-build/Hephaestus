@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
@@ -265,7 +266,9 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
         service.onHomeOpened("T1", "U1");
 
-        verify(messageService).publishHomeView(eq(7L), eq("T1"), eq("U1"), any(View.class), isNull(), any());
+        verify(messageService)
+                .publishHomeView(
+                        eq(7L), eq("T1"), eq("U1"), argThat(home -> home.replaces() == null), eq(Purpose.WORK), any());
     }
 
     @Test

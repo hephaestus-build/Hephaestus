@@ -58,6 +58,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-09-13T12:00:00Z");
     private final ConnectionProblemQuery problems = mock(ConnectionProblemQuery.class);
     private final ConnectionQueries connections = mock(ConnectionQueries.class);
+    private final ConnectionQueries.Removed removed = mock(ConnectionQueries.Removed.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final AccountContactQuery contacts = mock(AccountContactQuery.class);
     private final NotificationSubscriptionService subscriptions = mock(NotificationSubscriptionService.class);
@@ -67,6 +68,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private final WorkspaceAlertEmailListener listener = new WorkspaceAlertEmailListener(
             problems,
             connections,
+            removed,
             memberships,
             contacts,
             subscriptions,
@@ -167,6 +169,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         "GITLAB,CREDENTIAL_REFUSED,true,/admin/integrations/scm,Alert closed: GitLab no longer accepts the connection to Owned",
         "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,Hephaestus could not confirm live changes from GitLab for Owned",
         "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations/scm,Alert closed: Hephaestus could not confirm live changes from GitLab for Owned",
+        "OUTLINE,WEBHOOK_UNAVAILABLE,false,/admin/integrations/outline,Hephaestus could not confirm live changes from Outline for Owned",
+        "OUTLINE,WEBHOOK_UNAVAILABLE,true,/admin/integrations/outline,Alert closed: Hephaestus could not confirm live changes from Outline for Owned",
         "SLACK,CREDENTIAL_REFUSED,false,/admin/integrations/slack,Slack did not confirm the token for Owned",
         "SLACK,CREDENTIAL_REFUSED,true,/admin/integrations/slack,Alert closed: Slack did not confirm the token for Owned"
     })
@@ -197,6 +201,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         "GITHUB,CREDENTIAL_REFUSED,Nothing syncs from GitHub while it refuses the token. Replace the token.",
         "GITLAB,CREDENTIAL_EXPIRING,Hephaestus has no new token for GitLab. Replace the token.",
         "GITLAB,CREDENTIAL_SHARED,'Another workspace uses the same GitLab token, so Hephaestus does not renew it. Create a separate one for this workspace in GitLab. Replace the token.'",
+        "GITLAB,WEBHOOK_UNAVAILABLE,'so some changes may show only after a sync. Give the token the Owner role on the group, or the Maintainer role on its projects.'",
+        "OUTLINE,WEBHOOK_UNAVAILABLE,'so some changes may show only after a sync. Check that the owner of the API key can manage webhooks in Outline.'",
         "SLACK,CREDENTIAL_REFUSED,'If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or replace the token. To replace the token, connect Slack again.'"
     })
     void shouldAskForTheActionThatTheServerOffers(IntegrationKind kind, ConnectionProblemType problem, String text) {
@@ -209,7 +215,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @ValueSource(strings = {"PT0S", "PT-1M"})
     void shouldPromiseNoDateAndNoRecoveryOnceTheSlackDataNoLongerWaits(@Nullable Duration untilErasure) {
         slackConnection(ConnectionState.DISCONNECTED);
-        when(connections.findErasureDate(7L, 3L))
+        when(removed.findErasureDate(7L, 3L))
                 .thenReturn(Optional.ofNullable(untilErasure).map(NOW::plus));
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false)
@@ -231,7 +237,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @Test
     void shouldSayWhichSlackDataWaitsForItsErasure() {
         slackConnection(ConnectionState.DISCONNECTED);
-        when(connections.findErasureDate(7L, 3L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
+        when(removed.findErasureDate(7L, 3L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
 
         EmailMessage message = alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false);
 
@@ -245,7 +251,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldSayWhenSlackChannelsNeedToBeAddedAndActivatedAgain(boolean recovered) {
         slackConnection(recovered ? ConnectionState.ACTIVE : ConnectionState.DISCONNECTED);
-        when(connections.findErasureDate(7L, 3L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
+        when(removed.findErasureDate(7L, 3L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, recovered)
                         .text())

@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
@@ -356,7 +357,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                                             Map.of(GitHubSubjectKeyDeriver.INSTALLATION_ID, installation)),
                                     delivery,
                                     delivery.getBytes(StandardCharsets.UTF_8)))
-                            .isOne();
+                            .isEqualTo(new Stored(1));
                     receipts.add(System.nanoTime() - start);
                     arrived.put(delivery, new SlowHandler.Start(starts.get(), start));
                 }

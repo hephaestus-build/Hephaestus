@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -87,7 +89,6 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     void updateSummary_editsInPlace_returnsEdited() {
         FeedbackTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
-        when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(false);
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
@@ -119,7 +120,6 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     void updateSummary_reviewSummary_editsTheReviewBodyInPlace(boolean command) {
         FeedbackTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
-        when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(false);
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
@@ -157,10 +157,12 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     }
 
     @Test
-    void updateSummary_rateLimitCritical_isTransient_notRepost() {
+    void updateSummary_limited_isTransient_notRepost() {
         FeedbackTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
-        when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(true);
+        when(gitHubProvider.forWrites(eq(1L), any()))
+                .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(
+                        new ProviderReply.ThrottleException(Instant.now().plusSeconds(60)))));
 
         var outcome = channel.updateSummary(
                 target, new SummaryHandle("IC_prior", null), ScmFeedbackFixtures.summary("body", "marker"));

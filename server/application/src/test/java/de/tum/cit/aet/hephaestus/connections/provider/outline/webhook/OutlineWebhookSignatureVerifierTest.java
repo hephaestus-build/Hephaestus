@@ -5,10 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mockStatic;
 
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Subscription;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
@@ -34,9 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
 
-    private static final OutlineWebhookSigningSecret CREDENTIAL =
-            new OutlineWebhookSigningSecret(WebhookPropertiesFixture.withRouting(
-                    new WebhookProperties.Routing("routing-key-for-outline-verifier-tests", null)));
+    private static final OutlineWebhookSigningSecret CREDENTIAL = new OutlineWebhookSigningSecret(
+            new WebhookRoutingProperties("routing-key-for-outline-verifier-tests", null));
     private static final OutlineWebhookSigningSecret.Issued ROUTE = CREDENTIAL.issue();
     private static final byte[] SECRET = ROUTE.signingSecret().getBytes(StandardCharsets.UTF_8);
     private static final Instant NOW = Instant.parse("2026-07-05T12:00:00Z");

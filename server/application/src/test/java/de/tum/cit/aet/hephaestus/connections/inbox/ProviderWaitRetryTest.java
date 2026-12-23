@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
@@ -21,7 +23,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -29,6 +33,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -44,6 +49,7 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
@@ -109,6 +115,41 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         assertRetriedWithoutCounting();
     }
 
+    /** An event of a project outside the stored path of the group asks for the group first. */
+    @ParameterizedTest
+    @MethodSource("gitLabWithoutAnAnswer")
+    void shouldWaitForGitLabToAnswerTheGroupRead(ExchangeFunction gitLab) {
+        handler.handleFailure(atTheBudget(), groupReadFailure(gitLab));
+
+        assertRetriedWithoutCounting();
+    }
+
+    private static Stream<Named<ExchangeFunction>> gitLabWithoutAnAnswer() {
+        return Stream.of(
+                Named.of(
+                        "a limit of forty minutes",
+                        request -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+                                .header(HttpHeaders.RETRY_AFTER, "2400")
+                                .build())),
+                Named.of(
+                        "an outage",
+                        request -> Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
+                                .build())),
+                Named.of("no answer in time", request -> Mono.never()));
+    }
+
+    private static Throwable groupReadFailure(ExchangeFunction gitLab) {
+        var links = mock(GitLabOrganizationLinkService.class);
+        when(links.connectedGroup(3L)).thenReturn(Optional.of(gitLab(7L, 42L, "https://gitlab.example.com")));
+        var clients = new GitLabGraphQlClientProvider(
+                GitLabCallsFixture.answeredBy(3L, "https://gitlab.example.com", "token", gitLab));
+        var settings = mock(GitLabSyncProperties.class);
+        when(settings.graphqlTimeout()).thenReturn(Duration.ofMillis(500));
+        var teams = new GitLabTeamSyncService(
+                mock(), mock(), mock(), clients, mock(), mock(), mock(), links, settings, mock(), mock(), null);
+        return failureOf(() -> teams.refreshGroupPath(3L));
+    }
+
     private static Throwable userReadFailure(String code, String message, boolean partial) {
         var error = mock(ResponseError.class);
         when(error.getExtensions()).thenReturn(Map.of("code", code));
@@ -119,7 +160,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         var clients = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
-        when(clients.forScope(3L)).thenReturn(client);
+        when(clients.forScope(eq(3L), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));

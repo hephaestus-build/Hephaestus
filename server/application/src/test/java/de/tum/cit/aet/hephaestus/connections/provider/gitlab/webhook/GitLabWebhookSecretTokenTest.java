@@ -10,11 +10,10 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
+import de.tum.cit.aet.hephaestus.connections.provider.RoutingKeys;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
-import de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -47,8 +46,7 @@ class GitLabWebhookSecretTokenTest {
     }
 
     private static GitLabWebhookSecretToken credential(@Nullable String secret, @Nullable String previous) {
-        return new GitLabWebhookSecretToken(
-                WebhookPropertiesFixture.withRouting(new WebhookProperties.Routing(secret, previous)));
+        return new GitLabWebhookSecretToken(new WebhookRoutingProperties(secret, previous));
     }
 
     @Test
@@ -63,6 +61,15 @@ class GitLabWebhookSecretTokenTest {
         assertThat(gitLabWebhookSecretToken.issue(ROUTE)).isEqualTo(issued);
         assertThat(issued.token().length()).isLessThanOrEqualTo(GitLabWebhookSecretToken.MAX_TOKEN_LENGTH);
         assertThat(issued.toString()).doesNotContain(issued.token());
+    }
+
+    /** GitLab keeps the URL of each registered webhook. Another value would refuse its deliveries. */
+    @Test
+    void shouldNameARegisteredWebhookByTheSameKeyAndRoute() {
+        GitLabWebhookSecretToken.Issued issued = credential(KEY, null).issue(ROUTE);
+
+        assertThat(issued.keyId()).isEqualTo("cPrbPNh8IyzuxNgN");
+        assertThat(issued.routeId()).isEqualTo("Q7DVVkofu_09BgWHkocyiy");
     }
 
     @Test
@@ -283,8 +290,7 @@ class GitLabWebhookSecretTokenTest {
 
     /** {@code {keyId}/{routeId}} as a 1.0 release candidate built it: a MAC over the owner of the webhook only. */
     static String releaseCandidateRoute(String secret, GitLabWebhookRoute route) {
-        RoutingKeys.Key key = new RoutingKeys(
-                        new WebhookProperties.Routing(secret, null), "hephaestus-gitlab-route-key")
+        RoutingKeys.Key key = new RoutingKeys(new WebhookRoutingProperties(secret, null), "hephaestus-gitlab-route-key")
                 .current()
                 .orElseThrow();
         String owner = route.connectionId() + "\n" + route.workspaceId() + "\n" + route.providerOrigin() + "\n"

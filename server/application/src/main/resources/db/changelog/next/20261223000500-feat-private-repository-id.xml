@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797984300000-1" author="hephaestus">
+        <comment>The private repository of product feedback is known by its ID at GitHub, because a name can move to another repository. The database cannot ask GitHub, so the server fills in the ID of an existing row.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.product_feedback_destination ADD COLUMN private_repository_native_id bigint;
+COMMENT ON COLUMN public.product_feedback_destination.private_repository_native_id IS 'ID of private_repository at GitHub. A rename keeps it. Null until the server has read it.';
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.product_feedback_destination DROP COLUMN private_repository_native_id;
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

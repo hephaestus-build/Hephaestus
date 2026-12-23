@@ -52,7 +52,7 @@ public class WebhookPayloadSizeFilter extends PayloadSizeFilter {
             MeterRegistry meterRegistry,
             WebhookInFlightBudget budget,
             Duration bodyDeadline) {
-        super(properties.http().maxPayloadBytes());
+        super(properties.maxPayloadBytes());
         this.meterRegistry = meterRegistry;
         this.budget = budget;
         this.bodyDeadline = bodyDeadline;

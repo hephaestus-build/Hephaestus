@@ -24,16 +24,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.Delivery;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -41,7 +42,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
@@ -77,7 +77,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     private PublicApiUrls urls;
 
     @Autowired
-    private WebhookProperties properties;
+    private WebhookRoutingProperties routing;
 
     @Autowired
     private ConnectionRepository connections;
@@ -101,7 +101,10 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     private ReplaceToken tokens;
 
     @Autowired
-    private GitLabWebhookService webhooks;
+    private WebhookRegistrar registrar;
+
+    @Autowired
+    private GitLabWebhookSetup setup;
 
     @Autowired
     private ProviderResourceCleanupDispatcher dispatcher;
@@ -155,18 +158,19 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         reset(provider);
     }
 
+    /** The receiver no longer accepts the webhook. No later check, restart or action of an admin is needed. */
     @Test
-    void shouldReplaceTheHookAndThenRemoveItOnceAWorkingTokenIsStored() {
+    void shouldReplaceTheHookSyncAndRemoveTheOldOneAsSoonAsAWorkingTokenIsStored() {
         check();
         assertTheOldHookIsUntouched();
 
         storeWorkingToken();
+
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(ConnectionWebhookFixtures.nativeIds(held())).containsExactly(Long.toString(NEW_HOOK));
+            assertThat(syncs()).as("it reads what the refused events said").containsExactly("RECONCILIATION SYSTEM");
+        });
         assertThat(ConnectionFixtures.problemsOf(current())).isEmpty();
-        assertTheOldHookIsUntouched();
-
-        check();
-
-        assertThat(ConnectionWebhookFixtures.nativeIds(held())).containsExactly(Long.toString(NEW_HOOK));
         assertThat(held().registration()).isNotEqualTo(migrated.registration());
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             sweep();
@@ -272,8 +276,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheRemovalDueWhenAnAdminHoldsChangesWhileItReadsTheHooks() {
         gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
         storeWorkingToken();
-        PublicAddressRows.confirmMove(jdbc, urls);
         duringTheRemovalRead = () -> PublicAddressRows.hold(jdbc);
+        PublicAddressRows.confirmMove(jdbc, urls);
 
         check();
 
@@ -295,8 +299,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     /** After an upgrade: the first webhook that GitLab reports decides, and the same check then goes on. */
     @Test
     void shouldStoreThisAddressAndReplaceTheHookWhenNoAddressIsStoredAndTheHookPostsHere() {
-        storeWorkingToken();
         PublicAddressRows.becomeUndecided(jdbc, urls);
+        storeWorkingToken();
 
         check();
 
@@ -308,8 +312,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreTheOtherAddressAndSendNothingWhenNoAddressIsStoredAndTheHookPostsThere() {
         gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
-        storeWorkingToken();
         PublicAddressRows.becomeUndecided(jdbc, urls);
+        storeWorkingToken();
 
         check();
         sweep();
@@ -324,8 +328,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSendNothingWhenNoAddressIsStoredAndGitLabNoLongerHasTheHook() {
         gitlab.clear();
-        storeWorkingToken();
         PublicAddressRows.becomeUndecided(jdbc, urls);
+        storeWorkingToken();
 
         check();
 
@@ -407,14 +411,20 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void check() {
-        ScheduledLocks.free(jdbc, GitLabWebhookService.class, "checkWebhookHealth");
-        webhooks.checkWebhookHealth();
+        registrar.check(workspaceId, setup, true, Duration.ofMinutes(1));
     }
 
     private void sweep() {
         jdbc.update("UPDATE provider_resource_operation SET next_attempt_at = TIMESTAMP '1970-01-01'");
         ScheduledLocks.free(jdbc, ProviderResourceCleanupDispatcher.class, "reconcile");
         dispatcher.reconcile();
+    }
+
+    private List<@Nullable String> syncs() {
+        return jdbc.queryForList(
+                "SELECT type || ' ' || trigger_source FROM sync_job WHERE connection_id = ?",
+                String.class,
+                connection.getId());
     }
 
     private List<@Nullable String> operations() {
@@ -437,13 +447,12 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** The URL that a release candidate gave this connection: its route names the owner and no webhook. */
     private String releaseCandidateUrl() {
-        return releaseCandidateUrl(Objects.requireNonNull(properties.routing().secret()));
+        return releaseCandidateUrl(Objects.requireNonNull(routing.secret()));
     }
 
     private String releaseCandidateUrl(String secret) {
         String groupPath = Objects.requireNonNull(
-                SourceAccount.from(workspaces.findById(workspaceId).orElseThrow())
-                        .accountLogin());
+                workspaces.findById(workspaceId).orElseThrow().getAccountLogin());
         var route = new GitLabWebhookRoute(
                 connection.getId(),
                 workspaceId,

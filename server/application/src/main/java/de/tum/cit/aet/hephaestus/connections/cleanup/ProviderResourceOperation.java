@@ -165,6 +165,15 @@ public class ProviderResourceOperation {
         nextAttemptAt = now;
     }
 
+    /**
+     * Ends an attempt that a limit of the provider stopped. A permit of this attempt goes back, because the provider
+     * changed nothing. {@code removalAttempts} still tells whether an earlier attempt can have reached the provider.
+     */
+    void limited(Instant now) {
+        if (state == State.DISPATCHING) removalAttempts--;
+        transition(State.AWAITING_CONFIRMATION, now);
+    }
+
     public UUID getId() {
         return id;
     }

@@ -356,6 +356,10 @@ Its `outcome` is `confirmed`, `ineligible`, or `unconfirmed`.
 Its `reason` is `none` when Slack confirms eligibility or ineligibility.
 An unconfirmed result has reason `credential`, `provider`, `rate_limited`, `transport`, or `payload`.
 
+Slack limits each method of a Slack workspace separately.
+The counter `slack_calls_limited_total` counts each call that Slack refused with status 429. Its `method` is the Slack method, for example `conversations.history`.
+Hephaestus then sends no call to that method for that Slack workspace until the time that Slack gives. The counter does not include the calls that wait.
+
 Web and Slack turns both count.
 An attempt that ends before any part of an answer records no first-token time.
 Private questions with attached team work also record no first-token time.
@@ -724,7 +728,7 @@ Removal records and credential expiry are independent.
 
 `kind` is `github`, `gitlab`, `slack`, or `outline`.
 `state` is `registering`, `pending`, `checking`, `dispatching`, `awaiting_confirmation`, `needs_authorization`, or `confirmation_required`.
-`outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `needs_authorization`, `terminal_success`, `admin_confirmation`, `cancelled`, `discovery_unconfirmed`, or `internal_error`.
+`outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `limited`, `needs_authorization`, `terminal_success`, `admin_confirmation`, `cancelled`, `discovery_unconfirmed`, or `internal_error`.
 `needs_authorization` also counts a search for the webhooks of a registration that had no usable credential.
 `internal_error` is a fault of Hephaestus, not an answer of the provider. Hephaestus tries the removal again.
 

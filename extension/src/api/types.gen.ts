@@ -1153,6 +1153,10 @@ export type ConnectionNextActionType = string;
 export type ConnectionProblem = {
 	action: ConnectionProblemAction;
 	/**
+	 * Names of the projects that have the problem, in order; absent when the whole connection has it. A project that the workspace no longer monitors has no name here, so the list can be empty
+	 */
+	projects?: Array<string>;
+	/**
 	 * When Hephaestus found the problem; absent when it has no record of the time
 	 */
 	since?: string;
@@ -3031,6 +3035,7 @@ export type FilingRepositoryCheck =
 	| "UNSET"
 	| "INSTALLED"
 	| "MISSING"
+	| "ANOTHER_REPOSITORY"
 	| "NOT_PRIVATE"
 	| "NOT_PUBLIC"
 	| "DIFFERENT_OWNER";
@@ -10680,6 +10685,10 @@ export type UpdatePracticeReviewSettingsRequest = {
 };
 
 export type UpdateProductFeedbackDestinations = {
+	/**
+	 * true to replace the saved private repository by the one that has its name now
+	 */
+	acceptAnotherRepository: boolean;
 	dailyDraftLimit: number;
 	llmModelId?: number;
 	/**

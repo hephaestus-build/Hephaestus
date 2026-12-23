@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -124,7 +126,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         List.of(".graphql", ".gql"),
                         List.of(new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql"))))
                 .build();
-        when(clients.forScope(scopeId)).thenReturn(client);
+        when(clients.forScope(eq(scopeId), any())).thenReturn(client);
     }
 
     @Test

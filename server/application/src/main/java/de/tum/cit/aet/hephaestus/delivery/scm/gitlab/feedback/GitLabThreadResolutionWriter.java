@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -30,19 +29,16 @@ import tools.jackson.databind.JsonNode;
 public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
 
     private final GitLabNotesApi http;
-    private final GitLabGraphQlClientProvider gitLabProvider;
     private final GitLabCalls gitlab;
     private final OutboundEgressGuard egressGuard;
     private final ScmFeedbackTargetResolver targets;
 
     GitLabThreadResolutionWriter(
             GitLabNotesApi http,
-            GitLabGraphQlClientProvider gitLabProvider,
             GitLabCalls gitlab,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets) {
         this.http = http;
-        this.gitLabProvider = gitLabProvider;
         this.gitlab = gitlab;
         this.egressGuard = egressGuard;
         this.targets = targets;
@@ -57,14 +53,14 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
     public @Nullable String actor(FeedbackTarget target) {
         long workspaceId = target.item().workspaceId();
         try {
-            return actor(workspaceId, gitlab.ofWorkspace(workspaceId));
+            return actor(gitlab.ofWorkspace(workspaceId));
         } catch (RuntimeException unavailable) {
             return null;
         }
     }
 
-    private String actor(long workspaceId, GitLabCalls.Access access) {
-        return Long.toString(http.currentUser(workspaceId, GitLabNotesApi.account(access)));
+    private String actor(GitLabCalls.Access access) {
+        return Long.toString(http.currentUser(GitLabNotesApi.account(access)));
     }
 
     // GitLab reports a reopened discussion without the account that reopened it, so Hephaestus's own reopen would
@@ -82,8 +78,6 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
         var locator = locator(copy);
         if (locator == null)
             return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.NOT_OWNED, "Copy has no GitLab thread identity");
-        if (gitLabProvider.isRateLimitCritical(workspaceId))
-            return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "The GitLab rate limit is critical");
         var limited =
                 ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "The GitLab rate limit holds the change");
         try {
@@ -91,9 +85,9 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
             var access = gitlab.ofWorkspace(workspaceId);
             // The account that wrote the note is the account that resolves it: the actor recorded before this write.
             long author = Long.parseLong(actor);
-            GitLabNotesApi.Answer read = readDiscussion(workspaceId, access, mr, locator);
+            GitLabNotesApi.Answer read = readDiscussion(access, mr, locator);
             if (GitLabNotesApi.notFound(read)) {
-                return http.readable(workspaceId, GitLabNotesApi.mergeRequest(access, mr, ""), mr.iid())
+                return http.readable(GitLabNotesApi.mergeRequest(access, mr, ""), mr.iid())
                         ? ThreadChange.of(
                                 copy.copyId(), ThreadChange.Outcome.GONE, "The provider thread no longer exists")
                         : ThreadChange.of(
@@ -129,7 +123,6 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
             GitLabNotesApi.Answer written;
             try {
                 written = http.exchange(
-                        workspaceId,
                         HttpMethod.PUT,
                         GitLabNotesApi.discussion(access, mr, locator.segment()),
                         Map.of("resolved", resolved));
@@ -162,13 +155,13 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
         String subject = targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
         var locator = locator(copy);
-        if (locator == null || gitLabProvider.isRateLimitCritical(workspaceId)) return null;
+        if (locator == null) return null;
         GitLabNotesApi.Answer read;
         String actor;
         try {
             var access = gitlab.ofWorkspace(workspaceId);
-            actor = actor(workspaceId, access);
-            read = readDiscussion(workspaceId, access, GitLabMrResolver.parseSubjectExternalId(subject), locator);
+            actor = actor(access);
+            read = readDiscussion(access, GitLabMrResolver.parseSubjectExternalId(subject), locator);
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -177,9 +170,8 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     private GitLabNotesApi.Answer readDiscussion(
-            long workspaceId, GitLabCalls.Access access, MrCoordinates mr, DiscussionLocator locator) {
-        return http.exchange(
-                workspaceId, HttpMethod.GET, GitLabNotesApi.discussion(access, mr, locator.segment()), null);
+            GitLabCalls.Access access, MrCoordinates mr, DiscussionLocator locator) {
+        return http.exchange(HttpMethod.GET, GitLabNotesApi.discussion(access, mr, locator.segment()), null);
     }
 
     private record DiscussionLocator(String segment, String type, long noteId) {}

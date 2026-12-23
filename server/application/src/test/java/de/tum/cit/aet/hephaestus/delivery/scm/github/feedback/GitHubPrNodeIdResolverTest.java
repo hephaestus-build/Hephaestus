@@ -62,7 +62,6 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
         verify(spec).variable("name", "repo");
         verify(spec).variable("number", 42);
         verify(response).field("repository.pullRequest.id");
-        verify(gitHubProvider).trackRateLimit(1L, response);
     }
 
     @Test
@@ -78,7 +77,6 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
         verify(client).documentName("GetIssueNodeId");
         verify(spec).variable("number", 7);
         verify(response).field("repository.issue.id");
-        verify(gitHubProvider).trackRateLimit(1L, response);
     }
 
     @Test

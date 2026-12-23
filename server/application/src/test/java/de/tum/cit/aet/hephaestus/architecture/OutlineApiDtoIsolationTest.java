@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
  * The generated Outline vendor models ({@code connections.provider.outline.client.model}) are an implementation
  * detail of the client that speaks to Outline, of the sync boundary that maps them onto the
  * {@code outline_document} mirror, of the collection admin control plane that verifies registrations
- * against the live {@code collections.list} and captures catalog fields server-side, of the lifecycle
- * registrar whose self-heal diffs the stored subscription id against {@code webhookSubscriptions.list},
+ * against the live {@code collections.list} and captures catalog fields server-side, of the webhook setup
+ * that compares the stored subscription id with {@code webhookSubscriptions.list},
  * and of the webhook handler that parses a delivery's pre-authenticated {@code payload.model}. Nothing
  * else — and in particular no agent read-path or content provider — is allowed to touch them, so the
  * vendor's wire shape can never leak past the extract/load seam even though it is now spec-generated.
@@ -25,7 +25,7 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
     private static final String CLIENT =
             ".*\\.(connections(?:\\.provider)?\\.outline(?:\\.[a-z]+)?|work\\.outline\\.lifecycle)\\."
                     + "(OutlineApiClient|OutlineContentClient|OutlineWebhookClient|OutlineResponse"
-                    + "|OutlineWebhookSubscriptionRegistrar|OutlineResourceAdapter|OutlineWebhookSubscriptionRegistrarTest|OutlineClientModels"
+                    + "|OutlineWebhookSetup|OutlineResourceAdapter|OutlineWebhookSetupTest|OutlineClientModels"
                     + "|OutlineWebhookAddressIntegrationTest|OutlineApiClientAnswersTest"
                     + "|OutlineApiFixtureDeserializationTest|OutlineDeserializationToleranceTest)(\\$.*)?";
 

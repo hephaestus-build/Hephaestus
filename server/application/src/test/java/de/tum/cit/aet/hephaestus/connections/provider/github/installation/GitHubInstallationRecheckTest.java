@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
@@ -124,7 +125,8 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
     private void activeIs(long id, ConnectionConfig config) {
         when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB))
-                .thenReturn(Optional.of(new StoredConnection(id, config, true)));
+                .thenReturn(Optional.of(new StoredConnection(
+                        WORKSPACE, new ConnectionFencingToken(id, IntegrationKind.GITHUB, 1, 1), config, true, null)));
     }
 
     private void activated() {

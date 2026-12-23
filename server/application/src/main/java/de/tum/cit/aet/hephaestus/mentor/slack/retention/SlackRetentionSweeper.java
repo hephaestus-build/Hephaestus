@@ -52,16 +52,19 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
 
     private final SlackMessageRepository slackMessageRepository;
     private final ConnectionQueries connectionQueries;
+    private final ConnectionQueries.Removed removedConnections;
     private final SlackStoredConnections slackStoredConnections;
     private final SlackRetentionPurger retentionPurger;
 
     public SlackRetentionSweeper(
             SlackMessageRepository slackMessageRepository,
             ConnectionQueries connectionQueries,
+            ConnectionQueries.Removed removedConnections,
             SlackStoredConnections slackStoredConnections,
             SlackRetentionPurger retentionPurger) {
         this.slackMessageRepository = slackMessageRepository;
         this.connectionQueries = connectionQueries;
+        this.removedConnections = removedConnections;
         this.slackStoredConnections = slackStoredConnections;
         this.retentionPurger = retentionPurger;
     }
@@ -107,7 +110,7 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
         Set<Long> workspaceIds = new TreeSet<>(slackMessageRepository.findDistinctWorkspaceIds());
         workspaceIds.addAll(
                 connectionQueries.findWorkspaceIdsByKindAndState(IntegrationKind.SLACK, ConnectionState.ACTIVE));
-        workspaceIds.addAll(slackStoredConnections.findRemovedWorkspaceIds());
+        workspaceIds.addAll(removedConnections.findRemovedWorkspaceIds(IntegrationKind.SLACK));
         Map<Long, Duration> retention = new TreeMap<>();
         workspaceIds.forEach(workspaceId -> retention.put(workspaceId, retentionWindow(workspaceId)));
         return retention;

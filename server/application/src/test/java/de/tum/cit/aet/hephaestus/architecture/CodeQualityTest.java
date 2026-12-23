@@ -483,9 +483,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "OutlinePersonSourceIdentityContributor", // Permission reads suppression, whose registry includes
                     // this source.
                     "GitLabInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
-                    "GitLabCredentialHealthFilter", // Breaks WebClient builder -> health -> connection strategies ->
-                    // GitLab clients -> builder
-                    "GitLabWebhookService", // Optional GitLab beans gated by @ConditionalOnProperty
                     "GitLabUserService", // Always present for the GitLab processors; its GraphQL client beans exist
                     // only
                     // when GitLab is enabled (@ConditionalOnProperty)
@@ -511,8 +508,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "WorkspaceScopedTables", // EntityManagerFactory is consumed transitively by
                     // HibernatePropertiesCustomizer — lazy lookup breaks the EMF<->tenancy
                     // startup cycle (see WorkspaceScopedTables javadoc)
-                    "GitLabConnectionSyncStateProvider", // Rate-limit tracker is conditional with the GitLab runtime
-                    // beans
                     "SecurityConfig", // InstalledClientRegistry is server-role only; the CORS configuration
                     // it contributes origins to is built on every runtime role
                     "ConnectionErasures", // Breaks the circular reference with each module that erases its rows

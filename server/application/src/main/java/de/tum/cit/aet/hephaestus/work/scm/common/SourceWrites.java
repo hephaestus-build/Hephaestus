@@ -70,6 +70,21 @@ public class SourceWrites {
     }
 
     /**
+     * The grant for one page of a longer read. Take it before the page is asked for, and write the page with it: a token
+     * that was renewed since {@code start} then authorizes both. What the whole read proves, such as a deletion, is written
+     * with {@code start}. So a read during which the token was renewed proves nothing, and the next run repeats it.
+     *
+     * @throws ConnectionEndedException after a disconnect or a reconnect
+     */
+    public SourceGrant renewed(SourceGrant start) {
+        var began = start.connection();
+        return find(start.workspaceId(), began.kind())
+                .filter(now -> now.connection().connectionId() == began.connectionId()
+                        && now.connection().lifecycleGeneration() == began.lifecycleGeneration())
+                .orElseThrow(() -> new ConnectionEndedException(start.workspaceId()));
+    }
+
+    /**
      * Runs the write in one transaction that a disconnect, a new credential and a purge of the workspace wait for.
      * Writes of one connection do not wait for each other. The write must not lock or update the row of the workspace or
      * of the connection: two writes that share a row would then wait for each other.

@@ -11,7 +11,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
@@ -31,6 +30,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
@@ -39,7 +39,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventNotifications;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
@@ -54,6 +55,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenCheck;
@@ -91,7 +93,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
@@ -154,6 +156,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -266,6 +269,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private GitLabProjectSyncService projectSyncService;
 
     @MockitoSpyBean
+    private GitLabCalls gitlab;
+
+    @MockitoSpyBean
     private GitLabTeamSyncService teamSyncService;
 
     @MockitoSpyBean
@@ -309,6 +315,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionSettings connectionSettings;
+
+    @Autowired
+    private ConnectionProblemRecorder connectionProblems;
 
     @Autowired
     private ItemIndexService itemWriter;
@@ -458,12 +467,22 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         .map(repository -> reported(REPOSITORY_NATIVE_ID, repository.getNameWithOwner())))
                 .when(projectSyncService)
                 .fetchProjectById(anyLong(), eq(REPOSITORY_NATIVE_ID));
-        // An explicit Add or a narrowing asks GitLab with the token and server one connection read stores; it answers
-        // as each test arranged the scope's project read, and only for the stored token and server.
+        // An explicit Add or a narrowing takes the access of its connection and asks GitLab with that. It gets what
+        // each
+        // test arranged for the project read of the workspace.
+        var workspaceOf = new ConcurrentHashMap<GitLabCalls.Access, Long>();
+        doAnswer(invocation -> {
+                    var access = (GitLabCalls.Access) invocation.callRealMethod();
+                    workspaceOf.put(access, invocation.getArgument(0));
+                    return access;
+                })
+                .when(gitlab)
+                .ofWorkspace(anyLong());
         doAnswer(invocation -> projectSyncService.fetchProject(
-                        invocation.<Long>getArgument(0), invocation.<String>getArgument(3)))
+                        Objects.requireNonNull(workspaceOf.get(invocation.<GitLabCalls.Access>getArgument(0))),
+                        invocation.<String>getArgument(1)))
                 .when(projectSyncService)
-                .fetchProject(anyLong(), startsWith("glpat-test"), eq(SERVER_URL), anyString());
+                .fetchProject(any(GitLabCalls.Access.class), anyString());
         doReturn(reportedUsers()).when(gitLabUserService).fetchCanonicalUsers(anyLong(), anyCollection());
         when(gitLabTokenRotationClient.probe(any())).thenReturn(new GitLabTokenRotationClient.TokenInfo(1L, 93L, null));
         when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
@@ -712,7 +731,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         JsonNode payload = fixture("gitlab/issue.open.json");
 
         // That server names the route of the connection but no registration.
-        eventStore.store(List.of(new EventIntake.Arrival(
+        eventStore.store(List.of(new InboxArrivals.Arrival(
                 connected.getId(),
                 IntegrationKind.GITLAB,
                 subjectKeyDeriver.deriveConnectionSubject(connectionId(connected), payload),
@@ -794,22 +813,78 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertIssueAndNotePersistedOnce();
     }
 
+    /** The webhook does not wait for the first discovery, so its first deliveries can name a project without a row. */
     @Test
-    void shouldOpenWebhookOnReconcileOnceDiscoveryListsEveryProject() throws Exception {
-        when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
-                .thenAnswer(invocation -> GitLabSyncResult.withErrors(List.of(discoveredRepository()), 1, 0, 0, 0));
+    void shouldHandleEventsDeliveredBeforeTheFirstDiscoveryEnds() throws Exception {
+        gitLabProvider();
+        doReturn(Optional.of(reported(REPOSITORY_NATIVE_ID, REPOSITORY)))
+                .when(projectSyncService)
+                .fetchProject(anyLong(), eq(REPOSITORY));
+        when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL))).thenAnswer(invocation -> {
+            syncBlocked.countDown();
+            releaseSync.await();
+            return GitLabSyncResult.completed(List.of(discoveredRepository()), 1, 0, 0);
+        });
+
+        Workspace connected = connectGroup();
+
+        assertThat(syncBlocked.await(30, SECONDS)).isTrue();
+        assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
+        assertThat(repositoryRepository.findByNameWithOwner(REPOSITORY)).isEmpty();
+        deliver(connected, fixture("gitlab/issue.open.json"), "issue");
+        deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
+        assertIssueAndNotePersistedOnce();
+        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndNameWithOwner(connected.getId(), REPOSITORY))
+                .isTrue();
+    }
+
+    /** Another run can check the token beside the registration, and its result changes the connection. */
+    @Test
+    void shouldHoldAWebhookWhenTheTokenCheckEndsDuringItsRegistration() throws Exception {
+        AtomicBoolean checked = new AtomicBoolean();
+        when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
+                .thenAnswer(invocation -> {
+                    if (checked.compareAndSet(false, true)) {
+                        connectionSettings.update(
+                                invocation.<Long>getArgument(0),
+                                IntegrationKind.GITLAB,
+                                config -> ((GitLabConfig) config)
+                                        .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH)));
+                    }
+                    return registerHook(invocation.getArgument(2));
+                });
+
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
 
-        assertThat(webhookId(connected)).isNull();
-        verify(gitLabWebhookClient, never()).registerGroupWebhook(anyLong(), anyLong(), any());
+        assertThat(registeredHooks).hasSize(2);
+        assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID + 1);
+        deliver(connected, fixture("gitlab/issue.open.json"), "issue");
+        deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
+        assertIssueAndNotePersistedOnce();
+    }
+
+    @Test
+    void shouldLinkTheGroupOnTheNextSyncWhenTheFirstDiscoveryFailed() throws Exception {
+        when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
+                .thenReturn(GitLabSyncResult.withErrors(List.of(), 1, 1, 0, 0));
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
+        assertThat(workspaceRepository.findById(connected.getId()).orElseThrow().getOrganizationId())
+                .isNull();
 
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(invocation -> GitLabSyncResult.completed(List.of(discoveredRepository()), 1, 0, 0));
         reconcile(connected);
 
-        assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
-        verify(gitLabWebhookClient, times(1)).registerGroupWebhook(anyLong(), anyLong(), any());
+        assertThat(workspaceRepository.findById(connected.getId()).orElseThrow().getOrganizationId())
+                .isEqualTo(organizationRepository
+                        .findByLoginIgnoreCaseAndProviderId(GROUP, gitLabProviderId())
+                        .orElseThrow()
+                        .getId());
+        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndNameWithOwner(connected.getId(), REPOSITORY))
+                .isTrue();
     }
 
     @Test
@@ -887,6 +962,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void shouldNotLetOneConnectionActForAnotherOrOutsideItsGroup() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
+        groupIsNowAt(connected, GROUP);
         Workspace other = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaceRepository,
                 connectionRepository,
@@ -921,9 +997,32 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldAskForTheGroupOnceWhenGitLabRefusesTheToken() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        // The client records the refusal before the read fails.
+        doAnswer(invocation -> {
+                    connectionProblems.observeCredential(
+                            IntegrationKind.GITLAB, connected.getId(), tokenOf(connected), true);
+                    throw new IllegalStateException("GitLab refused the token");
+                })
+                .when(teamSyncService)
+                .fetchGroup(connected.getId(), GROUP_ID);
+
+        deliver(connected, onProject(fixture("gitlab/issue.open.json"), "othergroup/project", 555L), "outside");
+
+        awaitAcknowledged();
+        verify(teamSyncService, times(1)).fetchGroup(connected.getId(), GROUP_ID);
+        assertThat(eventJdbc.queryForObject("SELECT count(*) FROM provider_event WHERE state = 'DEAD'", Long.class))
+                .isZero();
+    }
+
+    @Test
     void shouldStoreTheSubgroupReportedOnTheAdmittedConnection() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
+        // Stores the organization of the group too, without which no team is stored.
+        discoveredRepository();
         String path = GROUP + "/confirmed";
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/" + SUBGROUP_ID,
@@ -1025,11 +1124,18 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepAProjectAndItsWorkWhenItsGroupHasAnotherPathNow() throws Exception {
+    void shouldFollowTheGroupToThePathThatItHasNow() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
         Repository project = discoveredRepository();
         String renamed = "renamed-group/demo-repository";
+        Team team = subgroupTeam();
+        Organization before = new Organization();
+        before.setNativeId(GROUP_ID + 1);
+        before.setLogin("renamed-group");
+        before.setProviderId(gitLabProviderId());
+        before = organizationRepository.save(before);
+        Team teamBefore = team(SUBGROUP_ID + 1, "renamed-group", "test-subgroup");
         doReturn(Optional.of(reported(project.getNativeId(), renamed)))
                 .when(projectSyncService)
                 .fetchProjectById(connected.getId(), project.getNativeId());
@@ -1040,9 +1146,32 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, update, "group-renamed");
 
         awaitAcknowledged();
+        assertThat(workspaceRepository.findById(connected.getId()).orElseThrow().getAccountLogin())
+                .isEqualTo("renamed-group");
         assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNativeId(connected.getId(), project.getNativeId()))
                 .hasSize(1);
-        assertThat(repositoryRepository.findById(project.getId())).isPresent();
+        assertThat(repositoryRepository.findById(project.getId()).orElseThrow().getNameWithOwner())
+                .isEqualTo(renamed);
+        assertThat(organizationRepository
+                        .findByNativeIdAndProviderId(GROUP_ID, gitLabProviderId())
+                        .orElseThrow()
+                        .getLogin())
+                .isEqualTo("renamed-group");
+        Team moved = teamRepository.findById(team.getId()).orElseThrow();
+        assertThat(moved.getOrganization()).isEqualTo("renamed-group");
+        assertThat(moved.getSlug()).isEqualTo("test-subgroup");
+        // The group that had the path before keeps its team.
+        String login =
+                organizationRepository.findById(before.getId()).orElseThrow().getLogin();
+        assertThat(login).isEqualTo("RENAMED_" + before.getId());
+        assertThat(teamRepository.findById(teamBefore.getId()).orElseThrow().getOrganization())
+                .isEqualTo(login);
+
+        // The hook still names the path of its registration.
+        deliver(connected, onProject(fixture("gitlab/issue.open.json"), renamed, project.getNativeId()), "work");
+
+        awaitAcknowledged();
+        assertThat(issueRepository.findAll()).anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 
     private void groupIsNowAt(Workspace connected, String path) {
@@ -2512,13 +2641,18 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         return saved;
     }
 
+    /** The provider row, which the creation of a workspace stores with its owner before the connection starts. */
+    private IdentityProvider gitLabProvider() {
+        return identityProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
+                .orElseGet(() ->
+                        identityProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, SERVER_URL)));
+    }
+
     /** The rows GitLab project discovery writes for the group's one project. */
     private Repository discoveredRepository() {
         return repositoryRepository.findByNameWithOwner(REPOSITORY).orElseGet(() -> {
-            IdentityProvider provider = identityProviderRepository
-                    .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
-                    .orElseGet(() -> identityProviderRepository.save(
-                            new IdentityProvider(IdentityProviderType.GITLAB, SERVER_URL)));
+            IdentityProvider provider = gitLabProvider();
             Organization organization = new Organization();
             organization.setNativeId(GROUP_ID);
             organization.setLogin(GROUP);
@@ -2585,7 +2719,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         GitLabRepositorySync repositorySync = new GitLabRepositorySync(
                 syncTargets,
                 repositoryRepository,
-                beans.getBean(GitLabRateLimitTracker.class),
+                beans.getBean(GitLabGraphQlClientProvider.class),
                 actorSelector,
                 projectSyncService,
                 beans.getBean(ActivityLedgerRepair.class),
@@ -2604,7 +2738,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 syncTargets,
                 beans.getBean(SyncContextProvider.class),
                 deletionSweepService,
-                initializationService,
+                beans.getBean(GitLabOrganizationLinkService.class),
                 repositoryMonitors,
                 beans.getBean(WorkspaceLookup.class),
                 repositorySync,

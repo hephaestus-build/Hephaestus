@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -39,6 +38,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -78,7 +78,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     void setUp() {
         provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources, credentials);
         lenient()
-                .when(workspaceScopeFilter.mayMonitor(any(Workspace.class), any(), anyString()))
+                .when(workspaceScopeFilter.mayMonitor(any(Workspace.class), any(), any(RepositoryToMonitor.class)))
                 .thenReturn(true);
     }
 
@@ -237,9 +237,8 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     /** Two active sources are refused by the database. If they exist, the excluded repository still stays out. */
     @Test
     void shouldKeepAnExcludedGitHubRepositoryOutUnlessTheSourceIsKnownToBeAnotherTool() {
-        var exclusion = mock(WorkspaceRepositoryExclusion.class);
-        when(exclusion.kind()).thenReturn(IntegrationKind.GITHUB);
-        when(exclusion.excludes("org-9/repo")).thenReturn(true);
+        WorkspaceRepositoryExclusion exclusion = () ->
+                Optional.of(new ExcludedRepository(IntegrationKind.GITHUB, "https://github.com", "org-9/repo", null));
         var scope = scope(new WorkspaceScopeFilter(syncOnly(Set.of()), List.of(exclusion)));
         Workspace workspace = workspace(9);
         when(sourceConnection.activeKind(9))

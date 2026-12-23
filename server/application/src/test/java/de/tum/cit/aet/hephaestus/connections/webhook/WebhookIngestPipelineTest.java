@@ -8,29 +8,24 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
-import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Unread;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
@@ -279,6 +274,27 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCountAnEventThatNothingReadsAndTellTheProviderThatItIsDropped() {
+        MeterRegistry meters = new SimpleMeterRegistry();
+        WebhookIngestPipeline pipeline = pipeline(
+                List.of(stubVerifier(IntegrationKind.GITHUB, verified("github.foo.bar.star", "github-uuid"))),
+                WebhookInFlightBudget.forHeap(Runtime.getRuntime().maxMemory()),
+                meters);
+        when(publisher.receive(any(), any(), any(), any())).thenReturn(new Unread("star"));
+
+        var response = handle(pipeline, IntegrationKind.GITHUB, "{}".getBytes(StandardCharsets.UTF_8), headers());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(response.getBody()).isEqualTo(Map.of("status", "dropped"));
+        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_UNHANDLED)
+                        .tags("provider", "github", "event_type", "star")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        assertThat(meters.find(ConnectionMetricNames.WEBHOOK_PUBLISH).counter()).isNull();
+    }
+
+    @Test
     void invalidJsonBlocksPublish() {
         WebhookIngestPipeline pipeline = pipeline(List.of(stubVerifier(IntegrationKind.GITHUB, verified("s", "d"))));
 
@@ -439,33 +455,8 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
 
     private WebhookIngestPipeline pipeline(
             List<WebhookSignatureVerifier> verifiers, WebhookInFlightBudget budget, MeterRegistry meters) {
-        var registry = new ProviderEventHandlerRegistry(List.of(
-                handler(IntegrationKind.GITHUB, "repository.push"),
-                handler(IntegrationKind.GITLAB, "push"),
-                handler(IntegrationKind.SLACK, "message"),
-                handler(IntegrationKind.OUTLINE, "document")));
-        var dispatcher = StoredEventHandling.dispatcher(
-                registry,
-                List.of(
-                        new GitHubSubjectParser(),
-                        new GitLabSubjectParser(),
-                        new SlackSubjectParser(),
-                        new OutlineSubjectParser()));
-        return new WebhookIngestPipeline(verifiers, publisher, dispatcher, objectMapper, budget, meters);
-    }
-
-    private static ProviderEventHandler handler(IntegrationKind kind, String eventType) {
-        return new ProviderEventHandler() {
-            @Override
-            public EventTypeKey key() {
-                return new EventTypeKey(kind, eventType);
-            }
-
-            @Override
-            public void onMessage(ProviderEvent event) {
-                throw new AssertionError("The receiver must not run the handler");
-            }
-        };
+        lenient().when(publisher.receive(any(), any(), any(), any())).thenReturn(new Stored(1));
+        return new WebhookIngestPipeline(verifiers, publisher, objectMapper, budget, meters);
     }
 
     // Stubs

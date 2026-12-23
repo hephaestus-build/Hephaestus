@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -29,14 +31,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.web.client.RestClient;
 
 class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     private static final Instant NOW = Instant.parse("2026-10-25T10:10:00Z");
-
-    @Mock
-    private GitHubAppTokenService tokens;
 
     private MockWebServer github;
     private SimpleMeterRegistry meters;
@@ -75,7 +73,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldRedeliverTheLatestAttemptOfEachEventThatNoAttemptDeliveredWhenTheReceiverFailed() throws Exception {
-        configured();
         respond(
                 deliveries(
                         redelivery(11, "timed-out", 5, 0),
@@ -91,11 +88,11 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                         delivery(19, "unavailable", 12, 503),
                         delivery(20, "recovered", 25, 503),
                         redelivery(21, "original-gone", 30, 503)),
-                "<" + github.url("/app/hook/deliveries?per_page=100&cursor=v1_page2") + ">; rel=\"next\"");
+                next("v1_page2"));
         respond(
                 // An original beyond the recovery window ends the read: GitHub no longer redelivers it.
                 deliveries(delivery(22, "last-page", 55, 502), delivery(23, "original-gone", 72 * 60, 503)),
-                "<" + github.url("/app/hook/deliveries?per_page=100&cursor=v1_page3") + ">; rel=\"next\"");
+                next("v1_page3"));
         for (int i = 0; i < 3; i++)
             github.enqueue(new MockResponse.Builder().code(202).build());
 
@@ -122,10 +119,9 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldRedeliverAnEventThatFailedAWeekendAgoWhenNoRunStoredAPosition() throws Exception {
-        configured();
         respond(
                 deliveries(delivery(41, "friday-evening", 62 * 60, 503), delivery(42, "beyond-github", 72 * 60, 503)),
-                "<" + github.url("/app/hook/deliveries?per_page=100&cursor=v1_older") + ">; rel=\"next\"");
+                next("v1_older"));
         github.enqueue(new MockResponse.Builder().code(202).build());
 
         redelivery.redeliverFailed();
@@ -139,7 +135,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldReadBackOnlyTheWindowWhenThePreviousRunReadEverything() throws Exception {
-        configured();
         SettableClock clock = new SettableClock(NOW);
         GitHubWebhookRedelivery job = jobAt(clock);
         respond(deliveries(delivery(43, "fine", 1, 202)), null);
@@ -148,7 +143,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
         clock.set(NOW.plus(GitHubWebhookRedelivery.INTERVAL));
         respond(
                 deliveries(delivery(44, "fresh", 0, 202), delivery(45, "older-than-the-window", 190, 503)),
-                "<" + github.url("/app/hook/deliveries?per_page=100&cursor=v1_older") + ">; rel=\"next\"");
+                next("v1_older"));
         job.redeliverFailed();
 
         assertThat(github.getRequestCount())
@@ -158,7 +153,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAnEventThatACatchUpFoundInViewWhenItsRedeliveryFailedAgain() throws Exception {
-        configured();
         SettableClock clock = new SettableClock(NOW);
         GitHubWebhookRedelivery job = jobAt(clock);
         respond(deliveries(delivery(46, "friday-evening", 62 * 60, 503)), null);
@@ -182,7 +176,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldReadTheWholeGapWhenRunsDidNotStartForADay() throws Exception {
-        configured();
         SettableClock clock = new SettableClock(NOW);
         GitHubWebhookRedelivery job = jobAt(clock);
         respond(deliveries(delivery(48, "fine", 1, 202)), null);
@@ -202,7 +195,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldNotCountEventsThatUsedTheirAttemptsLongAgoWhenNoRunStoredAPosition() {
-        configured();
         List<String> attempts = new ArrayList<>();
         // Newest first, as GitHub lists them: the last attempt failed 50 hours ago.
         for (int i = 0; i < GitHubWebhookRedelivery.MAX_ATTEMPTS - 1; i++)
@@ -218,7 +210,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldCountARefusedRedeliveryAndKeepTryingTheOthersWhenGitHubRefusesOne() throws Exception {
-        configured();
         respond(deliveries(delivery(31, "first", 1, 503), delivery(32, "second", 2, 0)), null);
         github.enqueue(new MockResponse.Builder().code(422).build());
         github.enqueue(new MockResponse.Builder().code(202).build());
@@ -234,7 +225,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldCountTheRunAsUnavailableWhenGitHubDoesNotListTheDeliveries() {
-        configured();
         github.enqueue(new MockResponse.Builder().code(401).build());
 
         redelivery.redeliverFailed();
@@ -246,7 +236,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldRedeliverAnEventThatTheReceiverAnsweredWithARedirect() throws Exception {
-        configured();
         respond(deliveries(delivery(41, "redirected", 3, 302)), null);
         github.enqueue(new MockResponse.Builder().code(202).build());
 
@@ -260,14 +249,13 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldReadFromTheStoredPositionWhenAServerStarts() {
-        configured();
         respond(deliveries(delivery(61, "fine", 1, 202)), null);
         redelivery.redeliverFailed();
 
         SettableClock later = new SettableClock(NOW.plus(GitHubWebhookRedelivery.INTERVAL));
         respond(
                 deliveries(delivery(62, "fresh", 0, 202), delivery(63, "older-than-the-window", 190, 503)),
-                "<" + github.url("/app/hook/deliveries?per_page=100&cursor=v1_older") + ">; rel=\"next\"");
+                next("v1_older"));
         jobAt(later).redeliverFailed();
 
         assertThat(github.getRequestCount())
@@ -278,20 +266,12 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldKeepThePositionWhenARunStopsBeforeItHandledEveryDelivery() throws Exception {
-        configured();
         Instant before = NOW.minus(Duration.ofHours(30));
         stored = before;
         respond(deliveries(delivery(64, "first", 40, 503), delivery(65, "second", 20, 503)), null);
         github.enqueue(new MockResponse.Builder().code(202).build());
         GitHubWebhookRedelivery crashing = new GitHubWebhookRedelivery(
-                tokens,
-                Clock.fixed(NOW, ZoneOffset.UTC),
-                meters,
-                RestClient.builder(),
-                github.url("/").toString().replaceAll("/$", ""),
-                positions,
-                () -> true,
-                duration -> {
+                app(github), Clock.fixed(NOW, ZoneOffset.UTC), meters, positions, () -> true, duration -> {
                     throw new IllegalStateException("the server stopped");
                 });
 
@@ -302,7 +282,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldRequestNothingAndKeepThePositionUntilTheServerMayChangeSomethingAtAProvider() throws Exception {
-        configured();
         Instant before = NOW.minus(Duration.ofHours(30));
         stored = before;
         changesAllowed.set(false);
@@ -327,15 +306,12 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldRequestNoFurtherRedeliveryWhenAnAdminHoldsChangesDuringTheRun() throws Exception {
-        configured();
         respond(deliveries(delivery(67, "first", 40, 503), delivery(68, "second", 20, 503)), null);
         github.enqueue(new MockResponse.Builder().code(202).build());
         GitHubWebhookRedelivery held = new GitHubWebhookRedelivery(
-                tokens,
+                app(github),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 meters,
-                RestClient.builder(),
-                github.url("/").toString().replaceAll("/$", ""),
                 positions,
                 changesAllowed::get,
                 duration -> changesAllowed.set(false));
@@ -350,10 +326,10 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldKeepThePositionWhenGitHubDoesNotListTheDeliveries() {
-        configured();
         Instant before = NOW.minus(Duration.ofHours(30));
         stored = before;
-        github.enqueue(new MockResponse.Builder().code(502).build());
+        for (int attempt = 0; attempt < 3; attempt++)
+            github.enqueue(new MockResponse.Builder().code(502).build());
 
         redelivery.redeliverFailed();
 
@@ -366,17 +342,18 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldRedeliverNothingAndKeepThePositionWhenGitHubFailsOnALaterPage() {
-        configured();
         Instant before = NOW.minus(Duration.ofHours(30));
         stored = before;
         respond(deliveries(delivery(81, "missed", 5, 503)), next("page2"));
-        github.enqueue(new MockResponse.Builder().code(502).build());
+        for (int attempt = 0; attempt < 3; attempt++)
+            github.enqueue(new MockResponse.Builder().code(502).build());
 
         redelivery.redeliverFailed();
 
         assertThat(github.getRequestCount())
-                .as("the two pages: a part of the list does not show every attempt of an event")
-                .isEqualTo(2);
+                .as("a page and three attempts at the next one: a part of the list does not show every attempt of an"
+                        + " event")
+                .isEqualTo(4);
         assertThat(outcome("unavailable")).isOne();
         assertThat(stored).isEqualTo(before);
     }
@@ -384,7 +361,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     /** A long outage of a busy App: the failures lie behind more than 10,000 newer deliveries. */
     @Test
     void shouldRedeliverAnEventBehindManyThousandNewerDeliveries() throws Exception {
-        configured();
         stored = NOW.minus(Duration.ofHours(60));
         for (int page = 1; page <= 101; page++) {
             String[] newer = new String[100];
@@ -408,7 +384,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldStillRedeliverWhenReadingTheDeliveriesUsesItsWholeTime() {
-        configured();
         // Every page has a failure and names another page, and each reading of the time takes 10 seconds.
         github.setDispatcher(new Dispatcher() {
             private int page;
@@ -437,7 +412,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveAloneAnEventThatNoHandlerReads() {
-        configured();
         respond(
                 deliveries(
                         unhandled(66, "due", 5),
@@ -458,16 +432,22 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldAskGitHubNothingWhenTheAppIsNotConfigured() {
-        when(tokens.isAppConfigured()).thenReturn(false);
+        var job = new GitHubWebhookRedelivery(
+                GitHubAppCallsFixture.notConfigured(),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                meters,
+                positions,
+                changesAllowed::get,
+                waits::add);
 
-        redelivery.redeliverFailed();
+        job.redeliverFailed();
 
+        assertThat(outcome("unavailable")).as("no attempt to ask GitHub").isZero();
         assertThat(github.getRequestCount()).isZero();
     }
 
     @Test
     void shouldWaitForTheNextDueTimeInsteadOfRedeliveringOnEveryRun() {
-        configured();
         respond(
                 deliveries(
                         redelivery(51, "waiting", 4, 503),
@@ -485,7 +465,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldOutlastABrokerStallOfAnHourAtEveryPhaseOfTheRuns() throws IOException {
-        configured();
         for (Duration stall = Duration.ofMinutes(5);
                 stall.compareTo(Duration.ofHours(1)) <= 0;
                 stall = stall.plusMinutes(5)) {
@@ -499,7 +478,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAnAttemptInReserveThroughTheSlowestRecoveryMeasured() throws IOException {
-        configured();
         for (Duration phase : RUN_PHASES) {
             assertThat(attemptsThrough(SLOWEST_RECOVERY_MEASURED, phase))
                     .as("attempts used, first run %s after the failure", phase)
@@ -510,7 +488,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldCountAnEventAsUnrecoveredWhenTheStallOutlastsEveryAttempt() throws IOException {
-        configured();
         for (Duration phase : RUN_PHASES) {
             assertThat(attemptsThrough(GitHubWebhookRedelivery.WINDOW, phase)).isEqualTo(EXHAUSTED);
             assertThat(lastRunMeters.get("github.webhook.unrecovered").gauge().value())
@@ -520,14 +497,11 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldStopRequestingAtTheRedeliveryBudgetAndRedeliverTheOldestEventsFirst() throws Exception {
-        configured();
         // Each reading of the time moves it on by 100 seconds, so the redelivery budget ends after the second request.
         GitHubWebhookRedelivery budgeted = new GitHubWebhookRedelivery(
-                tokens,
+                app(github),
                 new TickingClock(NOW, Duration.ofSeconds(100)),
                 meters,
-                RestClient.builder(),
-                github.url("/").toString().replaceAll("/$", ""),
                 positions,
                 changesAllowed::get,
                 waits::add);
@@ -553,7 +527,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldOnlyProbeTheReceiverWhenItFailedTheLastRedeliveriesInARow() throws Exception {
-        configured();
         respond(deliveries(failedRedeliveries(GitHubWebhookRedelivery.FAILURES_IN_A_ROW + 2, null)), null);
         for (int i = 0; i < GitHubWebhookRedelivery.PROBES; i++)
             github.enqueue(new MockResponse.Builder().code(202).build());
@@ -572,7 +545,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldRedeliverEveryDueEventAgainOnceARedeliverySucceeded() {
-        configured();
         int due = GitHubWebhookRedelivery.FAILURES_IN_A_ROW + 2;
         respond(deliveries(failedRedeliveries(due, redelivery(99, "probe", 0, 202))), null);
         for (int i = 0; i < due; i++)
@@ -590,7 +562,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldStopTheRunWhenGitHubLimitsTheRateOfRequests() {
-        configured();
         respond(deliveries(delivery(71, "first", 30, 503), delivery(72, "second", 20, 503)), null);
         github.enqueue(new MockResponse.Builder().code(429).build());
 
@@ -620,7 +591,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldStopTheRunAfterGitHubRefusedRequestsInARowAndLeaveTheRestDue() {
-        configured();
         int due = GitHubWebhookRedelivery.REFUSALS_IN_A_ROW + 3;
         List<String> attempts = new ArrayList<>();
         for (int i = 0; i < due; i++) attempts.add(delivery(80 + i, "refused-" + i, 30 + i, 503));
@@ -640,7 +610,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldEndEveryRunInsideItsLock() {
-        Duration lastRequest = GitHubWebhookRedelivery.CONNECT_TIMEOUT.plus(GitHubWebhookRedelivery.READ_TIMEOUT);
+        Duration lastRequest = GitHubWebhookRedelivery.LONGEST_CALL;
         Duration longestRun = GitHubWebhookRedelivery.READ_BUDGET
                 .plus(lastRequest)
                 .plus(GitHubWebhookRedelivery.REDELIVERY_BUDGET)
@@ -714,14 +684,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
             stalled.start();
             lastRunMeters = new SimpleMeterRegistry();
             GitHubWebhookRedelivery job = new GitHubWebhookRedelivery(
-                    tokens,
-                    clock,
-                    lastRunMeters,
-                    RestClient.builder(),
-                    stalled.url("/").toString().replaceAll("/$", ""),
-                    positions,
-                    () -> true,
-                    duration -> {});
+                    app(stalled), clock, lastRunMeters, positions, () -> true, duration -> {});
             for (Instant run = NOW.plus(firstRun);
                     run.isBefore(NOW.plus(GitHubWebhookRedelivery.WINDOW));
                     run = run.plus(GitHubWebhookRedelivery.INTERVAL)) {
@@ -801,24 +764,16 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     }
 
     private GitHubWebhookRedelivery jobAt(Clock clock) {
-        return new GitHubWebhookRedelivery(
-                tokens,
-                clock,
-                meters,
-                RestClient.builder(),
-                github.url("/").toString().replaceAll("/$", ""),
-                positions,
-                changesAllowed::get,
-                waits::add);
+        return new GitHubWebhookRedelivery(app(github), clock, meters, positions, changesAllowed::get, waits::add);
     }
 
-    private String next(String cursor) {
-        return "<" + github.url("/app/hook/deliveries?per_page=100&cursor=" + cursor) + ">; rel=\"next\"";
+    private static String next(String cursor) {
+        return "<" + GitHubRestApi.BASE_URL + "/app/hook/deliveries?per_page=100&cursor=" + cursor + ">; rel=\"next\"";
     }
 
-    private void configured() {
-        when(tokens.isAppConfigured()).thenReturn(true);
-        when(tokens.generateAppJWT()).thenReturn("app-jwt");
+    private static GitHubAppCalls app(MockWebServer server) {
+        return GitHubAppCallsFixture.over(
+                GitHubCallsFixture.answeredBy(server.url("/").toString()));
     }
 
     private double outcome(String outcome) {

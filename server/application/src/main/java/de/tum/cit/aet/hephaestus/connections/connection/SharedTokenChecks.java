@@ -30,7 +30,7 @@ public class SharedTokenChecks {
         compare(ended.connectionId(), ended.workspaceId(), ended.kind());
     }
 
-    /** A failure needs no other try: the daily token check compares again, and so does each renewal before it starts. */
+    /** A failure needs no other try: {@link ConnectionUpkeep#checkAll} compares again, and so does each renewal before it starts. */
     private void compare(long connectionId, long workspaceId, IntegrationKind kind) {
         try {
             boolean renewed = connections

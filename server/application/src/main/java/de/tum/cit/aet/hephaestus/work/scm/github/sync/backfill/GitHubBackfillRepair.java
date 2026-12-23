@@ -75,7 +75,6 @@ public class GitHubBackfillRepair {
                 if (manual) throw new IllegalStateException("Provider coverage check returned no valid response");
                 return target;
             }
-            clients.trackRateLimit(target.scopeId(), response);
             var total = response.field("repository.pullRequests.totalCount").toEntity(Integer.class);
             if (total == null) {
                 if (manual) throw new IllegalStateException("Provider coverage check returned no pull request count");

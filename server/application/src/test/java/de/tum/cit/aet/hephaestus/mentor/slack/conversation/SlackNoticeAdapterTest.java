@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
 import java.util.List;
@@ -40,6 +41,8 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.json.JsonMapper;
@@ -49,6 +52,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
     private static final String CHANNEL = "D9";
     private static final UUID ACTION = UUID.fromString("b17d596a-2f85-4cfa-91f5-74caf77b94a7");
     private final JsonMapper mapper = JsonMapper.builder().build();
+    private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(WORKSPACE);
 
     @Mock
     private SlackMessageService client;
@@ -68,7 +72,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 mock(ConversationTurnCompletion.class),
                 mock(ModelLinkHosts.class),
                 mapper,
-                mock(WorkspaceSummaryQuery.class),
+                workspaces,
                 EgressGuards.open());
         adapter =
                 new SlackNoticeAdapter(posts, beans.getBeanProvider(SlackOnboardingService.class), connections, mapper);
@@ -213,5 +217,15 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false, true)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE));
         verify(client, never()).postAdmitted(any(Long.class), any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, RECIPIENT_UNAVAILABLE", "false, WORKSPACE_INACTIVE"})
+    void shouldSayWhetherTheConnectionOrTheWorkspaceKeptTheNotice(boolean active, ActionStopReason reason) {
+        if (!active) WorkspaceSummaryFixtures.suspend(workspaces, WORKSPACE);
+        when(client.postAdmitted(eq(WORKSPACE), any(), any()))
+                .thenThrow(new SlackSendException(WORKSPACE, CHANNEL, "no_active_slack_connection"));
+
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Cancelled(reason));
     }
 }

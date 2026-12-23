@@ -8,7 +8,9 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.contributors.ContributorDTO;
 import de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties;
 import de.tum.cit.aet.hephaestus.work.contributors.ProjectContributors;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -36,17 +38,23 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 public class ContributorService implements ProjectContributors {
 
     private static final Logger log = LoggerFactory.getLogger(ContributorService.class);
-    private static final Duration LONGEST_READ = Duration.ofSeconds(30);
+    /** For the list and all names together. A visitor of the page waits for them. */
+    private static final Duration LONGEST = Duration.ofSeconds(30);
 
     private final GitHubCalls calls;
     private final @Nullable String githubAuthToken;
+    private final Clock clock;
 
-    public ContributorService(GitHubCalls calls, ContributorProperties contributorProperties) {
+    public ContributorService(GitHubCalls calls, ContributorProperties contributorProperties, Clock clock) {
         this.calls = calls;
         this.githubAuthToken = contributorProperties.authToken();
+        this.clock = clock;
     }
 
-    /** Cached, to avoid excessive calls. */
+    /**
+     * Cached, to avoid excessive calls. Without {@code sync}, because a load that fails stores nothing: the visitors who
+     * wait for it would then load one after another, each for the longest time.
+     */
     @Override
     @Cacheable(value = "contributors", key = "'global'")
     public List<ContributorDTO> getGlobalContributors() {
@@ -69,9 +77,10 @@ public class ContributorService implements ProjectContributors {
 
     private void collectContributorsForRepository(
             GitHubCalls.Access github, String owner, String repo, Map<Long, ContributorDTO> accumulator) {
+        Instant end = clock.instant().plus(LONGEST);
         try {
             var contributors = github.read(
-                            LONGEST_READ,
+                            LONGEST,
                             ContributorDTO.GitHubContributorResponse[].class,
                             "/repos/{owner}/{repo}/contributors?per_page=100",
                             owner,
@@ -79,8 +88,9 @@ public class ContributorService implements ProjectContributors {
                     .getBody();
 
             if (contributors != null) {
+                var names = new Names(github, clock, end);
                 for (var contributor : contributors) {
-                    safelyAddContributor(github, contributor, accumulator);
+                    safelyAddContributor(names, contributor, accumulator);
                 }
             }
         } catch (WebClientResponseException | ProviderReply.ThrottleException e) {
@@ -92,9 +102,7 @@ public class ContributorService implements ProjectContributors {
             Set.of("semantic-release-bot", "dependabot[bot]", "github-actions[bot]", "renovate[bot]");
 
     private void safelyAddContributor(
-            GitHubCalls.Access github,
-            ContributorDTO.GitHubContributorResponse contributor,
-            Map<Long, ContributorDTO> accumulator) {
+            Names names, ContributorDTO.GitHubContributorResponse contributor, Map<Long, ContributorDTO> accumulator) {
         try {
             String login = contributor.login();
             if (login != null && EXCLUDED_LOGINS.contains(login.toLowerCase(Locale.ROOT))) {
@@ -103,7 +111,7 @@ public class ContributorService implements ProjectContributors {
             }
 
             // Fetch full user details to get the name
-            String fullName = fetchUserFullName(github, login, contributor.id());
+            String fullName = names.of(login, contributor.id());
             ContributorDTO dto = contributor.toContributorDTO(fullName);
             accumulator.putIfAbsent(dto.id(), dto);
         } catch (IllegalArgumentException e) {
@@ -111,21 +119,40 @@ public class ContributorService implements ProjectContributors {
         }
     }
 
-    private @Nullable String fetchUserFullName(
-            GitHubCalls.Access github, @Nullable String login, @Nullable Long githubUserId) {
-        if (login == null) {
-            return null;
+    /**
+     * The full names, one read for each. The page is right without them, so after the first read that GitHub does not
+     * answer, and after the end time, the other people keep their login only.
+     */
+    private static final class Names {
+        private final GitHubCalls.Access github;
+        private final Clock clock;
+        private final Instant end;
+        private boolean answered = true;
+
+        private Names(GitHubCalls.Access github, Clock clock, Instant end) {
+            this.github = github;
+            this.clock = clock;
+            this.end = end;
         }
-        try {
-            var user = github.read(LONGEST_READ, GitHubUserResponse.class, "/users/{login}", login)
-                    .getBody();
-            return user != null ? user.name() : null;
-        } catch (WebClientResponseException | ProviderReply.ThrottleException e) {
-            log.debug(
-                    "GitHub refused the full name: githubUserId={}, errorType={}",
-                    githubUserId,
-                    e.getClass().getSimpleName());
-            return null;
+
+        private @Nullable String of(@Nullable String login, @Nullable Long githubUserId) {
+            Duration left = Duration.between(clock.instant(), end);
+            if (login == null || !answered || !left.isPositive()) return null;
+            try {
+                var user = github.read(left, GitHubUserResponse.class, "/users/{login}", login)
+                        .getBody();
+                return user != null ? user.name() : null;
+            } catch (WebClientResponseException.NotFound e) {
+                log.debug("GitHub has no user for a contributor: githubUserId={}", githubUserId);
+                return null;
+            } catch (RuntimeException e) {
+                answered = false;
+                log.warn(
+                        "GitHub did not answer for a full name, so the other names are left out: githubUserId={}, errorType={}",
+                        githubUserId,
+                        e.getClass().getSimpleName());
+                return null;
+            }
         }
     }
 

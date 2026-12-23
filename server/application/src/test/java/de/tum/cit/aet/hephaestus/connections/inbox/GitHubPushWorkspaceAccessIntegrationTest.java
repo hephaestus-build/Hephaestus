@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -218,7 +219,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                         new GitHubSubjectKeyDeriver().read(payload, Map.of("X-GitHub-Event", "push")),
                         "push-workspace-access",
                         mapper.writeValueAsBytes(payload)))
-                .isEqualTo(2);
+                .isEqualTo(new Stored(2));
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(jdbc.queryForList(

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +31,6 @@ class GitHubAppInstallationsTest extends BaseUnitTest {
 
     @Test
     void shouldReadEveryPageOfTheInstallationsAsTheApp() {
-        when(app.generateAppJWT()).thenReturn("app-jwt");
         var installations = answering(
                 answer(HttpStatus.OK, listing(LongStream.rangeClosed(1, 100))),
                 answer(HttpStatus.OK, listing(LongStream.of(101))));
@@ -41,8 +41,8 @@ class GitHubAppInstallationsTest extends BaseUnitTest {
         assertThat(requests)
                 .extracting(request -> request.url().toString())
                 .containsExactly(
-                        "https://api.example.test/app/installations?per_page=100&page=1",
-                        "https://api.example.test/app/installations?per_page=100&page=2");
+                        "https://api.github.com/app/installations?per_page=100&page=1",
+                        "https://api.github.com/app/installations?per_page=100&page=2");
         assertThat(requests)
                 .allSatisfy(request -> assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
                         .isEqualTo("Bearer app-jwt"));
@@ -50,7 +50,6 @@ class GitHubAppInstallationsTest extends BaseUnitTest {
 
     @Test
     void shouldTellNoInstallationFromARefusalOfTheRepositoryQuestion() {
-        when(app.generateAppJWT()).thenReturn("app-jwt");
         var installations = answering(
                 answer(HttpStatus.OK, "{\"id\":7}"),
                 answer(HttpStatus.NOT_FOUND, "{}"),
@@ -66,7 +65,7 @@ class GitHubAppInstallationsTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(requests)
                 .extracting(request -> request.url().toString())
-                .containsOnly("https://api.example.test/repos/owner/repository/installation");
+                .containsOnly("https://api.github.com/repos/owner/repository/installation");
     }
 
     @Test
@@ -84,7 +83,7 @@ class GitHubAppInstallationsTest extends BaseUnitTest {
             requests.add(request);
             return Mono.just(answers[requests.size() - 1]);
         });
-        return new GitHubAppInstallations(app, github, "https://api.example.test/");
+        return new GitHubAppInstallations(app, GitHubAppCallsFixture.over(github));
     }
 
     private static ClientResponse answer(HttpStatus status, String body) {

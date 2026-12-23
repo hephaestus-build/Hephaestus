@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,12 +21,13 @@ class ProviderCallsArchTest extends HephaestusArchitectureTest {
 
     private static final Path SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
 
-    private static final List<Path> GITLAB_CALLERS =
-            List.of(SOURCES.resolve("work/scm/gitlab"), SOURCES.resolve("delivery/scm/gitlab"));
-
-    /** The GraphQL client is still here. */
-    private static final Set<Path> GRAPHQL =
-            Set.of(SOURCES.resolve("work/scm/gitlab/common"), SOURCES.resolve("work/scm/gitlab/credentials"));
+    private static final List<Path> GITLAB_CALLERS = List.of(
+            SOURCES.resolve("work/scm/gitlab"),
+            SOURCES.resolve("work/scm/workspace"),
+            SOURCES.resolve("delivery/scm/gitlab"),
+            SOURCES.resolve("connections/provider/gitlab/connection"),
+            SOURCES.resolve("connections/provider/gitlab/credential"),
+            SOURCES.resolve("connections/provider/gitlab/webhook"));
 
     private static final Pattern OWN_CLIENT = Pattern.compile(
             "\\b(?:GitLabWebClients|WebClient|RestClient|RestTemplate|HttpClient|clientFor)\\b"
@@ -40,7 +40,6 @@ class ProviderCallsArchTest extends HephaestusArchitectureTest {
             try (var files = Files.walk(callers)) {
                 for (Path file :
                         files.filter(path -> path.toString().endsWith(".java")).toList()) {
-                    if (GRAPHQL.stream().anyMatch(file::startsWith)) continue;
                     ownClients(Files.readString(file))
                             .forEach(found -> violations.add(file.getFileName() + " uses " + found));
                 }

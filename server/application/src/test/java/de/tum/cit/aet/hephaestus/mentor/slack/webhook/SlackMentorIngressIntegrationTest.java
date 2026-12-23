@@ -23,11 +23,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
@@ -110,6 +113,9 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private static final String CHANNEL = "DMENTOR";
 
     @Autowired
+    private ProviderEventHandlerResolver resolver;
+
+    @Autowired
     private WebTestClient http;
 
     @Autowired
@@ -149,7 +155,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ProviderEventStore store;
 
     @Autowired
-    private EventIntake intake;
+    private InboxArrivals inboxArrivals;
 
     @Autowired
     private ConnectionLookup lookup;
@@ -217,20 +223,19 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private ProviderEventReceiver receiver(boolean conversationIngestEnabled) {
         return new ProviderEventReceiver(
-                store, lookup, meters, traceContext, transactions, List.of(handoff(conversationIngestEnabled)));
+                store,
+                inboxArrivals,
+                resolver,
+                lookup,
+                meters,
+                traceContext,
+                transactions,
+                List.of(handoff(conversationIngestEnabled)));
     }
 
     private SlackMentorHandoff handoff(boolean conversationIngestEnabled) {
         return new SlackMentorHandoff(
-                intake,
-                slack,
-                connectionMetadata,
-                identityResolver,
-                mentor,
-                channels,
-                consent,
-                conversationIngestEnabled,
-                mapper);
+                slack, connectionMetadata, identityResolver, mentor, channels, consent, conversationIngestEnabled);
     }
 
     @AfterEach
@@ -452,8 +457,8 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         try {
             var event = channelDelivery("EvOff", "COFF", message(SlackTs.ofInstant(Instant.now())));
             var deleted = channelDelivery("EvOffDelete", "COFF", deletion(SlackTs.ofInstant(Instant.now())));
-            assertThat(receive(off, event)).isZero();
-            assertThat(receive(off, deleted)).isZero();
+            assertThat(receive(off, event)).isEqualTo(new Stored(0));
+            assertThat(receive(off, deleted)).isEqualTo(new Stored(0));
         } finally {
             ReflectionTestUtils.invokeMethod(off, "close");
         }
@@ -487,18 +492,18 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         var storing = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(handoff(true)
-                                .store(
-                                        connectionId,
-                                        new Arrival(
-                                                workspaceId,
-                                                IntegrationKind.SLACK,
-                                                "slack." + TEAM + ".CREVOKING.message",
-                                                "slack-EvRevoking",
-                                                false,
-                                                Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://slack.com"),
-                                                event)))
-                        .isOne());
+                () -> assertThat(inboxArrivals.receive(
+                                connectionId,
+                                new Arrival(
+                                        workspaceId,
+                                        IntegrationKind.SLACK,
+                                        "slack." + TEAM + ".CREVOKING.message",
+                                        "slack-EvRevoking",
+                                        false,
+                                        Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://slack.com"),
+                                        event),
+                                handoff(true)))
+                        .isTrue());
 
         var revoked = CompletableFuture.runAsync(() -> channelErasure.erase(workspaceId, "CREVOKING", Instant.now()));
         storing.commitAfter(revoked, () -> assertThat(revoked).isNotDone());
@@ -737,7 +742,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         receive(receiver, body);
     }
 
-    private int receive(ProviderEventReceiver receiver, byte[] body) {
+    private Reception receive(ProviderEventReceiver receiver, byte[] body) {
         var subjects = new SlackSubjectKeyDeriver();
         var payload = mapper.readTree(body);
         return receiver.receive(IntegrationKind.SLACK, subjects.read(payload), subjects.deriveDedupKey(body), body);

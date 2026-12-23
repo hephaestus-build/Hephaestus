@@ -193,11 +193,25 @@ public class Connection {
     /**
      * @param since when Hephaestus found the problem, or {@code null} when an earlier release did not record it
      * @param revision tells an alert about this report from an alert about an earlier one of the same type
+     * @param projectIds the projects at the provider that have the problem. Empty when the whole connection has it
+     * @param announced whether an event told about the problem. Only the page shows one that can still end by itself
      */
-    public record ReportedProblem(@Nullable Instant since, long revision) {}
+    public record ReportedProblem(@Nullable Instant since, long revision, Set<Long> projectIds, Boolean announced) {
+        public ReportedProblem {
+            // A row of an earlier release has no projects, and that release announced every problem.
+            projectIds = projectIds == null ? Set.of() : Set.copyOf(projectIds);
+            announced = announced == null || announced;
+        }
+    }
 
     public boolean hasReported(ConnectionProblemType type) {
         return problems.containsKey(type);
+    }
+
+    /** The projects whose webhook is not confirmed. Empty without such a problem, and when no webhook is confirmed. */
+    public Set<Long> projectsWithoutWebhook() {
+        var refused = problems.get(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+        return refused == null ? Set.of() : refused.projectIds();
     }
 
     Map<ConnectionProblemType, ReportedProblem> getProblems() {
@@ -210,8 +224,32 @@ public class Connection {
 
     void reportProblem(ConnectionProblemType type, Instant since) {
         var next = new HashMap<>(problems);
-        next.put(type, new ReportedProblem(since, ++problemsRevision));
+        next.put(type, new ReportedProblem(since, ++problemsRevision, Set.of(), true));
         problems = Map.copyOf(next);
+    }
+
+    /** Whether a problem of this type is reported and an event told about it. */
+    boolean hasAnnounced(ConnectionProblemType type) {
+        var reported = problems.get(type);
+        return reported != null && reported.announced();
+    }
+
+    /**
+     * Shows that the webhooks of these projects are not confirmed, or none of the connection. A problem that is already
+     * reported keeps its start and its revision, so the alert about it stays the current one.
+     *
+     * @param announced whether an event tells about it now. One that was announced stays so
+     */
+    ReportedProblem reportUnconfirmedWebhooks(Set<Long> projectIds, Instant now, boolean announced) {
+        var earlier = problems.get(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+        var reported = earlier == null
+                ? new ReportedProblem(now, ++problemsRevision, projectIds, announced)
+                : new ReportedProblem(
+                        earlier.since(), earlier.revision(), projectIds, earlier.announced() || announced);
+        var next = new HashMap<>(problems);
+        next.put(ConnectionProblemType.WEBHOOK_UNAVAILABLE, reported);
+        problems = Map.copyOf(next);
+        return reported;
     }
 
     void endProblems(ConnectionProblemType... types) {

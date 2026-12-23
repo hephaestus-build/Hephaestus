@@ -3380,6 +3380,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Nested
     class Teams {
 
+        private static final String ORGANIZATION = "activity-org-now";
+
         private Team platform;
 
         /** A sub-team of {@link #platform}; Zoe is its member and it can write to the monitored repository. */
@@ -3389,8 +3391,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void seedTeams() {
             Organization organization = new Organization();
             organization.setNativeId(nativeIds.incrementAndGet());
-            organization.setLogin(workspace.getAccountLogin());
-            organization.setHtmlUrl("https://github.com/" + workspace.getAccountLogin());
+            // The workspace can still store the login that the organization had before.
+            organization.setLogin(ORGANIZATION);
+            organization.setHtmlUrl("https://github.com/" + ORGANIZATION);
             organization.setProviderId(
                     Objects.requireNonNull(ensureGitHubProvider().getId()));
             workspace.setOrganizationId(
@@ -3566,11 +3569,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Team elsewhere = team("elsewhere", null);
             elsewhere.setOrganization(other.getAccountLogin());
             elsewhere = teamRepository.save(elsewhere);
-            String elsewhereKey = elsewhere.getSlug();
+            // Another organization has the login that this workspace stored.
+            Team atTheStoredLogin = team("at-the-stored-login", null);
+            atTheStoredLogin.setOrganization(workspace.getAccountLogin());
+            atTheStoredLogin = teamRepository.save(atTheStoredLogin);
 
-            summaryStatus(uri -> uri.queryParam("team", elsewhereKey))
-                    .isNotFound()
-                    .expectBody(Void.class);
+            for (String key : List.of(elsewhere.getSlug(), atTheStoredLogin.getSlug())) {
+                summaryStatus(uri -> uri.queryParam("team", key)).isNotFound().expectBody(Void.class);
+            }
         }
 
         @Test
@@ -3831,8 +3837,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             team.setNativeId(nativeIds.incrementAndGet());
             team.setName(name);
             team.setSlug(name);
-            team.setOrganization(workspace.getAccountLogin());
-            team.setHtmlUrl("https://github.com/orgs/activity-org/teams/" + name);
+            team.setOrganization(ORGANIZATION);
+            team.setHtmlUrl("https://github.com/orgs/" + ORGANIZATION + "/teams/" + name);
             team.setPrivacy(Team.Privacy.VISIBLE);
             team.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
             team.setParentId(parentId);

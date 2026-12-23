@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,17 +14,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabSyncSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabSyncSetup.HookWork;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRegistrationResult;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -37,7 +30,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Collections;
@@ -52,7 +44,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Answers;
 import org.mockito.Mock;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -78,9 +69,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     private WorkspaceRepositoryMonitors monitors;
 
     @Mock
-    private ObjectProvider<GitLabSyncSetup> setupProvider;
-
-    @Mock
     private ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider;
 
     @Mock
@@ -91,9 +79,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
     @Mock
     private GitLabGroupSyncService gitLabGroupSyncService;
-
-    @Mock
-    private GitLabSyncSetup setup;
 
     @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
     private SourceConnections sources;
@@ -135,7 +120,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         return new GitLabInitializationService(
                 workspaceLookup,
                 groupSyncService,
-                setupProvider,
                 dataSyncTriggerProvider,
                 sources,
                 credentials,
@@ -144,9 +128,11 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                         workspaceLookup,
                         providerAccounts,
                         organizationRepository,
+                        mock(),
                         actorSelector,
                         monitors,
-                        sources),
+                        sources,
+                        mock()),
                 repositoryMonitors,
                 monitoringExecutor);
     }
@@ -179,7 +165,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(0));
 
-            verifyNoInteractions(gitLabGroupSyncService, setupProvider);
+            verifyNoInteractions(gitLabGroupSyncService);
         }
 
         @Test
@@ -219,197 +205,23 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     }
 
     @Nested
-    class InitializeWebhook {
-
-        @BeforeEach
-        void provideWebhookService() {
-            when(setupProvider.getIfAvailable()).thenReturn(setup);
-            lenient().when(setup.isRegistrationEnabled()).thenReturn(true);
-        }
+    class InitializeDiscovery {
 
         @Test
-        void shouldContinueWhenTokenRotationFails() {
-            doThrow(new RuntimeException("rotation failed")).when(setup).rotateTokenIfNeeded(1L);
-            when(setup.registerWebhook(SourceAccount.from(workspace)))
-                    .thenReturn(GitLabWebhookRegistrationResult.success(99L, 42L));
-            stubDiscovery(GitLabSyncResult.completed(List.of(), 1, 0, 0));
-
-            assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completedWithWarnings(0));
-
-            verify(setup).registerWebhook(SourceAccount.from(workspace));
-        }
-
-        @Test
-        void shouldContinueWhenWebhookRegistrationFails() {
-            when(setup.registerWebhook(SourceAccount.from(workspace)))
-                    .thenThrow(new RuntimeException("webhook failed"));
-            stubDiscovery(GitLabSyncResult.completed(List.of(), 1, 0, 0));
-
-            assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
-        }
-
-        @Test
-        void shouldRegisterWebhookWhenDiscoveryVerifiesAnEmptyGroup() throws Exception {
-            when(setup.registerWebhook(SourceAccount.from(workspace)))
-                    .thenReturn(GitLabWebhookRegistrationResult.success(99L, 42L));
-            stubDiscovery(GitLabSyncResult.completed(List.of(), 1, 0, 0));
-
-            assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(0));
-
-            verify(setup).registerWebhook(SourceAccount.from(workspace));
-        }
-
-        @ParameterizedTest
-        @EnumSource(
-                value = GitLabSyncResult.Status.class,
-                names = {"COMPLETED_WITH_ERRORS", "ABORTED_RATE_LIMIT", "ABORTED_ERROR"})
-        void shouldRouteFoundRepositoriesButKeepWebhookClosedWhenDiscoveryIsIncomplete(GitLabSyncResult.Status status)
-                throws Exception {
-            Repository found = createRepo("my-group/project-a");
-            stubDiscovery(new GitLabSyncResult(status, List.of(found), 1, 1, 0, 0));
-
-            SyncResult expected = switch (status) {
-                case COMPLETED_WITH_ERRORS -> SyncResult.completedWithWarnings(1);
-                case ABORTED_RATE_LIMIT -> SyncResult.abortedRateLimit(1);
-                case ABORTED_ERROR -> SyncResult.abortedError(1);
-                case COMPLETED -> SyncResult.completed(1);
-            };
-            assertThat(initService().initialize(workspace)).isEqualTo(expected);
-
-            verify(repositoryMonitors).monitorAll(workspace, List.of(found));
-            verify(setup, never()).registerWebhook(any());
-        }
-
-        @Test
-        void shouldInspectTheTokenButNotDiscoverProjectsWhileTheCredentialIsRefused() throws Exception {
+        void shouldNotDiscoverProjectsWhileTheCredentialIsRefused() {
             when(sources.findActive(1L))
                     .thenReturn(Optional.of(gitLab(11L, 42L, "https://gitlab.com", new Health(true, false))));
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
-            verify(setup).rotateTokenIfNeeded(1L);
-            verifyNoInteractions(gitLabGroupSyncService);
-            verify(setup, never()).registerWebhook(any());
-        }
-
-        @Test
-        void shouldKeepWebhookClosedWhenDiscoveryFails() {
-            when(gitLabGroupSyncService.syncGroupProjects(anyLong(), any(), any()))
-                    .thenThrow(new RuntimeException("GraphQL timeout"));
-
-            assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
-
-            verify(setup, never()).registerWebhook(any());
-        }
-
-        @Test
-        void shouldReturnIncompleteSetupWhenEnabledRegistrationReportsFailure() {
-            stubDiscovery(GitLabSyncResult.completed(List.of(), 1, 0, 0));
-            when(setup.registerWebhook(SourceAccount.from(workspace)))
-                    .thenReturn(GitLabWebhookRegistrationResult.failed(
-                            GitLabWebhookRegistrationResult.Reason.PERMISSION_DENIED, 403));
-
-            assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
-        }
-
-        @ParameterizedTest
-        @EnumSource(
-                value = GitLabWebhookRegistrationResult.Reason.class,
-                names = {"ROUTING_SECRET_MISSING", "ROUTING_KEY_UNKNOWN"})
-        void shouldReportTheReasonWhenRegistrationStopsBeforeAnApiCall(GitLabWebhookRegistrationResult.Reason reason) {
-            stubDiscovery(GitLabSyncResult.completed(List.of(), 1, 0, 0));
-            when(setup.registerWebhook(SourceAccount.from(workspace)))
-                    .thenReturn(GitLabWebhookRegistrationResult.skipped(reason));
-            Logger logger = (Logger) LoggerFactory.getLogger(GitLabInitializationService.class);
-            var appender = new ListAppender<ILoggingEvent>();
-            appender.start();
-            logger.addAppender(appender);
-            try {
-                assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
-                assertThat(appender.list)
-                        .anySatisfy(event -> assertThat(event.getFormattedMessage())
-                                .contains("Webhook setup: workspaceId=1, registered=false, reason=" + reason));
-            } finally {
-                logger.detachAppender(appender);
-                appender.stop();
-            }
-        }
-
-        @Test
-        void shouldKeepCleanSetupWhenAutomaticRegistrationIsDisabled() throws Exception {
-            stubDiscovery(GitLabSyncResult.completed(List.of(), 1, 0, 0));
-            when(setup.isRegistrationEnabled()).thenReturn(false);
-
-            assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(0));
-            verify(setup, never()).registerWebhook(any());
-        }
-    }
-
-    @Nested
-    class InitializeIfWebhookMissing {
-
-        @BeforeEach
-        void provideWebhookService() {
-            when(setupProvider.getIfAvailable()).thenReturn(setup);
-        }
-
-        @Test
-        void shouldRegisterWebhookThatInitializationLeftClosed() {
-            when(setup.beforeSync(1L)).thenReturn(HookWork.INITIALIZE, HookWork.NONE);
-            when(setup.isRegistrationEnabled()).thenReturn(true);
-            when(setup.registerWebhook(SourceAccount.from(workspace)))
-                    .thenReturn(GitLabWebhookRegistrationResult.success(99L, 42L));
-            when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
-            stubDiscovery(GitLabSyncResult.completed(List.of(), 1, 0, 0));
-
-            assertThat(initService().initializeIfWebhookMissing(1L)).isFalse();
-
-            verify(setup).registerWebhook(SourceAccount.from(workspace));
-        }
-
-        @Test
-        void shouldReportWebhookStillMissingWhenDiscoveryIsIncomplete() {
-            when(setup.beforeSync(1L)).thenReturn(HookWork.INITIALIZE);
-            when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
-            stubDiscovery(GitLabSyncResult.aborted(GitLabSyncResult.Status.ABORTED_RATE_LIMIT, List.of(), 1, 0));
-
-            assertThat(initService().initializeIfWebhookMissing(1L)).isTrue();
-            verify(setup, never()).registerWebhook(any());
-        }
-
-        @Test
-        void shouldReconcileProjectHooksWithoutRunningTheSetupAgain() {
-            when(setup.beforeSync(1L)).thenReturn(HookWork.RECONCILE_PROJECTS);
-            when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
-            when(setup.registerWebhook(SourceAccount.from(workspace)))
-                    .thenReturn(GitLabWebhookRegistrationResult.projectHooks(42L));
-
-            assertThat(initService().initializeIfWebhookMissing(1L)).isFalse();
-            verify(setup).registerWebhook(SourceAccount.from(workspace));
             verifyNoInteractions(gitLabGroupSyncService);
         }
-
-        @Test
-        void shouldSkipWhenTheConnectionNeedsNoSetup() {
-            when(setup.beforeSync(1L)).thenReturn(HookWork.NONE);
-
-            assertThat(initService().initializeIfWebhookMissing(1L)).isFalse();
-            verifyNoInteractions(gitLabGroupSyncService);
-        }
-    }
-
-    @Nested
-    class InitializeDiscovery {
 
         @Test
         void shouldDiscoverAndCreateMonitors() throws Exception {
             List<Repository> repos = List.of(createRepo("my-group/project-a"), createRepo("my-group/project-b"));
             GitLabSyncResult syncResult = GitLabSyncResult.completed(repos, 1, 0, 0);
 
-            when(setupProvider.getIfAvailable()).thenReturn(setup);
-            when(setup.isRegistrationEnabled()).thenReturn(true);
-            when(setup.registerWebhook(SourceAccount.from(workspace)))
-                    .thenReturn(GitLabWebhookRegistrationResult.success(99L, 42L));
             when(gitLabGroupSyncService.syncGroupProjects(eq(1L), eq("my-group/subgroup"), any()))
                     .thenReturn(syncResult);
 
@@ -427,11 +239,29 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             verify(repositoryMonitors).monitorAll(workspace, repos);
         }
 
+        @ParameterizedTest
+        @EnumSource(
+                value = GitLabSyncResult.Status.class,
+                names = {"COMPLETED_WITH_ERRORS", "ABORTED_RATE_LIMIT", "ABORTED_ERROR"})
+        void shouldMonitorFoundRepositoriesWhenDiscoveryIsIncomplete(GitLabSyncResult.Status status) {
+            Repository found = createRepo("my-group/project-a");
+            stubDiscovery(new GitLabSyncResult(status, List.of(found), 1, 1, 0, 0));
+
+            SyncResult expected = switch (status) {
+                case COMPLETED_WITH_ERRORS -> SyncResult.completedWithWarnings(1);
+                case ABORTED_RATE_LIMIT -> SyncResult.abortedRateLimit(1);
+                case ABORTED_ERROR -> SyncResult.abortedError(1);
+                case COMPLETED -> SyncResult.completed(1);
+            };
+            assertThat(initService().initialize(workspace)).isEqualTo(expected);
+
+            verify(repositoryMonitors).monitorAll(workspace, List.of(found));
+        }
+
         @Test
         void shouldNotCreateMonitorsWhenSyncReturnsEmpty() {
             GitLabSyncResult emptyResult = GitLabSyncResult.completed(Collections.emptyList(), 1, 0, 0);
 
-            when(setupProvider.getIfAvailable()).thenReturn(null);
             when(gitLabGroupSyncService.syncGroupProjects(eq(1L), eq("my-group/subgroup"), any()))
                     .thenReturn(emptyResult);
 
@@ -443,7 +273,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipDiscoveryWhenSyncServiceUnavailable() {
-            when(setupProvider.getIfAvailable()).thenReturn(null);
             groupSyncService = null;
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
@@ -453,7 +282,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldCompleteInitializationWhenProjectDiscoveryFails() {
-            when(setupProvider.getIfAvailable()).thenReturn(null);
             when(gitLabGroupSyncService.syncGroupProjects(anyLong(), any(), any()))
                     .thenThrow(new RuntimeException("GraphQL timeout"));
 
@@ -483,7 +311,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             List<Repository> repos = List.of(createRepo("my-group/project-a"));
             GitLabSyncResult syncResult = GitLabSyncResult.completed(repos, 1, 0, 0);
-            when(setupProvider.getIfAvailable()).thenReturn(null);
             when(gitLabGroupSyncService.syncGroupProjects(eq(1L), eq("my-group/subgroup"), any()))
                     .thenReturn(syncResult);
 

@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -192,7 +193,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private boolean disconnectAndErase(Connection connection, Cause cause, Runnable erase) {
         if (end(connection, cause, Ending.ERASED, locked -> {}, locked -> erase.run(), null)) return true;
         // The call above refreshed the row and holds its lock.
-        Connection ended = ended(connection);
+        Connection ended = stored(connection.getWorkspaceId(), connection.getId());
         if (ended.getEraseAfter() != null) {
             erase.run();
             history.record(ended, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
@@ -211,16 +212,17 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         return disconnectAndErase(connection, cause, () -> {});
     }
 
-    /**
-     * The provider no longer accepts the credential that {@code refused} names. A reconnect after that answer changes
-     * the credential, so this compares it under the row lock and asks the caller to check again. The credential goes now,
-     * and the local data stays until {@code eraseAfter}.
-     *
-     * @return whether this call ended the connection
-     */
+    @Override
     @Transactional
-    public boolean uninstallFromProvider(
-            Connection connection, Cause cause, ConnectionFencingToken refused, Instant eraseAfter) {
+    public boolean recordRefusedCredential(
+            long workspaceId, ConnectionFencingToken refused, Report report, Instant eraseAfter) {
+        Connection connection = stored(workspaceId, refused.connectionId());
+        var cause = new Cause(
+                report.eventType(),
+                connection.getKind().name(),
+                connection.getProviderAccountId(),
+                report.correlationId(),
+                report.detail());
         return end(
                 connection,
                 cause,
@@ -247,7 +249,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     public boolean endAgain(Connection restored, Cause cause, Instant eraseAfter, boolean removalOwed) {
         Ending ending = removalOwed ? Ending.DISCONNECTED_BEFORE_RESTORE : Ending.CREDENTIAL_REFUSED;
         if (end(restored, cause, ending, locked -> {}, locked -> {}, eraseAfter)) return true;
-        Connection waiting = ended(restored);
+        Connection waiting = stored(restored.getWorkspaceId(), restored.getId());
         Instant stored = waiting.getEraseAfter();
         if (stored == null || stored.equals(eraseAfter)) return false;
         waiting.keepDataUntil(eraseAfter);
@@ -265,7 +267,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     @Transactional
     public boolean keepAgain(Connection restored, Instant eraseAfter) {
         connectionRepository.acquireLifecycleLock(restored.getId(), restored.getWorkspaceId());
-        Connection waiting = ended(restored);
+        Connection waiting = stored(restored.getWorkspaceId(), restored.getId());
         Instant stored = waiting.getEraseAfter();
         if (stored == null || !stored.isBefore(eraseAfter)) return false;
         waiting.keepDataUntil(eraseAfter);
@@ -273,10 +275,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         return true;
     }
 
-    private Connection ended(Connection connection) {
+    private Connection stored(long workspaceId, long connectionId) {
         return connectionRepository
-                .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
-                .orElseThrow(() -> new EntityNotFoundException("Connection", connection.getId()));
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Connection", connectionId));
     }
 
     @Override
@@ -298,6 +300,12 @@ public class ConnectionLifecycle implements ProviderUninstalls {
                         locked -> {},
                         null))
                 .isPresent();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordUnconfirmed(long workspaceId, long connectionId, String detail) {
+        history.recordSystemEvent(workspaceId, connectionId, "REMOVAL_NOT_CONFIRMED", detail);
     }
 
     /** The ways to end a connection. All take the same locks in the same order. */

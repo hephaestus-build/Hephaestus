@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -95,7 +96,8 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
                 new GitLabConfig("https://gitlab.com", 42L, null),
                 unreadableSince,
                 Stream.of(reported)
-                        .collect(Collectors.toMap(type -> type, type -> new ReportedProblem(Instant.EPOCH, 1L))));
+                        .collect(Collectors.toMap(
+                                type -> type, type -> new ReportedProblem(Instant.EPOCH, 1L, Set.of(), true))));
     }
 
     private MeterRegistry sampled() {

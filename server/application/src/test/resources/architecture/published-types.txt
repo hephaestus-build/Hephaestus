@@ -276,7 +276,6 @@ de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceVerifier is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckClient is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService is a Spring bean
@@ -359,11 +358,9 @@ de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier is a 
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubMisfiledWork is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRestRateLimitSeeder is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesEventHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetEventHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing is a Spring bean
@@ -378,7 +375,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier is a 
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupMemberSyncService is a Spring bean

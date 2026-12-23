@@ -7,19 +7,17 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PinnedParks;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import java.io.UncheckedIOException;
-import java.security.KeyPairGenerator;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -45,7 +43,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
     private final AtomicInteger mints = new AtomicInteger();
 
     /** GitHub answers each mint after a moment, as a real call waits on the network. */
-    private GitHubAppTokenService service() throws Exception {
+    private GitHubAppTokenService service() {
         return service(WebClient.builder().exchangeFunction(request -> {
             mints.incrementAndGet();
             return Mono.delay(Duration.ofMillis(50)).map(_ -> token("ghs_test", Duration.ofHours(1)));
@@ -60,21 +58,12 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                 .build();
     }
 
-    private static GitHubAppTokenService service(WebClient.Builder github) throws Exception {
+    private static GitHubAppTokenService service(WebClient.Builder github) {
         return service(github, Clock.systemUTC());
     }
 
-    private static GitHubAppTokenService service(WebClient.Builder github, Clock clock) throws Exception {
-        var generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(2048);
-        String pem = "-----BEGIN PRIVATE KEY-----\n"
-                + Base64.getMimeEncoder()
-                        .encodeToString(generator.generateKeyPair().getPrivate().getEncoded())
-                + "\n-----END PRIVATE KEY-----\n";
-        return new GitHubAppTokenService(
-                new GitHubProperties(new GitHubProperties.App(7, null, pem, null, null, null)),
-                github,
-                GitHubCallsFixture.limits(clock));
+    private static GitHubAppTokenService service(WebClient.Builder github, Clock clock) {
+        return new GitHubAppTokenService(GitHubAppCallsFixture.over(github, clock));
     }
 
     /** Callers on virtual threads mint a token; no park while it is minted may pin one to its carrier. */
@@ -92,7 +81,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     /** The manifest declares TOKEN_REFRESH for GitHub. This is the action behind it. */
     @Test
-    void shouldAnswerWithANewTokenWhenTheOldOneIsAboutToEnd() throws Exception {
+    void shouldAnswerWithANewTokenWhenTheOldOneIsAboutToEnd() {
         var validity = new AtomicReference<>(Duration.ofSeconds(20));
         var tokens = service(WebClient.builder()
                 .exchangeFunction(request -> Mono.just(token("ghs_" + mints.incrementAndGet(), validity.get()))));
@@ -110,7 +99,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     /** GitHub lists the installations of the App in pages of 100; an account may be on any page. */
     @Test
-    void shouldFindAnInstallationOnAnyPageByTheAccountId() throws Exception {
+    void shouldFindAnInstallationOnAnyPageByTheAccountId() {
         List<String> pages = new ArrayList<>();
         var tokens = service(WebClient.builder().exchangeFunction(request -> {
             String query = Objects.requireNonNull(request.url().getQuery());
@@ -143,7 +132,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     /** GitHub sends 403 for a suspended installation, and also when it limits the App. */
     @Test
-    void shouldCallAnInstallationSuspendedOnlyWhenTheRefusalIsNoLimit() throws Exception {
+    void shouldCallAnInstallationSuspendedOnlyWhenTheRefusalIsNoLimit() {
         var limited = new AtomicBoolean(true);
         var clock = MutableClock.atFixedInstant();
         var tokens = service(
@@ -188,7 +177,20 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportNoAnswerWhenGitHubRefusesTheList() throws Exception {
+    void shouldAskGitHubToDeleteTheInstallation() {
+        List<String> requests = new ArrayList<>();
+        var tokens = service(WebClient.builder().exchangeFunction(request -> {
+            requests.add(request.method() + " " + request.url().getPath());
+            return Mono.just(ClientResponse.create(HttpStatus.NO_CONTENT).build());
+        }));
+
+        tokens.deleteInstallation(11);
+
+        assertThat(requests).containsExactly("DELETE /app/installations/11");
+    }
+
+    @Test
+    void shouldReportNoAnswerWhenGitHubRefusesTheList() {
         var tokens = service(WebClient.builder()
                 .exchangeFunction(_ ->
                         Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY).build())));

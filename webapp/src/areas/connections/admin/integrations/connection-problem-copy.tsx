@@ -8,6 +8,7 @@ import type {
 import type { ConnectionProblem, IntegrationKind } from "@/api/types.gen";
 import { DocLink } from "@/components/common/DocLink";
 import { definitionFor } from "@/components/common/status-def";
+import { andList } from "@/lib/text";
 
 type ProblemType = (typeof ConnectionProblemTypeSchema)["examples"][number];
 type ProblemAction = (typeof ConnectionProblemActionSchema)["examples"][number];
@@ -20,6 +21,8 @@ interface ToolWords {
 	replace: string;
 	/** What a refused credential means, for a tool whose answer can be unknown. */
 	refused?: ProblemCopy;
+	/** What lets Hephaestus register its webhooks. */
+	webhookAccess: string;
 }
 
 interface NamedTool extends ToolWords {
@@ -37,11 +40,21 @@ interface ProblemCopy {
 	afterwards?: ReactNode;
 }
 
-const TOKEN: ToolWords = { credential: "token", replace: "Enter a new token on the tool’s page." };
+const TOKEN: ToolWords = {
+	credential: "token",
+	replace: "Enter a new token on the tool’s page.",
+	webhookAccess:
+		"Give the token permission to manage webhooks. If the token already has the permission, ask your instance operator to check the server log.",
+};
 
 export const TOOL_WORDS = {
-	GITHUB: { credential: "token", replace: "Enter a new token under Personal access token." },
-	GITLAB: { credential: "token", replace: "Enter a new token under Access token." },
+	GITHUB: { ...TOKEN, replace: "Enter a new token under Personal access token." },
+	GITLAB: {
+		credential: "token",
+		replace: "Enter a new token under Access token.",
+		webhookAccess:
+			"Give the token the Owner role on the group, or the Maintainer role on its projects. If the token already has one of these roles, ask your instance operator to check the server log.",
+	},
 	SLACK: {
 		...TOKEN,
 		refused: {
@@ -52,9 +65,36 @@ export const TOOL_WORDS = {
 				"If someone removed the app in Slack, disconnect Slack. If not, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
 		},
 	},
-	OUTLINE: { credential: "API key", replace: "Enter a new key under Replace API key." },
+	OUTLINE: {
+		credential: "API key",
+		replace: "Enter a new key under Replace API key.",
+		webhookAccess:
+			"Check that the owner of the API key can manage webhooks in Outline. If they can, ask your instance operator to check the server log.",
+	},
 	FIGMA: TOKEN,
 } as const satisfies Record<Tool, ToolWords>;
+
+/** `projects` names the projects that have the problem. Without it, the whole connection has it. */
+type DescribeProblem = (tool: NamedTool, projects?: string[]) => ProblemCopy;
+
+const RETRIED_WEBHOOK =
+	"Hephaestus tries again at least once an hour. When the webhook works, a sync starts by itself.";
+
+const NAMED_PROJECTS = 3;
+
+/** "the webhooks of 2 projects: acme/api and acme/web". The list is empty while no project of the report is monitored any more. */
+function webhooksOf(projects: string[]) {
+	if (projects.length === 0) {
+		return "the webhooks of some projects";
+	}
+	const named = projects.slice(0, NAMED_PROJECTS);
+	const more = projects.length - named.length;
+	const webhooks =
+		projects.length === 1
+			? "the webhook of 1 project"
+			: `the webhooks of ${projects.length} projects`;
+	return `${webhooks}: ${andList.format(more > 0 ? [...named, `${more} more`] : named)}`;
+}
 
 export const PROBLEM_COPY = {
 	CREDENTIAL_UNREADABLE: ({ name, credential }) => ({
@@ -97,11 +137,19 @@ export const PROBLEM_COPY = {
 		title: `The ${name} ${credential} is about to expire`,
 		happened: `Hephaestus could not renew it, so syncing stops when the ${credential} expires.`,
 	}),
-	WEBHOOK_UNAVAILABLE: ({ name }) => ({
-		title: "New work shows only after a sync",
-		happened: `${name} refused the webhooks that Hephaestus registers, so changes show after the scheduled sync or Sync now.`,
-		afterwards: "Hephaestus tries again every 6 hours.",
-	}),
+	WEBHOOK_UNAVAILABLE: ({ name }, projects) =>
+		projects
+			? {
+					title: "New work in some projects shows only after a sync",
+					happened: `Hephaestus could not confirm ${webhooksOf(projects)}. Changes there may show only after the scheduled sync or Sync now.`,
+					repair: `Give the token the Maintainer role on ${projects.length === 1 ? "this project, or stop monitoring it" : "these projects, or stop monitoring them"}. If the token already has the role, ask your instance operator to check the server log.`,
+					afterwards: RETRIED_WEBHOOK,
+				}
+			: {
+					title: "New work shows only after a sync",
+					happened: `Hephaestus could not confirm its webhook in ${name}, so changes may show only after the scheduled sync or Sync now.`,
+					afterwards: RETRIED_WEBHOOK,
+				},
 	WEBHOOK_AT_OTHER_ADDRESS: ({ name }) => ({
 		title: "New work shows only after a sync",
 		happened: `The webhook in ${name} sends its events to another address of Hephaestus, so Hephaestus does not change or replace it.`,
@@ -117,14 +165,13 @@ export const PROBLEM_COPY = {
 		happened: `Hephaestus answered the webhook with an error status, so changes may show only after a sync. The latest webhook event in ${name} shows the status.`,
 		afterwards: `Then test the webhook again in ${name}.`,
 	}),
-} as const satisfies Record<ProblemType, (tool: NamedTool) => ProblemCopy>;
+} as const satisfies Record<ProblemType, DescribeProblem>;
 
 export const REPAIR_COPY = {
 	REPLACE_TOKEN: ({ replace }) => replace,
 	RECONNECT: ({ name, credential }) => `Reconnect ${name} to get a new ${credential}.`,
 	RESTORE_AT_PROVIDER: ({ name }) => `Unsuspend the app in ${name}.`,
-	GRANT_WEBHOOK_ACCESS: () =>
-		"Give the token the Owner role on the group, or the Maintainer role on its projects.",
+	GRANT_WEBHOOK_ACCESS: ({ webhookAccess }) => webhookAccess,
 	ASK_OPERATOR: () => "Ask your instance operator to fix it.",
 } as const satisfies Record<ProblemAction, (tool: NamedTool) => string>;
 
@@ -141,12 +188,12 @@ export function connectionProblemCopy(
 	notEnabled = false,
 ) {
 	const tool = { name, ...definitionFor(TOOL_WORDS, kind, TOKEN) };
-	const describe = definitionFor<(tool: NamedTool) => ProblemCopy, typeof unknownProblem>(
+	const describe = definitionFor<DescribeProblem, typeof unknownProblem>(
 		PROBLEM_COPY,
 		problem.type,
 		unknownProblem,
 	);
-	const { operatorRepair, ...copy } = describe(tool);
+	const { operatorRepair, ...copy } = describe(tool, problem.projects);
 	if (notEnabled) {
 		return {
 			...copy,

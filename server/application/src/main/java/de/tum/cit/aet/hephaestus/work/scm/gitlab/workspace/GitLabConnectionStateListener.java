@@ -22,8 +22,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * Connection is resolvable and ACTIVE by the time the sync body runs, so the sync is always recorded as an
  * {@code INITIAL}/{@code LIFECYCLE} {@code SyncJob} (via {@code GitLabDataSyncTrigger} inside
  * {@link GitLabInitializationService#initializeAsync}) instead of racing the activation and
- * falling to an unrecorded body. {@code initializeAsync} confirms the provider inbox scope consumer for the discovered
- * repositories before it registers the webhook, and runs the full sync after both.
+ * falling to an unrecorded body. {@code initializeAsync} discovers the projects and then runs the full sync. Connections
+ * registers the webhooks on the same event.
  *
  * <p>A disconnect needs no listener: the disconnect captures the webhooks, and
  * {@code ConnectionProviderResourceCleanup} removes them.
@@ -49,7 +49,7 @@ public class GitLabConnectionStateListener {
         }
         // initializeAsync already dispatches to the monitoring executor and wraps every phase — call it
         // directly so the commit thread returns immediately. It records the INITIAL/LIFECYCLE SyncJob and
-        // starts the inbox consumer.
+        // runs the sync.
         try {
             initService.initializeAsync(event.workspaceId());
         } catch (RuntimeException e) {

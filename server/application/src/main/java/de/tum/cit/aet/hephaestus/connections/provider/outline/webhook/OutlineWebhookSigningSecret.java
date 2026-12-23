@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.RoutingKeys;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>A route id is random, so every registration gets a new secret. The key id names the routing key, so rotating
  * the key (with the old one kept as {@code previous-secret}) keeps existing subscriptions verifiable until the
- * reconcile registers them again under the new key.
+ * registrar replaces them under the new key.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
@@ -47,8 +47,8 @@ public class OutlineWebhookSigningSecret {
 
     private final RoutingKeys keys;
 
-    public OutlineWebhookSigningSecret(WebhookProperties properties) {
-        this.keys = new RoutingKeys(properties.routing(), "hephaestus-outline-route-key");
+    public OutlineWebhookSigningSecret(WebhookRoutingProperties routing) {
+        this.keys = new RoutingKeys(routing, "hephaestus-outline-route-key");
     }
 
     /** Whether new subscriptions can be registered. */
@@ -59,6 +59,12 @@ public class OutlineWebhookSigningSecret {
     /** Whether {@code route} was issued under the current key, so it needs no registration under a newer one. */
     public boolean isCurrent(String route) {
         return keys.current().filter(key -> route.startsWith(key.id() + "/")).isPresent();
+    }
+
+    /** Whether the receiver accepts deliveries at {@code route}, so also under the previous key. */
+    boolean isAccepted(String route) {
+        return keys.accepted(route.substring(0, Math.max(0, route.indexOf('/'))))
+                .isPresent();
     }
 
     /** A new route under the current key. */

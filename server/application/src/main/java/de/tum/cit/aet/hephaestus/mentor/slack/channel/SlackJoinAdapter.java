@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -17,6 +18,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
@@ -31,6 +34,8 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class SlackJoinAdapter implements ActionAdapter {
     private static final Duration REREAD = Duration.ofMinutes(1);
+
+    private static final Duration UNTIL_RESUME = Duration.ofMinutes(5);
 
     /** The restore reason of a join whose workspace has no Slack credential that can read the channel any more. */
     static final String NO_CONNECTION = "NO_CONNECTION";
@@ -72,6 +77,7 @@ class SlackJoinAdapter implements ActionAdapter {
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository events;
     private final SlackConnections connections;
+    private final WorkspaceSummaryQuery workspaces;
     private final ObjectMapper mapper;
 
     @Override
@@ -93,6 +99,7 @@ class SlackJoinAdapter implements ActionAdapter {
             return attempt.writeStarted()
                     ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
                     : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        if (!active(workspace)) return new ActionResult.Defer(UNTIL_RESUME);
         var lookup = client.lookupConversationDetailed(workspace, join.channelId());
         if (lookup instanceof SlackMessageService.ConversationLookup.Unavailable)
             return attempt.writeStarted() ? new ActionResult.Reread(REREAD) : new ActionResult.Retry(REREAD);
@@ -108,6 +115,8 @@ class SlackJoinAdapter implements ActionAdapter {
         } catch (SlackSendException failed) {
             if ("silent_mode_engaged".equals(failed.slackError()))
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
+            // The workspace stopped during this attempt, before anything left.
+            if (failed.isNotConnected() && !active(workspace)) return new ActionResult.Defer(UNTIL_RESUME);
             if (failed.isRateLimited())
                 return new ActionResult.Defer(
                         Duration.ofMillis(Math.max(REREAD.toMillis(), failed.retryAfterMillis())));
@@ -134,7 +143,7 @@ class SlackJoinAdapter implements ActionAdapter {
         if (client == null) return new CheckResult.Unprovable(ActionStopReason.NOT_CONFIGURED.name());
         SlackMessageService.ConversationLookup lookup;
         try {
-            lookup = client.lookupConversationDetailed(workspace, join.channelId());
+            lookup = client.lookupConversationDetailed(workspace, join.channelId(), Purpose.RESTORE_READBACK);
         } catch (MissingCredentialKeyException | CredentialUnreadableException unreadable) {
             return new CheckResult.Unprovable(NO_CONNECTION);
         }
@@ -150,6 +159,14 @@ class SlackJoinAdapter implements ActionAdapter {
             when NO_PERMISSION_ERRORS.contains(unavailable.slackError()) -> new CheckResult.Unprovable(NO_PERMISSION);
             case SlackMessageService.ConversationLookup.Unavailable _ -> new CheckResult.Unknown();
         };
+    }
+
+    /**
+     * A join that ends has no way back, so it waits for a resume without spending an attempt. A join is safe to repeat,
+     * so a started one waits too.
+     */
+    private boolean active(long workspace) {
+        return workspaces.findState(workspace).filter(WorkspaceState::active).isPresent();
     }
 
     /** The join's channel row, consent setup and Slack team are still the ones it was proposed for. */

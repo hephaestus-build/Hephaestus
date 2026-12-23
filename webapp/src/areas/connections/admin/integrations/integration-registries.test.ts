@@ -35,6 +35,43 @@ describe("integration registries", () => {
 		expect([...keys].sort()).toStrictEqual([...schema.examples].sort());
 	});
 
+	it.each([
+		[
+			["acme/api"],
+			"Hephaestus could not confirm the webhook of 1 project: acme/api.",
+			"on this project, or stop monitoring it.",
+		],
+		[
+			["acme/api", "acme/web"],
+			"Hephaestus could not confirm the webhooks of 2 projects: acme/api and acme/web.",
+			"on these projects, or stop monitoring them.",
+		],
+		// The admin stopped monitoring the only project, and the next check has not run yet.
+		[
+			[],
+			"Hephaestus could not confirm the webhooks of some projects.",
+			"on these projects, or stop monitoring them.",
+		],
+	])("says which projects have no webhook: %j", (projects, happened, repair) => {
+		const copy = connectionProblemCopy(
+			{ type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS", projects },
+			"GITLAB",
+			"GitLab",
+		);
+		expect(copy.happened).toContain(happened);
+		expect(copy.repair).toContain(repair);
+	});
+
+	it("tells an Outline admin nothing about the roles of GitLab", () => {
+		const copy = connectionProblemCopy(
+			{ type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS" },
+			"OUTLINE",
+			"Outline",
+		);
+		expect(copy.happened).toContain("its webhook in Outline");
+		expect(copy.repair).toContain("the API key can manage webhooks in Outline");
+	});
+
 	it("has sentences for a problem, action and integration that a newer server names", () => {
 		const copy = connectionProblemCopy(
 			{ type: "CREDENTIAL_LOST", action: "CALL_SUPPORT" },

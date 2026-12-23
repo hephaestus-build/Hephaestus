@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
@@ -64,13 +65,14 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     @Test
     void shouldReportTheCapabilityOfEachInterfaceThatAClassImplements() {
         assertThat(reported(WebhookSignatureVerifier.class)).containsOnly(Capability.WEBHOOK_INGEST);
+        assertThat(reported(TokenRenewal.class)).containsOnly(Capability.TOKEN_REFRESH);
         assertThat(reported(SummaryWriter.class)).containsOnly(Capability.FEEDBACK_DELIVERY);
         assertThat(reported(LineNoteWriter.class)).containsOnly(Capability.INLINE_FEEDBACK);
     }
 
     /**
-     * Every other class that replaces a stored token renews it, and must say so. GitHub stores no token:
-     * {@code GitHubAppTokenServiceTest} ties its renewal to the declaration.
+     * {@code TokenRenewer} asks the {@link TokenRenewal} of the tool, and that interface declares the renewal. GitHub
+     * stores no token: {@code GitHubAppTokenServiceTest} ties its renewal to the declaration.
      */
     @Test
     void shouldReplaceAStoredTokenOnlyForAPersonOrAsADeclaredRenewal() {
@@ -79,17 +81,9 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                                 type.getMethodCallsFromSelf().stream(), type.getMethodReferencesFromSelf().stream())
                         .anyMatch(access -> access.getTargetOwner().isAssignableTo(ReplaceToken.class)
                                 && access.getName().equals("replace")))
-                .filter(type -> !A_PERSON_ENTERS_THE_TOKEN.equals(type.getSimpleName()))
-                .toList();
+                .map(JavaClass::getSimpleName);
 
-        assertThat(callers).isNotEmpty().allSatisfy(type -> {
-            assertThat(type.isAssignableTo(CapabilityImplementation.class))
-                    .as(type.getName())
-                    .isTrue();
-            assertThat(instance(type, CapabilityImplementation.class).capability())
-                    .as(type.getName())
-                    .isEqualTo(Capability.TOKEN_REFRESH);
-        });
+        assertThat(callers).containsExactlyInAnyOrder(A_PERSON_ENTERS_THE_TOKEN, "TokenRenewer");
     }
 
     /** The history, the warning and the open removals of a connection follow from a new credential only there. */

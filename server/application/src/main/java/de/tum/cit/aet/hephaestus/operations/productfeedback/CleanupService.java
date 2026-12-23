@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
@@ -126,7 +127,7 @@ class CleanupService {
         boolean fenced = false;
         try {
             if (job.repository() == null) {
-                var resolved = issues.repository(job.name()).orElse(null);
+                var resolved = reach(job).orElse(null);
                 if (resolved == null) {
                     // Without the repository, no read can prove the issue absent. The record waits, and after
                     // MANUAL_AFTER a maintainer takes it with the repository name as its locator.
@@ -173,12 +174,11 @@ class CleanupService {
             boolean moved = !publicIssue;
             ProductFeedbackIssues.Repository target = null;
             if (publicIssue && nodeId != null) {
-                String privateName = destinations.current().getPrivateRepository();
-                target = privateName == null
-                        ? null
-                        : issues.repository(privateName)
-                                .filter(ProductFeedbackIssues.Repository::isPrivate)
-                                .orElse(null);
+                target = destinations
+                        .current()
+                        .reachPrivateRepository(issues)
+                        .filter(ProductFeedbackIssues.Repository::isPrivate)
+                        .orElse(null);
             }
             if (target != null && attempt.writeStarted()) {
                 // An earlier attempt may have moved the issue: its marker is still in it, since no edit ran yet.
@@ -272,16 +272,16 @@ class CleanupService {
         if (job == null) return new CheckResult.Absent();
         if (job.repository() == null) {
             // A record kept by name: an unreachable repository proves nothing.
-            var resolved = issues.repository(job.name());
+            var resolved = reach(job);
             if (resolved.isEmpty()) return new CheckResult.Unknown();
             job = job.at(resolved.get());
         }
         // Only a public issue moves, and only to a private repository, as the scrub requires.
-        String privateName = job.publicIssue() ? destinations.current().getPrivateRepository() : null;
+        var destination = destinations.current();
         ProductFeedbackIssues.Repository target = null;
-        if (privateName != null) {
+        if (job.publicIssue() && destination.getPrivateRepository() != null) {
             // The app cannot reach the repository that may hold the moved issue, so nothing is proved.
-            var reached = issues.repository(privateName);
+            var reached = destination.reachPrivateRepository(issues);
             if (reached.isEmpty()) return new CheckResult.Unknown();
             target = reached.filter(ProductFeedbackIssues.Repository::isPrivate).orElse(null);
         }
@@ -350,11 +350,20 @@ class CleanupService {
      * not private, so no move can have reached it. One that the app cannot reach proves nothing, so the read throws.
      */
     private ProductFeedbackIssues.@Nullable Repository privateDestination() {
-        String name = destinations.current().getPrivateRepository();
-        if (name == null) return null;
-        var reached = issues.repository(name)
+        var destination = destinations.current();
+        if (destination.getPrivateRepository() == null) return null;
+        var reached = destination
+                .reachPrivateRepository(issues)
                 .orElseThrow(() -> new ProductFeedbackIssues.Unknown("The private destination is unreachable", null));
         return reached.isPrivate() ? reached : null;
+    }
+
+    /** The repository of a record kept by name. The name of the private destination must still lead to that one. */
+    private Optional<ProductFeedbackIssues.Repository> reach(Job job) {
+        var destination = destinations.current();
+        return job.name().equalsIgnoreCase(destination.getPrivateRepository())
+                ? destination.reachPrivateRepository(issues)
+                : issues.repository(job.name());
     }
 
     /** Keeps the ids that the scrub resolved for a record kept by name, before it reads the repository. */

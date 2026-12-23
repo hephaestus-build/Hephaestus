@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -12,6 +11,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
@@ -58,7 +58,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                 c.providerAccountId, c.problems)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
-            ORDER BY c.id
+            ORDER BY c.activatedAt DESC NULLS LAST, c.id DESC
             """)
     List<SourceConnectionRow> findSourceConnectionsInAnyState(long workspaceId, Collection<IntegrationKind> kinds);
 
@@ -110,6 +110,16 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             ORDER BY c.id
             """)
     List<SummaryRow> findSummaryRows(@Param("workspaceId") long workspaceId);
+
+    /** Since when the provider refuses the credential. An earlier release did not record the time. */
+    default Optional<Instant> findCredentialRefusedSince(long workspaceId, IntegrationKind kind) {
+        return findSummaryRows(workspaceId).stream()
+                .filter(row -> row.kind() == kind)
+                .flatMap(row -> row.problems().stream()
+                        .filter(problem -> problem.type() == ConnectionProblemType.CREDENTIAL_REFUSED)
+                        .map(problem -> Objects.requireNonNullElse(problem.since(), row.updatedAt())))
+                .findFirst();
+    }
 
     @WorkspaceAgnostic("Rotates credentials across all workspaces")
     @Query(value = """
@@ -253,15 +263,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<Connection> findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
             long workspaceId, IntegrationKind kind, ConnectionState state);
 
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef(c.kind, c.workspaceId, c.providerAccountId, c.id)
-        FROM Connection c
-        WHERE c.workspaceId = :workspaceId AND c.kind = :kind
-          AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
-        """)
-    List<WorkspaceConnectionRef> findActiveRefs(
-            @Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
-
     /** The workspace's connections of these kinds in this state; {@code uq_connection_one_active_github_or_gitlab_per_workspace}. */
     List<Connection> findByWorkspaceIdAndStateAndKindIn(
             long workspaceId, ConnectionState state, Collection<IntegrationKind> kinds);
@@ -296,6 +297,34 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             """)
     Optional<Long> holdActiveForActivity(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
+    /** The account of a connection at its provider, and its authorization generation. */
+    interface AuthorizationRow {
+        String getTeamId();
+
+        long getGeneration();
+    }
+
+    /**
+     * Share-locks an active connection that has an account at the provider. The caller names the connection by its ID,
+     * so the query asks for no kind. A row that a writer holds is skipped with no error, so the caller's transaction
+     * stays usable.
+     */
+    @NativeQuery("""
+            SELECT provider_team_id AS "teamId", authorization_generation AS "generation" FROM connection
+            WHERE workspace_id = :workspaceId AND id = :connectionId
+              AND state = 'ACTIVE' AND provider_team_id IS NOT NULL
+            FOR SHARE SKIP LOCKED
+            """)
+    Optional<AuthorizationRow> tryShareAuthorization(long workspaceId, long connectionId);
+
+    /** Without a lock: it tells a skipped row of {@link #tryShareAuthorization} from a missing one. */
+    @NativeQuery("""
+            SELECT EXISTS (SELECT 1 FROM connection
+            WHERE workspace_id = :workspaceId AND id = :connectionId
+              AND state = 'ACTIVE' AND provider_team_id IS NOT NULL)
+            """)
+    boolean hasActiveAuthorization(long workspaceId, long connectionId);
 
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
         return findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(workspaceId, kind, ConnectionState.ACTIVE);
@@ -407,15 +436,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             """)
     List<AwaitingErasure> findDueErasures(@Param("now") Instant now);
 
-    record AccountWorkspace(long workspaceId, String providerAccountId) {}
-
     /** The workspaces that ever had a connection to one of these accounts at the provider, in any state. */
     @Query("""
-            SELECT DISTINCT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$AccountWorkspace(
+            SELECT DISTINCT new de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery$AccountWorkspace(
                 c.workspaceId, c.providerAccountId)
             FROM Connection c WHERE c.kind = :kind AND c.providerAccountId IN :providerAccountIds
             """)
-    List<AccountWorkspace> findWorkspacesOfAccounts(IntegrationKind kind, Collection<String> providerAccountIds);
+    List<StoredConnectionQuery.AccountWorkspace> findWorkspacesOfAccounts(
+            IntegrationKind kind, Collection<String> providerAccountIds);
 
     @Query("""
             SELECT DISTINCT c.workspaceId FROM Connection c

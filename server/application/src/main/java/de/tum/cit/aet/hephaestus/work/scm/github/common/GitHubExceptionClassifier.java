@@ -35,10 +35,17 @@ public class GitHubExceptionClassifier {
 
     public enum Category {
         /**
-         * Transient failures that should be retried with exponential backoff.
-         * Includes: timeouts, network errors, 500, 502, 503, 504.
+         * A repeat of the page can pass now: another transaction was in the way of the write, or GitHub answered with a
+         * passing error in place of data.
          */
         RETRYABLE,
+
+        /**
+         * GitHub gave no answer, also after the repeats of the client. The page is not read again now, because each
+         * repeat here would repeat all of those. The next run reads it.
+         * Includes: timeouts, network errors, 500, 502, 503, 504.
+         */
+        UNAVAILABLE,
 
         /**
          * Rate limit exceeded - wait for reset time, then retry.
@@ -151,17 +158,6 @@ public class GitHubExceptionClassifier {
     }
 
     /**
-     * Checks if an exception is retryable (either RETRYABLE or RATE_LIMITED).
-     *
-     * @param e the exception to check
-     * @return true if the operation should be retried
-     */
-    public boolean isRetryable(Throwable e) {
-        Category category = classify(e);
-        return category == Category.RETRYABLE || category == Category.RATE_LIMITED;
-    }
-
-    /**
      * Classifies a GraphQL response for error handling.
      * Checks for NOT_FOUND errors in the response errors.
      *
@@ -242,7 +238,12 @@ public class GitHubExceptionClassifier {
             return ClassificationResult.rateLimited(throttle.until(), "Provider rate limit");
         }
         var refusal = ProviderReply.refusalOf(e);
-        if (refusal != null) return classifyReply(ProviderReply.signalOf(refusal));
+        if (refusal != null) {
+            var result = classifyReply(ProviderReply.signalOf(refusal));
+            return result.category() == Category.RETRYABLE
+                    ? ClassificationResult.of(Category.UNAVAILABLE, result.message())
+                    : result;
+        }
 
         // Check for WebClient request exceptions (network errors before response)
         if (cause instanceof WebClientRequestException) {
@@ -251,7 +252,7 @@ public class GitHubExceptionClassifier {
 
         // Check for timeout exceptions
         if (isTimeoutException(cause)) {
-            return ClassificationResult.of(Category.RETRYABLE, "Timeout: " + type(cause));
+            return ClassificationResult.of(Category.UNAVAILABLE, "Timeout: " + type(cause));
         }
 
         // Check for network/IO exceptions
@@ -259,9 +260,14 @@ public class GitHubExceptionClassifier {
             return classifyNetworkException(cause);
         }
 
-        // Check for IOException (may indicate network issues)
-        if (cause instanceof IOException) {
-            return ClassificationResult.of(Category.RETRYABLE, "IO error: " + type(cause));
+        // A failed request for a token wraps its outage once more than a failed read.
+        var broken = ProviderReply.causeOf(e, IOException.class);
+        if (broken != null) {
+            return ClassificationResult.of(Category.UNAVAILABLE, "IO error: " + type(broken));
+        }
+        var late = ProviderReply.causeOf(e, TimeoutException.class);
+        if (late != null) {
+            return ClassificationResult.of(Category.UNAVAILABLE, "Timeout: " + type(late));
         }
 
         var fieldFailure = ProviderReply.causeOf(e, FieldAccessException.class);
@@ -271,7 +277,7 @@ public class GitHubExceptionClassifier {
     }
 
     private ClassificationResult classifyNetworkException(Throwable e) {
-        return ClassificationResult.of(Category.RETRYABLE, "Network error: " + type(e));
+        return ClassificationResult.of(Category.UNAVAILABLE, "Network error: " + type(e));
     }
 
     /**

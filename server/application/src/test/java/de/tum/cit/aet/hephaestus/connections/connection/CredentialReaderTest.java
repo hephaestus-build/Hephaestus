@@ -167,26 +167,47 @@ class CredentialReaderTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldResolveABearerTokenOnlyForTheExactActiveInstallation() {
+    void shouldReadTheTokenOnlyWhileTheConnectionIsTheOneThatWasRead() {
         var converter = new CredentialBundleConverter(KEY_A);
         connection.setCredentials(TOKEN, converter);
         var reader = readerWith(converter);
-        when(connectionRepository.findByProviderAccount(7L, IntegrationKind.SLACK, TEAM_ID))
-                .thenReturn(Optional.of(connection));
+        var read = readBefore();
 
-        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
-                .contains(TOKEN);
-        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, "TNEW"))
-                .isEmpty();
-        assertThat(reader.findActiveBearerToken(8L, IntegrationKind.SLACK, TEAM_ID))
-                .isEmpty();
+        assertThat(reader.findBearerToken(read)).contains(TOKEN);
+        assertThat(reader.findBearerTokenWithoutRecording(read)).contains(TOKEN);
 
-        var neverConnected = new Connection(7L, IntegrationKind.SLACK, connection.getConfig());
-        neverConnected.setCredentials(TOKEN, converter);
-        when(connectionRepository.findByProviderAccount(7L, IntegrationKind.SLACK, TEAM_ID))
-                .thenReturn(Optional.of(neverConnected));
-        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
-                .isEmpty();
+        connection.setCredentials(new BearerToken("replacing-token", null), converter);
+        assertThat(reader.findBearerToken(read)).isEmpty();
+        assertThat(reader.findBearerTokenWithoutRecording(read)).isEmpty();
+
+        var replaced = readBefore();
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        assertThat(reader.findBearerToken(replaced)).isEmpty();
+        assertThat(reader.findBearerTokenWithoutRecording(replaced)).isEmpty();
+    }
+
+    @Test
+    void shouldRecordAnUnreadableTokenOfAConnectionThatWasReadExceptForARestore() {
+        connection.setCredentials(TOKEN, new CredentialBundleConverter(KEY_A));
+        var reader = readerWith(new CredentialBundleConverter(KEY_B));
+        var read = readBefore();
+
+        assertThatThrownBy(() -> reader.findBearerTokenWithoutRecording(read))
+                .isInstanceOf(CredentialUnreadableException.class);
+        verify(connectionRepository, never()).markCredentialsUnreadable(any(), any(), any(), any());
+
+        assertThatThrownBy(() -> reader.findBearerToken(read)).isInstanceOf(CredentialUnreadableException.class);
+        verify(connectionRepository)
+                .markCredentialsUnreadable(eq(55L), eq(7L), eq(connection.getCredentialsEncrypted()), eq(NOW));
+    }
+
+    /** What an adapter holds after it read the settings. */
+    private StoredConnectionQuery.StoredConnection readBefore() {
+        when(connectionRepository.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(connection));
+        when(connectionRepository.findActive(7L, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        return new StoredConnectionQuery(connectionRepository)
+                .findActive(7L, IntegrationKind.SLACK)
+                .orElseThrow();
     }
 
     @Test

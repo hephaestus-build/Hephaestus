@@ -2009,7 +2009,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 Map.of("project", Map.of("mergeRequests", Map.of("count", 1, "pageInfo", pageInfo, "nodes", nodes))),
                 errors);
         GitLabGraphQlClientProvider provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(any())).thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(response)));
+        when(provider.forScope(any(), any())).thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(response)));
         var approvalClient = mock(GitLabApprovalClient.class);
         if (rows != null)
             when(approvalClient.read(
@@ -2266,7 +2266,8 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         private GitLabMergeRequestEventHandler handlerReadingDiscussions(Supplier<ClientGraphQlResponse> answer) {
             GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
-            when(clients.forScope(any())).thenReturn(ScriptedGraphQlClient.of(request -> Mono.fromSupplier(answer)));
+            when(clients.forScope(any(), any()))
+                    .thenReturn(ScriptedGraphQlClient.of(request -> Mono.fromSupplier(answer)));
             return new GitLabMergeRequestEventHandler(
                     mergeRequestProcessor,
                     mergeRequestReadiness,

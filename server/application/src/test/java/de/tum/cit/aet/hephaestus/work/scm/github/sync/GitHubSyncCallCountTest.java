@@ -1,27 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRestRateLimitSeeder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
@@ -72,7 +68,9 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
 
     private static final int ISSUES = 60;
 
-    /** One count of the changed issues, then pages of 25. */
+    private static final int PAGE = 25;
+
+    /** One count of the changed issues, then the pages. */
     private static final int CALLS = 4;
 
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(1);
@@ -81,6 +79,8 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     private final MeterRegistry metrics = new SimpleMeterRegistry();
     private final MockWebServer server = new MockWebServer();
     private final List<Integer> stored = new ArrayList<>();
+    private ConnectionFencingToken connection = new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, 0L);
+    private ConnectionFencingToken connectionAfterTheFirstPage = connection;
 
     @BeforeEach
     void start() throws Exception {
@@ -129,9 +129,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         assertThat(github.refusals).isEqualTo(1);
         assertThat(github.callsBeforeTheDeadline).isZero();
         // The page waits and then succeeds, so no caller sees this limit.
-        assertThat(metrics.counter("github.sync.errors.total", "category", "rate_limited")
-                        .count())
-                .isEqualTo(1);
+        assertThat(metrics.counter("github.limits.received").count()).isEqualTo(1);
     }
 
     @Test
@@ -144,6 +142,48 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         assertThat(github.askedAt).hasSize(CALLS);
         assertThat(Duration.between(github.askedAt.get(0), github.askedAt.get(1)))
                 .isBetween(READ_TIMEOUT.minusMillis(200), READ_TIMEOUT.multipliedBy(2));
+    }
+
+    @Test
+    void shouldReadAPageAgainWhenItsBodyBreaksOff() {
+        github.brokenAtCall = 2;
+
+        assertThat(sync()).isEqualTo(SyncResult.Status.COMPLETED);
+
+        assertEveryIssueStoredOnce();
+        assertThat(github.askedAt).hasSize(CALLS + 1);
+    }
+
+    @Test
+    void shouldSendAPageThreeTimesAtMostWhenGitHubIsDown() {
+        github.downFromCall = 3;
+
+        assertThat(sync()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
+
+        assertThat(stored).hasSize(PAGE);
+        assertThat(github.askedAt).hasSize(2 + 3);
+    }
+
+    @Test
+    void shouldGoOnAfterTheFirstPageWithARenewedToken() {
+        connectionAfterTheFirstPage = new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, 1L);
+
+        assertThat(sync()).isEqualTo(SyncResult.Status.COMPLETED);
+
+        assertEveryIssueStoredOnce();
+        assertThat(github.askedAt).hasSize(CALLS);
+    }
+
+    @Test
+    void shouldAskForNoSecondPageAfterAReconnect() {
+        connectionAfterTheFirstPage = new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 1L, 1L);
+
+        assertThatThrownBy(this::sync).isInstanceOf(ConnectionEndedException.class);
+
+        assertThat(stored)
+                .containsExactlyElementsOf(
+                        IntStream.rangeClosed(1, PAGE).boxed().toList());
+        assertThat(github.askedAt).hasSize(2);
     }
 
     private void assertEveryIssueStoredOnce() {
@@ -163,6 +203,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         var issues = mock(GitHubIssueProcessor.class);
         when(issues.process(any(), any())).thenAnswer(call -> {
             stored.add(call.<GitHubIssueDTO>getArgument(0).number());
+            if (stored.size() == PAGE) connection = connectionAfterTheFirstPage;
             return null;
         });
         var manager = mock(PlatformTransactionManager.class);
@@ -175,7 +216,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
                 issues,
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
-                SourceWritesFixture.over(new TransactionTemplate(manager)),
+                SourceWritesFixture.over(new TransactionTemplate(manager), () -> connection),
                 new GitHubSyncProperties(
                         READ_TIMEOUT, READ_TIMEOUT, READ_TIMEOUT, Duration.ZERO, Duration.ofMinutes(5), 10),
                 new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
@@ -186,30 +227,12 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     }
 
     private GitHubGraphQlClientProvider clients() {
-        var credentials = mock(SourceCredentials.class);
-        when(credentials.withToken(42L))
-                .thenReturn(Optional.of(new SourceAccess(SourceConnectionFixtures.gitHubApp(10L, 77L), null)));
-        var tokens = mock(GitHubInstallationTokens.class);
-        when(tokens.installationToken(77L)).thenReturn("installation");
-        var config = new GitHubGraphQlConfig(metrics, Clock.systemUTC());
-        var factory = new ProviderGraphQlClientFactory();
         var address = URI.create("http://127.0.0.1:" + server.getPort() + "/graphql");
         var http = WebClient.builder()
                 .filter((request, next) ->
                         next.exchange(ClientRequest.from(request).url(address).build()));
-        var client = config.gitHubGraphQlClient(
-                config.gitHubGraphQlWebClient(
-                        JsonMapper.builder().build(),
-                        http,
-                        new GitHubCredentialRefusalFilter(mock(ConnectionProblemRecorder.class))),
-                factory);
-        return new GitHubGraphQlClientProvider(
-                client,
-                credentials,
-                tokens,
-                new ScopedRateLimitTracker(metrics),
-                mock(GitHubRestRateLimitSeeder.class),
-                factory);
+        return new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
+                http, "token", new GitHubGraphQlConfig(JsonMapper.builder().build()), metrics, Clock.systemUTC()));
     }
 
     /** The two ways in which GitHub refuses a GraphQL call for a limit. */
@@ -228,6 +251,8 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         int callsBeforeTheDeadline;
         int limitAtCall;
         int silentAtCall;
+        int brokenAtCall;
+        int downFromCall = Integer.MAX_VALUE;
         Limit limit = Limit.PRIMARY;
         private Instant reset = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
         private @Nullable Instant deadline;
@@ -256,8 +281,16 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
                         .build();
             }
             if (askedAt.size() == limitAtCall) return refuse(now);
+            if (askedAt.size() >= downFromCall) {
+                return new MockResponse.Builder().code(502).build();
+            }
             remaining--;
-            return answer(issues(body(request)));
+            var answer = answer(issues(body(request)));
+            return askedAt.size() == brokenAtCall
+                    ? answer.newBuilder()
+                            .onResponseBody(new SocketEffect.CloseSocket())
+                            .build()
+                    : answer;
         }
 
         private MockResponse refuse(Instant now) {

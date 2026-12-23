@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -15,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,9 +39,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.graphql.GraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
+import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
 import reactor.core.publisher.Mono;
@@ -60,7 +63,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     void setUp() {
         channel = new GitLabSummaryWriter(
                 gitLabProvider,
-                new GitLabNotesApi(gitLabProvider, egressGuard),
+                new GitLabNotesApi(egressGuard),
                 GitLabCallsFixture.answeredBy(1L, "https://gitlab.example.com", "glpat-test", rest),
                 egressGuard,
                 ScmFeedbackFixtures.resolver(),
@@ -78,17 +81,16 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
                         new SummaryHandle("gid://gitlab/Note/789", null),
                         ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
-        verify(gitLabProvider, never()).forWrites(anyLong(), any());
+        verify(gitLabProvider, never()).forWrites(any(), any(), any());
     }
 
     @Test
     void updateSummaryEscapesSlashCommandsAndMentions() {
         FeedbackTarget target = gitlabTarget();
-        when(gitLabProvider.isRateLimitCritical(1L)).thenReturn(false);
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitLabProvider.forWrites(eq(1L), any())).thenReturn(client);
+        when(gitLabProvider.forWrites(any(), any(), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
 
@@ -121,11 +123,10 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     @Test
     void updateSummaryEditsNoteInPlace() {
         FeedbackTarget target = gitlabTarget();
-        when(gitLabProvider.isRateLimitCritical(1L)).thenReturn(false);
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitLabProvider.forWrites(eq(1L), any())).thenReturn(client);
+        when(gitLabProvider.forWrites(any(), any(), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
 
@@ -164,7 +165,6 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     @Test
     void updateSummaryReturnsTransientOnGenericError() {
         FeedbackTarget target = gitlabTarget();
-        when(gitLabProvider.isRateLimitCritical(1L)).thenReturn(false);
         stubMutationErrors(List.of("something went wrong"));
 
         CopyUpdateReceipt outcome = channel.updateSummary(
@@ -174,9 +174,11 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     }
 
     @Test
-    void updateSummaryReturnsTransientOnRateLimitCritical() {
+    void shouldKeepTheSummaryWhenGitLabLimitsTheEdit() {
         FeedbackTarget target = gitlabTarget();
-        when(gitLabProvider.isRateLimitCritical(1L)).thenReturn(true);
+        when(gitLabProvider.forWrites(any(), any(), any()))
+                .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(new GraphQlTransportException(
+                        "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)))));
 
         CopyUpdateReceipt outcome = channel.updateSummary(
                 target, new SummaryHandle("gid://gitlab/Note/1", null), ScmFeedbackFixtures.summary("body", "marker"));
@@ -196,7 +198,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     private void stubMutationErrors(List<String> errors) {
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitLabProvider.forWrites(eq(1L), any())).thenReturn(client);
+        when(gitLabProvider.forWrites(any(), any(), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
         ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
@@ -293,7 +295,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
                                 Map.of(), List.of(GraphQlResponses.error(ABSENT_OR_REFUSED, "updateNote")))
                         : GraphQlResponses.of(
                                 Map.of("updateNote", Map.of("errors", List.of(ABSENT_OR_REFUSED))), List.of())));
-        when(gitLabProvider.forWrites(eq(1L), any())).thenReturn(client);
+        when(gitLabProvider.forWrites(any(), any(), any())).thenReturn(client);
     }
 
     private CopyUpdateKind update(FeedbackTarget target) {

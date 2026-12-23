@@ -3,13 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -22,10 +19,7 @@ class SlackRoleContextTest {
     @CsvSource({"false,true", "true,false"})
     void shouldKeepRetentionReadsOnTheServerButOmitIngressAndRemovalWhenDisabled(boolean server, boolean slack) {
         new ApplicationContextRunner()
-                .withBean(ConnectionRepository.class, () -> mock(ConnectionRepository.class))
-                .withBean(ConnectionQueries.class, () -> mock(ConnectionQueries.class))
-                .withBean(ConnectionActivationQuery.class, () -> mock(ConnectionActivationQuery.class))
-                .withBean(WorkspaceSummaryQuery.class, () -> mock(WorkspaceSummaryQuery.class))
+                .withBean(StoredConnectionQuery.class, () -> mock(StoredConnectionQuery.class))
                 .withUserConfiguration(
                         SlackConnectionResolver.class,
                         SlackBotTokenRevocationService.class,

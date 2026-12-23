@@ -429,6 +429,7 @@ public class GitLabDiscussionSyncService {
         int page = 0;
 
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Discussion sync reached max pages: context={}", safeContext);
@@ -446,24 +447,15 @@ public class GitLabDiscussionSyncService {
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = GitLabSyncConstants.adaptPageSize(DISCUSSION_SYNC_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_MR_DISCUSSIONS_DOCUMENT)
-                                .variable("fullPath", projectPath)
-                                .variable("iid", String.valueOf(mrIid))
-                                .variable("first", pageSize)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_DISCUSSIONS_DOCUMENT)
+                        .variable("fullPath", projectPath)
+                        .variable("iid", String.valueOf(mrIid))
+                        .variable("first", pageSize)
+                        .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "discussions for " + safeContext, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    return response != null && ScmGraphQlRead.rateLimited(response)
-                            ? Outcome.RATE_LIMITED
-                            : Outcome.PROVIDER_ERROR;
+                    return Outcome.PROVIDER_ERROR;
                 }
 
                 if (response == null || !response.getErrors().isEmpty()) return Outcome.PROVIDER_ERROR;

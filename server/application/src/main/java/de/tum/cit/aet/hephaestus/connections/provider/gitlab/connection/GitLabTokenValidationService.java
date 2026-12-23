@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabGroupDTO;
@@ -12,19 +12,17 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationResponseDTO
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.ErrorResponseException;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -32,10 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * <p>Validates PATs and lists accessible groups and a group's projects, <b>before</b> a workspace entity exists.
  * {@link GitLabTokenCheck} confirms what the person then chose. Every request goes to the default
- * instance with the PAT from the request body. This service is always available (not gated by {@code hephaestus.integration.gitlab.enabled})
- * because it serves the workspace creation wizard, not sync operations.
- *
- * @see ScmServerEndpointPolicy for SSRF protection on user-provided server URLs
+ * instance with the PAT from the request body. While GitLab is off on this server, {@link ConfiguredGitLabInstance} refuses each request before it is sent.
  */
 @Service
 @WorkspaceAgnostic("Checks a GitLab token against GitLab before a workspace exists, and reads no workspace data")
@@ -43,7 +38,6 @@ public class GitLabTokenValidationService {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabTokenValidationService.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
-    private static final int ITEMS_PER_PAGE = 100;
     static final String NEXT_PAGE_HEADER = "X-Next-Page";
     private static final String AUTH_LOST =
             "GitLab does not accept this token. Check that you copied all of it and that it has not expired, then try again.";
@@ -56,48 +50,46 @@ public class GitLabTokenValidationService {
             "GitLab did not return the projects of this group. Try again in a moment.";
 
     private static final Listing<GitLabGroupListItem> GROUPS = new Listing<>(
-            "/api/v4/groups?min_access_level=10&order_by=name&sort=asc",
-            Map.of(),
-            GitLabGroupListItem.class,
+            "/groups?min_access_level=10&order_by=name&sort=asc",
+            List.of(),
+            new ParameterizedTypeReference<>() {},
             GROUPS_UNAVAILABLE,
             null);
 
     /** The group's own and its subgroups' projects, without those only shared into it. */
-    private static final String GROUP_PROJECTS_PATH = "/api/v4/groups/{group}/projects?include_subgroups=true"
-            + "&with_shared=false&simple=true&order_by=path&sort=asc";
+    private static final String GROUP_PROJECTS_PATH =
+            "/groups/{group}/projects?include_subgroups=true" + "&with_shared=false&simple=true&order_by=path&sort=asc";
 
-    private final ScmServerEndpointPolicy endpoints;
+    private final GitLabCalls gitlab;
     private final ConfiguredGitLabInstance instance;
 
-    public GitLabTokenValidationService(ScmServerEndpointPolicy endpoints, ConfiguredGitLabInstance instance) {
-        this.endpoints = endpoints;
+    public GitLabTokenValidationService(GitLabCalls gitlab, ConfiguredGitLabInstance instance) {
+        this.gitlab = gitlab;
         this.instance = instance;
     }
 
     /**
-     * The user that GitLab names for a token.
+     * The user that GitLab names for a token that may write.
      *
      * @param serverUrl the default GitLab instance, or null for it
-     * @throws ErrorResponseException as {@link #refusal} says
+     * @throws ErrorResponseException 422 for a token without the {@code api} scope, else as {@link #refusal} says
      */
     public GitLabTokenValidationResponseDTO validateToken(String token, @Nullable String serverUrl) {
         String resolvedUrl = instance.require(serverUrl);
         @Nullable GitLabUserResponse user;
+        boolean readOnly;
         try {
-            user = endpoints
-                    .clientFor(resolvedUrl)
-                    .get()
-                    .uri(resolvedUrl + "/api/v4/user")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .retrieve()
-                    .bodyToMono(GitLabUserResponse.class)
-                    .block(REQUEST_TIMEOUT);
+            var access = gitlab.ofToken(resolvedUrl, token);
+            user = access.read(REQUEST_TIMEOUT, GitLabUserResponse.class, "/user")
+                    .getBody();
+            readOnly = GitLabTokenCheck.lacksTheWriteScope(access);
         } catch (RuntimeException e) {
             throw refusal(e, TOKEN_UNCHECKED, null);
         }
         if (user == null || user.id() == null || user.username() == null) {
             throw unavailable(TOKEN_UNCHECKED, null);
         }
+        if (readOnly) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, FORBIDDEN);
         return new GitLabTokenValidationResponseDTO(user.username(), user.id());
     }
 
@@ -145,10 +137,10 @@ public class GitLabTokenValidationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a group to list its projects.");
         }
         String group = groupFullPath.trim();
-        var listing = new Listing<>(
+        var listing = new Listing<GitLabProjectItem>(
                 GROUP_PROJECTS_PATH,
-                Map.of("group", group),
-                GitLabProjectItem.class,
+                List.of(group),
+                new ParameterizedTypeReference<>() {},
                 PROJECTS_UNAVAILABLE,
                 "Group " + group + " was not found, or this token cannot read it.");
         CursorPageDTO<GitLabProjectItem> page = read(listing, resolvedUrl, token, cursor, search);
@@ -176,32 +168,24 @@ public class GitLabTokenValidationService {
     private <T> CursorPageDTO<T> read(
             Listing<T> listing, String serverUrl, String token, @Nullable String cursor, @Nullable String search) {
         int page = pageOf(cursor);
-        Map<String, Object> variables = new HashMap<>(listing.variables());
-        variables.put("perPage", ITEMS_PER_PAGE);
-        variables.put("page", page);
-        String uri = serverUrl + listing.path() + "&per_page={perPage}&page={page}";
+        List<Object> variables = new ArrayList<>(listing.variables());
+        variables.add(page);
+        String uri = listing.path() + "&per_page=100&page={page}";
         if (search != null && !search.isBlank()) {
-            variables.put("search", search.trim());
+            variables.add(search.trim());
             uri += "&search={search}";
         }
 
-        @Nullable ResponseEntity<List<T>> response;
+        ResponseEntity<List<T>> response;
         try {
-            response = endpoints
-                    .clientFor(serverUrl)
-                    .get()
-                    .uri(uri, variables)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .retrieve()
-                    .toEntityList(listing.item())
-                    .block(REQUEST_TIMEOUT);
+            response = gitlab.ofToken(serverUrl, token).read(REQUEST_TIMEOUT, listing.page(), uri, variables.toArray());
         } catch (RuntimeException e) {
             throw refusal(e, listing.unavailable(), listing.notFound());
         }
 
-        @Nullable List<T> items = response == null ? null : response.getBody();
+        @Nullable List<T> items = response.getBody();
         // Only GitLab's next-page header proves whether the listing ends here.
-        @Nullable String next = response == null ? null : response.getHeaders().getFirst(NEXT_PAGE_HEADER);
+        @Nullable String next = response.getHeaders().getFirst(NEXT_PAGE_HEADER);
         if (items == null || next == null) {
             log.warn("GitLab returned an incomplete page: serverUrl={}, path={}", serverUrl, listing.path());
             throw unavailable(listing.unavailable(), null);
@@ -249,11 +233,8 @@ public class GitLabTokenValidationService {
      */
     private static ErrorResponseException refusal(
             RuntimeException failure, String unavailable, @Nullable String notFound) {
-        WebClientResponseException response = ProviderReply.refusalOf(failure);
         Instant now = Instant.now();
-        ProviderReply reply = response == null
-                ? new ProviderReply.Failed(failure.getClass().getSimpleName())
-                : ProviderReply.classify(ProviderReply.signalOf(response), now);
+        ProviderReply reply = GitLabTokenCheck.replyTo(failure);
         return switch (reply) {
             case ProviderReply.AuthLost _ ->
                 new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, AUTH_LOST, failure);
@@ -295,8 +276,8 @@ public class GitLabTokenValidationService {
      */
     private record Listing<T>(
             String path,
-            Map<String, Object> variables,
-            Class<T> item,
+            List<Object> variables,
+            ParameterizedTypeReference<List<T>> page,
             String unavailable,
             @Nullable String notFound) {}
 
@@ -309,6 +290,9 @@ public class GitLabTokenValidationService {
             @Nullable String name,
             @JsonProperty("avatar_url") @Nullable String avatarUrl,
             @JsonProperty("web_url") @Nullable String webUrl) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record GitLabTokenResponse(@Nullable List<String> scopes) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record GitLabGroupResponse(

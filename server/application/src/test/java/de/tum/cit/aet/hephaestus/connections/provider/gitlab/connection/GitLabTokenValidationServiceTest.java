@@ -4,20 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabGroupDTO;
@@ -25,12 +17,10 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabProjectDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationResponseDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeoutException;
@@ -41,36 +31,25 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.web.ErrorResponseException;
+import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClient.RequestHeadersSpec;
-import org.springframework.web.reactive.function.client.WebClient.RequestHeadersUriSpec;
-import org.springframework.web.reactive.function.client.WebClient.ResponseSpec;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
 class GitLabTokenValidationServiceTest extends BaseUnitTest {
 
-    private WebClient mockWebClient;
-    private ScmServerEndpointPolicy endpoints;
+    private final List<ClientRequest> asked = new ArrayList<>();
+    private ExchangeFunction gitlab = _ -> Mono.error(new AssertionError("The test answers nothing"));
     private GitLabTokenValidationService tokenValidationService;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
-        mockWebClient = mock(WebClient.class);
-        endpoints = spy(new ScmServerEndpointPolicy(
-                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())));
-        lenient().doReturn(mockWebClient).when(endpoints).clientFor(anyString());
         WorkspaceProviderAvailability defaultInstance = new WorkspaceProviderAvailability() {
             @Override
             public IntegrationKind kind() {
@@ -82,36 +61,35 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
                 return Optional.of("https://gitlab.lrz.de");
             }
         };
+        GitLabCalls calls = GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), request -> {
+            asked.add(request);
+            return gitlab.exchange(request);
+        });
         tokenValidationService =
-                new GitLabTokenValidationService(endpoints, new ConfiguredGitLabInstance(List.of(defaultInstance)));
-    }
-
-    @SuppressWarnings("unchecked")
-    private void mockGetRequest(Object response) {
-        RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
-        RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
-        ResponseSpec responseSpec = mock(ResponseSpec.class);
-
-        when(mockWebClient.get()).thenReturn((RequestHeadersUriSpec) uriSpec);
-        lenient().when(uriSpec.uri(anyString())).thenReturn((RequestHeadersSpec) headersSpec);
-        lenient().when(uriSpec.uri(anyString(), any(Object.class))).thenReturn((RequestHeadersSpec) headersSpec);
-        when(headersSpec.header(anyString(), anyString())).thenReturn((RequestHeadersSpec) headersSpec);
-        lenient().doReturn(headersSpec).when(headersSpec).attribute(anyString(), any());
-        when(headersSpec.retrieve()).thenReturn(responseSpec);
-        when(responseSpec.bodyToMono(any(Class.class))).thenReturn(Mono.justOrEmpty(response));
+                new GitLabTokenValidationService(calls, new ConfiguredGitLabInstance(List.of(defaultInstance)));
     }
 
     /** GitLab answers every request with {@code answer}. */
     private void answerWith(Mono<ClientResponse> answer) {
-        WebClient client =
-                WebClient.builder().exchangeFunction(request -> answer).build();
-        lenient().doReturn(client).when(endpoints).clientFor(anyString());
+        gitlab = _ -> answer;
+    }
+
+    private static Mono<ClientResponse> json(String body, String... headers) {
+        return Mono.fromSupplier(() -> {
+            var answer = ClientResponse.create(HttpStatus.OK)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body(body);
+            for (int i = 0; i < headers.length; i += 2) answer.header(headers[i], headers[i + 1]);
+            return answer.build();
+        });
     }
 
     private static Mono<ClientResponse> status(HttpStatus status, String... headers) {
-        var answer = ClientResponse.create(status);
-        for (int i = 0; i < headers.length; i += 2) answer.header(headers[i], headers[i + 1]);
-        return Mono.just(answer.build());
+        return Mono.fromSupplier(() -> {
+            var answer = ClientResponse.create(status);
+            for (int i = 0; i < headers.length; i += 2) answer.header(headers[i], headers[i + 1]);
+            return answer.build();
+        });
     }
 
     /** The three requests that the setup page sends before a workspace exists. */
@@ -174,6 +152,18 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
             answerWith(status(HttpStatus.TOO_MANY_REQUESTS, HttpHeaders.RETRY_AFTER, "90"));
 
             assertLimit(request, "90", "GitLab limits requests at the moment. Try again in 2 minutes.");
+        }
+
+        /** The setup page asks for the groups right after the token, and GitLab counts each request during a limit. */
+        @Test
+        void shouldAskNothingMoreWhileGitLabLimitsTheToken() {
+            answerWith(status(HttpStatus.TOO_MANY_REQUESTS, HttpHeaders.RETRY_AFTER, "90", "RateLimit-Limit", "2000"));
+
+            for (SetupRequest request : SetupRequest.values()) {
+                assertThat(refusalOf(request).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+            }
+
+            assertThat(asked).hasSize(1);
         }
 
         @ParameterizedTest
@@ -259,8 +249,7 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldNameTheUserOfAnAcceptedToken() {
-            mockGetRequest(
-                    new GitLabTokenValidationService.GitLabUserResponse(42L, "testuser", "Test User", null, null));
+            answerWith(json("{\"id\":42,\"username\":\"testuser\",\"name\":\"Test User\"}"));
 
             GitLabTokenValidationResponseDTO result = tokenValidationService.validateToken("glpat-test", null);
 
@@ -278,13 +267,31 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldValidateAgainstTheDefaultInstanceWhenItIsSpelledDifferently() {
-            mockGetRequest(new GitLabTokenValidationService.GitLabUserResponse(99L, "lrz-user", "LRZ", null, null));
+            answerWith(json("{\"id\":99,\"username\":\"lrz-user\"}"));
 
             GitLabTokenValidationResponseDTO result =
                     tokenValidationService.validateToken("glpat-test", "HTTPS://GitLab.LRZ.de:443");
 
             assertThat(result.username()).isEqualTo("lrz-user");
-            verify(endpoints).clientFor("https://gitlab.lrz.de");
+            assertThat(asked)
+                    .extracting(ClientRequest::url)
+                    .containsExactly(
+                            URI.create("https://gitlab.lrz.de/api/v4/user"),
+                            URI.create("https://gitlab.lrz.de/api/v4/personal_access_tokens/self"));
+        }
+
+        /** The setup page stops here, before the person chooses a group for a token that cannot write. */
+        @Test
+        void shouldAskForTheApiScopeWhenTheTokenOnlyReads() {
+            gitlab = request -> request.url().getPath().endsWith("/user")
+                    ? json("{\"id\":42,\"username\":\"testuser\"}")
+                    : json("{\"scopes\":[\"read_api\"]}");
+
+            assertThatThrownBy(() -> tokenValidationService.validateToken("glpat-test", null))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                        assertThat(refused.getReason()).contains("Create a token with the api scope");
+                    });
         }
 
         @Test
@@ -295,7 +302,7 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
                                 ResponseStatusException.class,
                                 e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
             }
-            verify(endpoints, never()).clientFor(anyString());
+            assertThat(asked).isEmpty();
         }
     }
 
@@ -310,23 +317,15 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
                 [{"id":101,"name":"Group 101","full_path":"my-org/group-101"}]
                 """;
 
-        private final List<URI> requests = new ArrayList<>();
-
         private void answerWithGroups(Function<URI, String> body, Function<URI, @Nullable String> nextPage) {
-            WebClient client = WebClient.builder()
-                    .exchangeFunction(request -> {
-                        requests.add(request.url());
-                        assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
-                                .isEqualTo("Bearer glpat-test");
-                        var answer = ClientResponse.create(HttpStatus.OK)
-                                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                                .body(body.apply(request.url()));
-                        String next = nextPage.apply(request.url());
-                        if (next != null) answer.header("X-Next-Page", next);
-                        return Mono.just(answer.build());
-                    })
-                    .build();
-            lenient().doReturn(client).when(endpoints).clientFor(anyString());
+            gitlab = request -> {
+                assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
+                        .isEqualTo("Bearer glpat-test");
+                String next = nextPage.apply(request.url());
+                return next == null
+                        ? json(body.apply(request.url()))
+                        : json(body.apply(request.url()), "X-Next-Page", next);
+            };
         }
 
         private static String page(URI request) {
@@ -355,8 +354,8 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
                     .extracting(GitLabGroupDTO::id, GitLabGroupDTO::fullPath)
                     .containsExactly(tuple(101L, "my-org/group-101"));
             assertThat(second.nextCursor()).isNull();
-            assertThat(requests)
-                    .allSatisfy(request -> assertThat(request.getQuery())
+            assertThat(asked)
+                    .allSatisfy(request -> assertThat(request.url().getQuery())
                             .contains("min_access_level=10", "per_page=100")
                             .doesNotContain("search"));
         }
@@ -367,9 +366,9 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
 
             tokenValidationService.listAccessibleGroups("glpat-test", null, null, " R&D/ä b+c?page=9 ");
 
-            assertThat(requests)
+            assertThat(asked)
                     .singleElement()
-                    .satisfies(request -> assertThat(request.getRawQuery())
+                    .satisfies(request -> assertThat(request.url().getRawQuery())
                             .endsWith("&page=1&search=R%26D%2F%C3%A4%20b%2Bc%3Fpage%3D9"));
         }
 
@@ -416,7 +415,7 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
                                 () -> tokenValidationService.listAccessibleGroups("glpat-test", null, cursor, null)),
                         HttpStatus.BAD_REQUEST);
             }
-            verify(endpoints, never()).clientFor(anyString());
+            assertThat(asked).isEmpty();
         }
 
         @Test
@@ -426,18 +425,12 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
                     .isInstanceOfSatisfying(
                             ResponseStatusException.class,
                             e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
-            verify(endpoints, never()).clientFor(anyString());
+            assertThat(asked).isEmpty();
         }
     }
 
-    private static GitLabTokenValidationService.GitLabProjectItem project(long id, String fullPath) {
-        return new GitLabTokenValidationService.GitLabProjectItem(
-                id, fullPath.substring(fullPath.lastIndexOf('/') + 1), fullPath, "https://gitlab.lrz.de/" + fullPath);
-    }
-
-    private static WebClientResponseException refusal(HttpStatus status) {
-        return WebClientResponseException.create(
-                status.value(), status.getReasonPhrase(), HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8);
+    private static String project(long id, String fullPath) {
+        return "{\"id\":" + id + ",\"path_with_namespace\":\"" + fullPath + "\"}";
     }
 
     private static void assertStatus(Throwable thrown, HttpStatus expected) {
@@ -450,30 +443,13 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
     @Nested
     class ListGroupProjects {
 
-        @SuppressWarnings("unchecked")
-        private RequestHeadersUriSpec<?> mockPage(
-                Mono<ResponseEntity<List<GitLabTokenValidationService.GitLabProjectItem>>> page) {
-            RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
-            RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
-            ResponseSpec responseSpec = mock(ResponseSpec.class);
-            when(mockWebClient.get()).thenReturn((RequestHeadersUriSpec) uriSpec);
-            when(uriSpec.uri(anyString(), anyMap())).thenReturn((RequestHeadersSpec) headersSpec);
-            when(headersSpec.header(HttpHeaders.AUTHORIZATION, "Bearer glpat-test"))
-                    .thenReturn((RequestHeadersSpec) headersSpec);
-            when(headersSpec.retrieve()).thenReturn(responseSpec);
-            when(responseSpec.toEntityList(eq(GitLabTokenValidationService.GitLabProjectItem.class)))
-                    .thenReturn(page);
-            return uriSpec;
-        }
-
-        private static Mono<ResponseEntity<List<GitLabTokenValidationService.GitLabProjectItem>>> page(
-                String nextPage, GitLabTokenValidationService.GitLabProjectItem... projects) {
-            return Mono.just(ResponseEntity.ok().header("X-Next-Page", nextPage).body(List.of(projects)));
+        private static Mono<ClientResponse> page(String nextPage, String... projects) {
+            return json("[" + String.join(",", projects) + "]", "X-Next-Page", nextPage);
         }
 
         @Test
         void shouldListSubgroupProjectsWithoutSharedOnesAndSayWhichPageFollows() {
-            RequestHeadersUriSpec<?> uriSpec = mockPage(page(
+            answerWith(page(
                     "3",
                     project(1L, "my-group/direct"),
                     project(2L, "my-group/sub/nested"),
@@ -486,24 +462,16 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
                     .extracting(GitLabProjectDTO::id, GitLabProjectDTO::fullPath)
                     .containsExactly(tuple(1L, "my-group/direct"), tuple(2L, "my-group/sub/nested"));
             assertThat(result.nextCursor()).isEqualTo("3");
-            ArgumentCaptor<String> template = ArgumentCaptor.captor();
-            ArgumentCaptor<Map<String, Object>> variables = ArgumentCaptor.captor();
-            verify(uriSpec).uri(template.capture(), variables.capture());
-            assertThat(template.getValue())
-                    .startsWith("https://gitlab.lrz.de/api/v4/groups/{group}/projects?")
-                    .contains("include_subgroups=true", "with_shared=false", "search={search}")
-                    .doesNotContain("glpat-test");
-            assertThat(variables.getValue())
-                    .containsEntry("group", "my-group")
-                    .containsEntry("page", 2)
-                    .containsEntry("perPage", 100)
-                    .containsEntry("search", "nest")
-                    .doesNotContainValue("glpat-test");
+            assertThat(asked)
+                    .extracting(ClientRequest::url)
+                    .containsExactly(URI.create("https://gitlab.lrz.de/api/v4/groups/my-group/projects"
+                            + "?include_subgroups=true&with_shared=false&simple=true&order_by=path&sort=asc"
+                            + "&per_page=100&page=2&search=nest"));
         }
 
         @Test
         void shouldReportTheLastPageWhenGitLabNamesNoNextPage() {
-            mockPage(page("", project(1L, "my-group/last")));
+            answerWith(page("", project(1L, "my-group/last")));
 
             CursorPageDTO<GitLabProjectDTO> result =
                     tokenValidationService.listGroupProjects("glpat-test", null, "my-group", "4", null);
@@ -514,16 +482,16 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldFailInsteadOfCallingAPageCompleteWhenGitLabDoesNotSayWhatFollows() {
-            List<Mono<ResponseEntity<List<GitLabTokenValidationService.GitLabProjectItem>>>> answers = List.of(
-                    Mono.just(ResponseEntity.ok().body(List.of(project(1L, "my-group/a")))),
+            List<Mono<ClientResponse>> answers = List.of(
+                    json("[" + project(1L, "my-group/a") + "]"),
                     page("not-a-page", project(1L, "my-group/a")),
                     page("1", project(1L, "my-group/a")),
-                    page("", new GitLabTokenValidationService.GitLabProjectItem(null, "nameless", null, null)),
-                    page("", new GitLabTokenValidationService.GitLabProjectItem(0L, "zero", "my-group/zero", null)),
-                    Mono.error(refusal(HttpStatus.SERVICE_UNAVAILABLE)),
+                    page("", "{\"name\":\"nameless\"}"),
+                    page("", project(0L, "my-group/zero")),
+                    status(HttpStatus.SERVICE_UNAVAILABLE),
                     Mono.error(new IllegalStateException("connection reset")));
-            for (Mono<ResponseEntity<List<GitLabTokenValidationService.GitLabProjectItem>>> answer : answers) {
-                mockPage(answer);
+            for (Mono<ClientResponse> answer : answers) {
+                answerWith(answer);
 
                 assertStatus(
                         catchThrowable(() ->
@@ -549,7 +517,7 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
                     catchThrowable(() -> tokenValidationService.listGroupProjects(
                             "glpat-test", "https://gitlab.example.com", "my-group", null, null)),
                     HttpStatus.UNPROCESSABLE_CONTENT);
-            verify(endpoints, never()).clientFor(anyString());
+            assertThat(asked).isEmpty();
         }
     }
 }

@@ -100,7 +100,7 @@ public class ProcessingContextFactory {
         String repoFullName = ref.fullName();
 
         // Check filter BEFORE database lookup to avoid unnecessary queries
-        if (!repositoryScopeFilter.isRepositoryAllowed(repoFullName)) {
+        if (!repositoryScopeFilter.isRepositoryAllowed(repoFullName, ref.id())) {
             log.debug(
                     "Skipped webhook event: reason=repositoryFiltered, repoName={}, action={}",
                     sanitizeForLog(repoFullName),

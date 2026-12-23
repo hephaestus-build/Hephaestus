@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -112,8 +113,10 @@ class FilingService {
             Lookup intent = transactions.execute(status -> claim());
             if (intent == null) return;
             var frozen = intent.frozen();
-            var repository =
-                    frozen != null ? frozen : issues.repository(intent.target()).orElse(null);
+            // A repository that moved to another owner keeps its ID but gets another installation.
+            var repository = frozen != null && frozen.fullName().equalsIgnoreCase(intent.target())
+                    ? frozen
+                    : reach(intent).orElse(null);
             if (Boolean.TRUE.equals(transactions.execute(status -> complete(intent, repository))))
                 lastWrite = clock.instant();
         } catch (RuntimeException failed) {
@@ -138,9 +141,16 @@ class FilingService {
             UUID id,
             int generation,
             FilingState state,
+            boolean publicRoute,
             String target,
             Instant destinationUpdatedAt,
             ProductFeedbackIssues.@Nullable Repository frozen) {}
+
+    private Optional<ProductFeedbackIssues.Repository> reach(Lookup intent) {
+        return intent.publicRoute()
+                ? issues.repository(intent.target())
+                : destinations.current().reachPrivateRepository(issues);
+    }
 
     /** Claims a repository lookup; the hand-over checks its generation after the lookup returns. */
     private @Nullable Lookup claim() {
@@ -160,7 +170,13 @@ class FilingService {
         filing.setNextAttemptAt(now.plus(ProductFeedbackFiling.LOOKUP_LEASE));
         filing.setUpdatedAt(now);
         return new Lookup(
-                id, filing.getAttempt(), filing.getState(), target, destination.getUpdatedAt(), frozen(filing));
+                id,
+                filing.getAttempt(),
+                filing.getState(),
+                filing.publicRoute(),
+                target,
+                destination.getUpdatedAt(),
+                frozen(filing));
     }
 
     private static boolean owns(ProductFeedbackFiling filing, Lookup intent) {
@@ -239,11 +255,21 @@ class FilingService {
             return null;
         }
         String target = isPublic ? destination.getPublicRepository() : destination.getPrivateRepository();
-        if (target == null || (filing.getRepository() != null && !target.equalsIgnoreCase(filing.getRepository()))) {
+        if (target == null || routedElsewhere(filing, isPublic, destination, target)) {
             keepForAdmins(filing, report, FilingReason.DESTINATION_CHANGED, now);
             return null;
         }
         return target;
+    }
+
+    /** Whether the report was routed to another repository than the destination names now. The ID decides if both have it. */
+    private static boolean routedElsewhere(
+            ProductFeedbackFiling filing, boolean isPublic, ProductFeedbackDestination destination, String target) {
+        if (filing.getRepository() == null) return false;
+        Long routed = filing.getRepositoryId();
+        Long saved = isPublic ? null : destination.getPrivateRepositoryNativeId();
+        if (routed != null && saved != null) return !routed.equals(saved);
+        return !target.equalsIgnoreCase(filing.getRepository());
     }
 
     /**

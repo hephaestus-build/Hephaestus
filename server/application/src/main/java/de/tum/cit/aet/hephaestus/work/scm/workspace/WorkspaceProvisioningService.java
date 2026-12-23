@@ -7,11 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabTokenUserResponse;
 import de.tum.cit.aet.hephaestus.work.spi.BootstrapOwnerLookup;
 import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
@@ -28,8 +26,8 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
-import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,13 +35,10 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 @Service
 @ConditionalOnServerRole
@@ -68,7 +63,6 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final SourceConnections sources;
     private final List<BootstrapOwnerLookup> ownerLookups;
     private final List<BootstrapRepositoryLookup> identityLookups;
-    private final ScmServerEndpointPolicy endpoints;
     private final TransactionTemplate writes;
     private final List<WorkspaceRepositoryExclusion> exclusions;
 
@@ -88,7 +82,6 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             MembershipService workspaceMembershipService,
             FirstSource firstSource,
             SourceConnections sources,
-            ScmServerEndpointPolicy endpoints,
             List<BootstrapOwnerLookup> ownerLookups,
             List<BootstrapRepositoryLookup> identityLookups,
             PlatformTransactionManager transactions,
@@ -96,7 +89,6 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.writes = new TransactionTemplate(transactions);
         this.exclusions = List.copyOf(exclusions);
         this.identityLookups = identityLookups;
-        this.endpoints = endpoints;
         this.workspaceProperties = workspaceProperties;
         this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
@@ -147,10 +139,13 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         FirstSource.Confirmed confirmed = firstSource.confirm(
                 new FirstSource.Request(IntegrationKind.GITHUB, accountLogin, null, null, token, null));
         Supplier<Long> owner = prepareGitHubUserForPAT(token, accountLogin);
+        List<ExcludedRepository> excluded = exclusions.stream()
+                .flatMap(exclusion -> exclusion.current().stream())
+                .toList();
         List<RepositoryIdentity> repositories = config.repositoriesToMonitor().stream()
                 .map(repo -> repo == null ? null : repo.trim())
                 .filter(name -> !isBlank(name))
-                .filter(name -> exclusions.stream().noneMatch(exclusion -> exclusion.excludes(name)))
+                .filter(name -> excluded.stream().noneMatch(repository -> repository.hasName(name)))
                 .map(
                         name -> identityLookups.stream()
                                 .filter(lookup -> lookup.kind() == IntegrationKind.GITHUB)
@@ -161,6 +156,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                                 .orElseThrow(
                                         () -> new IllegalStateException(
                                                 "We could not verify the GitHub repository ID. Check the repository name and token access.")))
+                .filter(identity -> excluded.stream().noneMatch(repository -> repository.hasId(identity.nativeId())))
                 .toList();
         writes.executeWithoutResult(status -> {
             holdCopiesBeforeOwner();
@@ -290,60 +286,27 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             }
         }
 
-        WebClient gitlabClient = endpoints.clientFor(serverUrl);
-
-        GitLabTokenUserResponse userInfo = null;
-        try {
-            userInfo = gitlabClient
-                    .get()
-                    .uri(serverUrl + "/api/v4/user")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + patToken)
-                    .retrieve()
-                    .bodyToMono(GitLabTokenUserResponse.class)
-                    .block(Duration.ofSeconds(10));
-        } catch (Exception e) {
-            log.debug(
-                    "Skipped GitLab token user lookup: serverUrl={}, status={}",
-                    serverUrl,
-                    e instanceof WebClientResponseException response
-                            ? response.getStatusCode().value()
-                            : e.getClass().getSimpleName());
-        }
-
-        if (userInfo != null && userInfo.id() != null) {
-            var user = userInfo;
-            Boolean bot = user.bot();
-            return () -> upsertGitLabUser(
-                    user.id(),
-                    user.username() != null ? user.username() : groupPath,
-                    user.name(),
-                    user.avatarUrl(),
-                    user.webUrl(),
-                    serverUrl,
-                    // GitLab says whether the token's owner is a bot, as it is for an access
-                    // token's user.
-                    bot == null ? null : (bot ? User.Type.BOT : User.Type.USER));
-        }
-
-        // A group ID is not a person's native ID: stored as the owner's mirror row, it could take the profile of the
-        // GitLab user who has that ID, including an erased one (#6185).
-        throw new IllegalStateException("The GitLab token for group '" + groupPath + "' at " + serverUrl
-                + " has no user identity. Use a token whose user GitLab returns from /api/v4/user.");
+        var owner = ownerOf(IntegrationKind.GITLAB, serverUrl, patToken, groupPath);
+        return () -> upsertGitLabUser(owner, groupPath, serverUrl);
     }
 
-    private Long upsertGitLabUser(
-            Long nativeId,
-            String login,
-            String name,
-            String avatarUrl,
-            String webUrl,
-            String serverUrl,
-            User.@Nullable Type userType) {
-        String safeName = name != null ? name : login;
-        // GitLab self-hosted instances return relative avatar paths (e.g.
-        // /uploads/-/system/user/avatar/123/avatar.png)
-        String safeAvatar = avatarUrl != null ? (avatarUrl.startsWith("/") ? serverUrl + avatarUrl : avatarUrl) : "";
-        String safeWebUrl = webUrl != null ? webUrl : "";
+    private BootstrapOwnerLookup.Owner ownerOf(IntegrationKind kind, String serverUrl, String token, String account) {
+        return ownerLookups.stream()
+                .filter(lookup -> lookup.kind() == kind)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No lookup for the owner of a " + kind + " workspace"))
+                .find(serverUrl, token, account);
+    }
+
+    private Long upsertGitLabUser(BootstrapOwnerLookup.Owner owner, String groupPath, String serverUrl) {
+        long nativeId = owner.nativeId();
+        String login = owner.login() != null ? owner.login() : groupPath;
+        // GitLab says whether the token's owner is a bot, as it is for an access token's user.
+        Boolean bot = owner.bot();
+        var userType = bot == null ? null : (bot ? User.Type.BOT : User.Type.USER);
+        String name = owner.name() != null ? owner.name() : login;
+        String avatar = owner.avatarUrl() != null ? owner.avatarUrl() : "";
+        String webUrl = owner.htmlUrl() != null ? owner.htmlUrl() : "";
 
         Long providerId = identityProviders
                 .findId(IdentityProviderType.GITLAB, serverUrl)
@@ -359,9 +322,9 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                 nativeId,
                 providerId,
                 login,
-                safeName,
-                safeAvatar,
-                safeWebUrl,
+                name,
+                avatar,
+                webUrl,
                 userType != null ? userType.name() : null,
                 null,
                 null,
@@ -424,11 +387,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             return existingOwner(accountLogin, providerId, existing.get().getId());
         }
 
-        var userInfo = ownerLookups.stream()
-                .filter(lookup -> lookup.kind() == IntegrationKind.GITHUB)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("No lookup for a GitHub owner"))
-                .find(patToken, accountLogin);
+        var userInfo = ownerOf(IntegrationKind.GITHUB, "https://github.com", patToken, accountLogin);
 
         long userId = userInfo.nativeId();
         String login = userInfo.login() != null ? userInfo.login() : accountLogin;

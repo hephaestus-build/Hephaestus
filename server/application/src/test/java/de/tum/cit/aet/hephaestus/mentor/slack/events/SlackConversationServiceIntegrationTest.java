@@ -13,11 +13,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventErrorHandler;
@@ -56,7 +57,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackConversationDmMessageHandler;
@@ -123,6 +123,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private SlackStoredConnections workspaceResolver;
+
+    @Autowired
+    private ConnectionQueries connectionQueries;
 
     @Autowired
     private ConnectionLocks locks;
@@ -241,12 +244,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         slackApi.start();
         var grants = mock(SlackGrants.class);
         slackCalls = LocalSlack.calls(slackApi, grants);
-        slack = new SlackMessageService(
-                grants,
-                slackCalls,
-                new SlackRateLimitTracker(slackMeters),
-                EgressGuards.open(),
-                new SlackMetrics(slackMeters));
+        slack = new SlackMessageService(grants, slackCalls, EgressGuards.open(), new SlackMetrics(slackMeters));
 
         User developer = persistUser("slack-ask-developer");
         developerId = accountId(developer);
@@ -268,7 +266,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             when(admission.refusal(each.getId(), developerId)).thenReturn(Optional.empty());
         }
         service = new SlackConversationService(
-                new SlackConversationWrites(workspaceResolver, locks, transactionTemplate),
+                new SlackConversationWrites(workspaceResolver, connectionQueries, locks, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, mapper, registry),
@@ -403,7 +401,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
-        var arrival = new EventIntake.Arrival(
+        var arrival = new InboxArrivals.Arrival(
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "slack.T1.D9.message_im",
@@ -540,11 +538,14 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldAnswerTheOriginalQuestionWhenSlackRecovers() {
-        lookupResponses.add(new MockResponse.Builder().code(503).build());
+        // A read repeats after an outage, so this one lasts longer than the read.
+        membership.set(new MockResponse.Builder().code(503).build());
         var claimed = claimedDm();
 
         failMembershipLookup(claimed);
         assertQueuedForRetry(claimed, 0);
+
+        membership.set(slackJson(FULL_MEMBER));
         var retry = claimRetry(claimed.id());
         dispatchDm(retry);
         assertThat(providerEvents.complete(retry.id(), retry.leaseEpoch())).isTrue();
@@ -721,7 +722,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
-        var arrival = new EventIntake.Arrival(
+        var arrival = new InboxArrivals.Arrival(
                 workspace.getId(), IntegrationKind.SLACK, "slack.T1.D9.message_im", delivery, false, Map.of(), payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         assertThat(providerEvents.store(List.of(arrival))).isZero();

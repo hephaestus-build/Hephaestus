@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mockStatic;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
@@ -215,18 +215,11 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
     private static GitHubWebhookSignatureVerifier newVerifier(
             @Nullable String secret, @Nullable String previous, Clock clock) {
         return new GitHubWebhookSignatureVerifier(
-                new GitHubWebhookSecretSource(props(secret, previous), clock), new GitHubSubjectKeyDeriver());
-    }
-
-    /** Builds a fully-populated WebhookProperties (record requires all components). */
-    private static WebhookProperties props(@Nullable String secret, @Nullable String previous) {
-        return new WebhookProperties(
-                secret,
-                previous,
-                UNTIL.toString(),
-                new WebhookProperties.TokenRotation(7, 90),
-                new WebhookProperties.Http(26_214_400L),
-                new WebhookProperties.Routing(null, null));
+                new GitHubWebhookSecretSource(
+                        new GitHubWebhookProperties(secret, previous, UNTIL.toString()),
+                        new WebhookRoutingProperties(null, null),
+                        clock),
+                new GitHubSubjectKeyDeriver());
     }
 
     private static String hmacHex(String secret, byte[] body) {

@@ -5,7 +5,7 @@ import org.springframework.modulith.NamedInterface;
 /**
  * What is wrong with a connection, as the database, the API and the emails name it. A connection can have several of
  * them at once. A page shows the first one in this order: the server cannot read the credential, then the provider
- * refuses, then live changes do not arrive.
+ * refuses, then live changes do not arrive. A problem of only some projects comes after the others.
  */
 @NamedInterface(name = "connection", propagate = false)
 public enum ConnectionProblemType {
@@ -16,7 +16,10 @@ public enum ConnectionProblemType {
     /** Another connection holds the same token, so Hephaestus renews it for neither. */
     CREDENTIAL_SHARED,
     CREDENTIAL_EXPIRING,
-    /** The provider refused every webhook, so changes arrive only with a sync. */
+    /**
+     * Hephaestus could not confirm the webhooks, or those of some projects: the provider refused them or did not answer.
+     * Changes there can arrive only with a sync.
+     */
     WEBHOOK_UNAVAILABLE,
     /** The webhook sends its events to another public address of this server, so nothing replaces or removes it. */
     WEBHOOK_AT_OTHER_ADDRESS,

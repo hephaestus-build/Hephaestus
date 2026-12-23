@@ -118,6 +118,7 @@ public class GitLabCommitSyncService {
 
         try {
             while (hasMore && page <= MAX_PAGES) {
+                var pageRead = admission.renewed(read);
                 List<Map<String, Object>> commits = fetchCommitPage(access, nativeId, branch, since, page);
 
                 if (commits == null || commits.isEmpty()) {
@@ -126,7 +127,8 @@ public class GitLabCommitSyncService {
                 }
 
                 for (Map<String, Object> commitData : commits) {
-                    if (!admission.runWrite(read, () -> processCommit(commitData, repository, providerId, scopeId))) {
+                    if (!admission.runWrite(
+                            pageRead, () -> processCommit(commitData, repository, providerId, scopeId))) {
                         return SyncResult.abortedError(totalSynced);
                     }
                     totalSynced++;

@@ -197,8 +197,8 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
             log.warn("Skipped GitLab delivery: reason=malformedRoute");
             return false;
         }
-        AdmittedRoute route = transaction.execute(status -> resolve(claims, proof, scopeId));
-        if (route == null) {
+        AdmittedRoute known = transaction.execute(status -> resolve(claims, proof, scopeId));
+        if (known == null) {
             return false;
         }
         JsonNode payload;
@@ -208,7 +208,16 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
             throw new PayloadParsingException("GitLab webhook payload cannot be parsed", failure);
         }
         if (!claims.covers(payload)) {
-            log.warn("Skipped GitLab delivery: reason=projectMismatch, connectionId={}", route.connectionId());
+            log.warn("Skipped GitLab delivery: reason=projectMismatch, connectionId={}", known.connectionId());
+            return false;
+        }
+        // The hook covers only projects of the group. One outside the stored path means that the group can have
+        // another.
+        AdmittedRoute route =
+                namesProjectOutside(known, payload) && teamSyncService.refreshGroupPath(known.workspaceId())
+                        ? transaction.execute(status -> resolve(claims, proof, scopeId))
+                        : known;
+        if (route == null) {
             return false;
         }
         var read = projectAdmission
@@ -225,6 +234,12 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
         }
         handleAdmitted(delivery, handling);
         return true;
+    }
+
+    private static boolean namesProjectOutside(AdmittedRoute route, JsonNode payload) {
+        String path = text(payload.path("project"), "path_with_namespace");
+        if (path == null) path = text(payload, "path_with_namespace");
+        return path != null && !route.contains(path);
     }
 
     /** What GitLab reports for the delivery, or {@code null} when that leaves nothing to handle. */
@@ -288,7 +303,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
         }
         String mismatch = !ScmOrigin.of(gitLabInstance.defaultServerUrl()).equals(Optional.of(claims.providerOrigin()))
                 ? "instanceMismatch"
-                : routeHold.mismatch(workspaceId, connectionId, groupId, claims.groupPath());
+                : routeHold.mismatch(workspaceId, connectionId, groupId);
         if (mismatch == null && !hookAuthority.holds(workspaceId, connectionId, proof)) {
             mismatch = "reconnected";
         }

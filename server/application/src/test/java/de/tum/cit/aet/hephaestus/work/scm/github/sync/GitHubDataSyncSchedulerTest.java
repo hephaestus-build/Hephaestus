@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
@@ -86,7 +86,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
     private GitHubTeamSyncService teamSyncService;
 
     @Mock
-    private RateLimitTracker rateLimitTracker;
+    private GitHubGraphQlClientProvider graphQlClientProvider;
 
     @Mock
     private SourceConnections sources;
@@ -122,7 +122,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
                 issueTypeSyncService,
                 issueDependencySyncService,
                 teamSyncService,
-                rateLimitTracker,
+                graphQlClientProvider,
                 headCheckRunsReread);
         scheduler = new GitHubDataSyncScheduler(
                 syncTargetProvider,
@@ -134,7 +134,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
 
         // Skip the sub-issue/dependency gate — irrelevant to job-recording behavior, avoids stubbing
         // subIssueSyncService/issueDependencySyncService for every test.
-        lenient().when(rateLimitTracker.isCritical(WORKSPACE_ID)).thenReturn(true);
+        lenient().when(graphQlClientProvider.isRateLimitCritical(WORKSPACE_ID)).thenReturn(true);
         lenient().when(syncContextProvider.wrapWithContext(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
@@ -240,7 +240,9 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
                     .thenReturn(Optional.of(session()));
             // Override the outer setUp's critical-rate-limit stub. That gate warns on its own, which
             // would make "did the sweep warn?" unanswerable — two warnings and no way to tell whose.
-            lenient().when(rateLimitTracker.isCritical(WORKSPACE_ID)).thenReturn(false);
+            lenient()
+                    .when(graphQlClientProvider.isRateLimitCritical(WORKSPACE_ID))
+                    .thenReturn(false);
         }
 
         @Test
@@ -312,7 +314,9 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
         void stubHandle() {
             lenient().doCallRealMethod().when(handle).stopsHere();
             lenient().when(handle.isCancellationRequested()).thenAnswer(ignored -> requested.get());
-            lenient().when(rateLimitTracker.isCritical(WORKSPACE_ID)).thenReturn(false);
+            lenient()
+                    .when(graphQlClientProvider.isRateLimitCritical(WORKSPACE_ID))
+                    .thenReturn(false);
         }
 
         private void stubSession(String accountLogin, List<SyncTarget> targets) {
@@ -386,7 +390,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
         void shouldSkipTheRepositoryItWasWaitingForWhenTheCancelEndsTheRateLimitWait() throws Exception {
             SyncTarget only = target(1L, "acme/only");
             stubSession("", List.of(only));
-            when(rateLimitTracker.isCritical(WORKSPACE_ID)).thenReturn(true);
+            when(graphQlClientProvider.isRateLimitCritical(WORKSPACE_ID)).thenReturn(true);
             doAnswer(ignored -> {
                         requested.set(true);
                         return null;

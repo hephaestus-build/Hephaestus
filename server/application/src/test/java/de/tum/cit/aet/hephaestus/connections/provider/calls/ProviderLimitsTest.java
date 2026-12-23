@@ -88,15 +88,35 @@ class ProviderLimitsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountAgainAfterAnAnswerWithAWrongReset() {
+    void shouldIgnoreAWrongResetAndKeepTheCount() {
+        Instant reset = NOW.plusSeconds(3600);
         limits.observed("a", count(7, Instant.MAX));
+        assertThat(remaining()).isEqualTo(7);
 
-        limits.observed("a", new RateLimitSnapshot(5000, 4999, NOW.plus(Duration.ofDays(2)), NOW.plusSeconds(1), null));
+        limits.observed("a", count(4999, reset));
+        assertThat(remaining()).isEqualTo(4999);
 
+        limits.observed("a", count(4998, NOW.plus(Duration.ofDays(2))));
+        limits.observed("a", count(4990, reset));
         assertThat(limits.latest("a"::equals)).get().satisfies(last -> {
-            assertThat(last.remaining()).isEqualTo(4999);
-            assertThat(last.resetAt()).isEqualTo(NOW.plusSeconds(1).plus(Duration.ofDays(1)));
+            assertThat(last.remaining()).isEqualTo(4990);
+            assertThat(last.resetAt()).isEqualTo(reset);
         });
+    }
+
+    /** A wrong clock names a wrong reset in every answer. The count must rise again in the next window. */
+    @Test
+    void shouldTakeTheNewestCountWhileNoAnswerNamesAUsableReset() {
+        Instant wrong = NOW.plus(Duration.ofDays(2));
+        limits.observed("a", count(7, wrong));
+        limits.observed("a", new RateLimitSnapshot(5000, 4999, wrong, NOW.plusSeconds(60), null));
+        assertThat(remaining()).isEqualTo(4999);
+
+        limits.observed("a", new RateLimitSnapshot(5000, 3, wrong, NOW.plusSeconds(30), null));
+        limits.observed("a", new RateLimitSnapshot(null, null, null, NOW.plusSeconds(90), NOW.plusSeconds(95)));
+        assertThat(remaining())
+                .as("neither an older answer nor one without a count")
+                .isEqualTo(4999);
     }
 
     @Test

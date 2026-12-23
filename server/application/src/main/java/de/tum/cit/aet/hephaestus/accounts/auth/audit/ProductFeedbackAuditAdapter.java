@@ -24,6 +24,7 @@ public class ProductFeedbackAuditAdapter implements ProductFeedbackAudit {
             long actingAccountId,
             @Nullable String publicRepository,
             @Nullable String privateRepository,
+            @Nullable Long privateRepositoryNativeId,
             boolean paused,
             int noticeVersion) {
         return authEventLogger
@@ -32,6 +33,7 @@ public class ProductFeedbackAuditAdapter implements ProductFeedbackAudit {
                 .details(json.createObjectNode()
                         .put("publicRepository", publicRepository)
                         .put("privateRepository", privateRepository)
+                        .put("privateRepositoryNativeId", privateRepositoryNativeId)
                         .put("paused", paused)
                         .put("noticeVersion", noticeVersion)
                         .toString())

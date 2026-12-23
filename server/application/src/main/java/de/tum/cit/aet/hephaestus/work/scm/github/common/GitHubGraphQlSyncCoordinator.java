@@ -115,6 +115,15 @@ public class GitHubGraphQlSyncCoordinator {
                         classification.message());
                 yield false;
             }
+            case UNAVAILABLE -> {
+                log.warn(
+                        "Aborting {}, GitHub gave no answer: {}={}, error={}",
+                        phase,
+                        scopeLabel,
+                        scopeValue,
+                        classification.message());
+                yield false;
+            }
             case NOT_FOUND -> {
                 log.warn(
                         "Resource not found during {} GraphQL response: {}={}, error={}",
@@ -173,10 +182,7 @@ public class GitHubGraphQlSyncCoordinator {
             if (waited) {
                 log.info("Paused due to critical rate limit: phase={}, {}={}", phase, scopeLabel, scopeValue);
             }
-            // Both waited=true ("waited, now continue") and waited=false
-            // ("not critical / reset passed, continue") mean the sync should proceed.
-            // The tracker optimistically resets remaining when the reset time has
-            // passed, so isRateLimitCritical() will return false on the next check.
+            // The sync goes on after a wait, and also when no wait was necessary.
             return true;
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();

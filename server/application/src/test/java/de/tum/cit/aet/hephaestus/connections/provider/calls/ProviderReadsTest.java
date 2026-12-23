@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.provider.calls;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
@@ -17,11 +20,15 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 class ProviderReadsTest extends BaseUnitTest {
     private final ProviderReads reads = ProviderReadsFixture.withoutWaits();
+    private static final String API = "Tracker REST";
     private static final Duration LONG = Duration.ofSeconds(30);
 
     private final AtomicInteger calls = new AtomicInteger();
@@ -37,7 +44,7 @@ class ProviderReadsTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("outages")
     void shouldRepeatAReadAtMostTwiceAfterAnOutage(RuntimeException outage) {
-        assertThatThrownBy(() -> reads.read(LONG, () -> {}, left -> fail(outage)))
+        assertThatThrownBy(() -> reads.read(API, LONG, () -> {}, left -> fail(outage)))
                 .isSameAs(outage);
 
         assertThat(calls).hasValue(3);
@@ -58,7 +65,7 @@ class ProviderReadsTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("answers")
     void shouldNotRepeatAReadThatGotAnAnswerOrALimit(RuntimeException answer) {
-        assertThatThrownBy(() -> reads.read(LONG, () -> {}, left -> fail(answer)))
+        assertThatThrownBy(() -> reads.read(API, LONG, () -> {}, left -> fail(answer)))
                 .isSameAs(answer);
 
         assertThat(calls).hasValue(1);
@@ -69,6 +76,7 @@ class ProviderReadsTest extends BaseUnitTest {
         var ended = new IllegalStateException("the grant ended");
 
         assertThatThrownBy(() -> reads.read(
+                        API,
                         LONG,
                         () -> {
                             if (calls.get() == 1) throw ended;
@@ -82,7 +90,7 @@ class ProviderReadsTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("outages")
     void shouldEndWhenTheCheckBeforeAnAttemptMeetsAnOutage(RuntimeException outage) {
-        assertThatThrownBy(() -> reads.read(LONG, () -> fail(outage), left -> "an answer"))
+        assertThatThrownBy(() -> reads.read(API, LONG, () -> fail(outage), left -> "an answer"))
                 .isSameAs(outage);
 
         assertThat(calls).hasValue(1);
@@ -92,7 +100,7 @@ class ProviderReadsTest extends BaseUnitTest {
     void shouldGiveEachAttemptOnlyTheTimeThatIsLeft() {
         var given = new ArrayList<Duration>();
 
-        assertThatThrownBy(() -> reads.read(LONG, () -> {}, left -> {
+        assertThatThrownBy(() -> reads.read(API, LONG, () -> {}, left -> {
                     given.add(left);
                     return fail(answer(502));
                 }))
@@ -110,10 +118,99 @@ class ProviderReadsTest extends BaseUnitTest {
         var slow = new ProviderReads(Duration.ofSeconds(4));
         var outage = answer(502);
 
-        assertThatThrownBy(() -> slow.read(Duration.ofSeconds(1), () -> {}, left -> fail(outage)))
+        assertThatThrownBy(() -> slow.read(API, Duration.ofSeconds(1), () -> {}, left -> fail(outage)))
                 .isSameAs(outage);
 
         assertThat(calls).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @MethodSource("outages")
+    void shouldRepeatAnAsyncReadAtMostTwiceAfterAnOutage(RuntimeException outage) {
+        assertThatThrownBy(() -> reads.readAsync(API, LONG, left -> Mono.fromSupplier(() -> fail(outage)))
+                        .block())
+                .isSameAs(outage);
+
+        assertThat(calls).hasValue(3);
+    }
+
+    @ParameterizedTest
+    @MethodSource("answers")
+    void shouldNotRepeatAnAsyncReadThatGotAnAnswerOrALimit(RuntimeException answer) {
+        assertThatThrownBy(() -> reads.readAsync(API, LONG, left -> Mono.fromSupplier(() -> fail(answer)))
+                        .block())
+                .isSameAs(answer);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void shouldEndAnAsyncReadThatNobodyAnswersAtTheEndAfterOneAttempt() {
+        StepVerifier.withVirtualTime(() -> new ProviderReads(Duration.ofSeconds(1))
+                        .readAsync(
+                                API,
+                                LONG,
+                                left -> Mono.<String>never().doOnSubscribe(ignored -> calls.incrementAndGet())))
+                .expectSubscription()
+                .expectNoEvent(LONG.minusMillis(1))
+                .thenAwait(Duration.ofMillis(1))
+                .verifyError(TimeoutException.class);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void shouldGiveARepeatedAsyncReadOnlyTheTimeThatIsLeft() {
+        var given = new ArrayList<Duration>();
+
+        StepVerifier.withVirtualTime(() -> new ProviderReads(Duration.ofSeconds(4)).readAsync(API, LONG, left -> {
+                    given.add(left);
+                    return given.size() == 1
+                            ? Mono.delay(Duration.ofSeconds(10)).then(Mono.<String>error(answer(502)))
+                            : Mono.never();
+                }))
+                .expectSubscription()
+                .expectNoEvent(LONG.minusMillis(1))
+                .thenAwait(Duration.ofMillis(1))
+                .verifyError(TimeoutException.class);
+
+        assertThat(given).containsExactly(LONG, Duration.ofSeconds(16));
+    }
+
+    @Test
+    void shouldEndAnAsyncReadWithTheFailureItselfWhenTheNextWaitWouldPassTheEnd() {
+        var outage = answer(502);
+
+        assertThatThrownBy(() -> new ProviderReads(Duration.ofSeconds(4))
+                        .readAsync(API, Duration.ofSeconds(1), left -> Mono.fromSupplier(() -> fail(outage)))
+                        .block())
+                .isSameAs(outage);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void shouldNameTheApiAndNothingOfTheFailureWhenAReadRepeats() {
+        var outage = new IllegalStateException("private text", new SocketException("reset"));
+        var logger = (Logger) LoggerFactory.getLogger(ProviderReads.class);
+        var lines = new ListAppender<ILoggingEvent>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            assertThatThrownBy(() -> reads.read(API, LONG, () -> {}, left -> fail(outage)))
+                    .isSameAs(outage);
+            assertThatThrownBy(() -> reads.readAsync(API, LONG, left -> Mono.fromSupplier(() -> fail(outage)))
+                            .block())
+                    .isSameAs(outage);
+        } finally {
+            logger.detachAppender(lines);
+            lines.stop();
+        }
+
+        assertThat(lines.list).hasSize(4).allSatisfy(line -> {
+            assertThat(line.getFormattedMessage()).contains(API).doesNotContain("private");
+            assertThat(line.getThrowableProxy()).isNull();
+        });
     }
 
     private String fail(RuntimeException failure) {

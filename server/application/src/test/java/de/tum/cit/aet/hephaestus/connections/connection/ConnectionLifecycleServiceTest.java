@@ -81,6 +81,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
     private static final Instant ERASE_AFTER = Instant.parse("2026-11-10T12:00:00Z");
 
+    private static final ProviderUninstalls.Report REPORT =
+            new ProviderUninstalls.Report("TOKENS_REVOKED", "removal", "the provider refused it");
+
     @Mock
     private ProviderResourceAdoption adoption;
 
@@ -393,8 +396,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         var refused = connection.fencingToken();
         connection.setCredentials(null, credentialConverter);
 
-        assertThatThrownBy(() ->
-                        connectionLifecycle.uninstallFromProvider(connection, cause("queued"), refused, ERASE_AFTER))
+        assertThatThrownBy(() -> connectionLifecycle.recordRefusedCredential(7L, refused, REPORT, ERASE_AFTER))
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
         verify(connectionRepository).acquireLifecycleLock(55L, 7L);
@@ -406,14 +408,13 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     void shouldSetTheErasureDateOnceWhenTheProviderRemovedTheInstallation() {
         var connection = connectionInState(ConnectionState.ACTIVE);
         var refused = connection.fencingToken();
-        var request = cause("current");
 
-        assertThat(connectionLifecycle.uninstallFromProvider(connection, request, refused, ERASE_AFTER))
+        assertThat(connectionLifecycle.recordRefusedCredential(7L, refused, REPORT, ERASE_AFTER))
                 .isTrue();
         assertThat(connection.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection.hasCredentials()).isFalse();
         assertThat(connection.getEraseAfter()).isEqualTo(ERASE_AFTER);
-        assertThat(connectionLifecycle.uninstallFromProvider(connection, request, refused, ERASE_AFTER.plusSeconds(1)))
+        assertThat(connectionLifecycle.recordRefusedCredential(7L, refused, REPORT, ERASE_AFTER.plusSeconds(1)))
                 .isFalse();
         assertThat(connection.getEraseAfter()).isEqualTo(ERASE_AFTER);
         verify(erasures).recordEnd(7L, 55L, ERASE_AFTER, false);
@@ -543,7 +544,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     private Connection removedConnection() {
         var connection = connectionInState(ConnectionState.ACTIVE);
-        connectionLifecycle.uninstallFromProvider(connection, cause("removed"), connection.fencingToken(), ERASE_AFTER);
+        connectionLifecycle.recordRefusedCredential(7L, connection.fencingToken(), REPORT, ERASE_AFTER);
         return connection;
     }
 
@@ -558,8 +559,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     private boolean endWith(Ending ending, Connection connection, Cause cause, ConnectionFencingToken refused) {
         return switch (ending) {
             case REPLACEMENT -> connectionLifecycle.replace(connection, cause);
-            case REFUSED_CREDENTIAL ->
-                connectionLifecycle.uninstallFromProvider(connection, cause, refused, ERASE_AFTER);
+            case REFUSED_CREDENTIAL -> connectionLifecycle.recordRefusedCredential(7L, refused, REPORT, ERASE_AFTER);
             case PROVIDER_RESOURCE_CLEANUP -> {
                 lenient()
                         .when(connectionRepository.findByProviderAccount(7L, connection.getKind(), "100"))

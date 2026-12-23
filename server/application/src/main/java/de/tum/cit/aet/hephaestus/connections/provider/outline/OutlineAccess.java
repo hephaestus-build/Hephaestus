@@ -75,6 +75,12 @@ public interface OutlineAccess {
             return new WorkspaceConnectionRef(connection.kind(), workspaceId, teamId, connection.connectionId());
         }
 
+        /** Whether the connection has not started again and has the same key since these generations were read. */
+        public boolean isOf(long lifecycleGeneration, long credentialGeneration) {
+            return connection.lifecycleGeneration() == lifecycleGeneration
+                    && connection.credentialGeneration() == credentialGeneration;
+        }
+
         public long connectionId() {
             return connection.connectionId();
         }

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
@@ -60,12 +61,15 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 new ObjectMapper(),
                 personCopies,
                 connections,
+                activeConnections,
                 identities,
                 providers,
                 participantConsent);
         // Every developer has a Slack identity in the workspace's one Slack team unless a test says otherwise.
         var slack = new WorkspaceConnectionRef(IntegrationKind.SLACK, WORKSPACE, "T1", 21L);
-        lenient().when(connections.findActiveRefs(anyLong())).thenReturn(List.of(slack));
+        lenient()
+                .when(activeConnections.findActiveRefs(anyLong(), eq(IntegrationKind.SLACK)))
+                .thenReturn(List.of(slack));
         lenient().when(connections.findActiveTeamId(anyLong())).thenReturn(Optional.of("T1"));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         lenient()
@@ -85,6 +89,9 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Mock
     private SlackConnections connections;
+
+    @Mock
+    private ConnectionQueries activeConnections;
 
     @Mock
     private AccountIdentityQuery identities;
@@ -137,7 +144,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheConversationsAreUnavailableWithoutAConnectedSlack() {
-        when(connections.findActiveRefs(WORKSPACE)).thenReturn(List.of());
+        when(activeConnections.findActiveRefs(WORKSPACE, IntegrationKind.SLACK)).thenReturn(List.of());
 
         JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
 

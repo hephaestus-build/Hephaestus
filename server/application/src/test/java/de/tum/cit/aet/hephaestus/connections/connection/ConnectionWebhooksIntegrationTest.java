@@ -174,6 +174,8 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
         Connection gitlab = gitlab(workspace, ConnectionState.ACTIVE);
         store(gitlab, groupHook(73L, HASH));
 
+        assertThat(webhooks.hasWebhook(workspace.getId(), gitlab.getId())).isTrue();
+        assertThat(webhooks.hasWebhook(other.getId(), gitlab.getId())).isFalse();
         assertThat(webhooks.find(other.getId(), gitlab.getId())).isEqualTo(WebhookSet.NONE);
     }
 

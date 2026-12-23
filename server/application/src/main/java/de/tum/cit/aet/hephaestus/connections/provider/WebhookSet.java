@@ -8,7 +8,6 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * The webhooks that a connection holds at its provider, all from one registration. The registration has its identity
@@ -17,7 +16,6 @@ import org.springframework.modulith.NamedInterface;
  *
  * @param route the route that a subscription posts to
  */
-@NamedInterface(name = "provider", propagate = false)
 public record WebhookSet(
         @Nullable UUID registration,
         @Nullable Target target,
@@ -72,18 +70,6 @@ public record WebhookSet(
         }
     }
 
-    public static WebhookSet group(UUID registration, Hook hook) {
-        return new WebhookSet(registration, Target.GROUP, null, List.of(hook));
-    }
-
-    public static WebhookSet projects(UUID registration, List<Hook> hooks) {
-        return new WebhookSet(registration, Target.PROJECT, null, hooks);
-    }
-
-    public static WebhookSet subscription(UUID registration, Hook hook, String route) {
-        return new WebhookSet(registration, Target.SUBSCRIPTION, route, List.of(hook));
-    }
-
     /** The group webhook or the subscription. */
     public Optional<Hook> single() {
         return target == Target.PROJECT ? Optional.empty() : hooks.stream().findFirst();
@@ -99,8 +85,10 @@ public record WebhookSet(
         if (target != null && (target != Target.PROJECT || !registration.equals(this.registration))) {
             throw new IllegalArgumentException("A project webhook joins the project webhooks of its own registration");
         }
-        return projects(
+        return new WebhookSet(
                 registration,
+                Target.PROJECT,
+                null,
                 Stream.concat(
                                 hooks.stream().filter(held -> !Objects.equals(held.projectId(), hook.projectId())),
                                 Stream.of(hook))

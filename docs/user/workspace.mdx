@@ -245,7 +245,7 @@ If your workspace had it on, the upgrade turned it off and recorded that once in
 
 ## Replace a refused token
 
-Hephaestus checks GitLab tokens daily and rotates them, as [Create a workspace](#create-a-workspace) describes.
+Hephaestus checks GitLab tokens every 6 hours and rotates them, as [Create a workspace](#create-a-workspace) describes.
 The connection page shows the expiry date, or says that the token has no expiry.
 When GitHub or GitLab refuses a token, its card under **Administration → Integrations** and its page say, for example, **GitHub no longer accepts this token**.
 [When a connection needs attention](./integrations#when-a-connection-needs-attention) lists the other notices.
@@ -297,6 +297,9 @@ If the workspace does not need the repository, remove it as [Repositories](#repo
 ## Resume a suspended workspace
 
 A suspended workspace syncs nothing, runs no practice reviews, and sends no feedback.
+In Slack, Hephaestus sends nothing for it, except to confirm that someone stopped the use of their messages.
+An answer that was still waiting is not sent after the workspace resumes.
+
 Its members cannot open it, and its data stays.
 Data still goes when its [retention period](/admin/data-retention) ends, or when a person deletes their own data.
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.

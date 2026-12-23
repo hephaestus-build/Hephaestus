@@ -175,7 +175,7 @@ public class GitHubLabelSyncService {
                             classification.message());
                     throw e;
                 }
-                case RETRYABLE ->
+                case RETRYABLE, UNAVAILABLE ->
                     log.warn(
                             "Retryable error during label sync: repoName={}, scopeId={}, message={}",
                             safeNameWithOwner,

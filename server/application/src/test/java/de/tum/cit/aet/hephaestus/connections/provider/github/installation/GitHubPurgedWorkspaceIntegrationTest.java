@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -260,7 +261,6 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallationReconciler reconciler(long installationId, boolean suspended) {
         var tokens = mock(GitHubAppTokenService.class);
         when(tokens.isAppConfigured()).thenReturn(true);
-        when(tokens.generateAppJWT()).thenReturn("app-jwt");
         when(tokens.isInstallationMarkedSuspended(anyLong())).thenReturn(false);
         String app = """
                 {"id": 1, "name": "Hephaestus", "slug": "hephaestus", "owner": {"login": "HephaestusTest"}}""";
@@ -273,7 +273,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                         .body(request.url().getPath().endsWith("/installations") ? installation : app)
                         .build()));
-        return new GitHubInstallationReconciler(tokens, binding, workspaceService, github);
+        return new GitHubInstallationReconciler(tokens, binding, workspaceService, GitHubAppCallsFixture.over(github));
     }
 
     private Map<String, @Nullable Object> row(long id) {

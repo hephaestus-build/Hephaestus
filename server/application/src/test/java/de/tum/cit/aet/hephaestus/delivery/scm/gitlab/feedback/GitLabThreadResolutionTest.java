@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -44,9 +43,6 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     private static final long BOT = 1;
 
     @Mock
-    private GitLabGraphQlClientProvider gitLabProvider;
-
-    @Mock
     private OutboundEgressGuard egressGuard;
 
     private final ScriptedGitLabRest rest = new ScriptedGitLabRest();
@@ -55,8 +51,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         writer = new GitLabThreadResolutionWriter(
-                new GitLabNotesApi(gitLabProvider, egressGuard),
-                gitLabProvider,
+                new GitLabNotesApi(egressGuard),
                 GitLabCallsFixture.answeredBy(1L, "https://gitlab.example.com", "glpat-test", rest),
                 egressGuard,
                 ScmFeedbackFixtures.resolver());
@@ -277,8 +272,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
 
     private GitLabThreadResolutionWriter writer(SourceCredentials connections) {
         return new GitLabThreadResolutionWriter(
-                new GitLabNotesApi(gitLabProvider, egressGuard),
-                gitLabProvider,
+                new GitLabNotesApi(egressGuard),
                 GitLabCallsFixture.answeredBy(connections, rest),
                 egressGuard,
                 ScmFeedbackFixtures.resolver());

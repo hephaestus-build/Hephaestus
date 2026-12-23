@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.StoredToken;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -100,14 +101,27 @@ public class CredentialReader {
         }
     }
 
-    /** Reads a bearer token for the named installation if it is still active in this workspace. */
+    /**
+     * The bearer token of a connection that the caller read before. Empty when it ended, was made again or stores another
+     * credential by now, so a token never goes to the address or the account of an earlier credential.
+     */
     @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
-    public Optional<BearerToken> findActiveBearerToken(
-            long workspaceId, IntegrationKind kind, String providerAccountId) {
+    public Optional<BearerToken> findBearerToken(StoredConnection connection) {
+        return bearerToken(connection, true);
+    }
+
+    /** As {@link #findBearerToken}, with the rule of {@link #readWithoutRecording}. */
+    @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
+    public Optional<BearerToken> findBearerTokenWithoutRecording(StoredConnection connection) {
+        return bearerToken(connection, false);
+    }
+
+    private Optional<BearerToken> bearerToken(StoredConnection read, boolean recordReadability) {
         return connectionRepository
-                .findByProviderAccount(workspaceId, kind, providerAccountId)
+                .findByIdAndWorkspaceId(read.id(), read.workspaceId())
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .flatMap(this::credentialsOf)
+                .filter(connection -> connection.fencingToken().equals(read.fencingToken()))
+                .flatMap(connection -> read(connection, recordReadability))
                 .filter(BearerToken.class::isInstance)
                 .map(BearerToken.class::cast);
     }

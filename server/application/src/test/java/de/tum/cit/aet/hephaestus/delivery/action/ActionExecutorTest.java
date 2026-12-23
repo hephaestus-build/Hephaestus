@@ -125,14 +125,14 @@ class ActionExecutorTest extends BaseUnitTest {
         new ActionExecutor(
                 store, JsonMapper.builder().build(), adapters(attempt -> new ActionResult.Done(null)), meters);
 
-        for (ActionStopReason reason : ActionStopReason.values())
-            assertThat(meters.get(CoreMetrics.ACTION_ENDED)
-                            .tag("kind", "EMAIL")
-                            .tag("state", "UNCERTAIN")
-                            .tag("reason", reason.name())
-                            .counter()
-                            .count())
-                    .isZero();
+        assertThat(meters.get(CoreMetrics.ACTION_ENDED).tag("kind", "EMAIL").counters())
+                .as("no series for a reason that cannot end an action uncertain")
+                .allSatisfy(series -> {
+                    assertThat(series.getId().getTag("state")).isEqualTo("UNCERTAIN");
+                    assertThat(series.count()).isZero();
+                })
+                .extracting(series -> series.getId().getTag("reason"))
+                .containsExactlyInAnyOrder("WRITE_UNCONFIRMED", "LEASE_LOST_AFTER_WRITE", "RESTORE_UNPROVEN");
     }
 
     @Test

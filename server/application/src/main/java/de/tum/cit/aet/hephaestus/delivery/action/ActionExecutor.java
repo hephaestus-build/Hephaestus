@@ -121,8 +121,10 @@ public class ActionExecutor implements SmartLifecycle {
         admission = ActionAdmission.of(adapters);
         // Alerts read an uncertain end and a failed record. A counter that first appears at 1 shows no increase to
         // Prometheus, so each of these series exists at 0 from the start.
-        for (ActionKind kind : ActionKind.values())
-            for (ActionStopReason reason : ActionStopReason.values()) endCounter(kind, ActionState.UNCERTAIN, reason);
+        for (ActionStopReason reason : ActionStopReason.values()) {
+            if (!reason.outcomeUnknown()) continue;
+            for (ActionKind kind : ActionKind.values()) endCounter(kind, ActionState.UNCERTAIN, reason);
+        }
         recordFailures("end");
         recordFailures("settle");
     }

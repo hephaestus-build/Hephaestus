@@ -95,7 +95,7 @@
   },
   "throttled": {
     "result": {
-      "status": "ABORTED_ERROR",
+      "status": "ABORTED_RATE_LIMIT",
       "count": 0,
       "aborted": true,
       "completed": false

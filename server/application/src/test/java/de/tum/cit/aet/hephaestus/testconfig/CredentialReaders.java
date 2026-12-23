@@ -22,8 +22,13 @@ public final class CredentialReaders {
      * the executor runs on the calling thread, so nothing is left in flight when the test ends.
      */
     public static CredentialReader forTests(CredentialBundleConverter converter) {
+        return forTests(mock(ConnectionRepository.class), converter);
+    }
+
+    /** As {@link #forTests(CredentialBundleConverter)}, for a caller that read the connection before. */
+    public static CredentialReader forTests(ConnectionRepository connections, CredentialBundleConverter converter) {
         return new CredentialReader(
-                mock(ConnectionRepository.class),
+                connections,
                 converter,
                 mock(PlatformTransactionManager.class),
                 new SyncTaskExecutor(),

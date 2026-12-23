@@ -171,6 +171,29 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     @Test
+    void shouldNameTheConnectionActivatedLastWhenAllAreDisconnected() {
+        Workspace workspace = workspace("source-last");
+        Connection first = gitLab(workspace);
+        ConnectionFixtures.reachState(first, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(first);
+        connectActivitySource(workspace, ensureGitHubProvider());
+        long gitHub = sources.findActive(workspace.getId()).orElseThrow().connectionId();
+        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", gitHub);
+        jdbc.update("UPDATE connection SET activated_at = now() WHERE id = ?", first.getId());
+        jdbc.update("UPDATE connection SET activated_at = now() - interval '1 day' WHERE id = ?", gitHub);
+        assertThat(sources.findLastActive(workspace.getId()).orElseThrow().connectionId())
+                .isEqualTo(first.getId());
+
+        jdbc.update("UPDATE connection SET activated_at = NULL WHERE id = ?", first.getId());
+        assertThat(sources.findLastActive(workspace.getId()).orElseThrow().connectionId())
+                .isEqualTo(gitHub);
+
+        jdbc.update("UPDATE connection SET state = 'ACTIVE' WHERE id = ?", first.getId());
+        assertThat(sources.findLastActive(workspace.getId())).isEqualTo(sources.findActive(workspace.getId()));
+        assertThat(sources.findLastActive(workspace("source-never").getId())).isEmpty();
+    }
+
+    @Test
     void shouldFindNoSourceForAToolThatHoldsNoCode() {
         Workspace workspace = workspace("source-docs");
         var outline = new Connection(

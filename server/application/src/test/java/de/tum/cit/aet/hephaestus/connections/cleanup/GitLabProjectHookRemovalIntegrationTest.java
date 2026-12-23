@@ -17,12 +17,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupServices;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -32,13 +32,13 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookService;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookServiceFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSetupFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -49,14 +49,13 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -121,12 +120,6 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private ConnectionService connectionService;
-
-    @Autowired
-    private RepositoryMonitorSources monitors;
-
-    @Autowired
     private RepositoryToMonitorRepository monitorRows;
 
     @Autowired
@@ -148,6 +141,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private GitLabWebhookClient client;
     private ProviderResourceRegistrations registrations;
     private ProviderResourceCleanups cleanups;
+    private WebhookRegistrar registrar;
     private ProviderResourceCleanupDispatcher dispatcher;
     private TransactionTemplate transactions;
     private long groupId;
@@ -181,6 +175,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 Clock.systemUTC());
         registrations = services.registrations;
         cleanups = services.cleanups;
+        registrar = services.registrar();
         dispatcher = services.dispatcher(() -> true, new SimpleMeterRegistry());
         transactions = new TransactionTemplate(manager);
     }
@@ -204,7 +199,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
             gitlab.computeIfAbsent(hook.getKey(), ignored -> new ConcurrentHashMap<>())
                     .put(hook.getValue(), URL);
         }
-        store(owner, WebhookSet.projects(registration, stored));
+        store(owner, ConnectionWebhookFixtures.projects(registration, stored));
         return reload(owner);
     }
 
@@ -330,7 +325,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         intents.get(0), projectHook(7L, 50L, NEXT_HASH),
                         intents.get(1), projectHook(8L, 51L, NEXT_HASH)),
-                ignored -> WebhookSet.projects(
+                ignored -> ConnectionWebhookFixtures.projects(
                         UUID.randomUUID(), List.of(hook(7L, 50L, NEXT_HASH), hook(8L, 51L, NEXT_HASH))));
     }
 
@@ -388,7 +383,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         String hash = ProviderResourceAdapter.fingerprint(live);
         Connection owner = connect("project-hooks-");
         List<Hook> stored = List.of(hook(7L, 40L, hash), hook(8L, 41L, hash));
-        store(owner, WebhookSet.projects(UUID.randomUUID(), stored));
+        store(owner, ConnectionWebhookFixtures.projects(UUID.randomUUID(), stored));
         gitlab.put(7L, new ConcurrentHashMap<>(Map.of(40L, live)));
         gitlab.put(8L, new ConcurrentHashMap<>(Map.of(41L, live)));
 
@@ -429,7 +424,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         String elsewhere = "https://other-gitlab.example.test";
         Connection owner = owner(Map.of(7L, 40L, 8L, 40L));
         Connection neighbour = connect("project-hooks-", elsewhere);
-        store(neighbour, WebhookSet.projects(UUID.randomUUID(), List.of(hook(7L, 40L, HASH))));
+        store(neighbour, ConnectionWebhookFixtures.projects(UUID.randomUUID(), List.of(hook(7L, 40L, HASH))));
         transactions.executeWithoutResult(status -> {
             Connection stored = reload(owner);
             registrations.requestRemoval(stored);
@@ -520,7 +515,9 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         store(owner, read.withProjectHook(Objects.requireNonNull(read.registration()), hook(8L, 41L, HASH)));
         Connection sameHookInANewRegistration = owner(Map.of(9L, 42L));
         WebhookSet readFirst = hooksOf(sameHookInANewRegistration);
-        store(sameHookInANewRegistration, WebhookSet.projects(UUID.randomUUID(), List.of(hook(9L, 42L, HASH))));
+        store(
+                sameHookInANewRegistration,
+                ConnectionWebhookFixtures.projects(UUID.randomUUID(), List.of(hook(9L, 42L, HASH))));
 
         assertThatThrownBy(() -> begin(owner, read, registration(10L, HASH)))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
@@ -583,7 +580,8 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                         owner.getId(),
                         intent,
                         late,
-                        ignored -> WebhookSet.projects(UUID.randomUUID(), List.of(hook(7L, 50L, NEXT_HASH)))))
+                        ignored -> ConnectionWebhookFixtures.projects(
+                                UUID.randomUUID(), List.of(hook(7L, 50L, NEXT_HASH)))))
                 .isFalse();
 
         assertThat(operationsOf(owner)).extracting(Captured::resource).containsExactly(late);
@@ -652,18 +650,14 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                     .put(project + 33, hook.url());
             return new WebhookInfo(project + 33, hook.url());
         });
-        GitLabWebhookService service = webhookService();
-
-        assertThat(service.registerWebhook(SourceAccount.from(workspace)).registered())
-                .isTrue();
+        assertThat(check(workspace.getId())).isEqualTo(WebhookRegistrar.Outcome.COMPLETE);
 
         assertThat(stops.find(owner.getWorkspaceId()).orElseThrow().excludes(8L))
                 .as("the Stop committed")
                 .isTrue();
         assertThat(projectHooksOf(owner)).containsExactly("7:40", "8:41");
 
-        assertThat(service.registerWebhook(SourceAccount.from(workspace)).registered())
-                .isTrue();
+        assertThat(check(workspace.getId())).isEqualTo(WebhookRegistrar.Outcome.COMPLETE);
         operationsOf(owner).forEach(operation -> dispatcher.dispatch(operation.id()));
 
         assertThat(projectHooksOf(owner)).containsExactly("7:40");
@@ -671,13 +665,11 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         assertThat(gitlab.get(8L)).isEmpty();
     }
 
-    private GitLabWebhookService webhookService() {
-        return GitLabWebhookServiceFixture.service(
+    private WebhookRegistrar.Outcome check(long workspaceId) {
+        WebhookSetup setup = GitLabWebhookSetupFixture.setup(
                 client,
-                new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))),
-                connectionService,
-                registrations,
-                monitors);
+                new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))));
+        return registrar.check(workspaceId, setup, false, Duration.ZERO);
     }
 
     @Test

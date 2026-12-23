@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -18,6 +20,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private ConnectionProblemRecorder recorder;
+    private ConnectionProblemService recorder;
 
     @Autowired
     private ConnectionProblemQuery problems;
@@ -81,6 +84,105 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(recovered).hasSize(1);
         assertThat(problems.isCurrent(changes.getFirst())).isFalse();
         assertThat(problems.isCurrent(recovered.getFirst())).isTrue();
+    }
+
+    @Test
+    void shouldAlertOnceWhileOnlyTheProjectsWithoutAWebhookChange() {
+        Connection connection = active(IntegrationKind.GITLAB);
+        long workspace = connection.getWorkspaceId();
+        long id = connection.getId();
+
+        recorder.reportUnconfirmedWebhooks(connection.fencingToken(), workspace, Set.of(7L, 8L), true);
+        recorder.reportUnconfirmedWebhooks(connection.fencingToken(), workspace, Set.of(8L), true);
+
+        var changes = events.of(ConnectionProblemChangedEvent.class, ConnectionProblemChangedEvent::connectionId, id);
+        assertThat(changes).hasSize(1);
+        assertThat(recorder.isCurrent(changes.getFirst())).isTrue();
+        assertThat(connections
+                        .findByIdAndWorkspaceId(id, workspace)
+                        .orElseThrow()
+                        .projectsWithoutWebhook())
+                .containsExactly(8L);
+    }
+
+    @Test
+    void shouldShowOnlyTheRefusedCredentialWhenItAlsoKeepsTheWebhookUnconfirmed() {
+        Connection connection = active(IntegrationKind.GITLAB);
+        long workspace = connection.getWorkspaceId();
+        long id = connection.getId();
+        recorder.report(id, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, false);
+
+        recorder.reportUnconfirmedWebhooks(connection.fencingToken(), workspace, Set.of(), true);
+
+        assertThat(connections
+                        .findByIdAndWorkspaceId(id, workspace)
+                        .orElseThrow()
+                        .getProblems())
+                .containsOnlyKeys(ConnectionProblemType.CREDENTIAL_REFUSED);
+    }
+
+    /** The answer to a request can arrive after a person connected again or stored another token. */
+    @Test
+    void shouldReportNothingAboutTheWebhooksOfAnEarlierStartOrCredential() {
+        Connection connection = active(IntegrationKind.GITLAB);
+        long workspace = connection.getWorkspaceId();
+        ConnectionFencingToken first = connection.fencingToken();
+        Connection stored = current(connection);
+        stored.setCredentials(new BearerToken("stored", null), converter);
+        ConnectionFencingToken second = connections.save(stored).fencingToken();
+
+        recorder.reportUnconfirmedWebhooks(first, workspace, Set.of(), true);
+        recorder.observeWebhooks(first, workspace, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
+
+        recorder.observeWebhooks(second, workspace, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
+        recorder.reportUnconfirmedWebhooks(second, workspace, Set.of(), true);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactlyInAnyOrder(
+                        ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+
+        move(connection, ConnectionState.DISCONNECTED);
+        move(connection, ConnectionState.ACTIVE);
+        assertThat(current(connection).fencingToken()).isNotEqualTo(second);
+        recorder.reportUnconfirmedWebhooks(second, workspace, Set.of(), true);
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
+    }
+
+    @Test
+    void shouldAnnounceThatWebhooksDeliverAgainOnlyForTheActiveConnectionOfTheWorkspace() {
+        Connection connection = active(IntegrationKind.GITLAB);
+        long workspace = connection.getWorkspaceId();
+        long id = connection.getId();
+
+        recorder.reportRestoredWebhooks(id, workspace + 1000000);
+        assertThat(restored(id)).isEmpty();
+
+        recorder.reportRestoredWebhooks(id, workspace);
+        assertThat(restored(id))
+                .containsExactly(new ConnectionWebhooksRestoredEvent(id, workspace, IntegrationKind.GITLAB));
+    }
+
+    @Test
+    void shouldAnnounceThatWebhooksDeliverAgainWhenTheLastDeliveryProblemEnds() {
+        Connection connection = active(IntegrationKind.GITLAB);
+        long workspace = connection.getWorkspaceId();
+        long id = connection.getId();
+        var failures = Set.of(ConnectionProblemType.WEBHOOK_HTTP_ERROR);
+
+        recorder.observeDeliveries(id, workspace, WebhookSet.NONE, failures, true);
+        // A webhook without an answer can be the one that failed.
+        recorder.observeDeliveries(id, workspace, WebhookSet.NONE, Set.of(), false);
+        assertThat(restored(id)).isEmpty();
+
+        recorder.observeDeliveries(id, workspace, WebhookSet.NONE, Set.of(), true);
+        recorder.observeDeliveries(id, workspace, WebhookSet.NONE, Set.of(), true);
+
+        assertThat(restored(id)).hasSize(1);
+    }
+
+    private List<ConnectionWebhooksRestoredEvent> restored(long connectionId) {
+        return events.of(
+                ConnectionWebhooksRestoredEvent.class, ConnectionWebhooksRestoredEvent::connectionId, connectionId);
     }
 
     @Test
@@ -187,9 +289,11 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     private Connection active(IntegrationKind kind) {
         Connection connection = connection(
                 kind,
-                kind == IntegrationKind.SLACK
-                        ? new SlackConfig("T1", "Problem test", null)
-                        : new OutlineConfig("https://wiki.example.com", "wiki-team"));
+                switch (kind) {
+                    case SLACK -> new SlackConfig("T1", "Problem test", null);
+                    case GITLAB -> new GitLabConfig("https://gitlab.example.com", 42L, null);
+                    default -> new OutlineConfig("https://wiki.example.com", "wiki-team");
+                });
         connection.setCredentials(new BearerToken("stored", null), converter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.save(connection);

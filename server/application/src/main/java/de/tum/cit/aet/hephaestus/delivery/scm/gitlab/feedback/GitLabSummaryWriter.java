@@ -83,21 +83,19 @@ public class GitLabSummaryWriter implements SummaryWriter {
         if (externalId == null || externalId.isBlank()) {
             throw new FeedbackDeliveryException("Cannot edit a GitLab note in place. The external note id is missing.");
         }
-        if (gitLabProvider.isRateLimitCritical(scopeId)) {
-            return CopyUpdateReceipt.transientFailure(
-                    content.copyId(), "The GitLab rate limit is critical for scope " + scopeId);
-        }
+        GitLabCalls.Access access;
         ClientGraphQlResponse response;
         try {
+            access = gitlab.ofWorkspace(scopeId);
             String body = formatter.footer(target.item()).summary(content);
             egressGuard.requireDeliveryAllowed("gitlab.update-summary");
             var write = new GraphQlWrite(egressGuard);
             var request = gitLabProvider
-                    .forWrites(scopeId, write)
+                    .forWrites(access, GRAPHQL_TIMEOUT, write)
                     .documentName("UpdateNote")
                     .variable("id", externalId)
                     .variable("body", body);
-            response = write.send(request, GRAPHQL_TIMEOUT);
+            response = write.send(request);
         } catch (OutboundEgressSuppressedException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -118,7 +116,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
                 .toList();
         if (!topLevelErrors.isEmpty()) {
             return absentOrRefused(topLevelErrors)
-                    ? readRefused(scopeId, subject, externalId, content.copyId())
+                    ? readRefused(access, subject, externalId, content.copyId())
                     : CopyUpdateReceipt.transientFailure(
                             content.copyId(), "GitLab updateNote top-level errors: " + topLevelErrors);
         }
@@ -127,7 +125,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
                 Objects.requireNonNull(response).field("updateNote.errors").getValue();
         if (mutationErrors != null && !mutationErrors.isEmpty()) {
             return absentOrRefused(mutationErrors)
-                    ? readRefused(scopeId, subject, externalId, content.copyId())
+                    ? readRefused(access, subject, externalId, content.copyId())
                     : CopyUpdateReceipt.transientFailure(
                             content.copyId(), "GitLab updateNote failed: " + mutationErrors);
         }
@@ -146,12 +144,11 @@ public class GitLabSummaryWriter implements SummaryWriter {
     }
 
     /** Reads why GitLab refused the edit. Only a read tells a deleted note from one that the account may not edit. */
-    private CopyUpdateReceipt readRefused(long scopeId, String subject, String externalId, UUID copyId) {
+    private CopyUpdateReceipt readRefused(GitLabCalls.Access access, String subject, String externalId, UUID copyId) {
         var ref = GitLabDiscussionNotes.NOTE_REF.matcher(externalId);
         if (!ref.matches()) return CopyUpdateReceipt.transientFailure(copyId, "The summary has no GitLab note id");
         long noteId = Long.parseLong(ref.group(2));
         try {
-            var access = gitlab.ofWorkspace(scopeId);
             boolean issue = GitLabMrResolver.isIssueSubject(subject);
             var item = issue
                     ? GitLabMrResolver.parseIssueSubjectExternalId(subject)
@@ -160,14 +157,14 @@ public class GitLabSummaryWriter implements SummaryWriter {
                     ? GitLabNotesApi.issue(access, item, "/notes/{note}", noteId)
                     : GitLabNotesApi.mergeRequest(access, item, "/notes/{note}", noteId);
             var parent = issue ? GitLabNotesApi.issue(access, item, "") : GitLabNotesApi.mergeRequest(access, item, "");
-            var read = http.exchange(scopeId, HttpMethod.GET, summary, null);
+            var read = http.exchange(HttpMethod.GET, summary, null);
             if (GitLabNotesApi.notFound(read))
-                return http.readable(scopeId, parent, item.iid())
+                return http.readable(parent, item.iid())
                         ? CopyUpdateReceipt.gone(copyId, "The summary no longer exists")
                         : CopyUpdateReceipt.transientFailure(copyId, "The merge request or issue could not be read");
             JsonNode note = read.status() == 200 ? read.json() : null;
             if (note == null) return CopyUpdateReceipt.transientFailure(copyId, "The summary could not be read");
-            long account = http.currentUser(scopeId, GitLabNotesApi.account(access));
+            long account = http.currentUser(GitLabNotesApi.account(access));
             return GitLabDiscussionNotes.writtenByAnother(note, noteId, ref.group(1), account)
                     ? CopyUpdateReceipt.writtenByAnotherAccount(copyId)
                     : CopyUpdateReceipt.transientFailure(copyId, "GitLab refused to edit the summary");

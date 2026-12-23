@@ -392,6 +392,7 @@ await test("a docs page that a server test reads selects the server checks local
 	const globs = await filterGlobs("server");
 	for (const page of [
 		"docs/admin/dsms/personal-data-map.mdx",
+		"docs/admin/upgrade.mdx",
 		"docs/contributor/api-error-handling.mdx",
 		"docs/contributor/system-design.mdx",
 		"docs/user/integrations.mdx",
@@ -400,7 +401,7 @@ await test("a docs page that a server test reads selects the server checks local
 	}
 	for (const page of serverDocs) {
 		assert.deepEqual(scopesFor([page]), ["docs", "server"], page);
-		// CI is the only place that runs the architecture tier, so a page outside this filter goes unchecked.
+		// CI is the only place that runs these tests, so a page outside this filter goes unchecked.
 		assert.ok(matchesAny(page, globs), `the server filter in cicd.yml must select ${page}`);
 	}
 });

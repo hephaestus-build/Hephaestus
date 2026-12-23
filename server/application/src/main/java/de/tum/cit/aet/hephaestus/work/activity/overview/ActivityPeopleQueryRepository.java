@@ -403,7 +403,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             SELECT t.id FROM team t JOIN hidden h ON t.parent_id = h.team_id
         )
         SELECT t.id, t.slug AS key, t.name, t.parent_id FROM workspace w JOIN organization o ON o.id = w.organization_id
-        JOIN team t ON t.provider_id = o.provider_id AND lower(t.organization) = lower(w.account_login)
+        JOIN team t ON t.provider_id = o.provider_id AND lower(t.organization) = lower(o.login)
         WHERE w.id = :workspace AND t.id NOT IN (SELECT team_id FROM hidden)
         ORDER BY t.name, t.slug
         """, nativeQuery = true)

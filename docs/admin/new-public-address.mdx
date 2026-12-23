@@ -51,11 +51,11 @@ Hephaestus then makes the changes that waited:
 | --- | --- |
 | Removals at a provider that waited | Usually within a few minutes. A run each minute sends the removals that are due. A removal that was tried before can wait up to an hour more |
 | Requests to GitHub to send missed events again | In the runs every 10 minutes |
-| Replacement of a GitLab webhook | At a webhook check. A check runs 2 minutes after a server start, and then every 6 hours |
-| First GitLab webhook of a workspace that was connected during the stop | At the next scheduled sync. `config.sync.syncCron` sets it, hourly by default |
-| Replacement of an Outline webhook subscription | At the next document sync, by default every 6 hours |
+| Replacement of a GitLab webhook | At a webhook check. A check runs 30 seconds after a server start and then every 6 hours. While the page of the workspace shows a webhook problem, one runs at least once an hour |
+| First GitLab webhook of a workspace that was connected during the stop | Usually within a few minutes. A check runs every 5 minutes |
+| Replacement of an Outline webhook subscription | At a webhook check, as for GitLab |
 | First Outline webhook subscription of a workspace that was connected during the stop | Usually within a few minutes. A check runs every 5 minutes |
-| Replacement of a GitLab token | At the daily token check, when the token comes near its expiry |
+| Replacement of a GitLab token | At a token check, when the token comes near its expiry. A check runs 30 seconds after a server start, and then every 6 hours |
 
 GitHub keeps deliveries for three days, and Hephaestus asks for missed events of at most the past 71 hours.
 After a longer stop, the older events do not arrive.
@@ -97,13 +97,16 @@ Then finish the removal under [Provider resource cleanup](./instance-admin#provi
 An update from a version that stored no address has no address to compare.
 If the database records a webhook, the server does not store its own address at the start.
 The first GitLab or Outline webhook that a check reads decides, and Hephaestus stores the address that this webhook posts to.
-The check runs about 2 minutes after the start for GitLab, and every 5 minutes for Outline.
-Until then, the card shows **No address stored**, and webhooks and tokens stay as they are.
+The first check runs 30 seconds after a server start, and the next ones run every 5 minutes.
+A new token or API key that a workspace admin saves starts a check of that connection at once.
+
+Until a check has read a webhook, the card shows **No address stored**, and webhooks and tokens stay as they are.
 If the webhook posts to another address, the card then shows **New address**, and an instance admin confirms the move.
 
 If the card still shows it after 10 minutes, no check could read a webhook.
 For example, the webhook was deleted at the provider, the token no longer works, or the connection is disconnected.
-Make sure that no other server runs with this data, then select **This server moved here…** and **Confirm the move**.
+If a token no longer works, save a new one in its workspace.
+Otherwise make sure that no other server runs with this data, then select **This server moved here…** and **Confirm the move**.
 
 ### A connection does not finish
 

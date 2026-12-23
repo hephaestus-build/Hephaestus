@@ -35,6 +35,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     private final ConnectionProblemQuery problems;
     private final ConnectionQueries connections;
+    private final ConnectionQueries.Removed removed;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
     private final NotificationSubscriptionService subscriptions;
@@ -159,8 +160,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     /** Asked at the moment of sending: an admin can erase the data before its date, and then nothing brings it back. */
     private boolean keepsData(ConnectionProblemChangedEvent change) {
-        return connections
-                .findErasureDate(change.workspaceId(), change.connectionId())
+        return removed.findErasureDate(change.workspaceId(), change.connectionId())
                 .filter(date -> date.isAfter(clock.instant()))
                 .isPresent();
     }
@@ -186,8 +186,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             case RECONNECT -> "To replace the " + tool.credential() + ", connect %1$s again.";
             case RESTORE_AT_PROVIDER ->
                 "First unsuspend the app in %1$s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
-            case GRANT_WEBHOOK_ACCESS ->
-                "Give the token the Owner role on the group, or the Maintainer role on its projects.";
+            case GRANT_WEBHOOK_ACCESS -> tool.webhookAccess();
             case ASK_OPERATOR -> "Ask the operator of your Hephaestus instance to fix it.";
         };
     }
@@ -201,8 +200,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             case CREDENTIAL_REFUSED -> "This alert about the connection to %1$s is closed." + tool.afterReconnect();
             case PROVIDER_SUSPENDED ->
                 "If an admin also suspended the workspace, select Resume workspace in its settings.";
-            case WEBHOOK_UNAVAILABLE ->
-                "If %1$s still refuses a webhook for a project, changes in that project may show only after a sync.";
+            case WEBHOOK_UNAVAILABLE -> "This alert about the webhooks in %1$s is closed.";
             case CREDENTIAL_UNREADABLE, WEBHOOK_AT_OTHER_ADDRESS, WEBHOOK_CONNECTION_ERROR, WEBHOOK_HTTP_ERROR ->
                 throw noEmail(problem);
         };
@@ -241,6 +239,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     /**
      * @param credential what an admin stores to connect the tool
+     * @param webhookAccess what lets Hephaestus register webhooks, or empty if no webhook belongs to one connection
      * @param refused what a refused credential stops
      * @param ended what happened when the tool itself ended the connection, while its data waits for its date, or empty
      *     if it cannot
@@ -251,19 +250,26 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             String name,
             String page,
             String credential,
+            String webhookAccess,
             String refused,
             String ended,
             String erased,
             String afterReconnect) {
         static Tool of(IntegrationKind kind) {
             return switch (kind) {
-                case GITHUB -> syncing("GitHub", "/scm", "token");
-                case GITLAB -> syncing("GitLab", "/scm", "token");
+                case GITHUB -> syncing("GitHub", "/scm", "token", "");
+                case GITLAB ->
+                    syncing(
+                            "GitLab",
+                            "/scm",
+                            "token",
+                            "Give the token the Owner role on the group, or the Maintainer role on its projects. If the token already has one of these roles, ask your instance operator to check the server log.");
                 case SLACK ->
                     new Tool(
                             "Slack",
                             "/slack",
                             "token",
+                            "",
                             "Slack did not confirm the token that Hephaestus uses. Until Slack accepts a token again, Hephaestus does not use the Slack data of this workspace. This alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or replace the token.",
                             "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus no longer uses the messages, channels and conversations that it stored from Slack for this workspace. It deletes them, and the practice results and feedback that came from them, on the date that Administration → Integrations → Slack shows. To keep them, connect the same Slack workspace before that date. Hephaestus cannot use Slack until you connect it again.",
                             "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus deletes the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. To use Slack again, connect it, add each channel that you want, then select Activate monitoring in its menu.",
@@ -273,19 +279,21 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                             "Outline",
                             "/outline",
                             "API key",
+                            "Check that the owner of the API key can manage webhooks in Outline. If they can, ask your instance operator to check the server log.",
                             "Outline refuses the API key that Hephaestus uses, for example because the key was deleted or has expired, or because Outline suspended its owner.",
                             "",
                             "",
                             "");
-                case FIGMA -> syncing("Figma", "", "token");
+                case FIGMA -> syncing("Figma", "", "token", "");
             };
         }
 
-        private static Tool syncing(String name, String page, String credential) {
+        private static Tool syncing(String name, String page, String credential, String webhookAccess) {
             return new Tool(
                     name,
                     page,
                     credential,
+                    webhookAccess,
                     "Nothing syncs from %1$s while it refuses the " + credential + ".",
                     "",
                     "",

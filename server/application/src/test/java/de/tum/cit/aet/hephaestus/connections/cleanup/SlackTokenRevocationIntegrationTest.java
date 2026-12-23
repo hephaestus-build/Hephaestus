@@ -117,7 +117,7 @@ class SlackTokenRevocationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         dispatcher.dispatch(operationId);
 
-        verify(client).revokeStrict(token);
+        verify(client).revokeStrict(team, token);
         verify(client, never()).botIdentity(token + "-rotated");
         assertThat(rows.existsById(operationId)).isFalse();
     }

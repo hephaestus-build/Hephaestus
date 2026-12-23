@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTrac
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -26,21 +25,17 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.HttpClientSettings;
-import org.springframework.boot.http.client.HttpRedirects;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The GitHub App's REST and GraphQL transport for {@link GitHubProductFeedbackIssues}, and the readers that refuse an
+ * The GitHub App's REST and GraphQL calls for {@link GitHubProductFeedbackIssues}, and the readers that refuse an
  * incomplete answer.
  */
 @OutboundEgressGateway
@@ -50,39 +45,25 @@ final class GitHubProductFeedbackApi {
             Pattern.quote(GitHubRestApi.BASE_URL) + "/(repositories/[0-9]+|repos/[\\w.-]+/[\\w.-]+)/issues/[0-9]+");
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
+    private static final JsonMapper JSON = JsonMapper.shared();
     private static final Duration LONGEST = Duration.ofSeconds(20);
     private static final String WITHOUT_ANSWER =
             "GitHub request outcome is unknown after a transport or response error.";
 
     private final GitHubCalls calls;
-    private final GitHubInstallationTokens tokens;
     private final InstallationSuspensionTracker suspensions;
     private final AppInstallations installations;
     private final OutboundEgressGuard egress;
-    private final RestClient graphQl;
 
     GitHubProductFeedbackApi(
             GitHubCalls calls,
-            GitHubInstallationTokens tokens,
             InstallationSuspensionTracker suspensions,
             AppInstallations installations,
-            OutboundEgressGuard egress,
-            RestClient.Builder restClients,
-            String apiBaseUrl) {
+            OutboundEgressGuard egress) {
         this.calls = calls;
-        this.tokens = tokens;
         this.suspensions = suspensions;
         this.installations = installations;
         this.egress = egress;
-        this.graphQl = restClients
-                .requestFactory(ClientHttpRequestFactoryBuilder.jdk()
-                        .build(HttpClientSettings.defaults()
-                                .withTimeouts(Duration.ofSeconds(10), LONGEST)
-                                .withRedirects(HttpRedirects.DONT_FOLLOW)))
-                .baseUrl(apiBaseUrl)
-                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(GitHubRestApi::setVersion)
-                .build();
     }
 
     String appLogin() {
@@ -107,6 +88,8 @@ final class GitHubProductFeedbackApi {
 
     private static RuntimeException providerFailure(RuntimeException failure, String withoutAnswer) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            // A GraphQL client puts what the writer's guard throws below its own failure.
+            if (cause instanceof Held held) return held;
             if (cause instanceof ProviderReply.ThrottleException limit) return limited(limit);
             if (cause instanceof WebClientResponseException response) {
                 return httpFailure(response.getStatusCode().value(), response.getHeaders(), failure);
@@ -118,10 +101,6 @@ final class GitHubProductFeedbackApi {
     /** Silent Mode holds every write before it reaches GitHub; the caller waits without spending an attempt. */
     void allowWrite(String operation) {
         if (!egress.deliveryAllowed(operation)) throw new Held("Silent Mode holds product feedback writes.");
-    }
-
-    String installationToken(long installationId) {
-        return in(installationId, github -> tokens.installationToken(installationId));
     }
 
     /** Empty when the App cannot reach the installation, and when the installation has no such resource. */
@@ -219,24 +198,6 @@ final class GitHubProductFeedbackApi {
         return new Refused("The frozen GitHub installation is unavailable.");
     }
 
-    private ResponseEntity<JsonNode> postGraphQl(String token, Map<String, Object> payload) {
-        try {
-            return graphQl.post()
-                    .uri("/graphql")
-                    .headers(headers -> headers.setBearerAuth(token))
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(payload)
-                    .exchange((outgoing, response) -> {
-                        int status = response.getStatusCode().value();
-                        HttpHeaders headers = response.getHeaders();
-                        if (status < 200 || status >= 300) throw httpFailure(status, headers, null);
-                        return ResponseEntity.status(status).headers(headers).body(response.bodyTo(JsonNode.class));
-                    });
-        } catch (RestClientException failure) {
-            throw new Unknown(WITHOUT_ANSWER, failure);
-        }
-    }
-
     private static Limited limited(ProviderReply.ThrottleException limit) {
         return new Limited("GitHub rate limit reached. Retry at " + limit.until() + ".", limit);
     }
@@ -259,14 +220,38 @@ final class GitHubProductFeedbackApi {
         return new Unknown("GitHub request outcome is unknown (HTTP " + status + ").", cause);
     }
 
-    JsonNode graphQl(String token, String query, Map<String, Object> variables, boolean allowMissingNodes) {
-        var httpResponse = postGraphQl(token, Map.of("query", query, "variables", variables));
-        JsonNode response = body(httpResponse);
+    JsonNode query(long installationId, String document, Map<String, Object> variables) {
+        return data(in(installationId, github -> execute(github.graphQl(LONGEST), document, variables)), false);
+    }
+
+    /** As {@link #query}, for a document that asks for {@code nodes}: a node that GitHub does not show is null. */
+    JsonNode queryNodes(long installationId, String document, Map<String, Object> variables) {
+        return data(in(installationId, github -> execute(github.graphQl(LONGEST), document, variables)), true);
+    }
+
+    JsonNode mutate(long installationId, String operation, String document, Map<String, Object> variables) {
+        allowWrite(operation);
+        return data(
+                in(
+                        installationId,
+                        github -> execute(
+                                github.graphQl(LONGEST, mutation -> allowWrite(operation)), document, variables)),
+                false);
+    }
+
+    private static JsonNode execute(HttpGraphQlClient client, String document, Map<String, Object> variables) {
+        var request = client.document(document);
+        variables.forEach(request::variable);
+        var response = request.execute().block();
+        if (response == null) throw incomplete();
+        return JSON.valueToTree(response.toMap());
+    }
+
+    private static JsonNode data(JsonNode response, boolean allowMissingNodes) {
         JsonNode errors = response.path("errors");
         if (!errors.isMissingNode()) {
             for (JsonNode error : array(errors)) {
                 String type = error.path("type").asString("");
-                if (type.equals("RATE_LIMITED")) throw httpFailure(429, httpResponse.getHeaders(), null);
                 if (allowMissingNodes
                         && type.equals("NOT_FOUND")
                         && error.path("path").path(0).asString("").equals("nodes")) continue;
