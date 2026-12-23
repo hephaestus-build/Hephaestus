@@ -1,0 +1,149 @@
+package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
+import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
+/**
+ * The webhook subscription of an Outline connection. Each one gets a new route ({@link OutlineWebhookSigningSecret}).
+ * The route is stored with the subscription, and the signing secret is derived from it and never stored.
+ *
+ * <p>Outline disables a subscription after repeated delivery failures. Such a one, one that Outline no longer has, one
+ * on the route of an earlier routing key, and one at another URL of this server are replaced.
+ */
+@Component
+@RequiredArgsConstructor
+@ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
+public class OutlineWebhookSetup implements WebhookSetup {
+    private static final Logger log = LoggerFactory.getLogger(OutlineWebhookSetup.class);
+
+    /** Subscription display name in the owner's Outline settings. */
+    private static final String SUBSCRIPTION_NAME = "Hephaestus documentation sync";
+
+    /** Invalid request, unknown key, missing permission and unknown resource. A limit has its own exception. */
+    private static final Set<Integer> REFUSALS = Set.of(400, 401, 403, 404);
+
+    private final OutlineAccess access;
+    private final OutlineKeys keys;
+    private final OutlineWebhookClient client;
+    private final OutlineWebhookSigningSecret secret;
+    private final PublicApiUrls publicApiUrls;
+    private final InstanceWebhooks instanceWebhooks;
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.OUTLINE;
+    }
+
+    @Override
+    public boolean isConfigured() {
+        return secret.isConfigured();
+    }
+
+    @Override
+    public boolean isCurrent(Binding binding, Hook webhook) {
+        String route = binding.stored().route();
+        return route != null && secret.isCurrent(route);
+    }
+
+    @Override
+    public Plan plan(Binding binding, boolean readBack) {
+        Grant grant = grant(binding).orElse(null);
+        String token =
+                grant == null ? null : keys.keyOf(grant).map(BearerToken::token).orElse(null);
+        if (grant == null || token == null) return new Plan.Keep(Reason.NOT_USABLE);
+        Hook stored = binding.stored().single().orElse(null);
+        if (stored == null) return Plan.Change.of(WebhookSet.Target.SUBSCRIPTION, subscription());
+
+        var live = grant.call(access, () -> client.listWebhookSubscriptions(grant.serverUrl(), token)).stream()
+                .filter(subscription -> stored.nativeId().equals(subscription.getId()))
+                .findFirst();
+        if (live.isPresent()) {
+            String url = live.get().getUrl();
+            instanceWebhooks.decideBy(url);
+            if (!instanceWebhooks.recognizes(url)) return new Plan.Keep(Reason.OTHER_PUBLIC_ADDRESS);
+            if (!Boolean.FALSE.equals(live.get().getEnabled())
+                    && postsTo(binding.stored().route(), url)) {
+                return Plan.Change.nothing(WebhookSet.Target.SUBSCRIPTION);
+            }
+        }
+        return Plan.Change.of(WebhookSet.Target.SUBSCRIPTION, subscription());
+    }
+
+    private boolean postsTo(@Nullable String route, @Nullable String url) {
+        return route != null
+                && secret.isCurrent(route)
+                && OutlineWebhookUrl.of(publicApiUrls, route).value().equals(url);
+    }
+
+    private NewWebhook subscription() {
+        OutlineWebhookSigningSecret.Issued issued = secret.issue();
+        return new NewWebhook(
+                UUID.randomUUID(),
+                null,
+                OutlineWebhookUrl.of(publicApiUrls, issued.route()).value(),
+                issued.signingSecret(),
+                issued.route());
+    }
+
+    @Override
+    public Creation create(Binding binding, NewWebhook webhook) {
+        Grant grant = grant(binding).orElse(null);
+        String token =
+                grant == null ? null : keys.keyOf(grant).map(BearerToken::token).orElse(null);
+        if (grant == null || token == null) return new Creation.NotCreated(false);
+        try {
+            String id = grant.call(
+                    access,
+                    () -> client.createWebhookSubscription(
+                            grant.serverUrl(),
+                            token,
+                            SUBSCRIPTION_NAME + " [" + webhook.id() + "]",
+                            webhook.url(),
+                            webhook.secret(),
+                            OutlineWebhookEvents.SUBSCRIBED_EVENTS));
+            return id == null || id.isBlank() ? new Creation.Unknown() : new Creation.Created(id);
+        } catch (OutlineAccess.ChangedException | ThrottleException notCreated) {
+            return new Creation.NotCreated(false);
+        } catch (OutlineApiException failure) {
+            // Outline refuses before it stores a subscription. After another answer, such as a timeout, one can exist.
+            if (failure.getCause() instanceof WebClientResponseException answer
+                    && REFUSALS.contains(answer.getStatusCode().value())) {
+                log.warn(
+                        "Outline refused a webhook subscription: workspaceId={}, status={}",
+                        binding.ref().workspaceId(),
+                        answer.getStatusCode().value());
+                return new Creation.NotCreated(false);
+            }
+            throw failure;
+        }
+    }
+
+    /** The access of exactly this connection with this key. Another one must not get its subscription. */
+    private Optional<Grant> grant(Binding binding) {
+        return access.find(binding.ref()).filter(grant -> {
+            var token = grant.connection();
+            return token.lifecycleGeneration() == binding.lifecycleGeneration()
+                    && token.credentialGeneration() == binding.credentialsGeneration();
+        });
+    }
+}

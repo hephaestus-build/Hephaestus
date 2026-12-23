@@ -152,11 +152,11 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "mentor.slack.sync.SlackDataSyncScheduler.syncDataCron",
                             true)),
             Map.entry(
-                    "connections.provider.outline.webhook.OutlineWebhookSubscriptionRegistrar.onActivated",
+                    "connections.connection.WebhookSchedule.onActivated",
                     new Repair(
                             RepairKind.POLL,
-                            "OutlineWebhookSubscriptionRegistrar.healRoutes registers the subscription of each active connection that has none.",
-                            "connections.provider.outline.webhook.OutlineWebhookSubscriptionRegistrar.healRoutes",
+                            "WebhookSchedule.registerMissing registers the webhooks of each active connection that has none.",
+                            "connections.connection.WebhookSchedule.registerMissing",
                             true)),
             Map.entry(
                     "connections.provider.gitlab.webhook.GitLabWebhookScheduler.onActivated",

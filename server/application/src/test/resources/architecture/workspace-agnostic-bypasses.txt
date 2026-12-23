@@ -399,8 +399,6 @@ de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedel
 de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationAdoptionService
 de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRepository
 de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubPendingInstallationJob.decidePending()
-de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSubscriptionRegistrar.checkSubscriptions()
-de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSubscriptionRegistrar.healRoutes()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.catchUp()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.syncAll()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.syncAllNow()
