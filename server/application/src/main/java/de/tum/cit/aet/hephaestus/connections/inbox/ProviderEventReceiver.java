@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -47,31 +47,50 @@ public class ProviderEventReceiver {
     private static final Duration STATEMENT_TIMEOUT = Duration.ofMillis(1500);
 
     private final ProviderEventStore store;
+    private final InboxArrivals inboxArrivals;
+    private final ProviderEventHandlerResolver resolver;
     private final ConnectionLookup connections;
     private final MeterRegistry meters;
 
     private final EventTraceContext traceContext;
     private final TransactionTemplate transactions;
-    private final Map<IntegrationKind, InboxWriter> writers = new EnumMap<>(IntegrationKind.class);
+    private final Map<IntegrationKind, ProviderEventAdmission<?>> admissions = new EnumMap<>(IntegrationKind.class);
     private final ExecutorService stores = Executors.newVirtualThreadPerTaskExecutor();
 
     public ProviderEventReceiver(
             ProviderEventStore store,
+            InboxArrivals inboxArrivals,
+            ProviderEventHandlerResolver resolver,
             ConnectionLookup connections,
             MeterRegistry meters,
             EventTraceContext traceContext,
             TransactionTemplate transactions,
-            List<InboxWriter> writers) {
+            List<ProviderEventAdmission<?>> admissions) {
         this.store = store;
+        this.inboxArrivals = inboxArrivals;
+        this.resolver = resolver;
         this.connections = connections;
         this.meters = meters;
         this.traceContext = traceContext;
         this.transactions = transactions;
-        for (var handoff : writers) {
-            if (this.writers.putIfAbsent(handoff.kind(), handoff) != null) {
-                throw new IllegalArgumentException("Duplicate verified webhook handoff for " + handoff.kind());
+        for (var admission : admissions) {
+            if (this.admissions.putIfAbsent(admission.kind(), admission) != null) {
+                throw new IllegalArgumentException("Two event admissions for " + admission.kind());
             }
         }
+    }
+
+    /** What became of a delivery that the inbox took. */
+    public sealed interface Reception {
+        /** @param events how many it added; 0 when no workspace receives the delivery or it was stored before */
+        record Stored(int events) implements Reception {}
+
+        /**
+         * Nothing reads this event, so nothing of it is kept.
+         *
+         * @param eventType the event as a metric names it, never a text of the sender
+         */
+        record Unread(String eventType) implements Reception {}
     }
 
     /**
@@ -79,15 +98,17 @@ public class ProviderEventReceiver {
      * response window, Slack's 3 seconds the shortest, instead of waiting for the pool or a blocked statement. A store
      * that commits after its deadline is harmless: the provider's retry or redelivery finds the row and adds none.
      *
-     * @return the number of events stored; 0 when no workspace receives the delivery or it was stored before
      * @throws QueryTimeoutException when the inbox did not store the delivery within the deadline
      */
-    public int receive(IntegrationKind kind, VerifiedEvent event, String deliveryKey, byte[] body) {
+    public Reception receive(IntegrationKind kind, VerifiedEvent event, String deliveryKey, byte[] body) {
+        if (resolver.dispatch(event.subject()).isEmpty()) {
+            return new Reception.Unread(resolver.unhandledEventLabel(kind, event.subject()));
+        }
         Map<String, String> stored = new LinkedHashMap<>(event.headers());
         traceContext.inject(stored);
         Future<Integer> pending = stores.submit(() -> store(kind, event, deliveryKey, stored, body));
         try {
-            return pending.get(DEADLINE.toMillis(), TimeUnit.MILLISECONDS);
+            return new Reception.Stored(pending.get(DEADLINE.toMillis(), TimeUnit.MILLISECONDS));
         } catch (TimeoutException late) {
             pending.cancel(true);
             throw new QueryTimeoutException("The inbox did not store the delivery within " + DEADLINE, late);
@@ -120,8 +141,8 @@ public class ProviderEventReceiver {
                 case Recipients.Connections(var active, var refusals) -> {
                     refusals.forEach(reason -> rejected(provider, reason));
                     List<Arrival> arrivals = new ArrayList<>();
-                    var handoff = writers.get(kind);
-                    int handled = 0;
+                    var admission = admissions.get(kind);
+                    int received = 0;
                     for (var connection : active) {
                         var headers = from(connection.serverUrl(), stored);
                         if (stored.containsKey(ProviderEvent.ROUTE_REGISTRATION)) {
@@ -130,10 +151,10 @@ public class ProviderEventReceiver {
                             headers.put(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(connection.lifecycleGeneration()));
                         }
                         var arrival = arrival(connection.workspaceId(), kind, event, deliveryKey, headers, body);
-                        if (handoff == null) arrivals.add(arrival);
-                        else handled += handoff.store(connection.id(), arrival);
+                        if (admission == null) arrivals.add(arrival);
+                        else if (inboxArrivals.receive(connection.id(), arrival, admission)) received++;
                     }
-                    yield handled + store.store(arrivals);
+                    yield received + store.store(arrivals);
                 }
             };
         });

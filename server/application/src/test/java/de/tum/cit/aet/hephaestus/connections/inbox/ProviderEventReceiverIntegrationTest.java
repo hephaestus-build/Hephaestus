@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
@@ -111,7 +112,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         var event = issue("20001");
         String prefix = "receipt-" + workspaces + "-";
         assertThat(receiver.receive(IntegrationKind.GITHUB, event, prefix + "warmup", BODY))
-                .isOne();
+                .isEqualTo(new Stored(1));
         long[] times = new long[100];
         long count = 0;
         for (int i = 0; i < times.length; i++) {
@@ -120,7 +121,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
             var receipt = statements.measureIncludingChildren(
                     () -> receiver.receive(IntegrationKind.GITHUB, event, delivery, BODY));
             times[i] = System.nanoTime() - start;
-            assertThat(receipt.value()).isOne();
+            assertThat(receipt.value()).isEqualTo(new Stored(1));
             if (i == 0) count = receipt.statements();
             assertThat(receipt.statements()).isPositive().isEqualTo(count);
         }
@@ -151,10 +152,10 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                                 Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://untrusted.example.test")),
                         "github-d-1",
                         BODY))
-                .isEqualTo(2);
+                .isEqualTo(new Stored(2));
         assertThat(receiver.receive(IntegrationKind.GITHUB, issue("20001"), "github-d-1", BODY))
                 .as("GitHub keeps X-GitHub-Delivery on a redelivery")
-                .isZero();
+                .isEqualTo(new Stored(0));
 
         assertThat(jdbc.queryForList(
                         "SELECT workspace_id FROM provider_event WHERE delivery_key = 'github-d-1'", Long.class))
@@ -227,7 +228,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 () -> receiver.receive(IntegrationKind.GITHUB, issue("20003"), "disconnect-race", BODY));
         disconnecting.commitAfter(receiving);
 
-        assertThat(receiving.get(10, TimeUnit.SECONDS)).isZero();
+        assertThat(receiving.get(10, TimeUnit.SECONDS)).isEqualTo(new Stored(0));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id = ?", Integer.class, workspace.getId()))
                 .isZero();
@@ -240,7 +241,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         new VerifiedEvent("github.?.?.issues", null, false, Map.of()),
                         "missing-work-source",
                         BODY))
-                .isZero();
+                .isEqualTo(new Stored(0));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE delivery_key = ?",
                         Integer.class,
@@ -262,7 +263,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         });
 
         assertThat(receiver.receive(IntegrationKind.GITHUB, issue("20004"), "inactive-app-fanout", BODY))
-                .isZero();
+                .isEqualTo(new Stored(0));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id IN (?, ?)",
                         Integer.class,
@@ -277,7 +278,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         Workspace foreign = patWorkspace("foreign-pat", 20007L, "https://github.other.test");
 
         assertThat(receiver.receive(IntegrationKind.GITHUB, issue("20006"), "github-origin-fence", BODY))
-                .isEqualTo(1);
+                .isEqualTo(new Stored(1));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id = ?", Integer.class, foreign.getId()))
                 .isZero();
@@ -295,7 +296,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         new VerifiedEvent(SUBJECT, null, false, Map.of()),
                         "missing-installation",
                         BODY))
-                .isZero();
+                .isEqualTo(new Stored(0));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id = ?", Integer.class, recipient.getId()))
                 .isZero();
@@ -345,7 +346,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 () -> receiver.receive(IntegrationKind.GITHUB, issue("20011"), "deleted-app-source", BODY));
         deleting.commitAfter(receiving);
 
-        assertThat(receiving.get(10, TimeUnit.SECONDS)).isZero();
+        assertThat(receiving.get(10, TimeUnit.SECONDS)).isEqualTo(new Stored(0));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id IN (?, ?)",
                         Integer.class,

@@ -8,7 +8,17 @@ After it verifies a delivery, the receiver uses the same subject parser and hand
 If no handler reads the event, the receiver answers `202` without an inbox write.
 For an admitted delivery, it writes to `provider_event` and answers `202` after the commit.
 For a queued delivery, `handler_key` identifies the provider and the event type that the subject parser resolved.
-A receipt handled inside the receive transaction needs no handler key.
+
+A module can decide about an event before the answer: it implements `ProviderEventAdmission` for one provider.
+The inbox first stores the row without its content, and then asks in the same transaction. The answer says what stays:
+
+| Answer | What the inbox does |
+| --- | --- |
+| `StoreNothing` | It deletes the row, so nothing says that the provider sent the event. |
+| `Handled` | It keeps the row as done, with or without the content. The queue never sees it. |
+| `Later` | It queues the row for the handler, with the content or with a reduced form of it. |
+
+An event that the inbox already holds asks nobody. Slack uses this for messages that need the consent of a channel, and for questions to Hephaestus.
 The receiver requires UTF-8 JSON without raw NUL bytes, so person erasure can read every stored payload as PostgreSQL text.
 Each stored row keeps the connection's exact source URL in `Hephaestus-Source-Server-Url`.
 The receiver sets that header from the connection, and person erasure matches its registered source namespace.

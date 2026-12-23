@@ -4,8 +4,8 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
@@ -70,7 +70,6 @@ public class WebhookIngestPipeline {
     private final Map<IntegrationKind, WebhookSignatureVerifier> verifiersByKind;
 
     private final ProviderEventReceiver receiver;
-    private final ProviderEventHandlerResolver resolver;
 
     private final ObjectMapper objectMapper;
     private final WebhookInFlightBudget budget;
@@ -79,7 +78,6 @@ public class WebhookIngestPipeline {
     public WebhookIngestPipeline(
             List<WebhookSignatureVerifier> verifiers,
             ProviderEventReceiver receiver,
-            ProviderEventHandlerResolver resolver,
             ObjectMapper objectMapper,
             WebhookInFlightBudget budget,
             MeterRegistry meterRegistry) {
@@ -90,7 +88,6 @@ public class WebhookIngestPipeline {
                     throw new IllegalStateException("Duplicate WebhookSignatureVerifier for kind=" + a.kind());
                 }));
         this.receiver = receiver;
-        this.resolver = resolver;
         this.objectMapper = objectMapper;
         // Exists from the start, so that the alert on it also counts the first refusal.
         verifiersByKind.keySet().forEach(this::unverified);
@@ -237,21 +234,9 @@ public class WebhookIngestPipeline {
 
         String subject = event.subject();
         String provider = kind.path();
-        if (resolver.dispatch(subject).isEmpty()) {
-            meterRegistry
-                    .counter(
-                            ConnectionMetricNames.WEBHOOK_UNHANDLED,
-                            "provider",
-                            provider,
-                            "event_type",
-                            resolver.unhandledEventLabel(kind, subject))
-                    .increment();
-            return ResponseEntity.accepted().body(Map.of("status", "dropped"));
-        }
-
-        int stored;
+        Reception reception;
         try {
-            stored = receiver.receive(kind, event, dedupId, body);
+            reception = receiver.receive(kind, event, dedupId, body);
         } catch (DataAccessException | TransactionException e) {
             meterRegistry
                     .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
@@ -265,6 +250,13 @@ public class WebhookIngestPipeline {
                             e.getClass().getName());
             return problem(HttpStatus.SERVICE_UNAVAILABLE, "store-failed");
         }
+        if (reception instanceof Reception.Unread(String eventType)) {
+            meterRegistry
+                    .counter(ConnectionMetricNames.WEBHOOK_UNHANDLED, "provider", provider, "event_type", eventType)
+                    .increment();
+            return ResponseEntity.accepted().body(Map.of("status", "dropped"));
+        }
+        int stored = ((Reception.Stored) reception).events();
         meterRegistry
                 .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "success")
                 .increment();

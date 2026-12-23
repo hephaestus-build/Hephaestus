@@ -4,11 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -16,7 +17,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -24,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +46,8 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private static final ActiveConnection SECOND = new ActiveConnection(8, 12, "https://other.example.test", 5);
 
     private final ProviderEventStore store = mock(ProviderEventStore.class);
+    private final InboxArrivals inboxArrivals = mock(InboxArrivals.class);
+    private final ProviderEventHandlerResolver resolver = mock(ProviderEventHandlerResolver.class);
     private final ConnectionLookup connections = mock(ConnectionLookup.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final List<ProviderEventReceiver> receivers = new ArrayList<>();
@@ -58,7 +64,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         when(store.store(anyList())).thenReturn(2);
         var headers = Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://forged.example.test", "Kept", "yes");
 
-        assertThat(receive(receiver(null), headers)).isEqualTo(2);
+        assertThat(receive(receiver(null), headers)).isEqualTo(new Stored(2));
 
         var arrivals = arrivals();
         assertThat(arrivals).extracting(Arrival::workspaceId).containsExactly(7L, 8L);
@@ -78,7 +84,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     void shouldCountEachRefusalAndStoreNoPayload() {
         found(List.of(), List.of("no-subscription", "connection-not-active"));
 
-        assertThat(receive(receiver(null), Map.of())).isZero();
+        assertThat(receive(receiver(null), Map.of())).isEqualTo(new Stored(0));
 
         assertThat(arrivals()).isEmpty();
         for (String reason : List.of("no-subscription", "connection-not-active")) {
@@ -96,7 +102,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 .thenReturn(new Recipients.Installation("https://gitlab.example.test"));
         when(store.store(anyList())).thenReturn(1);
 
-        assertThat(receive(receiver(null), Map.of())).isOne();
+        assertThat(receive(receiver(null), Map.of())).isEqualTo(new Stored(1));
 
         assertThat(arrivals()).singleElement().satisfies(arrival -> {
             assertThat(arrival.workspaceId()).isNull();
@@ -120,6 +126,17 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldAskForNoConnectionOfAnEventThatNothingReads() {
+        var receiver = receiver(null);
+        when(resolver.dispatch(SUBJECT)).thenReturn(Optional.empty());
+        when(resolver.unhandledEventLabel(KIND, SUBJECT)).thenReturn("push");
+
+        assertThat(receive(receiver, Map.of())).isEqualTo(new Reception.Unread("push"));
+
+        verifyNoInteractions(connections, store, inboxArrivals);
+    }
+
+    @Test
     void shouldPassOnAFailureOfTheDatabase() {
         var failure = new DataAccessResourceFailureException("database unavailable");
         when(connections.recipients(any(), any())).thenThrow(failure);
@@ -130,18 +147,19 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLetTheHandoffStoreTheEventOfEachConnectionInsteadOfTheQueue() {
+    void shouldAskTheAdmissionAboutTheEventOfEachConnectionAndCountTheRowsThatStay() {
         found(List.of(FIRST, SECOND), List.of());
-        var writer = mock(InboxWriter.class);
-        when(writer.kind()).thenReturn(KIND);
-        when(writer.store(anyLong(), any())).thenReturn(1);
+        ProviderEventAdmission<?> admission = mock(ProviderEventAdmission.class);
+        when(admission.kind()).thenReturn(KIND);
+        when(inboxArrivals.receive(eq(11L), any(), eq(admission))).thenReturn(true);
+        when(inboxArrivals.receive(eq(12L), any(), eq(admission))).thenReturn(false);
 
-        assertThat(receive(receiver(writer), Map.of())).isEqualTo(2);
+        assertThat(receive(receiver(admission), Map.of())).isEqualTo(new Stored(1));
 
         var arrival = ArgumentCaptor.forClass(Arrival.class);
-        verify(writer).store(eq(11L), arrival.capture());
+        verify(inboxArrivals).receive(eq(11L), arrival.capture(), eq(admission));
         assertThat(arrival.getValue().payload()).isEqualTo(BODY);
-        verify(writer).store(eq(12L), any());
+        verify(inboxArrivals).receive(eq(12L), any(), eq(admission));
         assertThat(arrivals()).isEmpty();
     }
 
@@ -149,20 +167,23 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         when(connections.recipients(eq(KIND), any())).thenReturn(new Recipients.Connections(active, refusals));
     }
 
-    private static int receive(ProviderEventReceiver receiver, Map<String, String> headers) {
+    private static Reception receive(ProviderEventReceiver receiver, Map<String, String> headers) {
         return receiver.receive(KIND, new VerifiedEvent(SUBJECT, null, false, headers), "delivery", BODY);
     }
 
-    private ProviderEventReceiver receiver(@Nullable InboxWriter writer) {
+    private ProviderEventReceiver receiver(@Nullable ProviderEventAdmission<?> admission) {
         var manager = mock(PlatformTransactionManager.class);
-        when(manager.getTransaction(any())).thenAnswer(ignored -> new SimpleTransactionStatus());
+        lenient().when(manager.getTransaction(any())).thenAnswer(ignored -> new SimpleTransactionStatus());
+        lenient().when(resolver.dispatch(SUBJECT)).thenReturn(Optional.of(mock(ProviderEventHandler.class)));
         var receiver = new ProviderEventReceiver(
                 store,
+                inboxArrivals,
+                resolver,
                 connections,
                 meters,
                 mock(EventTraceContext.class),
                 new TransactionTemplate(manager),
-                writer == null ? List.of() : List.of(writer));
+                admission == null ? List.of() : List.of(admission));
         receivers.add(receiver);
         return receiver;
     }

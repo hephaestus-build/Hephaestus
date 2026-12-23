@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
@@ -208,7 +208,7 @@ class EvaluationIntegrationTest {
         long workspace = newWorkspace();
         long item = newItem(workspace);
         String delivery = UUID.randomUUID().toString();
-        assertThat(events.store(List.of(new EventIntake.Arrival(
+        assertThat(events.store(List.of(new InboxArrivals.Arrival(
                         workspace,
                         IntegrationKind.GITHUB,
                         "github.evaluation.repo.scenario",
@@ -293,7 +293,7 @@ class EvaluationIntegrationTest {
     @Test
     void shouldReportAProviderEventWithoutAWorkspace() {
         String delivery = UUID.randomUUID().toString();
-        assertThat(events.store(List.of(new EventIntake.Arrival(
+        assertThat(events.store(List.of(new InboxArrivals.Arrival(
                         null,
                         IntegrationKind.GITHUB,
                         "github.evaluation.installation.scenario",

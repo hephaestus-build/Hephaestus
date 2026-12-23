@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventErrorHandler;
@@ -401,7 +401,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
-        var arrival = new EventIntake.Arrival(
+        var arrival = new InboxArrivals.Arrival(
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "slack.T1.D9.message_im",
@@ -719,7 +719,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
-        var arrival = new EventIntake.Arrival(
+        var arrival = new InboxArrivals.Arrival(
                 workspace.getId(), IntegrationKind.SLACK, "slack.T1.D9.message_im", delivery, false, Map.of(), payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         assertThat(providerEvents.store(List.of(arrival))).isZero();

@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
@@ -1159,7 +1159,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 channel);
         channelRows.seedMessage(workspace.getId(), "T1", channel, "100.000001", null, words);
         context.getBean(ProviderEventStore.class)
-                .store(List.of(new EventIntake.Arrival(
+                .store(List.of(new InboxArrivals.Arrival(
                         workspace.getId(),
                         IntegrationKind.SLACK,
                         "slack.T1." + channel + ".message",

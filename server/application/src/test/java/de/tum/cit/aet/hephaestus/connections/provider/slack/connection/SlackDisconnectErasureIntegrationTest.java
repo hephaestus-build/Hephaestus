@@ -34,6 +34,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -328,8 +330,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                         fromSlack("slack.TERASE.CERASE.message", false),
                         "EvDuringPause",
                         "{}".getBytes(UTF_8)))
-                .isZero();
-        assertThat(receiveRemoval("EvRemoved")).isOne();
+                .isEqualTo(new Stored(0));
+        assertThat(receiveRemoval("EvRemoved")).isEqualTo(new Stored(1));
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(consumer.claimAndHandle())
                 .as("the pause holds every other event")
@@ -482,7 +484,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheReconnectedInstallationWhenTheSameUninstallIsHandledAgain() {
-        assertThat(receiveRemoval("EvRepeated")).isOne();
+        assertThat(receiveRemoval("EvRepeated")).isEqualTo(new Stored(1));
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(stored().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         reconnect();
@@ -491,7 +493,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         // Even if Slack refuses the new token too, an event that already ended the connection cannot end it again.
         // The event is queued as after a server that stopped before it could record the end of its work.
-        assertThat(receiveRemoval("EvRepeated")).isZero();
+        assertThat(receiveRemoval("EvRepeated")).isEqualTo(new Stored(0));
         jdbcTemplate.update(
                 "UPDATE provider_event SET state = 'QUEUED', ended_at = NULL, available_at = clock_timestamp()"
                         + " WHERE delivery_key = 'EvRepeated'");
@@ -563,7 +565,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                          "event":{"type":"message","channel_type":"channel","channel":"CERASE",
                                   "event_ts":"1700000100.000100",%s}}
                         """.formatted(change).getBytes(UTF_8)))
-                .isOne();
+                .isEqualTo(new Stored(1));
         uninstall(TEAM, "app_uninstalled", "EvRemoved");
 
         assertThat(consumer.claimAndHandle()).isTrue();
@@ -662,7 +664,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** @return how many events the receiver stored */
-    private int receiveRemoval(String eventId) {
+    private Reception receiveRemoval(String eventId) {
         return receiver.receive(
                 IntegrationKind.SLACK,
                 fromSlack("slack.TERASE.workspace.app_uninstalled", true),

@@ -47,7 +47,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -754,7 +754,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     private String inboxArrival(long workspace, IntegrationKind kind, String origin, String team, String body) {
         String delivery = UUID.randomUUID().toString();
         String provider = kind.name().toLowerCase(Locale.ROOT);
-        providerEvents.store(List.of(new EventIntake.Arrival(
+        providerEvents.store(List.of(new InboxArrivals.Arrival(
                 workspace,
                 kind,
                 provider + "." + team + ".channel.message",

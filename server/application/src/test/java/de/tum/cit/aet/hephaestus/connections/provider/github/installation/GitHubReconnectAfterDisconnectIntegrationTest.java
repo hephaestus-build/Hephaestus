@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
@@ -645,7 +645,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                  "account":{"id":%d,"login":"%s","type":"%s"}},"repositories":[]}
                 """.formatted(installation, account.type(), account.id(), account.login(), account.type())
                 .getBytes(StandardCharsets.UTF_8);
-        inbox.store(List.of(new EventIntake.Arrival(
+        inbox.store(List.of(new InboxArrivals.Arrival(
                 null, IntegrationKind.GITHUB, "github.?.?.installation", delivery, false, Map.of(), payload)));
         return delivery;
     }

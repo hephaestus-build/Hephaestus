@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
@@ -96,8 +96,6 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                   (workspace_id, provider, subject, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
                 VALUES (?, ?, ?, 'legacy', 'same', '{}'::bytea, 'QUEUED', 0, 0, 0)
                 """, workspaceId, stored, subject);
-        assertThat(events.findByWorkspaceIdAndProviderAndDeliveryKey(workspaceId, kind, "same"))
-                .isPresent();
         assertThat(store.store(List.of(new Arrival(
                         workspaceId, kind, subject, "same", false, Map.of(), "{}".getBytes(StandardCharsets.UTF_8)))))
                 .isZero();

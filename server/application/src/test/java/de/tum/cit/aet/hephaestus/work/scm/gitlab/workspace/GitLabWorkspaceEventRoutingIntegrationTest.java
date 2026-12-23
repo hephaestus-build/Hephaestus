@@ -39,7 +39,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
@@ -730,7 +730,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         JsonNode payload = fixture("gitlab/issue.open.json");
 
         // That server names the route of the connection but no registration.
-        eventStore.store(List.of(new EventIntake.Arrival(
+        eventStore.store(List.of(new InboxArrivals.Arrival(
                 connected.getId(),
                 IntegrationKind.GITLAB,
                 subjectKeyDeriver.deriveConnectionSubject(connectionId(connected), payload),

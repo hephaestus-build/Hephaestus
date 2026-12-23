@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -153,9 +152,6 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
         Instant getReceivedAt();
     }
 
-    Optional<ReceiptRow> findByWorkspaceIdAndProviderAndDeliveryKey(
-            long workspaceId, IntegrationKind provider, String deliveryKey);
-
     @Query(value = """
             INSERT INTO provider_event
               (workspace_id, provider, subject, scope_key, delivery_key, headers, payload, received_at, available_at,
@@ -168,14 +164,35 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             """, nativeQuery = true)
     Optional<ReceiptRow> storeHandled(@Param("event") NewEvent event);
 
-    /** Fills the payload of a handled row that was stored without one. */
+    /** Fills a handled row that was stored without its content. */
     @Modifying
     @Query(value = """
-            UPDATE provider_event SET payload = :payload
+            UPDATE provider_event SET headers = CAST(:headers AS jsonb), payload = :payload
             WHERE id = :id AND workspace_id = :workspaceId AND state = 'DONE'
             """, nativeQuery = true)
-    int storeHandledPayload(
-            @Param("workspaceId") long workspaceId, @Param("id") long id, @Param("payload") byte[] payload);
+    int keepHandled(
+            @Param("workspaceId") long workspaceId,
+            @Param("id") long id,
+            @Param("headers") String headers,
+            @Param("payload") byte[] payload);
+
+    /** Queues a row that was stored as handled, with the content that its handler reads. */
+    @Modifying
+    @Query(value = """
+            UPDATE provider_event SET state = 'QUEUED', ended_at = NULL, handler_key = :handlerKey, payload = :payload
+            WHERE id = :id AND workspace_id = :workspaceId AND state = 'DONE'
+            """, nativeQuery = true)
+    int enqueueHandled(
+            @Param("workspaceId") long workspaceId,
+            @Param("id") long id,
+            @Param("handlerKey") @Nullable String handlerKey,
+            @Param("payload") byte[] payload);
+
+    @Modifying
+    @Query(value = """
+            DELETE FROM provider_event WHERE id = :id AND workspace_id = :workspaceId AND state = 'DONE'
+            """, nativeQuery = true)
+    int deleteHandled(@Param("workspaceId") long workspaceId, @Param("id") long id);
 
     /** One header of a handled row of the workspace whose headers hold every pair of {@code match}, a JSON object. */
     @Query(value = """

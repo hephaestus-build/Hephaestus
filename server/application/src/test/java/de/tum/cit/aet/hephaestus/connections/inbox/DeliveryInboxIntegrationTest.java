@@ -158,7 +158,7 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private long event(@Nullable Long workspaceId) {
         String delivery = UUID.randomUUID().toString();
-        store.store(List.of(new EventIntake.Arrival(
+        store.store(List.of(new InboxArrivals.Arrival(
                 workspaceId,
                 IntegrationKind.GITHUB,
                 "github.acme.repo-" + delivery + ".issues",
