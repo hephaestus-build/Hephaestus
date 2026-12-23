@@ -65,7 +65,8 @@ class SlackConsentAdapter implements ActionAdapter {
         var request = mapper.treeToValue(attempt.payload(), SlackConsentAnnouncement.class);
         if (!activation.isCurrent(workspace, request))
             return SlackPostAdapter.unavailable(attempt, ActionStopReason.WITHDRAWN);
-        // An end would fail the activation of the channel. The announcement stays due, and a wait spends no attempt.
+        // An end would fail the activation of the channel, and a wait spends no attempt. A write without an answer does
+        // not wait: Defer clears its write marker, and the next attempt could post again without a read back.
         if (!attempt.writeStarted() && !posts.workspaceActive(workspace)) return new ActionResult.Defer(UNTIL_RESUME);
         var client = clients.getIfAvailable();
         if (client == null) return SlackPostAdapter.unavailable(attempt, ActionStopReason.NOT_CONFIGURED);
