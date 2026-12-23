@@ -81,9 +81,7 @@ public final class FeedbackDraftBuilder {
         var drafts = new ArrayList<FeedbackDraft>();
         for (var piece : request.composition()) {
             if (!allowedResults.containsAll(piece.resultIds())) throw new AdmissionConflictException();
-            var texts = piece.destination() == FeedbackDestination.ON_WORK && publicResults.isEmpty()
-                    ? publicTexts
-                    : privateTexts;
+            var texts = piece.destination() == FeedbackDestination.ON_WORK ? publicTexts : privateTexts;
             var refusal = texts.refusal(piece, verifiedCounts(piece, byId, historical));
             if (refusal != null) {
                 log.info(

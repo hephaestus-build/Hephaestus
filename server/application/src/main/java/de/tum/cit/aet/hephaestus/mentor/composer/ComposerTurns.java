@@ -70,7 +70,7 @@ final class ComposerTurns {
                 state.results(),
                 request.onWorkCopyForms,
                 read,
-                notReached(practiceIndex, state.admittedPractices()),
+                notReached(practiceIndex, state.publicPractices()),
                 reader);
     }
 

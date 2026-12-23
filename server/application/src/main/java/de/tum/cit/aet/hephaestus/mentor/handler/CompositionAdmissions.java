@@ -209,7 +209,17 @@ public class CompositionAdmissions {
      */
     private FeedbackCompositionService.Read privateRead(
             AdmissionIdentity identity, Runnable beforeRead, Supplier<FeedbackCompositionService.Read> read) {
-        return lateRead(identity, beforeRead, read);
+        try {
+            return lateRead(identity, beforeRead, read);
+        } catch (RuntimeException failed) {
+            var none = lateRead(identity, beforeRead, () -> FeedbackCompositionService.Read.none(null));
+            log.warn(
+                    "The private read of a composition failed, so only the review on the work continues: jobId={},"
+                            + " errorType={}",
+                    identity.jobId(),
+                    failed.getClass().getName());
+            return none;
+        }
     }
 
     private FeedbackCompositionService.Read lateRead(
@@ -272,6 +282,8 @@ public class CompositionAdmissions {
         }
         boolean onWork =
                 request.composition().stream().anyMatch(piece -> piece.destination() == FeedbackDestination.ON_WORK);
+        boolean inPrivate =
+                request.composition().stream().anyMatch(piece -> piece.destination() != FeedbackDestination.ON_WORK);
         var read = receipts.indexLateRead(
                 identity,
                 () -> Objects.requireNonNull(transactions.execute(status -> {
@@ -283,6 +295,7 @@ public class CompositionAdmissions {
                             .map(CompositionAdmissions::firstAdmission)
                             .orElse(null);
                     // A review on the work rests on nothing private, so no private read can stop it.
+                    if (!inPrivate) return FeedbackCompositionService.Read.none(cutoff);
                     return composition.readForPreparation(
                             owned,
                             proof.forAttempt(
