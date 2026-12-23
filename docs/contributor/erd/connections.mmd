@@ -170,9 +170,8 @@ erDiagram
 
     %% One-to-Many relationships
     Workspace ||--o{ Connection : has
-    Connection ||--o{ ConnectionAudit : connection_id
     Account ||--o{ ConnectionAudit : has
-    Connection ||--o{ ConnectionAudit : connection_id
+    Connection ||--o{ ConnectionAudit : has
     ConnectionWebhookRegistration ||--o{ ConnectionWebhook : has
     Account ||--o{ GithubInstallation : has
     Workspace ||--o{ GithubInstallation : has

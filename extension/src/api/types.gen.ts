@@ -3808,10 +3808,6 @@ export type InstanceSettings = {
  */
 export type IntegrationCatalogEntry = {
 	/**
-	 * Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages
-	 */
-	appInstallation: boolean;
-	/**
 	 * Names the state of the connection that this entry names. Send it in `If-Match` to disconnect the connection
 	 */
 	connectionEtag?: string;
@@ -3824,7 +3820,7 @@ export type IntegrationCatalogEntry = {
 	 */
 	connectionState?: ConnectionState;
 	/**
-	 * Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none
+	 * Whether a credential is stored for the connection that this entry names. A connection that the provider manages has none
 	 */
 	credentialsStored: boolean;
 	/**
@@ -3843,6 +3839,10 @@ export type IntegrationCatalogEntry = {
 	 * Integration kind
 	 */
 	kind: IntegrationKind;
+	/**
+	 * Whether the provider manages the access of the connection that this entry names, so an admin changes it there
+	 */
+	managedAtProvider: boolean;
 	/**
 	 * What an admin of the workspace can do next with this integration
 	 */

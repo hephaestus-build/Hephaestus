@@ -29488,10 +29488,6 @@ components:
       type: object
       description: Integration kind availability + connection status for this workspace
       properties:
-        appInstallation:
-          type: boolean
-          description: "Whether the connection that this entry names is an installation\
-            \ of the GitHub App, which GitHub manages"
         connectionEtag:
           type: string
           description: Names the state of the connection that this entry names. Send
@@ -29508,7 +29504,7 @@ components:
         credentialsStored:
           type: boolean
           description: Whether a credential is stored for the connection that this
-            entry names. An installation of the GitHub App has none
+            entry names. A connection that the provider manages has none
         disconnectEffects:
           $ref: "#/components/schemas/DisconnectEffects"
           description: "What a disconnect does to the data of this connection, or\
@@ -29526,6 +29522,10 @@ components:
         kind:
           $ref: "#/components/schemas/IntegrationKind"
           description: Integration kind
+        managedAtProvider:
+          type: boolean
+          description: "Whether the provider manages the access of the connection\
+            \ that this entry names, so an admin changes it there"
         nextAction:
           $ref: "#/components/schemas/IntegrationNextAction"
           description: What an admin of the workspace can do next with this integration
@@ -29537,10 +29537,10 @@ components:
           description: The problem that an admin acts on first; absent when nothing
             is wrong
       required:
-      - appInstallation
       - credentialsStored
       - displayName
       - kind
+      - managedAtProvider
       - nextAction
     IntegrationFamily:
       type: string

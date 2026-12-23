@@ -2191,7 +2191,6 @@ export const zIntegrationNoActionReason = z.enum([
  * Integration kind availability + connection status for this workspace
  */
 export const zIntegrationCatalogEntry = z.object({
-	appInstallation: z.boolean(),
 	connectionEtag: z.string().optional(),
 	connectionId: z.int().optional(),
 	connectionState: zConnectionState.optional(),
@@ -2200,6 +2199,7 @@ export const zIntegrationCatalogEntry = z.object({
 	displayName: z.string(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	kind: zIntegrationKind,
+	managedAtProvider: z.boolean(),
 	nextAction: zIntegrationNextAction,
 	noActionReason: zIntegrationNoActionReason.optional(),
 	problem: zConnectionProblem.optional(),

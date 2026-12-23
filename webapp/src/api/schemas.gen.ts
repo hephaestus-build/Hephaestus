@@ -7342,11 +7342,6 @@ export const IntegrationCatalogEntrySchema = {
 	type: "object",
 	description: "Integration kind availability + connection status for this workspace",
 	properties: {
-		appInstallation: {
-			type: "boolean",
-			description:
-				"Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages",
-		},
 		connectionEtag: {
 			type: "string",
 			description:
@@ -7365,7 +7360,7 @@ export const IntegrationCatalogEntrySchema = {
 		credentialsStored: {
 			type: "boolean",
 			description:
-				"Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none",
+				"Whether a credential is stored for the connection that this entry names. A connection that the provider manages has none",
 		},
 		disconnectEffects: {
 			$ref: "#/components/schemas/DisconnectEffects",
@@ -7386,6 +7381,11 @@ export const IntegrationCatalogEntrySchema = {
 			$ref: "#/components/schemas/IntegrationKind",
 			description: "Integration kind",
 		},
+		managedAtProvider: {
+			type: "boolean",
+			description:
+				"Whether the provider manages the access of the connection that this entry names, so an admin changes it there",
+		},
 		nextAction: {
 			$ref: "#/components/schemas/IntegrationNextAction",
 			description: "What an admin of the workspace can do next with this integration",
@@ -7399,7 +7399,7 @@ export const IntegrationCatalogEntrySchema = {
 			description: "The problem that an admin acts on first; absent when nothing is wrong",
 		},
 	},
-	required: ["appInstallation", "credentialsStored", "displayName", "kind", "nextAction"],
+	required: ["credentialsStored", "displayName", "kind", "managedAtProvider", "nextAction"],
 } as const;
 
 export const IntegrationFamilySchema = {
