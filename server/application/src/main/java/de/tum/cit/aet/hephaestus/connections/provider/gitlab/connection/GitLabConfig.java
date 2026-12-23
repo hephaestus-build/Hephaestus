@@ -76,6 +76,7 @@ public record GitLabConfig(
         return withTokenMetadata(null);
     }
 
+    @Override
     public GitLabConfig withTokenMetadata(@Nullable TokenMetadata metadata) {
         return new GitLabConfig(serverUrl, gitlabGroupId, metadata);
     }

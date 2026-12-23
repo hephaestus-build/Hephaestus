@@ -4,14 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabSyncSetup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabSyncReports;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -34,13 +32,12 @@ import org.springframework.stereotype.Service;
  * workspace creation time (async, fire-and-forget) and during startup activation.
  * The sequence:
  * <ol>
- *   <li>Token rotation (if expiring soon)</li>
  *   <li>Group project sync via GraphQL (discovers all projects in group + subgroups)</li>
  *   <li>Organization linking (workspace → synced Organization entity)</li>
  *   <li>Repository monitor creation (RepositoryToMonitor entries for each project)</li>
  * </ol>
  *
- * <p>The webhooks are not part of it: Connections registers them when the connection starts.
+ * <p>The token and the webhooks are not part of it: Connection looks after both from the start of the connection.
  *
  * <p>This service is intentionally in the {@code workspace} package because it bridges
  * workspace lifecycle (creation/activation) with work.scm sync services. The dependency
@@ -61,7 +58,6 @@ public class GitLabInitializationService {
     private final @Nullable GitLabGroupSyncService groupSyncService;
 
     // Lazy-loaded: optional GitLab beans gated by @ConditionalOnProperty
-    private final ObjectProvider<GitLabSyncSetup> setupProvider;
     private final ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider;
 
     private final SourceConnections sources;
@@ -75,7 +71,6 @@ public class GitLabInitializationService {
     public GitLabInitializationService(
             WorkspaceLookup workspaceLookup,
             @Nullable GitLabGroupSyncService groupSyncService,
-            ObjectProvider<GitLabSyncSetup> setupProvider,
             ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider,
             SourceConnections sources,
             SourceCredentials credentials,
@@ -84,7 +79,6 @@ public class GitLabInitializationService {
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
         this.workspaceLookup = workspaceLookup;
         this.groupSyncService = groupSyncService;
-        this.setupProvider = setupProvider;
         this.dataSyncTriggerProvider = dataSyncTriggerProvider;
         this.sources = sources;
         this.credentials = credentials;
@@ -175,12 +169,9 @@ public class GitLabInitializationService {
         try {
             log.info("Starting GitLab workspace initialization: workspaceId={}", workspace.getId());
 
-            // Phase 0: Token rotation
-            SyncResult result = rotateToken(workspace.getId(), handle);
-
             // Phase 1: Discover group projects via GraphQL. A credential that GitLab already refused is a known
-            // state that the admin sees as an attention problem, so discovery does not ask GitLab again. The
-            // token inspection above still runs: it is the call that sees the credential accepted again.
+            // state that the admin sees as an attention problem, so discovery does not ask GitLab again.
+            // Connection looks at a refused credential every 5 minutes, and finds it accepted again.
             boolean credentialRefused = sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
                     .filter(source -> source.health().credentialRefused())
                     .isPresent();
@@ -202,7 +193,6 @@ public class GitLabInitializationService {
                         case ABORTED_ERROR -> SyncResult.abortedError(syncedRepos.size());
                     };
             reportIncomplete(handle, discoveryResult, SyncPhase.REPOSITORIES, "Project discovery", accountLogin);
-            result = SyncResult.merge(result, discoveryResult);
 
             // Phase 2: Link organization + create monitors
             if (!syncedRepos.isEmpty()) {
@@ -214,29 +204,11 @@ public class GitLabInitializationService {
                     "Completed GitLab workspace initialization: workspaceId={}, repos={}",
                     workspace.getId(),
                     syncedRepos.size());
-            return result;
+            return discoveryResult;
         } finally {
             if (contextOwner) {
                 WorkspaceContextHolder.clearContext();
             }
-        }
-    }
-
-    /** Rotates the token when it expires soon; a failed attempt contributes warnings without stopping discovery. */
-    private SyncResult rotateToken(long workspaceId, @Nullable SyncExecutionHandle handle) {
-        var setup = setupProvider.getIfAvailable();
-        if (setup == null) {
-            return SyncResult.completed(0);
-        }
-        try {
-            setup.rotateTokenIfNeeded(workspaceId);
-            return SyncResult.completed(0);
-        } catch (Exception e) {
-            log.warn("Token rotation failed (non-fatal): workspaceId={}", workspaceId, e);
-            if (handle != null) {
-                handle.reportWarnings(SyncProgress.of(SyncPhase.CONNECTION, "Token rotation did not complete."));
-            }
-            return SyncResult.completedWithWarnings(0);
         }
     }
 

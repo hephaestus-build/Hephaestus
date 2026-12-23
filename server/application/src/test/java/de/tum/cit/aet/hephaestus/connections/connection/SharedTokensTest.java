@@ -172,7 +172,7 @@ class SharedTokensTest extends BaseUnitTest {
         assertThat(broken.isOnlyTokenHolder()).isFalse();
     }
 
-    /** Until the daily token check, a problem can stay wrong then, so the log must say it. */
+    /** Until the next token check, a problem can stay wrong then, so the log must say it. */
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void shouldNameNoOnlyHolderAndSaySoWhileAnotherServerCompares(CapturedOutput output) {

@@ -1,5 +1,4 @@
 # debt: shrink-only
 # Classes outside connections.connection that use the repository or change a connection.
 # Remove a line when it no longer holds.
-de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenLifecycleService calls setConfig | the write moves behind a service of connections.connection
 de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver uses the repository | it asks a service of connections.connection for the rows instead

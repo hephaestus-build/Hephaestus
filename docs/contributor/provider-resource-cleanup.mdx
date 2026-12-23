@@ -145,7 +145,7 @@ These places ask it before a change:
 - a new registration, and the release of a webhook that is no longer necessary (`ProviderResourceRegistrations`)
 - the claim of a removal, and again the dispatch permit (`ProviderResourceCleanupDispatcher`)
 - a Slack code exchange (`SlackConnectionStrategy`)
-- a GitLab token rotation (`GitLabTokenLifecycleService`)
+- a GitLab token rotation (`TokenRenewer`)
 - each request to GitHub for a redelivery (`GitHubWebhookRedelivery`).
 
 A refused claim spends no attempt, and the row stays due.

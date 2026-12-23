@@ -91,6 +91,11 @@ public interface ConnectionConfig {
         return null;
     }
 
+    /** The same settings with what the provider says now. A tool whose tokens Hephaestus does not look at keeps nothing. */
+    default ConnectionConfig withTokenMetadata(@Nullable TokenMetadata metadata) {
+        return this;
+    }
+
     /** The settings for a new token on the same connection. What the provider said about the old token goes. */
     default ConnectionConfig withNewToken() {
         return this;

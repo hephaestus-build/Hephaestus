@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 /**
  * GitLab-side adapter for {@link WorkspaceDataSyncTrigger}.
  *
- * <p>{@code syncAllRepositories} runs {@link GitLabInitializationService#initialize}, which rotates the token,
+ * <p>{@code syncAllRepositories} runs {@link GitLabInitializationService#initialize}, which
  * discovers the group's projects, and then the one GitLab sync body,
  * {@link GitLabScopeSync}, as an {@code INITIAL} sync: the same body that the cron and a manual sync run. The
  * scope sync is skipped, with a warning on the job, when the workspace cannot sync after initialization: a refused

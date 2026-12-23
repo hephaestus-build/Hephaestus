@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -7,16 +7,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 @Tag("unit")
-class GitLabTokenLifecycleRoleTest {
+class TokenRenewerRoleTest {
     @Test
     void shouldNotRequireTheServerLeaseProviderWhenTheServerRoleIsOff() {
         new ApplicationContextRunner()
-                .withPropertyValues(
-                        "hephaestus.runtime.server.enabled=false", "hephaestus.integration.gitlab.enabled=true")
-                .withUserConfiguration(GitLabTokenLifecycleService.class)
+                .withPropertyValues("hephaestus.runtime.server.enabled=false")
+                .withUserConfiguration(TokenRenewer.class)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    assertThat(context).doesNotHaveBean(GitLabTokenLifecycleService.class);
+                    assertThat(context).doesNotHaveBean(TokenRenewer.class);
                 });
     }
 }

@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -20,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabSyncSetup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -71,9 +69,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     private WorkspaceRepositoryMonitors monitors;
 
     @Mock
-    private ObjectProvider<GitLabSyncSetup> setupProvider;
-
-    @Mock
     private ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider;
 
     @Mock
@@ -84,9 +79,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
     @Mock
     private GitLabGroupSyncService gitLabGroupSyncService;
-
-    @Mock
-    private GitLabSyncSetup setup;
 
     @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
     private SourceConnections sources;
@@ -128,7 +120,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         return new GitLabInitializationService(
                 workspaceLookup,
                 groupSyncService,
-                setupProvider,
                 dataSyncTriggerProvider,
                 sources,
                 credentials,
@@ -174,7 +165,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(0));
 
-            verifyNoInteractions(gitLabGroupSyncService, setupProvider);
+            verifyNoInteractions(gitLabGroupSyncService);
         }
 
         @Test
@@ -214,38 +205,17 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     }
 
     @Nested
-    class InitializeToken {
-
-        @BeforeEach
-        void provideSetup() {
-            when(setupProvider.getIfAvailable()).thenReturn(setup);
-        }
+    class InitializeDiscovery {
 
         @Test
-        void shouldContinueWhenTokenRotationFails() {
-            doThrow(new RuntimeException("rotation failed")).when(setup).rotateTokenIfNeeded(1L);
-            Repository found = createRepo("my-group/project-a");
-            stubDiscovery(GitLabSyncResult.completed(List.of(found), 1, 0, 0));
-
-            assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completedWithWarnings(1));
-
-            verify(repositoryMonitors).monitorAll(workspace, List.of(found));
-        }
-
-        @Test
-        void shouldInspectTheTokenButNotDiscoverProjectsWhileTheCredentialIsRefused() {
+        void shouldNotDiscoverProjectsWhileTheCredentialIsRefused() {
             when(sources.findActive(1L))
                     .thenReturn(Optional.of(gitLab(11L, 42L, "https://gitlab.com", new Health(true, false))));
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
-            verify(setup).rotateTokenIfNeeded(1L);
             verifyNoInteractions(gitLabGroupSyncService);
         }
-    }
-
-    @Nested
-    class InitializeDiscovery {
 
         @Test
         void shouldDiscoverAndCreateMonitors() throws Exception {
@@ -292,7 +262,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         void shouldNotCreateMonitorsWhenSyncReturnsEmpty() {
             GitLabSyncResult emptyResult = GitLabSyncResult.completed(Collections.emptyList(), 1, 0, 0);
 
-            when(setupProvider.getIfAvailable()).thenReturn(null);
             when(gitLabGroupSyncService.syncGroupProjects(eq(1L), eq("my-group/subgroup"), any()))
                     .thenReturn(emptyResult);
 
@@ -304,7 +273,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipDiscoveryWhenSyncServiceUnavailable() {
-            when(setupProvider.getIfAvailable()).thenReturn(null);
             groupSyncService = null;
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
@@ -314,7 +282,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldCompleteInitializationWhenProjectDiscoveryFails() {
-            when(setupProvider.getIfAvailable()).thenReturn(null);
             when(gitLabGroupSyncService.syncGroupProjects(anyLong(), any(), any()))
                     .thenThrow(new RuntimeException("GraphQL timeout"));
 
@@ -344,7 +311,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             List<Repository> repos = List.of(createRepo("my-group/project-a"));
             GitLabSyncResult syncResult = GitLabSyncResult.completed(repos, 1, 0, 0);
-            when(setupProvider.getIfAvailable()).thenReturn(null);
             when(gitLabGroupSyncService.syncGroupProjects(eq(1L), eq("my-group/subgroup"), any()))
                     .thenReturn(syncResult);
 

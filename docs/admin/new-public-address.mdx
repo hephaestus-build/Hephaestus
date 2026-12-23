@@ -55,7 +55,7 @@ Hephaestus then makes the changes that waited:
 | First GitLab webhook of a workspace that was connected during the stop | Usually within a few minutes. A check runs every 5 minutes |
 | Replacement of an Outline webhook subscription | At a webhook check, as for GitLab |
 | First Outline webhook subscription of a workspace that was connected during the stop | Usually within a few minutes. A check runs every 5 minutes |
-| Replacement of a GitLab token | At the daily token check, when the token comes near its expiry |
+| Replacement of a GitLab token | At a token check, when the token comes near its expiry. A check runs 30 seconds after a server start, and then every 6 hours |
 
 GitHub keeps deliveries for three days, and Hephaestus asks for missed events of at most the past 71 hours.
 After a longer stop, the older events do not arrive.

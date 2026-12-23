@@ -44,7 +44,7 @@ class SharedTokenChecksTest extends BaseUnitTest {
         verifyNoInteractions(sharedTokens);
     }
 
-    /** The publication would otherwise repeat until it is exhausted, although the daily token check repairs it. */
+    /** The publication would otherwise repeat until it is exhausted, although the regular token check repairs it. */
     @Test
     void shouldCompleteTheEventWhenTheComparisonFails() {
         stored(IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));

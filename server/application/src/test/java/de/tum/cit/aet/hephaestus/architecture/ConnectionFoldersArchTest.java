@@ -7,6 +7,7 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaFieldAccess.AccessType;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistra
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -267,6 +269,27 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(WebhookSetup.class)
+                .check(classes);
+    }
+
+    /** A provider looks at a token and renews it. Connection decides when, and stores the result. */
+    @Test
+    void shouldLetOnlyConnectionRenewAndStoreTokens() {
+        assertThat(classes.get(TokenRenewal.class).getAllSubclasses()).isNotEmpty();
+        var renewals = DescribedPredicate.describe(
+                "implement TokenRenewal", (JavaClass type) -> type.isAssignableTo(TokenRenewal.class));
+        noClasses()
+                .that(renewals)
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(CONNECTIONS + ".connection")
+                .check(classes);
+        noClasses()
+                .that()
+                .resideOutsideOfPackages(CONNECTIONS + ".connection", PROVIDER + "..")
+                .should()
+                .dependOnClassesThat()
+                .areAssignableTo(TokenRenewal.class)
                 .check(classes);
     }
 

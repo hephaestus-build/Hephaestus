@@ -137,8 +137,8 @@ A fault of Hephaestus during a removal at a provider is the warning `integration
 When a provider first refuses the token or API key of a connection, the server logs `integration.credential.refused` as a warning, with `integration.kind` and `workspace.id`.
 It logs the same record when Slack ended the token and Hephaestus disconnects Slack.
 While GitLab refuses the token, each initialization logs it again.
-Initialization still inspects the token, because that call can see the credential accepted again.
-It does not discover projects until then.
+`ConnectionUpkeep` asks about the refused token every 5 minutes, because GitLab can accept it again.
+The initialization does not discover projects until then.
 The admin sees the same state as a problem on the connection.
 
 A deletion sweep that cannot prove the provider's listing complete deletes nothing and logs `integration.deletion_sweep.skipped`, with `integration.kind` and `reason`.

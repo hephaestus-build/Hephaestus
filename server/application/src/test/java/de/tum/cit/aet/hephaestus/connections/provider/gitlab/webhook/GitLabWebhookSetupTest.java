@@ -27,9 +27,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionUpkeep;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrarFixture;
-import de.tum.cit.aet.hephaestus.connections.connection.WebhookSchedule;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -401,18 +401,25 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
         void shouldLearnTheAddressAndReplaceTheHookAsSoonAsAWorkingTokenIsStored() {
             ActiveWorkspaceIds workspaces = mock();
             when(workspaces.activeWorkspaceIds()).thenReturn(List.of(1L));
-            var schedule =
-                    new WebhookSchedule(List.of(setup), connection.registrar(), workspaces, installation, installation);
+            var upkeep = new ConnectionUpkeep(
+                    List.of(),
+                    List.of(setup),
+                    mock(),
+                    mock(),
+                    connection.registrar(),
+                    workspaces,
+                    installation,
+                    installation);
             installation.becomeUndecided();
             storeHookWithoutOwnership(8944L, releaseCandidateUrl(KEY, ROUTE));
             doThrow(answer(HttpStatus.UNAUTHORIZED)).when(webhookClient).getGroupWebhook(1L, 42L, 8944L);
-            schedule.readBack();
+            upkeep.checkAll();
             assertThat(installation.storedAddress()).isNull();
             assertThat(installation.providerChangesAllowed()).isFalse();
 
             connection.credentialsGeneration++;
             fakeGroupHooks();
-            schedule.onCredentialsReplaced(
+            upkeep.onCredentialsReplaced(
                     new ConnectionCredentialsReplacedEvent(CONNECTION_ID, 1L, IntegrationKind.GITLAB));
 
             assertThat(installation.storedAddress()).isEqualTo(API_ORIGIN);

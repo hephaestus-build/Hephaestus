@@ -94,7 +94,9 @@ The setting does not cover the other users, so check that the source of their ad
 
 ## Token rotation
 
-Hephaestus checks the token of each GitLab workspace daily and rotates it before it expires.
+Hephaestus checks the token of each GitLab workspace when it connects, 30 seconds after a server start, and then every 6 hours.
+It rotates the token before it expires.
+It asks about a refused token every 5 minutes, so it soon finds a token that GitLab accepts again.
 GitLab must identify the user of the token and report its expiry in the same response.
 If the response does not identify the user, Hephaestus stops that check before rotation.
 The workspace integration page shows the expiry date from the last successful check.
@@ -119,8 +121,8 @@ Create a separate token in GitLab for one of the two workspaces, then replace it
 The problem then ends in both workspaces, and Hephaestus rotates both tokens again.
 Do this before the shared token expires.
 
-The server compares the tokens every day at 03:00 UTC, before each rotation, and when a person replaces a token or disconnects GitLab.
-Thus the problem can show up to one day after the upgrade.
+The server compares the tokens before each check of all tokens, before each rotation, and when a person replaces a token or disconnects GitLab.
+Thus the problem shows a few minutes after the upgrade.
 It stores a SHA-256 digest of each GitLab token for the comparison.
 It does not rotate a token that it did not compare.
 
