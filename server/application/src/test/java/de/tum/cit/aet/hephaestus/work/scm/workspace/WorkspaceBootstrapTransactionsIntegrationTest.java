@@ -58,6 +58,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest {
+    private static final String GITLAB = "https://bootstrap.gitlab.example.test";
+
     @Autowired
     private ApplicationContext context;
 
@@ -249,7 +251,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         String group = "waits-" + UUID.randomUUID();
         long providerId = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> context.getBean(IdentityProviderLookup.Registration.class)
-                        .registerIdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+                        .registerIdentityProvider(IdentityProviderType.GITLAB, GITLAB)));
         var service = service(group, nativeId, connect, new AtomicInteger());
 
         assertOwnerFreeWhileWaiting(
@@ -379,7 +381,6 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
 
     private WorkspaceProvisioningService service(
             String group, long nativeId, ConnectionProvisioning connector, AtomicInteger calls) {
-        String origin = "https://gitlab.com";
         var gitlab = new BootstrapOwnerLookup() {
             @Override
             public IntegrationKind kind() {
@@ -399,7 +400,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 false,
                 null,
                 true,
-                new WorkspaceProperties.GitLabDefaultProperties(group, "token-of-" + group, origin),
+                new WorkspaceProperties.GitLabDefaultProperties(group, "token-of-" + group, GITLAB),
                 null);
         return new WorkspaceProvisioningService(
                 settings,
@@ -415,7 +416,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                new UnaskedSource(IntegrationKind.GITLAB, origin, connector, calls::incrementAndGet),
+                new UnaskedSource(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet),
                 context.getBean(SourceConnections.class),
                 List.of(gitlab),
                 List.of(),
