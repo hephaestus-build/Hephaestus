@@ -621,6 +621,7 @@ de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweepe
 de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange
 de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository.cutoff()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findByIdForUpdate(java.util.UUID)
+de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findExportedDays()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findOpen()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.unlinkCreator(long)
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureService

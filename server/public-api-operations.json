@@ -387,6 +387,13 @@
 		]
 	},
 	{
+		"operation": "GET /admin/research-disclosures/reserved-days",
+		"access": "public",
+		"callers": [
+			"webapp"
+		]
+	},
+	{
 		"operation": "GET /admin/restore-barrier",
 		"access": "public",
 		"callers": [
@@ -929,6 +936,20 @@
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card",
 		"access": "internal"
+	},
+	{
+		"operation": "POST /admin/research-disclosures/reserved-days",
+		"access": "public",
+		"callers": [
+			"webapp"
+		]
+	},
+	{
+		"operation": "POST /admin/research-disclosures/reserved-days/narrowing",
+		"access": "public",
+		"callers": [
+			"webapp"
+		]
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands",
