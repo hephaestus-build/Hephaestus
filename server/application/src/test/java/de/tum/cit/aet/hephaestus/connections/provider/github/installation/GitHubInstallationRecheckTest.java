@@ -3,16 +3,22 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -22,11 +28,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class GitHubInstallationRecheckTest extends BaseUnitTest {
@@ -41,7 +47,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     private GitHubAppTokenService appTokens;
 
     @Mock
-    private ConnectionQueries connections;
+    private ConnectionRepository connections;
 
     @Mock
     private GitHubInstallationBinding binding;
@@ -52,19 +58,25 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     @Mock
     private TransactionTemplate transactions;
 
-    @InjectMocks
     private GitHubInstallationRecheck recheck;
 
     @BeforeEach
     void setUp() {
         when(appTokens.isAppConfigured()).thenReturn(true);
         lenient().when(appTokens.appId()).thenReturn(APP_ID);
+        var connector = new InstallationConnector(
+                connections,
+                mock(ConnectionLifecycle.class),
+                mock(ConnectionSettings.class),
+                mock(SourceProviderNamespaces.class),
+                mock(ProviderResourceOperations.class));
+        recheck = new GitHubInstallationRecheck(appTokens, connector, binding, work, transactions);
     }
 
     /** The registry delivers the event again only if the listener fails. */
     @Test
     void shouldFailWhenGitHubDoesNotAnswer() {
-        connectionIs(ConnectionState.ACTIVE, APP);
+        activeIs(CONNECTION, APP);
         when(appTokens.isInstallationSuspended(INSTALLATION))
                 .thenThrow(new UncheckedIOException(new IOException("GitHub is down")));
 
@@ -75,7 +87,14 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
     @Test
     void shouldReadNothingWhenTheConnectionEndedMeanwhile() {
-        connectionIs(ConnectionState.DISCONNECTED, APP);
+        activated();
+
+        verify(appTokens, never()).isInstallationSuspended(anyLong());
+    }
+
+    @Test
+    void shouldReadNothingWhenAnotherConnectionReplacedItMeanwhile() {
+        activeIs(CONNECTION + 1, APP);
 
         activated();
 
@@ -84,7 +103,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
     @Test
     void shouldReadNothingWhenTheConnectionUsesAToken() {
-        connectionIs(ConnectionState.ACTIVE, new GitHubPatConfig(null));
+        activeIs(CONNECTION, new GitHubPatConfig(null));
 
         activated();
 
@@ -94,7 +113,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     /** GitHub answers 404 to an App for the installation of another App. */
     @Test
     void shouldKeepTheConnectionWhenTheServerNowUsesAnotherApp() {
-        connectionIs(ConnectionState.ACTIVE, APP);
+        activeIs(CONNECTION, APP);
         when(appTokens.appId()).thenReturn(APP_ID + 1);
         lenient()
                 .when(appTokens.isInstallationSuspended(INSTALLATION))
@@ -107,7 +126,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
     @Test
     void shouldEndTheConnectionWhenItsOwnAppNoLongerHasTheInstallation() {
-        connectionIs(ConnectionState.ACTIVE, APP);
+        activeIs(CONNECTION, APP);
         when(appTokens.isInstallationSuspended(INSTALLATION))
                 .thenThrow(new InstallationNotFoundException(INSTALLATION));
 
@@ -116,9 +135,11 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
         verify(binding).end(INSTALLATION);
     }
 
-    private void connectionIs(ConnectionState state, ConnectionConfig config) {
-        when(connections.findByWorkspaceId(WORKSPACE))
-                .thenReturn(List.of(new ConnectionView(CONNECTION, IntegrationKind.GITHUB, state, config, null, null)));
+    private void activeIs(long id, ConnectionConfig config) {
+        var connection = new Connection(WORKSPACE, IntegrationKind.GITHUB, config);
+        ReflectionTestUtils.setField(connection, "id", id);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB)).thenReturn(Optional.of(connection));
     }
 
     private void activated() {

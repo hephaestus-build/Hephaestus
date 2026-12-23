@@ -148,8 +148,9 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                 registeredKeys,
                 claimedEventTokens,
                 WebhookFixtureHandlerResolutionTest::githubEventToken,
-                (payload, eventToken) -> GITHUB_PARSER.parse(
-                        GITHUB_DERIVER.deriveSubject(payload, Map.of("X-GitHub-Event", eventToken))));
+                (payload, eventToken) -> GITHUB_PARSER.parse(GITHUB_DERIVER
+                        .read(payload, Map.of("X-GitHub-Event", eventToken))
+                        .subject()));
 
         assertThat(failures)
                 .as("Every committed GitHub webhook fixture for a claimed event must round-trip to a "

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuer
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -90,19 +91,24 @@ class SlackConnectionResolver implements SlackStoredConnections {
     }
 
     private Optional<SlackConfig> activeConfig(long workspaceId) {
-        return queries.findActive(workspaceId, IntegrationKind.SLACK)
-                .map(ConnectionQueries.ConnectionSnapshot::config)
-                .filter(SlackConfig.class::isInstance)
-                .map(SlackConfig.class::cast);
+        return config(workspaceId, queries.findActive(workspaceId, IntegrationKind.SLACK));
     }
 
     private Optional<SlackConfig> storedConfig(long workspaceId) {
         return activeConfig(workspaceId)
-                .or(() -> queries.findAwaitingErasure(workspaceId, IntegrationKind.SLACK).stream()
-                        .map(ConnectionQueries.ConnectionView::config)
-                        .filter(SlackConfig.class::isInstance)
-                        .map(SlackConfig.class::cast)
-                        .findFirst());
+                .or(() -> config(
+                        workspaceId,
+                        queries.findAwaitingErasure(workspaceId, IntegrationKind.SLACK).stream()
+                                .findFirst()));
+    }
+
+    private Optional<SlackConfig> config(long workspaceId, Optional<ConnectionView> connection) {
+        return connection.flatMap(found -> connections.findSettingsRows(workspaceId).stream()
+                .filter(row -> row.id() == found.id())
+                .map(ConnectionRepository.SettingsRow::config)
+                .filter(SlackConfig.class::isInstance)
+                .map(SlackConfig.class::cast)
+                .findFirst());
     }
 
     @Override

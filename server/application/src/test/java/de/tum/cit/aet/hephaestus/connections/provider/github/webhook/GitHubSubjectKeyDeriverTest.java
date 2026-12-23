@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
-import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute.Origin;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
@@ -25,7 +25,8 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     @Test
     void buildsRepositorySubject() throws Exception {
         JsonNode payload = objectMapper.readTree("{\"repository\":{\"name\":\"web\",\"owner\":{\"login\":\"acme\"}}}");
-        String subject = deriver.deriveSubject(payload, Map.of("X-GitHub-Event", "pull_request"));
+        String subject =
+                deriver.read(payload, Map.of("X-GitHub-Event", "pull_request")).subject();
 
         assertThat(subject).isEqualTo("github.acme.web.pull_request");
     }
@@ -33,7 +34,8 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     @Test
     void buildsOrganizationSubjectWhenNoRepository() throws Exception {
         JsonNode payload = objectMapper.readTree("{\"organization\":{\"login\":\"acme\"}}");
-        String subject = deriver.deriveSubject(payload, Map.of("X-GitHub-Event", "member"));
+        String subject =
+                deriver.read(payload, Map.of("X-GitHub-Event", "member")).subject();
 
         assertThat(subject).isEqualTo("github.acme.?.member");
     }
@@ -41,7 +43,8 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     @Test
     void buildsInstallationSubjectWhenNeitherPresent() throws Exception {
         JsonNode payload = fixture("installation.created.json");
-        String subject = deriver.deriveSubject(payload, Map.of("X-GitHub-Event", "installation"));
+        String subject =
+                deriver.read(payload, Map.of("X-GitHub-Event", "installation")).subject();
 
         assertThat(subject).isEqualTo("github.?.?.installation");
     }
@@ -53,7 +56,8 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
         // later event for that repo — would be silently ACK-dropped.
         JsonNode payload = objectMapper.readTree(
                 "{\"action\":\"renamed\",\"repository\":{\"name\":\"web-renamed\",\"owner\":{\"login\":\"acme\"}}}");
-        String subject = deriver.deriveSubject(payload, Map.of("X-GitHub-Event", "repository"));
+        String subject =
+                deriver.read(payload, Map.of("X-GitHub-Event", "repository")).subject();
 
         assertThat(subject).isEqualTo("github.acme.?.repository");
     }
@@ -62,7 +66,8 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     void repositoryLifecycleEventFallsBackToOrganizationLoginForOwner() throws Exception {
         JsonNode payload =
                 objectMapper.readTree("{\"repository\":{\"name\":\"web\"},\"organization\":{\"login\":\"acme\"}}");
-        String subject = deriver.deriveSubject(payload, Map.of("X-GitHub-Event", "repository"));
+        String subject =
+                deriver.read(payload, Map.of("X-GitHub-Event", "repository")).subject();
 
         assertThat(subject).isEqualTo("github.acme.?.repository");
     }
@@ -71,7 +76,7 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     void nonLifecycleEventsKeepTheRepositoryTier() throws Exception {
         JsonNode payload = objectMapper.readTree("{\"repository\":{\"name\":\"web\",\"owner\":{\"login\":\"acme\"}}}");
 
-        assertThat(deriver.deriveSubject(payload, Map.of("X-GitHub-Event", "issues")))
+        assertThat(deriver.read(payload, Map.of("X-GitHub-Event", "issues")).subject())
                 .isEqualTo("github.acme.web.issues");
     }
 
@@ -92,7 +97,7 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     void acceptsTheProvidersInstallationControlPayloads(String file) throws Exception {
         String event =
                 file.startsWith("installation_target") ? "installation_target" : file.substring(0, file.indexOf('.'));
-        assertThat(deriver.deriveSubject(fixture(file), Map.of("X-GitHub-Event", event)))
+        assertThat(deriver.read(fixture(file), Map.of("X-GitHub-Event", event)).subject())
                 .isEqualTo("github.?.?." + event);
     }
 
@@ -101,20 +106,72 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
         ObjectNode payload = (ObjectNode) fixture("installation_target.json");
         payload.putObject("organization").put("login", "acme");
 
-        assertThat(deriver.deriveSubject(payload, Map.of("X-GitHub-Event", "installation_target")))
+        assertThat(deriver.read(payload, Map.of("X-GitHub-Event", "installation_target"))
+                        .subject())
                 .isEqualTo("github.?.?.installation_target");
     }
 
     @Test
-    void shouldStoreOnlyTheInstallationThatTheSignedPayloadNames() throws Exception {
-        assertThat(deriver.storedHeaders(objectMapper.readTree("{\"installation\":{\"id\":17}}")))
-                .containsExactly(Map.entry(GitHubDeliveryRoute.INSTALLATION_ID, "17"));
-        for (String id : new String[] {"0", "-1", "1.5", "\"17\"", "null", "99999999999999999999"}) {
-            assertThat(deriver.storedHeaders(objectMapper.readTree("{\"installation\":{\"id\":" + id + "}}")))
-                    .as(id)
-                    .isEmpty();
+    void shouldNameOnlyTheInstallationOfTheSignedPayload() throws Exception {
+        var sent = work("{\"id\":17}");
+        assertThat(sent.sender()).isEqualTo(new Installation("https://github.com", "17", new Work("acme", "a.b")));
+        assertThat(sent.headers()).containsExactly(Map.entry(GitHubSubjectKeyDeriver.INSTALLATION_ID, "17"));
+        assertThat(sent.endsAccess()).isFalse();
+
+        for (String installation : new String[] {
+            "{\"id\":0}",
+            "{\"id\":-1}",
+            "{\"id\":1.5}",
+            "{\"id\":\"17\"}",
+            "{\"id\":null}",
+            "{\"id\":99999999999999999999}",
+            "{}",
+            "null"
+        }) {
+            var unknown = work(installation);
+            assertThat(unknown.sender()).as(installation).isNull();
+            assertThat(unknown.headers()).as(installation).isEmpty();
         }
-        assertThat(deriver.storedHeaders(objectMapper.readTree("{}"))).isEmpty();
+    }
+
+    private VerifiedEvent work(String installation) {
+        return deriver.read(
+                objectMapper.readTree(
+                        "{\"repository\":{\"name\":\"a.b\",\"owner\":{\"login\":\"acme\"}},\"installation\":"
+                                + installation + "}"),
+                Map.of("X-GitHub-Event", "issues"));
+    }
+
+    @Test
+    void shouldNameTheAccountForAnEventWithoutARepositoryOrAboutItsLifecycle() throws Exception {
+        var account = new Installation("https://github.com", "17", new Work("acme", null));
+        var member = objectMapper.readTree("{\"organization\":{\"login\":\"acme\"},\"installation\":{\"id\":17}}");
+        var renamed = objectMapper.readTree(
+                "{\"repository\":{\"name\":\"new\",\"owner\":{\"login\":\"acme\"}},\"installation\":{\"id\":17}}");
+
+        assertThat(deriver.read(member, Map.of("X-GitHub-Event", "member")).sender())
+                .isEqualTo(account);
+        assertThat(deriver.read(renamed, Map.of("X-GitHub-Event", "repository")).sender())
+                .isEqualTo(account);
+    }
+
+    @Test
+    void shouldNameNoSenderForWorkWithoutAnAccount() throws Exception {
+        var event = deriver.read(
+                objectMapper.readTree("{\"installation\":{\"id\":17}}"), Map.of("X-GitHub-Event", "issues"));
+
+        assertThat(event.subject()).isEqualTo("github.?.?.issues");
+        assertThat(event.sender()).isNull();
+    }
+
+    @Test
+    void shouldNameNoWorkForAnEventAboutTheInstallation() throws Exception {
+        var event = deriver.read(fixture("installation.deleted.json"), Map.of("X-GitHub-Event", "installation"));
+
+        assertThat(event.sender())
+                .isInstanceOfSatisfying(
+                        Installation.class,
+                        installation -> assertThat(installation.work()).isNull());
     }
 
     @ParameterizedTest
@@ -123,17 +180,24 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
         JsonNode payload = fixture(file);
         for (String event : new String[] {"installation", "installation_repositories", "installation_target"}) {
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> deriver.deriveSubject(payload, Map.of("X-GitHub-Event", event)));
+                    .isThrownBy(() -> deriver.read(payload, Map.of("X-GitHub-Event", event))
+                            .subject());
         }
     }
 
     @Test
     void shouldNotTreatACapitalizedInstallationHeaderOnWorkAsASystemControl() throws Exception {
-        String subject = deriver.deriveSubject(fixture("issues.opened.json"), Map.of("X-GitHub-Event", "Installation"));
+        var event = deriver.read(fixture("issues.opened.json"), Map.of("X-GitHub-Event", "Installation"));
 
-        assertThat(subject).endsWith(".Installation");
-        assertThat(new GitHubDeliveryRoute(mock(WorkspaceEventScope.class)).origin(subject, Map.of()))
-                .isEqualTo(new Origin.Refused("work-event-without-source"));
+        assertThat(event.subject()).endsWith(".Installation");
+        assertThat(event.sender())
+                .isNotEqualTo(new Installation("https://github.com", "17", null))
+                .satisfiesAnyOf(
+                        sender -> assertThat(sender).isNull(),
+                        sender -> assertThat(sender)
+                                .isInstanceOfSatisfying(
+                                        Installation.class,
+                                        sent -> assertThat(sent.work()).isNotNull()));
     }
 
     private JsonNode fixture(String file) throws Exception {
@@ -146,7 +210,7 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     void sanitizesDotsInTokens() throws Exception {
         JsonNode payload =
                 objectMapper.readTree("{\"repository\":{\"name\":\"my.repo\",\"owner\":{\"login\":\"team.x\"}}}");
-        String subject = deriver.deriveSubject(payload, Map.of("X-GitHub-Event", "push"));
+        String subject = deriver.read(payload, Map.of("X-GitHub-Event", "push")).subject();
 
         assertThat(subject).isEqualTo("github.team~x.my~repo.push");
     }
@@ -154,7 +218,7 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     @Test
     void missingEventHeaderBecomesPlaceholder() throws Exception {
         JsonNode payload = objectMapper.readTree("{\"repository\":{\"name\":\"web\",\"owner\":{\"login\":\"acme\"}}}");
-        String subject = deriver.deriveSubject(payload, Map.of());
+        String subject = deriver.read(payload, Map.of()).subject();
 
         assertThat(subject).isEqualTo("github.acme.web.?");
     }
@@ -162,7 +226,7 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     @Test
     void headerLookupIsCaseInsensitive() throws Exception {
         JsonNode payload = objectMapper.readTree("{\"repository\":{\"name\":\"web\",\"owner\":{\"login\":\"acme\"}}}");
-        String subject = deriver.deriveSubject(payload, Map.of("x-github-event", "ping"));
+        String subject = deriver.read(payload, Map.of("x-github-event", "ping")).subject();
 
         assertThat(subject).isEqualTo("github.acme.web.ping");
     }

@@ -198,7 +198,10 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 `WebhookIngestPipeline` gives the path, the query, the headers and the body to the `WebhookSignatureVerifier` of that adapter.
 The verifier refuses each path that its provider does not use. It reads no database.
 
-The `Verified` result of the verifier carries the route that it proved: the subject, the delivery key and the headers to store.
+The `Verified` result carries the delivery key and a `VerifiedEvent`.
+The event has the subject, the sender and the headers to store. It says whether it ends our access.
+`ConnectionLookup` compares the sender with the connections.
+
 A new path must also be in the ingress chain of `SecurityConfig`. `DeclaredWebhookRoutesIntegrationTest` lists the open paths.
 The pipeline stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
@@ -207,7 +210,7 @@ Configuration binds to
 `hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
 `connections/provider/gitlab/webhook/GitLabWebhookService`.
 GitLab and Outline deliver to an address for each connection, and their verifiers check the route credential in it.
-`ProviderEventReceiver` then admits only a webhook that `ConnectionWebhooks` holds for the connection.
+`ConnectionLookup` then admits only a webhook that `ConnectionWebhooks` holds for the connection.
 
 - **Reception stops while no server runs.** The chart uses a rolling update. Inbox leases order provider events across replicas.
   GitHub never retries a failed delivery itself. `GitHubWebhookRedelivery` asks it to redeliver failed
@@ -215,13 +218,12 @@ GitLab and Outline deliver to an address for each connection, and their verifier
   The first run of an installation reads back 71 hours. A GitLab webhook missed during a restart is lost. Reconciliation
   recovers its effect.
 - **Subject grammar**: `github.<owner>.<repo>.<event>`, where dots inside a path segment become `~`.
-  `EventSubject#buildSubjectPrefix` matches it.
   GitLab has no address without a connection. Each connection's group webhook posts to its own route.
   Where the tier has no group webhooks, its project webhooks post there instead.
   `GitLabSubjectKeyDeriver.deriveConnectionSubject` publishes `gitlab.?connection.<connectionId>.<event>`
-  after the route credential is verified. `EventSubject#connectionFilter` matches it.
+  after the route credential is verified.
   Outline publishes `outline.<subscriptionId>.<event>`. Each subject parser accepts exactly its grammar's
-  component count. Producer and consumer must agree —
+  component count. The deriver and the parser must agree —
   `SubjectGrammarRoundTripTest` enforces it for every committed fixture.
 - **ArchUnit guards the primitives**: `HexEncodingArchTest` (only `HexFormat.of()`),
   `LocaleSafetyArchTest` (no `Locale.getDefault()`). `application/build.gradle.kts` sets JaCoCo branch floors.

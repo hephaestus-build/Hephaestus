@@ -1,9 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -21,6 +26,9 @@ public class SlackSubjectKeyDeriver {
     private static final String PLACEHOLDER = "?";
     private static final String SUBJECT_PREFIX = "slack.";
 
+    /** The notices that a team removed the app or that its token ended. */
+    private static final Set<String> REMOVALS = Set.of("app_uninstalled", "tokens_revoked");
+
     /** The delivery key of a body, also of one that is no JSON. */
     public String deriveDedupKey(byte[] body) {
         try {
@@ -28,6 +36,16 @@ public class SlackSubjectKeyDeriver {
         } catch (Exception e) {
             return "slack-" + sha256TruncatedHex(body);
         }
+    }
+
+    /** Reads the event in a verified Slack Events API envelope. */
+    public VerifiedEvent read(JsonNode root) {
+        String team = teamId(root);
+        return new VerifiedEvent(
+                subjectFor(root),
+                team.isEmpty() ? null : new Team(PersonSourceNamespace.SLACK_URL, team),
+                REMOVALS.contains(eventType(root.path("event"))),
+                Map.of());
     }
 
     /** Build a event subject from a Slack Events API envelope. */

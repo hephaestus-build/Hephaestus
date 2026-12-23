@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -56,14 +57,16 @@ public class GitLabWebhookSignatureVerifier implements WebhookSignatureVerifier 
             return new VerificationResult.Invalid("instance-mismatch, connectionId=" + connectionId);
         }
         return new VerificationResult.Verified(
-                payload -> {
+                () -> deriver.deriveConnectionDedupKey(connectionId, request.body(), request.headers()), payload -> {
                     if (!route.covers(payload)) {
                         throw new IllegalArgumentException("A project webhook sends only its own project");
                     }
-                    return deriver.deriveConnectionSubject(connectionId, payload);
-                },
-                () -> deriver.deriveConnectionDedupKey(connectionId, request.body(), request.headers()),
-                payload -> route.headers());
+                    return new VerifiedEvent(
+                            deriver.deriveConnectionSubject(connectionId, payload),
+                            route.sender(),
+                            false,
+                            route.headers());
+                });
     }
 
     private static @Nullable String header(Map<String, String> headers, String name) {

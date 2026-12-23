@@ -274,8 +274,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     private void slackConnection(ConnectionState state) {
         when(connections.findByWorkspaceId(7L))
-                .thenReturn(List.of(new ConnectionQueries.ConnectionView(
-                        3L, IntegrationKind.SLACK, state, new SlackConfig("T1", "Acme", null), "T1", "Acme")));
+                .thenReturn(
+                        List.of(new ConnectionQueries.ConnectionView(3L, IntegrationKind.SLACK, state, "T1", "Acme")));
     }
 
     private EmailMessage alert(IntegrationKind kind, ConnectionProblemType problem, boolean recovered) {

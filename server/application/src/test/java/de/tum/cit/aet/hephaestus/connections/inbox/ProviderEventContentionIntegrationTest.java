@@ -145,9 +145,9 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         byte[] payload = "{}".getBytes(StandardCharsets.UTF_8);
         String laterDelivery = delivery + "-later";
         store.store(List.of(
-                new EventIntake.Arrival(first.getId(), kind, subject, delivery, Map.of(), payload),
-                new EventIntake.Arrival(first.getId(), kind, subject, laterDelivery, Map.of(), payload),
-                new EventIntake.Arrival(other.getId(), kind, subject, delivery, Map.of(), payload)));
+                new EventIntake.Arrival(first.getId(), kind, subject, delivery, false, Map.of(), payload),
+                new EventIntake.Arrival(first.getId(), kind, subject, laterDelivery, false, Map.of(), payload),
+                new EventIntake.Arrival(other.getId(), kind, subject, delivery, false, Map.of(), payload)));
         // Prioritize only this fixture's rows; unrelated queued events stay untouched.
         jdbc.update(
                 "UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE delivery_key IN (?,?)",

@@ -6,12 +6,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionController;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -81,7 +81,7 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldReadPublishedPackagesPublishedTypesAndBasePackages() {
         assertThat(PublishedTypes.all().map(JavaClass::getName))
-                .contains(ConnectionStrategy.class.getName(), HostScope.class.getName(), Workspace.class.getName())
+                .contains(IntegrationKind.class.getName(), HostScope.class.getName(), Workspace.class.getName())
                 .doesNotContain(ConnectionService.class.getName());
     }
 

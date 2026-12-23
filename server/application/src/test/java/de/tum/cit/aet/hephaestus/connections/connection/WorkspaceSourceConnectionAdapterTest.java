@@ -12,11 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
@@ -188,12 +184,6 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     }
 
     private static ConnectionView view(IntegrationKind kind, ConnectionState state) {
-        ConnectionConfig config = switch (kind) {
-            case GITHUB -> new GitHubAppConfig(7L, 1L, null);
-            case GITLAB -> new GitLabConfig(SELF_HOSTED_GITLAB, 3L, null);
-            case SLACK -> new SlackConfig("T1", "Team", null);
-            default -> throw new IllegalArgumentException("No fixture for " + kind);
-        };
-        return new ConnectionView(1L, kind, state, config, null, null);
+        return new ConnectionView(1L, kind, state, null, null);
     }
 }

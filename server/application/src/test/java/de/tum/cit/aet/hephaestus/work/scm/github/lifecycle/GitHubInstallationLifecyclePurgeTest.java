@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.OrganizationWorkspace;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -310,12 +309,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         when(installations.findWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
         when(workspaceRepository.findByIdForUpdate(workspace.getId())).thenReturn(Optional.of(workspace));
         var inUse = new ConnectionQueries.ConnectionView(
-                1L,
-                IntegrationKind.GITHUB,
-                ConnectionState.ACTIVE,
-                new GitHubAppConfig(INSTALLATION_ID, 1L, null),
-                Long.toString(INSTALLATION_ID),
-                null);
+                1L, IntegrationKind.GITHUB, ConnectionState.ACTIVE, Long.toString(INSTALLATION_ID), null);
         lenient()
                 .when(connections.findByProviderAccountId(
                         workspace.getId(), IntegrationKind.GITHUB, Long.toString(INSTALLATION_ID)))

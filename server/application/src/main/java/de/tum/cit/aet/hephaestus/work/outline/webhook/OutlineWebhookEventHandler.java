@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import org.jspecify.annotations.Nullable;
@@ -29,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
  * body's event name, while the specific event still travels on the subject and dedup key for observability.
  *
  * <p>The workspace is resolved from the subscription id in the (HMAC-covered) body, never from the subject. The
- * receiver verified the delivery against the route it was posted to ({@link OutlineDeliveryRoute#ROUTE}), and
+ * receiver verified the delivery against the route it was posted to ({@link OutlineWebhookSigningSecret#ROUTE}), and
  * {@link OutlineAccess#forDelivery} drops it if that subscription registered another route.
  * Throwing propagates to the consumer's poison handler rather than being swallowed.
  */
@@ -59,7 +59,7 @@ public class OutlineWebhookEventHandler implements ProviderEventHandler {
     @Override
     public void onMessage(ProviderEvent stored) {
         Delivery delivery = parse(stored.payload());
-        var grant = access.forDelivery(delivery.subscriptionId(), stored.header(OutlineDeliveryRoute.ROUTE))
+        var grant = access.forDelivery(delivery.subscriptionId(), stored.header(OutlineWebhookSigningSecret.ROUTE))
                 .orElse(null);
         if (grant == null) {
             // There is nothing to refresh. Return normally, so the inbox does not try the delivery again.

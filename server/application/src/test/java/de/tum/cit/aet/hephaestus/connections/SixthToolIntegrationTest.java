@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRequestType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -23,14 +22,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionResultDTO;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -40,6 +37,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Provider
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ReplacementCredentialCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
@@ -52,7 +51,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -486,10 +484,11 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .anyMatch(header ->
                                     header.getKey().equalsIgnoreCase("X-Sixth") && "signed".equals(header.getValue()));
                     if (!signed) return new VerificationResult.MissingSignature();
-                    return new VerificationResult.Verified(
-                            payload -> "figma." + payload.path("team").asString() + ".changed",
-                            () -> "sixth-1",
-                            payload -> Map.of());
+                    return new VerificationResult.Verified(() -> "sixth-1", payload -> {
+                        String team = payload.path("team").asString();
+                        return new VerifiedEvent(
+                                "figma." + team + ".changed", new Team(TestTool.SERVER, team), false, Map.of());
+                    });
                 }
             };
         }
@@ -505,32 +504,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 @Override
                 public EventTypeKey parse(String fullSubject) {
                     return new EventTypeKey(TOOL, fullSubject.substring(fullSubject.lastIndexOf('.') + 1));
-                }
-            };
-        }
-
-        @Bean
-        DeliveryRoute sixthRoute() {
-            return new DeliveryRoute() {
-                @Override
-                public IntegrationKind kind() {
-                    return TOOL;
-                }
-
-                @Override
-                public String serverUrl(ConnectionConfig config) {
-                    return TestTool.SERVER;
-                }
-
-                @Override
-                public Set<String> filters(ConnectionView connection, Admitted workspace) {
-                    return Set.of("figma." + connection.providerAccountId() + ".>");
-                }
-
-                @Override
-                public boolean matches(
-                        ConnectionConfig config, WorkspaceConnectionRef connection, Map<String, String> headers) {
-                    return true;
                 }
             };
         }

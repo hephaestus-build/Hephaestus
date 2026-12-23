@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaCall.Predicates.target;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -13,6 +16,7 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.G
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PROVIDER_PORTS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
@@ -20,7 +24,10 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.util.Locale;
 import java.util.Set;
@@ -102,6 +109,50 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
         classRule.check(classes);
         fieldRule.check(classes);
         methodRule.check(classes);
+    }
+
+    /** The inbox asks {@code ConnectionLookup} for whom an event is. It reads no connection itself. */
+    @Test
+    void shouldAskForTheConnectionsOfAnEventAndReadNone() {
+        ArchRule rule = noClasses()
+                .that()
+                .resideInAnyPackage("..connections.inbox..", "..connections.webhook..")
+                .should()
+                .dependOnClassesThat(resideInAPackage("..connections.connection..")
+                        .and(not(belongToAnyOf(
+                                ConnectionLookup.class,
+                                // A handler says with it that its connection ended.
+                                ConnectionEndedException.class,
+                                // Registers gauges and reads no connection.
+                                StoredGauges.class))))
+                .because("the lock, the state and the settings of a connection are read in one place.");
+        rule.check(classes);
+    }
+
+    /**
+     * The webhook receiver checks who sent a delivery and hands it over. What another owner decides about it, such as the
+     * consent of a channel, that owner decides in the transaction that stores it.
+     */
+    @Test
+    void shouldAskNoOtherOwnerBeforeADeliveryIsStored() {
+        ArchRule rule = noClasses()
+                .that()
+                .resideInAPackage("..connections.webhook..")
+                // Compares the adapters when the server starts, before any delivery.
+                .and()
+                .doNotHaveSimpleName("ToolAdapterCheck")
+                .should()
+                .dependOnClassesThat(new DescribedPredicate<>("another owner implements") {
+                    @Override
+                    public boolean test(JavaClass type) {
+                        return type.getPackageName().startsWith(BASE_PACKAGE + ".connections.")
+                                && type.getAllSubclasses().stream()
+                                        .filter(HephaestusArchitectureTest::inProduction)
+                                        .anyMatch(subclass ->
+                                                !subclass.getPackageName().startsWith(BASE_PACKAGE + ".connections."));
+                    }
+                });
+        rule.check(classes);
     }
 
     @Test

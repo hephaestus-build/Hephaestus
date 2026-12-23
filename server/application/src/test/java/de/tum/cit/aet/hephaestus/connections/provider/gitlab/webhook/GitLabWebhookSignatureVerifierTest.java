@@ -42,9 +42,12 @@ class GitLabWebhookSignatureVerifierTest extends BaseUnitTest {
     void shouldStoreADeliveryUnderItsConnectionWithTheHeadersOfItsRoute(@Nullable String instance) {
         var verified = verified(verify(address(CONNECTION, issued), issued.token(), instance));
 
-        assertThat(verified.subject().apply(PUSH)).isEqualTo("gitlab.?connection.5.push");
+        var event = verified.event().apply(PUSH);
+        assertThat(event.subject()).isEqualTo("gitlab.?connection.5.push");
+        assertThat(event.sender()).isEqualTo(ROUTE.sender());
+        assertThat(event.endsAccess()).isFalse();
         assertThat(verified.deliveryKey().get()).isNotBlank();
-        assertThat(verified.storedHeaders().apply(PUSH)).isEqualTo(ROUTE.headers());
+        assertThat(event.headers()).isEqualTo(ROUTE.headers());
     }
 
     @ParameterizedTest
@@ -94,12 +97,13 @@ class GitLabWebhookSignatureVerifierTest extends BaseUnitTest {
         var foreign = gitLabWebhookSecretToken.issue(route(7001L));
 
         assertThat(verified(verify(address(CONNECTION, own), own.token(), null))
-                        .subject()
-                        .apply(PUSH))
+                        .event()
+                        .apply(PUSH)
+                        .subject())
                 .isEqualTo("gitlab.?connection.5.push");
-        var subject = verified(verify(address(CONNECTION, foreign), foreign.token(), null))
-                .subject();
-        assertThatIllegalArgumentException().isThrownBy(() -> subject.apply(PUSH));
+        var event = verified(verify(address(CONNECTION, foreign), foreign.token(), null))
+                .event();
+        assertThatIllegalArgumentException().isThrownBy(() -> event.apply(PUSH));
     }
 
     private static GitLabWebhookRoute route(@Nullable Long projectId) {

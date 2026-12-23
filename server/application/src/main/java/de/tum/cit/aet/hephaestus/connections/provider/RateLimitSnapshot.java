@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Point-in-time record of what a vendor actually told us about its rate limit.
@@ -29,6 +30,7 @@ import org.jspecify.annotations.Nullable;
  * @param throttledUntil an observed 429's {@code observedAt + Retry-After}; {@code null} if the vendor has
  *                       never told us to back off
  */
+@NamedInterface(name = "provider", propagate = false)
 public record RateLimitSnapshot(
         @Nullable Integer limit,
         @Nullable Integer remaining,

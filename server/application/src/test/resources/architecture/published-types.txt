@@ -150,7 +150,6 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$PersonalSpaceRow is a p
 # The stored form of a JSON column. A caller that uses it fixes the format of the rows. Publish a record with the answer.
 de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp is a stored JSON type
 de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure is a stored JSON type
-de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig is a stored JSON type
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks is a stored JSON type
 de.tum.cit.aet.hephaestus.practices.GroupDefinition is a stored JSON type
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput is a stored JSON type

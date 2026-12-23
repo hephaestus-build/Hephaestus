@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
@@ -136,9 +135,6 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         String sanitizedEvent = event.toLowerCase(Locale.ROOT).replace('.', '~');
         assertThat(subject).isEqualTo("outline." + subscriptionId + "." + sanitizedEvent);
 
-        String consumerFilterPrefix =
-                EventSubject.subscriptionFilter("outline", subscriptionId).replace(".>", ".");
-        assertThat(subject).startsWith(consumerFilterPrefix);
         assertThat(PARSER.parse(subject)).isEqualTo(OutlineEventType.KEY);
         return subject;
     }

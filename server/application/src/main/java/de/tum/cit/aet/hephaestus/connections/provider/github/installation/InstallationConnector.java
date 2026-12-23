@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -113,6 +114,21 @@ public class InstallationConnector {
                             ? new GitHubAppConfig(installationId, appId, app.serverUrl())
                             : current);
         }
+    }
+
+    /**
+     * The installation of this connection while it is active and belongs to the App {@code appId}. Another App does not
+     * know the installation, and its 404 does not mean that the installation is gone.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Long> installationOfApp(long workspaceId, long connectionId, long appId) {
+        return connectionRepository
+                .findActive(workspaceId, IntegrationKind.GITHUB)
+                .filter(connection -> connection.getId() == connectionId)
+                .map(Connection::getConfig)
+                .flatMap(config -> config instanceof GitHubAppConfig app && Objects.equals(app.appId(), appId)
+                        ? Optional.ofNullable(app.installationId())
+                        : Optional.empty());
     }
 
     private static boolean lacksApp(ConnectionConfig config, long installationId) {

@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import java.nio.charset.StandardCharsets;
@@ -7,6 +11,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -21,7 +26,7 @@ import tools.jackson.databind.JsonNode;
  * subject contract.
  *
  * <p>One exception: the {@code repository} lifecycle event is emitted ORG-scoped as
- * {@code github.<owner>.?.repository} (see {@link #deriveSubject}), which
+ * {@code github.<owner>.?.repository} (see {@link #read}), which
  * {@link GitHubSubjectParser} re-keys onto the {@code organization.} tier.
  *
  * <p>Dedup keys reuse GitHub's {@code X-GitHub-Delivery} UUID (prefixed with
@@ -36,52 +41,54 @@ public class GitHubSubjectKeyDeriver {
     private static final String HEADER_DELIVERY = "X-GitHub-Delivery";
     private static final String PLACEHOLDER = "?";
     private static final String SUBJECT_PREFIX = "github.";
+    private static final String SERVER = PersonSourceNamespace.GITHUB_DEFAULT_URL;
 
-    public String deriveSubject(JsonNode payload, Map<String, String> headers) {
+    /** The installation that sent the event, as the inbox stores it. The key never changes. */
+    public static final String INSTALLATION_ID = "Hephaestus-GitHub-Installation-Id";
+
+    /**
+     * Reads the event in a verified payload. A work event can also reach a workspace that connected with a token and
+     * monitors the same repository. So the event names the installation that sent it and the work that it is about.
+     */
+    public VerifiedEvent read(JsonNode payload, Map<String, String> headers) {
         String event = headerCaseInsensitive(headers, HEADER_EVENT);
         String eventSegment = sanitize(event == null || event.isBlank() ? PLACEHOLDER : event);
+        JsonNode id = payload.path("installation").path("id");
+        String installation = positiveId(id) ? Long.toString(id.asLong()) : null;
+        Map<String, String> stored = installation == null ? Map.of() : Map.of(INSTALLATION_ID, installation);
 
         // The three events of an installation keep one order, also when the payload names its organization.
         if (isInstallationControl(payload, eventSegment)) {
-            return SUBJECT_PREFIX + PLACEHOLDER + "." + PLACEHOLDER + "." + eventSegment;
+            return new VerifiedEvent(
+                    SUBJECT_PREFIX + PLACEHOLDER + "." + PLACEHOLDER + "." + eventSegment,
+                    new Installation(SERVER, Objects.requireNonNull(installation), null),
+                    false,
+                    stored);
         }
 
-        String org = PLACEHOLDER;
-        String repo = PLACEHOLDER;
-        if (payload != null) {
-            JsonNode repository = payload.path("repository");
-            JsonNode organization = payload.path("organization");
-            if (!repository.isMissingNode() && !repository.isNull()) {
-                JsonNode owner = repository.path("owner");
-                org = sanitize(orPlaceholder(owner.path("login").asString("")));
-                repo = sanitize(orPlaceholder(repository.path("name").asString("")));
-            } else if (!organization.isMissingNode() && !organization.isNull()) {
-                org = sanitize(orPlaceholder(organization.path("login").asString("")));
-            }
-        }
+        JsonNode repository = payload.path("repository");
+        String organization = payload.path("organization").path("login").asString("");
+        String owner =
+                repository.isObject() ? repository.path("owner").path("login").asString("") : organization;
+        String name = repository.path("name").asString("");
 
-        // Repository-lifecycle events (created/deleted/renamed/transferred/archived/…) are ORG-scoped.
-        // The repo-name token is UNSTABLE across rename/transfer: the payload carries the NEW name, so a repo-tier
-        // subject
-        // built from it matches neither the monitored-repo filter `github.<owner>.<OLDrepo>.>` nor the
-        // org filter, and the event (and every later event for that repo) is silently ACK-dropped while
-        // the repo's data freezes. The workspace organization filter `github.<owner>.?.>`, keyed on the
-        // stable owner, is the only tier that catches the rename in real time.
-        // Residual: a transfer to a DIFFERENT owner derives the NEW owner and so reaches no filter of
-        // the old workspace — that case heals on the next reconcile via RepositoryToMonitor.nativeId.
+        // An event about the lifecycle of a repository (created, renamed, transferred, …) is about its account. After a
+        // rename or a transfer the payload carries the new name, which no workspace monitors yet. So this event and
+        // the later ones of the repository would reach nobody. The owner stays the same in a rename.
+        // A transfer to another owner reaches the workspaces of the new owner only. The next reconcile finds the
+        // repository of the old workspace by RepositoryToMonitor.nativeId.
         if (GitHubEventType.REPOSITORY.getValue().equals(eventSegment)) {
-            if (PLACEHOLDER.equals(org)) {
-                // Owner is only absent on a malformed payload; fall back to the organization block so
-                // the event still reaches the org tier rather than collapsing onto installation tier.
-                JsonNode organization = payload == null ? null : payload.path("organization");
-                if (organization != null && !organization.isMissingNode() && !organization.isNull()) {
-                    org = sanitize(orPlaceholder(organization.path("login").asString("")));
-                }
-            }
-            repo = PLACEHOLDER;
+            if (owner.isEmpty()) owner = organization;
+            name = "";
         }
 
-        return SUBJECT_PREFIX + org + "." + repo + "." + eventSegment;
+        return new VerifiedEvent(
+                SUBJECT_PREFIX + sanitize(owner) + "." + sanitize(name) + "." + eventSegment,
+                installation == null || owner.isEmpty()
+                        ? null
+                        : new Installation(SERVER, installation, new Work(owner, name.isEmpty() ? null : name)),
+                false,
+                stored);
     }
 
     /**
@@ -137,21 +144,9 @@ public class GitHubSubjectKeyDeriver {
         return "github-" + sha256TruncatedHex(body, event);
     }
 
-    /** The installation that the signed payload names. */
-    public Map<String, String> storedHeaders(JsonNode payload) {
-        JsonNode installation = payload.path("installation").path("id");
-        return positiveId(installation)
-                ? Map.of(GitHubDeliveryRoute.INSTALLATION_ID, Long.toString(installation.asLong()))
-                : Map.of();
-    }
-
     private static String sanitize(String value) {
         if (value == null || value.isEmpty()) return PLACEHOLDER;
         return value.replace('.', '~');
-    }
-
-    private static String orPlaceholder(String value) {
-        return value == null || value.isEmpty() ? PLACEHOLDER : value;
     }
 
     private static @Nullable String headerCaseInsensitive(@Nullable Map<String, String> headers, String name) {

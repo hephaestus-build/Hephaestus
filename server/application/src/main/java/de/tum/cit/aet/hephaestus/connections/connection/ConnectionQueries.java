@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.time.Instant;
 import java.util.List;
@@ -9,7 +8,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
-/** Connection metadata for consumers outside the owning module. Never includes credentials. */
+/** What other modules may read about a connection. Never includes credentials or the stored settings. */
 @NamedInterface(name = "connection", propagate = false)
 public interface ConnectionQueries {
     List<ConnectionView> findByWorkspaceId(long workspaceId);
@@ -26,7 +25,7 @@ public interface ConnectionQueries {
     Optional<Instant> findErasureDate(long workspaceId, long connectionId);
 
     /** The connection that is active now. A step that waits after this keeps the ID that it got. */
-    Optional<ConnectionSnapshot> findActive(long workspaceId, IntegrationKind kind);
+    Optional<ConnectionView> findActive(long workspaceId, IntegrationKind kind);
 
     /** The connection that the reference names, whatever its state. */
     Optional<ConnectionView> findReferenced(WorkspaceConnectionRef ref);
@@ -44,14 +43,10 @@ public interface ConnectionQueries {
     }
 
     @NamedInterface(name = "connection", propagate = false)
-    record ConnectionSnapshot(long id, long version, ConnectionConfig config) {}
-
-    @NamedInterface(name = "connection", propagate = false)
     record ConnectionView(
             long id,
             IntegrationKind kind,
             ConnectionState state,
-            ConnectionConfig config,
             @Nullable String providerAccountId,
             @Nullable String displayName) {}
 }

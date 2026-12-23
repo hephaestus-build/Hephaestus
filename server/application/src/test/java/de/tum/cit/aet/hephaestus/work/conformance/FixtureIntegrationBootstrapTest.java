@@ -133,8 +133,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
         // connection.
         lenient()
                 .when(connections.findActive(anyLong(), eq(FixtureIntegration.KIND)))
-                .thenReturn(
-                        connected ? Optional.of(mock(ConnectionQueries.ConnectionSnapshot.class)) : Optional.empty());
+                .thenReturn(connected ? Optional.of(mock(ConnectionQueries.ConnectionView.class)) : Optional.empty());
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())), connections);
     }
@@ -142,7 +141,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     private static DeclaredItemEventCoverage splitCoverage() {
         ConnectionQueries connections = mock(ConnectionQueries.class);
         when(connections.findActive(WORKSPACE_ID, FixtureIntegration.KIND))
-                .thenReturn(Optional.of(mock(ConnectionQueries.ConnectionSnapshot.class)));
+                .thenReturn(Optional.of(mock(ConnectionQueries.ConnectionView.class)));
         when(connections.findActive(WORKSPACE_ID, UNCONNECTED_KIND)).thenReturn(Optional.empty());
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(

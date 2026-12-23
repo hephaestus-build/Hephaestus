@@ -6,7 +6,8 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -341,12 +342,19 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                 var arrived = new ConcurrentHashMap<String, SlowHandler.Start>();
                 for (int i = 0; i < quietWorkspaces; i++) {
                     String delivery = "quiet-" + i + "-" + wave;
+                    String installation = Long.toString(40001L + i);
                     long start = System.nanoTime();
                     assertThat(receiver.receive(
                                     IntegrationKind.GITHUB,
-                                    "github.Quiet" + i + ".app.issues",
+                                    new VerifiedEvent(
+                                            "github.Quiet" + i + ".app.issues",
+                                            new VerifiedEvent.Installation(
+                                                    "https://github.com",
+                                                    installation,
+                                                    new VerifiedEvent.Work("Quiet" + i, "app")),
+                                            false,
+                                            Map.of(GitHubSubjectKeyDeriver.INSTALLATION_ID, installation)),
                                     delivery,
-                                    Map.of(GitHubDeliveryRoute.INSTALLATION_ID, Long.toString(40001L + i)),
                                     delivery.getBytes(StandardCharsets.UTF_8)))
                             .isOne();
                     receipts.add(System.nanoTime() - start);

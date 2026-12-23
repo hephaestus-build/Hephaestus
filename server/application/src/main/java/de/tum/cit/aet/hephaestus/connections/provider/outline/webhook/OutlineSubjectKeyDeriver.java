@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Subscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -18,9 +21,7 @@ import tools.jackson.databind.ObjectMapper;
  * dots) and scopes the delivery to a single workspace's registered subscription; the event
  * ({@code documents.update}, …) has its dots replaced by {@code ~} so it never collides with the
  * subject token boundary ({@code documents~update}). Neither token is case-folded: the subscription id
- * is passed through byte-for-byte so the derived subject matches the consumer's subscription filter
- * ({@link de.tum.cit.aet.hephaestus.connections.inbox.EventSubject#subscriptionFilter}),
- * mirroring the Slack sibling deriver.
+ * is passed through byte-for-byte, because the consumer finds the connection by the ID that Outline gave it.
  *
  * <p>Dedup key: {@code "outline-" + <delivery id>} — the top-level {@code id} of the delivery
  * envelope, a UUID unique per event that Outline reuses across retries of the same delivery.
@@ -45,6 +46,16 @@ public class OutlineSubjectKeyDeriver {
 
     public OutlineSubjectKeyDeriver(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
+    }
+
+    /** @param route the route that verified the delivery, as {@link OutlineWebhookSigningSecret.Issued#route()} writes it */
+    public VerifiedEvent read(JsonNode payload, String route) {
+        String subscription = textOrEmpty(payload, "webhookSubscriptionId");
+        return new VerifiedEvent(
+                deriveSubject(payload),
+                subscription.isEmpty() ? null : new Subscription(subscription, route),
+                false,
+                Map.of(OutlineWebhookSigningSecret.ROUTE, route));
     }
 
     public String deriveSubject(JsonNode payload) {

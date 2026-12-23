@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
-import de.tum.cit.aet.hephaestus.connections.inbox.WebhookEventFilter;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
@@ -43,8 +43,8 @@ import tools.jackson.databind.ObjectMapper;
  * Inbound webhook pipeline of every provider: verify → derive → check for a handler → store.
  *
  * <p>Verification can short-circuit with {@code RespondImmediately} (Slack {@code url_verification}); on
- * {@code Verified} the pipeline takes the subject and the delivery key from the route that the check proved and checks
- * whether a handler reads it. For a delivery with a handler, it answers 202 after {@link ProviderEventReceiver}
+ * {@code Verified} the pipeline takes the event and the delivery key that the adapter read and checks whether a handler
+ * reads it. For a delivery with a handler, it answers 202 after {@link ProviderEventReceiver}
  * returns, and 503 when PostgreSQL cannot store it. A delivery with no handler gets 202 without an inbox write. A
  * verifier that throws ends the request with 500 and stores nothing.
  *
@@ -68,7 +68,6 @@ public class WebhookIngestPipeline {
     static final String EARLIER_VERSION_REASON = "earlier-version";
 
     private final Map<IntegrationKind, WebhookSignatureVerifier> verifiersByKind;
-    private final Map<IntegrationKind, WebhookEventFilter> publishGatesByKind;
 
     private final ProviderEventReceiver receiver;
     private final ProviderEventHandlerResolver resolver;
@@ -82,7 +81,6 @@ public class WebhookIngestPipeline {
             ProviderEventReceiver receiver,
             ProviderEventHandlerResolver resolver,
             ObjectMapper objectMapper,
-            List<WebhookEventFilter> eventFilters,
             WebhookInFlightBudget budget,
             MeterRegistry meterRegistry) {
         this.budget = budget;
@@ -90,10 +88,6 @@ public class WebhookIngestPipeline {
         this.verifiersByKind = verifiers.stream()
                 .collect(Collectors.toUnmodifiableMap(WebhookSignatureVerifier::kind, Function.identity(), (a, b) -> {
                     throw new IllegalStateException("Duplicate WebhookSignatureVerifier for kind=" + a.kind());
-                }));
-        this.publishGatesByKind = eventFilters.stream()
-                .collect(Collectors.toUnmodifiableMap(WebhookEventFilter::kind, Function.identity(), (a, b) -> {
-                    throw new IllegalStateException("Duplicate WebhookEventFilter for kind=" + a.kind());
                 }));
         this.receiver = receiver;
         this.resolver = resolver;
@@ -136,7 +130,7 @@ public class WebhookIngestPipeline {
         }
 
         return switch (result) {
-            case VerificationResult.Verified route -> publish(kind, request, route);
+            case VerificationResult.Verified verified -> publish(kind, request, verified);
             case VerificationResult.RespondImmediately r -> respondImmediately(r);
             case VerificationResult.StaleTimestamp s -> {
                 // A wrong clock on this server refuses each delivery of the provider this way.
@@ -186,10 +180,11 @@ public class WebhookIngestPipeline {
         return reported;
     }
 
-    private ResponseEntity<?> publish(IntegrationKind kind, WebhookRequest request, VerificationResult.Verified route) {
+    private ResponseEntity<?> publish(
+            IntegrationKind kind, WebhookRequest request, VerificationResult.Verified verified) {
         byte[] body = request.body();
         if (body.length <= WebhookInFlightBudget.SMALL_BODY_BYTES) {
-            return publishHeld(kind, request, route);
+            return publishHeld(kind, request, verified);
         }
         try (WebhookInFlightBudget.Holding holding = budget.forPublishing()) {
             if (!holding.add(body.length * WebhookInFlightBudget.PUBLISH_HEAP_PER_BODY_BYTE)) {
@@ -199,12 +194,12 @@ public class WebhookIngestPipeline {
                         .increment();
                 return busy();
             }
-            return publishHeld(kind, request, route);
+            return publishHeld(kind, request, verified);
         }
     }
 
     private ResponseEntity<?> publishHeld(
-            IntegrationKind kind, WebhookRequest request, VerificationResult.Verified route) {
+            IntegrationKind kind, WebhookRequest request, VerificationResult.Verified verified) {
         byte[] body = request.body();
         JsonNode payload;
         try {
@@ -222,11 +217,11 @@ public class WebhookIngestPipeline {
             return invalidJson(kind);
         }
 
-        String subject;
+        VerifiedEvent event;
         String dedupId;
         try {
-            subject = route.subject().apply(payload);
-            dedupId = route.deliveryKey().get();
+            event = verified.event().apply(payload);
+            dedupId = verified.deliveryKey().get();
         } catch (IllegalArgumentException invalid) {
             meterRegistry
                     .counter(
@@ -240,6 +235,7 @@ public class WebhookIngestPipeline {
             return problem(HttpStatus.BAD_REQUEST, "invalid-event-route");
         }
 
+        String subject = event.subject();
         String provider = kind.path();
         if (resolver.dispatch(subject).isEmpty()) {
             meterRegistry
@@ -253,29 +249,9 @@ public class WebhookIngestPipeline {
             return ResponseEntity.accepted().body(Map.of("status", "dropped"));
         }
 
-        WebhookEventFilter filter = publishGatesByKind.get(kind);
-        if (filter != null) {
-            WebhookEventFilter.Decision decision;
-            try {
-                decision = filter.evaluate(payload, request.headers());
-            } catch (DataAccessException e) {
-                // The gate cannot read what it decides on: nothing is stored, and the provider retries.
-                log.warn(
-                        "Publish gate for kind={} unavailable: cause={}",
-                        kind,
-                        e.getClass().getName());
-                return problem(HttpStatus.SERVICE_UNAVAILABLE, "gate-unavailable");
-            }
-            if (!decision.publish()) {
-                log.info("Dropped {} webhook before it was stored: {}", kind, sanitizeForLog(decision.reason()));
-                return ResponseEntity.accepted().body(Map.of("status", "dropped"));
-            }
-        }
-
         int stored;
         try {
-            stored = receiver.receive(
-                    kind, subject, dedupId, route.storedHeaders().apply(payload), body);
+            stored = receiver.receive(kind, event, dedupId, body);
         } catch (DataAccessException | TransactionException e) {
             meterRegistry
                     .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
@@ -292,6 +268,10 @@ public class WebhookIngestPipeline {
         meterRegistry
                 .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "success")
                 .increment();
+        if (stored == 0) {
+            log.info("{} webhook added no event: dedupId={}", kind, sanitizeForLog(dedupId));
+            return ResponseEntity.accepted().body(Map.of("status", "ok"));
+        }
         log.info(
                 "Stored {} webhook: subject={} dedupId={} events={}",
                 kind,

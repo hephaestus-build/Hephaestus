@@ -41,6 +41,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -50,6 +51,9 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     private static final Duration LEASE = Duration.ofMinutes(5);
+
+    private static final ClassPathResource REMOVAL_NOTICE_UPGRADE =
+            new ClassPathResource("db/changelog/next/20261222224500-fix-removal-notice-scope.xml");
 
     @Autowired
     private ProviderEventStore store;
@@ -90,7 +94,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(events.findByWorkspaceIdAndProviderAndDeliveryKey(workspaceId, kind, "same"))
                 .isPresent();
         assertThat(store.store(List.of(new Arrival(
-                        workspaceId, kind, subject, "same", Map.of(), "{}".getBytes(StandardCharsets.UTF_8)))))
+                        workspaceId, kind, subject, "same", false, Map.of(), "{}".getBytes(StandardCharsets.UTF_8)))))
                 .isZero();
         jdbc.update(
                 "UPDATE provider_event SET state = 'DEAD', error_class = 'failure', ended_at = now() WHERE workspace_id = ?",
@@ -123,6 +127,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITHUB,
                 subject,
                 delivery,
+                false,
                 Map.of("X-GitHub-Event", "issues"),
                 ("{\"delivery\":\"" + delivery + "\"}").getBytes(StandardCharsets.UTF_8));
     }
@@ -145,7 +150,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-claim"));
         // The rename has the subject scope of the notice, and is older.
         long rename = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.channel_rename");
-        long notice = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.app_uninstalled");
+        long notice = removalNotice(workspace);
         workspace.suspend();
         workspace = workspaces.save(workspace);
 
@@ -155,6 +160,65 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         workspace.resume();
         workspaces.save(workspace);
         assertThat(claim()).get().extracting(Claimed::id).isEqualTo(rename);
+    }
+
+    /** An earlier version gave a removal notice the scope of its subject, so the claim does not know it as a notice. */
+    @Test
+    void shouldKeepARemovalNoticeOfAnEarlierVersionForItsOwnWorkspaceUntilTheResume() {
+        Workspace paused = workspaces.save(WorkspaceTestFixtures.activeWorkspace("earlier-paused"));
+        Workspace active = workspaces.save(WorkspaceTestFixtures.activeWorkspace("earlier-active"));
+        long waiting = removalNoticeOfAnEarlierVersion(paused);
+        long due = removalNoticeOfAnEarlierVersion(active);
+        paused.suspend();
+        paused = workspaces.save(paused);
+
+        assertThat(claim()).get().extracting(Claimed::id, Claimed::workspaceId).containsExactly(due, active.getId());
+        assertThat(claim()).isEmpty();
+
+        paused.resume();
+        workspaces.save(paused);
+        assertThat(claim())
+                .get()
+                .extracting(Claimed::id, Claimed::workspaceId)
+                .containsExactly(waiting, paused.getId());
+    }
+
+    @Test
+    void shouldClaimARemovalNoticeOfAnEarlierVersionInAPausedWorkspaceAfterTheUpgrade() throws Exception {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-upgrade"));
+        long notice = removalNoticeOfAnEarlierVersion(workspace);
+        workspace.suspend();
+        workspaces.save(workspace);
+        assertThat(claim()).isEmpty();
+
+        String changeSet = REMOVAL_NOTICE_UPGRADE.getContentAsString(StandardCharsets.UTF_8);
+        int update = changeSet.indexOf("UPDATE provider_event");
+        jdbc.execute(changeSet.substring(update, changeSet.indexOf("]]>", update)));
+
+        assertThat(claim()).get().extracting(Claimed::id).isEqualTo(notice);
+    }
+
+    private long removalNoticeOfAnEarlierVersion(Workspace workspace) {
+        long notice = removalNotice(workspace);
+        String scope = workspace.getId() + ":slack.T1.workspace";
+        assertThat(jdbc.update("UPDATE provider_event SET scope_key = ? WHERE id = ?", scope, notice))
+                .isOne();
+        return notice;
+    }
+
+    private long removalNotice(Workspace workspace) {
+        store.store(List.of(new Arrival(
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                "slack.T1.workspace.app_uninstalled",
+                "notice",
+                true,
+                Map.of(),
+                new byte[0])));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = 'notice'",
+                Long.class,
+                workspace.getId()));
     }
 
     private static Throwable badGateway() {
@@ -316,7 +380,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void leavesAnUnsupportedProviderQueuedWithoutBlockingOtherProviders() {
-        var version = new Arrival(null, IntegrationKind.FIGMA, "figma.file.version", "version", Map.of(), new byte[0]);
+        var version =
+                new Arrival(null, IntegrationKind.FIGMA, "figma.file.version", "version", false, Map.of(), new byte[0]);
         store.store(List.of(version, arrival("github.?.?.installation", "installation")));
 
         assertThat(claim()).map(ProviderEventStoreIntegrationTest::delivery).contains("installation");

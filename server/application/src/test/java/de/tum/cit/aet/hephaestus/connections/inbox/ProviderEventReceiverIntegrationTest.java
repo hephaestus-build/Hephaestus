@@ -8,8 +8,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -105,9 +108,9 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     }
 
     private long measureReceipts(SqlStatementCounter statements, int workspaces) {
-        var headers = Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20001");
+        var event = issue("20001");
         String prefix = "receipt-" + workspaces + "-";
-        assertThat(receiver.receive(IntegrationKind.GITHUB, SUBJECT, prefix + "warmup", headers, BODY))
+        assertThat(receiver.receive(IntegrationKind.GITHUB, event, prefix + "warmup", BODY))
                 .isOne();
         long[] times = new long[100];
         long count = 0;
@@ -115,7 +118,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
             String delivery = prefix + i;
             long start = System.nanoTime();
             var receipt = statements.measureIncludingChildren(
-                    () -> receiver.receive(IntegrationKind.GITHUB, SUBJECT, delivery, headers, BODY));
+                    () -> receiver.receive(IntegrationKind.GITHUB, event, delivery, BODY));
             times[i] = System.nanoTime() - start;
             assertThat(receipt.value()).isOne();
             if (i == 0) count = receipt.statements();
@@ -141,21 +144,15 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
 
         assertThat(receiver.receive(
                         IntegrationKind.GITHUB,
-                        SUBJECT,
+                        new VerifiedEvent(
+                                SUBJECT,
+                                issue("20001").sender(),
+                                false,
+                                Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://untrusted.example.test")),
                         "github-d-1",
-                        Map.of(
-                                ProviderEvent.SOURCE_SERVER_URL,
-                                "https://untrusted.example.test",
-                                GitHubDeliveryRoute.INSTALLATION_ID,
-                                "20001"),
                         BODY))
                 .isEqualTo(2);
-        assertThat(receiver.receive(
-                        IntegrationKind.GITHUB,
-                        SUBJECT,
-                        "github-d-1",
-                        Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20001"),
-                        BODY))
+        assertThat(receiver.receive(IntegrationKind.GITHUB, issue("20001"), "github-d-1", BODY))
                 .as("GitHub keeps X-GitHub-Delivery on a redelivery")
                 .isZero();
 
@@ -192,7 +189,14 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
             long start = System.nanoTime();
 
             assertThatThrownBy(() -> receiver.receive(
-                            IntegrationKind.GITHUB, "github.?.?.installation", "github-blocked", Map.of(), BODY))
+                            IntegrationKind.GITHUB,
+                            new VerifiedEvent(
+                                    "github.?.?.installation",
+                                    new Installation("https://github.com", "20001", null),
+                                    false,
+                                    Map.of()),
+                            "github-blocked",
+                            BODY))
                     .isInstanceOf(DataAccessException.class);
 
             assertThat(Duration.ofNanos(System.nanoTime() - start))
@@ -219,12 +223,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
             ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(current);
         });
-        var receiving = CompletableFuture.supplyAsync(() -> receiver.receive(
-                IntegrationKind.GITHUB,
-                SUBJECT,
-                "disconnect-race",
-                Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20003"),
-                BODY));
+        var receiving = CompletableFuture.supplyAsync(
+                () -> receiver.receive(IntegrationKind.GITHUB, issue("20003"), "disconnect-race", BODY));
         disconnecting.commitAfter(receiving);
 
         assertThat(receiving.get(10, TimeUnit.SECONDS)).isZero();
@@ -235,7 +235,11 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotPersistAWorkEventInTheSystemScopeWhenItsRepositoryIsMissing() {
-        assertThat(receiver.receive(IntegrationKind.GITHUB, "github.?.?.issues", "missing-work-source", Map.of(), BODY))
+        assertThat(receiver.receive(
+                        IntegrationKind.GITHUB,
+                        new VerifiedEvent("github.?.?.issues", null, false, Map.of()),
+                        "missing-work-source",
+                        BODY))
                 .isZero();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE delivery_key = ?",
@@ -257,12 +261,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
             connections.saveAndFlush(connection);
         });
 
-        assertThat(receiver.receive(
-                        IntegrationKind.GITHUB,
-                        SUBJECT,
-                        "inactive-app-fanout",
-                        Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20004"),
-                        BODY))
+        assertThat(receiver.receive(IntegrationKind.GITHUB, issue("20004"), "inactive-app-fanout", BODY))
                 .isZero();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id IN (?, ?)",
@@ -277,12 +276,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         workspace("github-source", 20006L);
         Workspace foreign = patWorkspace("foreign-pat", 20007L, "https://github.other.test");
 
-        assertThat(receiver.receive(
-                        IntegrationKind.GITHUB,
-                        SUBJECT,
-                        "github-origin-fence",
-                        Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20006"),
-                        BODY))
+        assertThat(receiver.receive(IntegrationKind.GITHUB, issue("20006"), "github-origin-fence", BODY))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id = ?", Integer.class, foreign.getId()))
@@ -296,7 +290,11 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 ConnectionMetricNames.WEBHOOK_REJECTED, "provider", "github", "reason", "work-event-without-source");
         double before = refused.count();
 
-        assertThat(receiver.receive(IntegrationKind.GITHUB, SUBJECT, "missing-installation", Map.of(), BODY))
+        assertThat(receiver.receive(
+                        IntegrationKind.GITHUB,
+                        new VerifiedEvent(SUBJECT, null, false, Map.of()),
+                        "missing-installation",
+                        BODY))
                 .isZero();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id = ?", Integer.class, recipient.getId()))
@@ -316,12 +314,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
             connections.acquireLifecycleLock(id, recipient.getId());
             jdbc.update("DELETE FROM connection WHERE id = ? AND workspace_id = ?", id, recipient.getId());
         });
-        var receiving = CompletableFuture.supplyAsync(() -> receiver.receive(
-                IntegrationKind.GITHUB,
-                SUBJECT,
-                "deleted-recipient",
-                Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20009"),
-                BODY));
+        var receiving = CompletableFuture.supplyAsync(
+                () -> receiver.receive(IntegrationKind.GITHUB, issue("20009"), "deleted-recipient", BODY));
         deleting.commitAfter(receiving);
 
         assertThat(receiving.get(10, TimeUnit.SECONDS)).isEqualTo(1);
@@ -347,12 +341,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
             connections.acquireLifecycleLock(id, source.getId());
             jdbc.update("DELETE FROM connection WHERE id = ? AND workspace_id = ?", id, source.getId());
         });
-        var receiving = CompletableFuture.supplyAsync(() -> receiver.receive(
-                IntegrationKind.GITHUB,
-                SUBJECT,
-                "deleted-app-source",
-                Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20011"),
-                BODY));
+        var receiving = CompletableFuture.supplyAsync(
+                () -> receiver.receive(IntegrationKind.GITHUB, issue("20011"), "deleted-app-source", BODY));
         deleting.commitAfter(receiving);
 
         assertThat(receiving.get(10, TimeUnit.SECONDS)).isZero();
@@ -362,6 +352,15 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         source.getId(),
                         recipient.getId()))
                 .isZero();
+    }
+
+    /** An event of the repository that the workspaces monitor, from one installation of our app. */
+    private static VerifiedEvent issue(String installation) {
+        return new VerifiedEvent(
+                SUBJECT,
+                new Installation("https://github.com", installation, new Work(LOGIN, "app")),
+                false,
+                Map.of(GitHubSubjectKeyDeriver.INSTALLATION_ID, installation));
     }
 
     private Workspace patWorkspace(String slug, long nativeId, String serverUrl) {

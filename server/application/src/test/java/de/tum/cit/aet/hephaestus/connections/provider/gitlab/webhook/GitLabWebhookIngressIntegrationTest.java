@@ -12,11 +12,11 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -84,7 +84,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
             });
             assertThat(status.is4xxClientError()).as("status %s", status).isTrue();
         }
-        verify(publisher, never()).receive(any(), any(), any(), any(), any());
+        verify(publisher, never()).receive(any(), any(), any(), any());
     }
 
     @Test
@@ -101,16 +101,11 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
                 .expectBody(String.class)
                 .isEqualTo("{\"status\":\"ok\"}");
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, String>> published = ArgumentCaptor.forClass(Map.class);
-        verify(publisher)
-                .receive(
-                        eq(IntegrationKind.GITLAB),
-                        eq("gitlab.?connection.7.issue"),
-                        any(),
-                        published.capture(),
-                        eq(ROUTED_BODY));
-        assertThat(published.getValue())
+        ArgumentCaptor<VerifiedEvent> published = ArgumentCaptor.forClass(VerifiedEvent.class);
+        verify(publisher).receive(eq(IntegrationKind.GITLAB), published.capture(), any(), eq(ROUTED_BODY));
+        assertThat(published.getValue().subject()).isEqualTo("gitlab.?connection.7.issue");
+        assertThat(published.getValue().sender()).isEqualTo(ROUTE.sender());
+        assertThat(published.getValue().headers())
                 .containsEntry("Hephaestus-Route-Workspace", "3")
                 .containsEntry("Hephaestus-Route-Group-Id", "42")
                 .containsEntry("Hephaestus-Route-Group-Path", "course.fixture.invalid/workshop")
@@ -130,7 +125,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
                 postToConnectionResponse(7L, issued, foreign, headers -> headers.set("X-Gitlab-Token", issued.token())),
                 HttpStatus.BAD_REQUEST,
                 "invalid-event-route");
-        verify(publisher, never()).receive(any(), any(), any(), any(), any());
+        verify(publisher, never()).receive(any(), any(), any(), any());
     }
 
     @Test
@@ -146,7 +141,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         postToConnection(7L, issued, ROUTED_BODY, sameEvent.andThen(headers -> headers.set("Idempotency-Key", "b")));
 
         ArgumentCaptor<String> published = ArgumentCaptor.forClass(String.class);
-        verify(publisher, times(2)).receive(any(), any(), published.capture(), any(), any());
+        verify(publisher, times(2)).receive(any(), any(), published.capture(), any());
         String dedupId = published.getAllValues().getFirst();
         assertThat(dedupId).startsWith("gitlab-c7-");
         assertThat(published.getAllValues()).containsOnly(dedupId);
@@ -190,7 +185,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         assertThat(postToConnection(7L, issued, ROUTED_BODY, headers -> headers.set("X-Gitlab-Token", secret)))
                 .as("the instance webhook secret on a connection endpoint")
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        verify(publisher, never()).receive(any(), any(), any(), any(), any());
+        verify(publisher, never()).receive(any(), any(), any(), any());
     }
 
     @Test
@@ -201,14 +196,14 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
                 postToConnectionResponse(7L, issued, body, headers -> headers.set("X-Gitlab-Token", issued.token())),
                 HttpStatus.BAD_REQUEST,
                 "invalid-json");
-        verify(publisher, never()).receive(any(), any(), any(), any(), any());
+        verify(publisher, never()).receive(any(), any(), any(), any());
     }
 
     @Test
     void shouldReturnRetryableProblemDetailsWhenTheInboxCannotStore() {
         doThrow(new CannotGetJdbcConnectionException("database down"))
                 .when(publisher)
-                .receive(any(), any(), any(), any(), any());
+                .receive(any(), any(), any(), any());
         GitLabWebhookSecretToken.Issued issued = webhookSecretToken.issue(ROUTE);
         try {
             assertProblem(
@@ -216,7 +211,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
                             7L, issued, ROUTED_BODY, headers -> headers.set("X-Gitlab-Token", issued.token())),
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "store-failed");
-            verify(publisher).receive(any(), any(), any(), any(), any());
+            verify(publisher).receive(any(), any(), any(), any());
         } finally {
             reset(publisher);
         }

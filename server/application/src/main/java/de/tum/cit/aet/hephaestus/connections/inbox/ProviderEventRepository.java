@@ -21,10 +21,10 @@ import org.springframework.data.repository.query.Param;
 interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
     /**
-     * True for an event {@code e} that ends a connection, which a paused workspace still handles. A null pattern
-     * means that no tool sends one.
+     * True for an event {@code e} that ends our access, which a paused workspace still handles. It has the scope that
+     * {@link ProviderEventStore} gives such an event alone.
      */
-    String IS_REMOVAL_NOTICE = "e.subject ~ CAST(:#{#search.removalNotices()} AS text)";
+    String ENDS_ACCESS = "e.scope_key = e.workspace_id || ':' || regexp_replace(e.subject, '[^.]*$', 'removal')";
 
     /** A claimed event as the claim returns it. */
     interface ClaimedRow {
@@ -208,8 +208,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             List<String> keys,
             Long[] skipped,
             Instant afterTime,
-            long afterId,
-            @Nullable String removalNotices) {}
+            long afterId) {}
 
     @WorkspaceAgnostic(
             "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. Only supported routes or rows without a key qualify. The reservation checks only whether another provider is connected.")
@@ -235,7 +234,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                 AND\s""" + MaintenanceBarrier.LIFTED + """
                 AND (e.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspace_status w
                                                        WHERE w.id = e.workspace_id AND (w.status = 'ACTIVE'
-                                                         OR (w.status = 'SUSPENDED' AND\s""" + IS_REMOVAL_NOTICE + """
+                                                         OR (w.status = 'SUSPENDED' AND\s""" + ENDS_ACCESS + """
                 ))))
                 AND NOT EXISTS (SELECT 1 FROM provider_event o
                                 WHERE o.scope_key = e.scope_key AND o.state IN ('QUEUED', 'LEASED')

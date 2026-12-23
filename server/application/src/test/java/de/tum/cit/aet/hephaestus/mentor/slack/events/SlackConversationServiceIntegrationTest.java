@@ -404,6 +404,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 IntegrationKind.SLACK,
                 "slack.T1.D9.message_im",
                 "slack-notice-" + UUID.randomUUID(),
+                false,
                 Map.of(),
                 payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
@@ -717,7 +718,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
         var arrival = new EventIntake.Arrival(
-                workspace.getId(), IntegrationKind.SLACK, "slack.T1.D9.message_im", delivery, Map.of(), payload);
+                workspace.getId(), IntegrationKind.SLACK, "slack.T1.D9.message_im", delivery, false, Map.of(), payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         assertThat(providerEvents.store(List.of(arrival))).isZero();
 

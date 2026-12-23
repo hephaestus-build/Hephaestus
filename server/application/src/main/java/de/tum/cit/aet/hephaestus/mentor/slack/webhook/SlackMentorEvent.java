@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import java.time.Instant;
@@ -35,10 +34,13 @@ record SlackMentorEvent(
     private static final Pattern TIMESTAMP = Pattern.compile("[0-9]{10}\\.[0-9]{6}");
 
     /**
-     * Empty for every other delivery of the binding, and for a DM event whose routing fields are missing, malformed or
+     * Empty for every other delivery of the team, and for a DM event whose routing fields are missing, malformed or
      * contradict each other.
+     *
+     * @param team the team of the connection that the delivery came through
+     * @param botUserId the user as whom Hephaestus posts there
      */
-    static Optional<SlackMentorEvent> from(JsonNode envelope, SlackConfig binding) {
+    static Optional<SlackMentorEvent> from(JsonNode envelope, String team, @Nullable String botUserId) {
         JsonNode event = envelope.path("event");
         if (!"event_callback".equals(text(envelope, "type")) || !"message".equals(text(event, "type"))) {
             return Optional.empty();
@@ -48,7 +50,7 @@ record SlackMentorEvent(
                 ? identifier(envelope, "team_id")
                 : identifier(envelope.path("authorizations").path(0), "team_id");
         String channelId = identifier(event, "channel");
-        if (eventId == null || teamId == null || channelId == null || !teamId.equals(binding.teamId())) {
+        if (eventId == null || teamId == null || channelId == null || !teamId.equals(team)) {
             return Optional.empty();
         }
         String subtype = text(event, "subtype");
@@ -100,7 +102,7 @@ record SlackMentorEvent(
         boolean fromApp = source.hasNonNull("bot_id")
                 || source.hasNonNull("bot_profile")
                 || source.hasNonNull("app_id")
-                || (author != null && author.equals(binding.botUserId()));
+                || (author != null && author.equals(botUserId));
         return Optional.of(new SlackMentorEvent(
                 kind,
                 eventId,
