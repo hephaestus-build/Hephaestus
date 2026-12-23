@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -926,7 +927,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID reviewId = requested(work, practice);
 
         setState(work, practice, PracticeState.STOPPED);
-        assertThatThrownBy(() -> requested(work, practice)).isInstanceOf(ReviewRequestRejected.class);
         setState(work, practice, PracticeState.ACTIVE);
         runtime.settle(reviewId);
 
@@ -937,6 +937,28 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("reason", "PRACTICE_STOPPED");
         assertThat(reviewRow(reviewId)).containsEntry("status", "PARTIAL");
         assertNoResultAndNoFeedback(work, reviewId);
+        assertThat(reviewsOf(work)).containsExactly(reviewId);
+    }
+
+    /** No review of the item waits, so the stopped practice alone decides the refusal. */
+    @Test
+    void shouldRefuseARequestWhileItsOnlyPracticeIsStoppedAndReviewItAfterTheResume() {
+        var work = work(IdentityProviderType.GITHUB);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> {});
+
+        setState(work, practice, PracticeState.STOPPED);
+        assertThatThrownBy(() -> requested(work, practice))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        refusal -> assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE));
+        assertThat(reviewsOf(work)).isEmpty();
+
+        setState(work, practice, PracticeState.ACTIVE);
+        UUID reviewId = requested(work, practice);
+        runtime.settle(reviewId);
+
+        assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
         assertThat(reviewsOf(work)).containsExactly(reviewId);
     }
 
