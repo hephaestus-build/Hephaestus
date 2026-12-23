@@ -205,7 +205,8 @@ public class WorkspaceContextFilter implements Filter {
             Set<WorkspaceRole> roles = membership.roles();
 
             // Instance admins may enter a team workspace without membership, but elevation never grants ownership.
-            if (roles.isEmpty() && SecurityUtils.isSuperAdmin() && !workspace.isPersonal()) {
+            Set<WorkspaceRole> elevated = WorkspaceAdmission.elevatedRoles(workspace, SecurityUtils.isSuperAdmin());
+            if (roles.isEmpty() && !elevated.isEmpty()) {
                 // A route that reads the caller's own membership answers like for any other non-member, before a
                 // passkey challenge or an elevation record.
                 if (elevationRefusingRoutes.refuse(httpRequest)) {
@@ -227,7 +228,7 @@ public class WorkspaceContextFilter implements Filter {
                         "Granted workspace access via instance-admin elevation: accountId={}," + " workspaceId={}",
                         SecurityUtils.getCurrentAccountId().orElse(null),
                         workspace.getId());
-                roles = Set.of(WorkspaceRole.ADMIN);
+                roles = elevated;
                 // Both audit trails read this elevation marker.
                 WorkspaceElevationContext.set(workspace.getId());
                 SecurityUtils.getCurrentAccountId()

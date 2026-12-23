@@ -1107,3 +1107,6 @@ Each server replica counts its own failed reads.
 A receive failure includes a listener disconnect or a refused malformed routing hint. It carries no content label.
 The sync SSE counters record subscriptions and local delivery separately.
 `HephaestusSyncNotificationsFailing` reports failures that persist for five minutes. REST polling continues while hints are lost.
+
+`integration_sync_sse_events_total` with `outcome="access_unreadable"` counts failed access checks, not events.
+Such a failure ends the live update streams that share the check. The browsers then connect again.

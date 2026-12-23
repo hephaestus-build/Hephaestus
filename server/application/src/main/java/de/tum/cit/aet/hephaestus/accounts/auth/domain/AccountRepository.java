@@ -201,6 +201,13 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
     @Query(value = "SELECT EXISTS (SELECT 1 FROM account WHERE id = :id AND status = 'ACTIVE')", nativeQuery = true)
     boolean isActive(@Param("id") long id);
 
+    /** The instance role of an active account, from the row and never from a managed {@link Account}. */
+    @Query("""
+        SELECT a.appRole FROM Account a
+        WHERE a.id = :id AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
+        """)
+    Optional<Account.AppRole> findActiveInstanceRole(@Param("id") long id);
+
     /**
      * The consent fields as the row holds them: a projection reads the columns, never an {@link Account} that the
      * persistence context already holds.
