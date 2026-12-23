@@ -10,8 +10,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -34,14 +35,15 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 
 @Service
 @ConditionalOnServerRole
@@ -50,8 +52,7 @@ import tools.jackson.databind.JsonNode;
 public class FeedbackCompositionContextService {
     private final ReviewSnapshotQuery reviews;
     private final ResultRepository results;
-    private final PracticeRepository practices;
-    private final PracticeVersionRepository versions;
+    private final PracticeVersions practices;
     private final PracticePageSupportReader pageSupport;
     private final PracticePageFeedbackRouter pageRouter;
     private final FeedbackGate gate;
@@ -100,17 +101,16 @@ public class FeedbackCompositionContextService {
         var page = new ArrayList<PracticePageSupport.PracticeSupport>();
         var closedPage = new ArrayList<UUID>();
         boolean pageUnavailable = false;
-        for (long practiceId : negatives.stream()
-                .map(Result::getPracticeId)
-                .distinct()
-                .sorted()
-                .toList()) {
+        var practiceIds = negatives.stream().map(Result::getPracticeId).collect(Collectors.toCollection(TreeSet::new));
+        var present = practices.practices(workspaceId, practiceIds);
+        for (long practiceId : practiceIds) {
             var about = negatives.stream()
                     .filter(row -> row.getPracticeId() == practiceId)
                     .findFirst()
                     .orElseThrow();
-            var practice =
-                    practices.findByIdAndWorkspaceId(practiceId, workspaceId).orElseThrow();
+            var practice = Optional.ofNullable(present.get(practiceId))
+                    .filter(PresentPractice::inUse)
+                    .orElseThrow();
             var selection = pageSupport.select(workspaceId, developer, practiceId, reviewId, now, answerAsOf);
             var support = selection.evidence();
             var decision = pageDecision(about, support, selection, now);
@@ -199,7 +199,7 @@ public class FeedbackCompositionContextService {
                         .map(Result::getId)
                         .forEach(closedPage::add);
             page.add(new PracticePageSupport.PracticeSupport(
-                    practice.getSlug(), decision.decision(), decision.stopReason(), occurrences));
+                    practice.slug(), decision.decision(), decision.stopReason(), occurrences));
         }
         var routes = new ArrayList<ConversationEligibility.ResultDecision>();
         var closedConversation = new ArrayList<UUID>();
@@ -303,10 +303,10 @@ public class FeedbackCompositionContextService {
         Long versionId = result.getPracticeVersionId();
         return versionId == null
                 ? null
-                : versions.findByIdAndWorkspaceId(versionId, result.getWorkspaceId())
-                        .map(v -> v.getDefinition().path("about"))
-                        .filter(JsonNode::isString)
-                        .map(JsonNode::asString)
+                : Optional.ofNullable(practices
+                                .versions(result.getWorkspaceId(), Set.of(versionId))
+                                .get(versionId))
+                        .map(VersionFacts::about)
                         .orElse(null);
     }
 
