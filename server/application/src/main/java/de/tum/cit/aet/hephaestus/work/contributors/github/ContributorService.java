@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.contributors.ContributorDTO;
 import de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties;
 import de.tum.cit.aet.hephaestus.work.contributors.ProjectContributors;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -42,15 +43,20 @@ public class ContributorService implements ProjectContributors {
 
     private final GitHubCalls calls;
     private final @Nullable String githubAuthToken;
+    private final Clock clock;
 
-    public ContributorService(GitHubCalls calls, ContributorProperties contributorProperties) {
+    public ContributorService(GitHubCalls calls, ContributorProperties contributorProperties, Clock clock) {
         this.calls = calls;
         this.githubAuthToken = contributorProperties.authToken();
+        this.clock = clock;
     }
 
-    /** Cached, to avoid excessive calls. Visitors who come while it loads wait for the same load. */
+    /**
+     * Cached, to avoid excessive calls. Without {@code sync}, because a load that fails stores nothing: the visitors who
+     * wait for it would then load one after another, each for the longest time.
+     */
     @Override
-    @Cacheable(value = "contributors", key = "'global'", sync = true)
+    @Cacheable(value = "contributors", key = "'global'")
     public List<ContributorDTO> getGlobalContributors() {
         log.info("Fetching global contributors from GitHub.");
 
@@ -71,7 +77,7 @@ public class ContributorService implements ProjectContributors {
 
     private void collectContributorsForRepository(
             GitHubCalls.Access github, String owner, String repo, Map<Long, ContributorDTO> accumulator) {
-        Instant end = Instant.now().plus(LONGEST);
+        Instant end = clock.instant().plus(LONGEST);
         try {
             var contributors = github.read(
                             LONGEST,
@@ -82,7 +88,7 @@ public class ContributorService implements ProjectContributors {
                     .getBody();
 
             if (contributors != null) {
-                var names = new Names(github, end);
+                var names = new Names(github, clock, end);
                 for (var contributor : contributors) {
                     safelyAddContributor(names, contributor, accumulator);
                 }
@@ -119,16 +125,18 @@ public class ContributorService implements ProjectContributors {
      */
     private static final class Names {
         private final GitHubCalls.Access github;
+        private final Clock clock;
         private final Instant end;
         private boolean answered = true;
 
-        private Names(GitHubCalls.Access github, Instant end) {
+        private Names(GitHubCalls.Access github, Clock clock, Instant end) {
             this.github = github;
+            this.clock = clock;
             this.end = end;
         }
 
         private @Nullable String of(@Nullable String login, @Nullable Long githubUserId) {
-            Duration left = Duration.between(Instant.now(), end);
+            Duration left = Duration.between(clock.instant(), end);
             if (login == null || !answered || !left.isPositive()) return null;
             try {
                 var user = github.read(left, GitHubUserResponse.class, "/users/{login}", login)

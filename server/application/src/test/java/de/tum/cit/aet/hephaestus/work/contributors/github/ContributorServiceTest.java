@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsF
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contributors.ContributorDTO;
 import de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties;
+import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 class ContributorServiceTest extends BaseUnitTest {
+    private final MutableClock clock = MutableClock.atFixedInstant();
 
     @ParameterizedTest
     @NullAndEmptySource
@@ -29,8 +32,8 @@ class ContributorServiceTest extends BaseUnitTest {
         var builder = WebClient.builder().exchangeFunction(request -> {
             throw new AssertionError("Contributor fetching must be disabled without a token");
         });
-        var service =
-                new ContributorService(GitHubCallsFixture.over(builder, "unused"), new ContributorProperties(token));
+        var service = new ContributorService(
+                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties(token), clock);
 
         assertThat(service.getGlobalContributors()).isEmpty();
     }
@@ -58,8 +61,33 @@ class ContributorServiceTest extends BaseUnitTest {
         assertThat(asked).containsExactly("/users/ada", "/users/grace");
     }
 
+    /** GitHub needs 12 seconds for the list and for each name, and the page has 30 seconds. */
+    @Test
+    void shouldLeaveOutTheOtherNamesWhenTheTimeOfThePageEnds() {
+        var asked = new ArrayList<String>();
+        var builder = WebClient.builder().exchangeFunction(request -> {
+            clock.advance(Duration.ofSeconds(12));
+            String path = request.url().getPath();
+            if (path.startsWith("/users/")) asked.add(path);
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json")
+                    .body(path.startsWith("/users/") ? "{\"name\":\"Full Name\"}" : """
+                            [{"id":1,"login":"ada","contributions":9},{"id":2,"login":"grace","contributions":4},
+                             {"id":3,"login":"linus","contributions":3},{"id":4,"login":"margaret","contributions":2}]
+                            """)
+                    .build());
+        });
+        var service = new ContributorService(
+                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties("test-token"), clock);
+
+        assertThat(service.getGlobalContributors())
+                .extracting(ContributorDTO::name)
+                .containsExactly("Full Name", "Full Name", "linus", "margaret");
+        assertThat(asked).containsExactly("/users/ada", "/users/grace");
+    }
+
     /** Two people contributed. GitHub gives a name for each address that {@code failures} does not name. */
-    private static ContributorService service(List<String> asked, Map<String, HttpStatus> failures) {
+    private ContributorService service(List<String> asked, Map<String, HttpStatus> failures) {
         var builder = WebClient.builder().exchangeFunction(request -> {
             String path = request.url().getPath();
             if (path.startsWith("/users/")) asked.add(path);
@@ -73,7 +101,7 @@ class ContributorServiceTest extends BaseUnitTest {
                     .build());
         });
         return new ContributorService(
-                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties("test-token"));
+                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties("test-token"), clock);
     }
 
     @Test
@@ -87,7 +115,7 @@ class ContributorServiceTest extends BaseUnitTest {
                     .build());
         });
         var service = new ContributorService(
-                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties("test-token"));
+                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties("test-token"), clock);
 
         assertThat(service.getGlobalContributors()).isEmpty();
         assertThat(requests)
