@@ -1,30 +1,25 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
-class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
+class InstallationConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private GitHubConnectionRepository installations;
+    private InstallationConnectionRepository installations;
 
     @Autowired
     private InstallationConnections activeInstallations;
@@ -36,7 +31,10 @@ class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private Environment environment;
+    private SqlStatementCounter statements;
+
+    @Autowired
+    private QueryPlans plans;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -51,17 +49,19 @@ class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
 
-        var captured =
-                installations.findActiveInstallationSnapshot(installationId).orElseThrow();
+        var read = statements.measure(() ->
+                installations.findActiveInstallationSnapshot(installationId).orElseThrow());
+        var captured = read.value();
 
         assertThat(captured.connectionId()).isEqualTo(connection.getId());
         assertThat(captured.workspaceId()).isEqualTo(workspace.getId());
         assertThat(captured.lifecycleGeneration()).isEqualTo(connection.getLifecycleGeneration());
         assertThat(captured.version()).isEqualTo(connection.getVersion());
-        assertThat(new QueryPlans(environment)
-                        .fullScans(List.of(GitHubConnectionRepository.ACTIVE_INSTALLATION_SNAPSHOT_SQL.replace(
-                                ":installationId", "?"))))
-                .isEmpty();
+        assertThat(read.sql()).singleElement().asString().doesNotContain("credentials");
+        assertThat(plans.fullScans(read.sql())).isEmpty();
+        assertThat(plans.indexScans(read.sql()))
+                .extracting(QueryPlans.IndexScan::index)
+                .containsExactly("uq_connection_one_github_installation");
     }
 
     @Test

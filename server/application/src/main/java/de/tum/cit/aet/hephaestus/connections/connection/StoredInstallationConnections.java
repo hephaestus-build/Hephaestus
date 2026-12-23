@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -15,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 class StoredInstallationConnections implements InstallationConnections {
-    private final GitHubConnectionRepository connections;
+    private final InstallationConnectionRepository connections;
     private final WorkspaceSummaryQuery workspaces;
 
     @Override

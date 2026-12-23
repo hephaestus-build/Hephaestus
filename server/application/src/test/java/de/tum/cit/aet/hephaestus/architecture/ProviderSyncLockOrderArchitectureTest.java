@@ -73,7 +73,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> LIFECYCLE_ACTIVATIONS = Set.of("connect", "connectNew");
 
-    private static final Set<String> ACTIVATIONS = Set.of("toInstallation", "withToken");
+    private static final Set<String> ACTIVATIONS = Set.of("toInstallation", "withInstallation", "withToken");
 
     private static final Set<String> COPY_FENCE_WAITS =
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");

@@ -88,7 +88,9 @@ public class GitHubInstallationBinding {
 
     /** GitHub listed the installation for the configured App, so a connection without an App ID gets the one of this App. */
     public void recordApp(long installationId) {
-        connector.recordApp(installationId, appTokens.appId());
+        installations
+                .findWorkspaceId(installationId)
+                .ifPresent(workspaceId -> connector.recordApp(workspaceId, installationId, appTokens.appId()));
     }
 
     /**

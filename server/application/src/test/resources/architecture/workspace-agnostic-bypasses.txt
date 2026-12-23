@@ -315,9 +315,11 @@ de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStat
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderResourceCleanupRequestedAtNotNull(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.lockCredentialRotationBatch(int, int)
 de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJob.rotateBatch()
+de.tum.cit.aet.hephaestus.connections.connection.InstallationConnectionRepository.findActiveInstallationSnapshot(long)
 de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup
+de.tum.cit.aet.hephaestus.connections.connection.StoredInstallationConnections.findActiveInstallationSnapshot(long)
 de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupList.ofInstance(int, int)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService.releaseOrphan(java.util.UUID, de.tum.cit.aet.hephaestus.connections.cleanup.ReleaseProviderResourceCleanupRequestDTO)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.findByOperation_Id(java.util.UUID)
@@ -392,8 +394,6 @@ de.tum.cit.aet.hephaestus.work.sync.SyncJobService.flushBufferedProgress()
 de.tum.cit.aet.hephaestus.work.sync.SyncJobService.refreshLeases()
 de.tum.cit.aet.hephaestus.work.sync.SyncJobZombieSweeper
 de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub.sendHeartbeats()
-de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionRepository.findActiveInstallationSnapshot(long)
-de.tum.cit.aet.hephaestus.connections.provider.github.connection.StoredInstallationConnections.findActiveInstallationSnapshot(long)
 de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubAppSubscriptionMonitor.check()
 de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedelivery
 de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedeliveryPositionRepository
