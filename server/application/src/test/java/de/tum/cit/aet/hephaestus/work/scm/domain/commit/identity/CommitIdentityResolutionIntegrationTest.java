@@ -122,6 +122,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     private static final String EMAIL = "someone@example.com";
 
+    /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
+    private static final String GITLAB = "https://identity.gitlab.example.test";
+
     @Autowired
     private IdentityProviderRepository providers;
 
@@ -234,9 +237,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     void shouldApplyProviderRepliesToTheQueue(ReplyCase reply, Instant tableTime) throws Exception {
         Repository project;
         if (reply.kind() == IntegrationKind.GITLAB) {
-            String server = "https://gitlab.com";
-            connectGitLab(server);
-            project = repository(provider(IdentityProviderType.GITLAB, server));
+            connectGitLab();
+            project = repository(provider(IdentityProviderType.GITLAB, GITLAB));
         } else {
             project = repository();
         }
@@ -780,9 +782,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 2})
     void shouldKeepTheLastAttemptAvailableWhenGitLabRotatesATokenMidBatch(int rotateOnRequest) throws Exception {
-        String server = "https://gitlab.com";
-        connectGitLab(server);
-        var repository = repository(provider(IdentityProviderType.GITLAB, server));
+        connectGitLab();
+        var repository = repository(provider(IdentityProviderType.GITLAB, GITLAB));
         long first = commit(repository, null, null, "first@example.com");
         long second = commit(repository, null, null, EMAIL);
         jdbc.update("""
@@ -1479,11 +1480,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         return repository(github);
     }
 
-    private void connectGitLab(String server) {
+    private void connectGitLab() {
         var workspace = workspaces.findById(scope).orElseThrow();
         var original = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
         ConnectionFixtures.end(connectionLifecycle, original);
-        connect(workspace, IntegrationKind.GITLAB, new GitLabConfig(server, 1L, null), "old-test-token");
+        connect(workspace, IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 1L, null), "old-test-token");
     }
 
     private Repository repository(IdentityProvider provider) {

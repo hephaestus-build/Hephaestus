@@ -81,6 +81,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String INITIAL = "INITIAL";
 
+    /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
+    private static final String GITLAB = "https://first-sync.gitlab.example.test";
+
     /** One thread, so a second request leaves a second job. Two threads could let the job lock hide it. */
     @TestBean(name = "monitoringExecutor")
     private @Nullable ThreadPoolTaskExecutor monitoringExecutor;
@@ -301,11 +304,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace = workspace();
 
         startServer(new TokenBootstrap(() -> connect.withToken(
-                workspace.getId(),
-                new GitLabConfig("https://gitlab.com", accountId, null),
-                login,
-                "token",
-                "bootstrap-" + login)));
+                workspace.getId(), new GitLabConfig(GITLAB, accountId, null), login, "token", "bootstrap-" + login)));
 
         assertJobs(workspace.getId());
         verify(gitLabInitialization).initializeAsync(workspace.getId());
