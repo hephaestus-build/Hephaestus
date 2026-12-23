@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +39,7 @@ class GitHubMemberHold {
         return syncLocks
                         .lock(grant.workspaceId(), List.of(person))
                         // Neither lock looks at the status, and a suspended workspace keeps its grant.
-                        .filter(sync -> sync.workspace().getStatus() == WorkspaceStatus.ACTIVE)
+                        .filter(ProviderSync::active)
                         .isPresent()
                 && locks.hold(grant.workspaceId(), grant.connection()).isPresent();
     }

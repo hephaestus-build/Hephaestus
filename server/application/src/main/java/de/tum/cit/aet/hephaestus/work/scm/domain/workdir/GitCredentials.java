@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.GitAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.RepositoryFetchException;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

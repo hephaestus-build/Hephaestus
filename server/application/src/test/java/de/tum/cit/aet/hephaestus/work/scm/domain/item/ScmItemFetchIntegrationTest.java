@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManage
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -852,8 +853,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldFetchTheReviewedRepositoryWithNoTransactionWhenAPullRequestCaptureReadsTheClone() {
         doAnswer(call -> {
                     transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
-                    throw new GitRepositoryManager.RepositoryFetchException(
-                            new InvalidRemoteException("unreachable"), false);
+                    throw new RepositoryFetchException(new InvalidRemoteException("unreachable"), false);
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any());
@@ -921,8 +921,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreNoLinkedWorkFingerprintWhenTheCaptureFetchFailsSoAFullReadCannotFindAChange() {
         doAnswer(call -> {
-                    throw new GitRepositoryManager.RepositoryFetchException(
-                            new InvalidRemoteException("unreachable"), false);
+                    throw new RepositoryFetchException(new InvalidRemoteException("unreachable"), false);
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any());

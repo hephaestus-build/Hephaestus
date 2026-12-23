@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -84,7 +85,7 @@ public class GitLabCommitBackfillService {
      *
      * @return sync result with the count of commits captured; an error result with count 0 when
      *     local Git checkout is disabled
-     * @throws GitRepositoryManager.RepositoryFetchException if GitLab gave no Git objects
+     * @throws RepositoryFetchException if GitLab gave no Git objects
      */
     public SyncResult backfillCommits(Long scopeId, Repository repository) {
         return admission
@@ -143,7 +144,7 @@ public class GitLabCommitBackfillService {
                     outcomes.getOrDefault(Outcome.FAILED, 0));
             int captured = outcomes.getOrDefault(Outcome.CAPTURED, 0);
             return admission.current(read) ? SyncResult.completed(captured) : SyncResult.completed(0);
-        } catch (GitRepositoryManager.RepositoryFetchException e) {
+        } catch (RepositoryFetchException e) {
             throw e;
         } catch (GitRepositoryManager.GitOperationException e) {
             log.error(

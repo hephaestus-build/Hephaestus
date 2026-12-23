@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.RepositoryFetchException;
 import java.net.SocketTimeoutException;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;

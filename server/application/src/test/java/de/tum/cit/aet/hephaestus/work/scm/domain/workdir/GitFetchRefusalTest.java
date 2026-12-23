@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.RepositoryFetchException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -27,7 +26,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.transport.CredentialsProvider;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -142,22 +140,13 @@ class GitFetchRefusalTest extends BaseUnitTest {
     void shouldAskForTheReasonWithoutTheLockOfTheMirror() {
         server.createContext("/", exchange -> answer(exchange, 401));
         var asked = new AtomicBoolean();
-        var signIn = signIn(TOKEN);
 
-        fetch(new GitCredential() {
-            @Override
-            public @Nullable CredentialsProvider signIn() {
-                return signIn.signIn();
-            }
-
-            @Override
-            public GitRefusal afterRefusal() {
-                assertThat(CompletableFuture.supplyAsync(() -> locks.withWriteLock(KEY, () -> true)))
-                        .succeedsWithin(Duration.ofSeconds(5));
-                asked.set(true);
-                return GitRefusal.Reason.UNKNOWN;
-            }
-        });
+        fetch(signIn(TOKEN, () -> {
+            assertThat(CompletableFuture.supplyAsync(() -> locks.withWriteLock(KEY, () -> true)))
+                    .succeedsWithin(Duration.ofSeconds(5));
+            asked.set(true);
+            return GitRefusal.Reason.UNKNOWN;
+        }));
 
         assertThat(asked).isTrue();
     }

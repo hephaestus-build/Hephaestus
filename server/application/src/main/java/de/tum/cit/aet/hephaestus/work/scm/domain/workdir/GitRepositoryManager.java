@@ -17,7 +17,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
@@ -487,40 +486,6 @@ public class GitRepositoryManager {
 
     void requireEnabled() {
         if (!isEnabled()) throw new IllegalStateException("Git repository preparation is disabled");
-    }
-
-    /** The authorized upstream could not supply Git objects. Local storage failures stay distinct. */
-    public static final class RepositoryFetchException extends GitOperationException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        private final GitRefusal.@Nullable Reason refusal;
-
-        public RepositoryFetchException(GitAPIException cause, boolean refused) {
-            this(
-                    refused ? "The Git server refused the fetch" : "Repository Git transport is unavailable",
-                    cause,
-                    refused ? GitRefusal.Reason.UNKNOWN : null);
-        }
-
-        RepositoryFetchException(String message, Throwable cause) {
-            this(message, cause, null);
-        }
-
-        /** The same refusal with its reason. The cause stays what Git reported. */
-        RepositoryFetchException(RepositoryFetchException refused, GitRefusal.Reason reason) {
-            this("The Git server refused the fetch: " + reason, Objects.requireNonNull(refused.getCause()), reason);
-        }
-
-        private RepositoryFetchException(String message, Throwable cause, GitRefusal.@Nullable Reason refusal) {
-            super(message, cause);
-            this.refusal = refusal;
-        }
-
-        /** Null when the server did not refuse the fetch: it did not answer, or answered with a fault. */
-        public GitRefusal.@Nullable Reason refusal() {
-            return refusal;
-        }
     }
 
     /** A built checkout whose commit has another tree than the capture recorded. */

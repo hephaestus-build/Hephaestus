@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.RepositoryFetchException;
 import org.eclipse.jgit.api.errors.TransportException;
 
 /** Failed fetches for a test that has no Git server. */

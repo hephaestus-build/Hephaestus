@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.RepositoryFetchException;
 
 /** What an admin reads at a repository when a sync could not fetch it. */
 public final class GitFetchError {

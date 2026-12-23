@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManage
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -214,7 +215,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
         var service = localBackfill(localGit(), persister);
 
         assertThatThrownBy(() -> service.backfillCommits(100L, repository))
-                .isInstanceOf(GitRepositoryManager.RepositoryFetchException.class);
+                .isInstanceOf(RepositoryFetchException.class);
         verify(persister, never()).persist(any(), any(), any(), any());
     }
 
