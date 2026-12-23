@@ -69,7 +69,7 @@ class OutlineLimitsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldShowTheNewestRefusalOfTheServerOnly() {
+    void shouldShowTheLongestWaitOfTheServerOnly() {
         var clock = new MutableClock(NOW, ZoneOffset.UTC);
         var limits = OutlineClientFixture.limits(clock);
         assertThat(limits.latest(SERVER)).isEmpty();

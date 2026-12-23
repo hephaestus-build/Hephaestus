@@ -63,7 +63,7 @@ class OutlineLimits {
         return new ProviderReply.ThrottleException(until);
     }
 
-    /** The newest refusal of this server on any route; empty while Outline refused nothing since the start. */
+    /** The refusal of this server with the longest wait, on any route; empty while Outline refused nothing since the start. */
     Optional<RateLimitSnapshot> latest(String serverUrl) {
         String server = server(serverUrl);
         return limits.latest(name -> name.startsWith(server));
