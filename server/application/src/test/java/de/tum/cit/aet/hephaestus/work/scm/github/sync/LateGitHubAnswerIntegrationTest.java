@@ -336,8 +336,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
             assertThat(teamSync.syncTeamsForOrganization(workspaceId, login)).isOne();
         }
 
-        assertThat(teams.findAllByOrganizationIgnoreCaseAndProviderId(login, repository.getProviderId()))
-                .hasSize(disconnects ? 0 : 1);
+        assertThat(teams.findAllByOrganizationId(organizationId(login))).hasSize(disconnects ? 0 : 1);
     }
 
     @Test
@@ -351,9 +350,9 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         List<Long> committed = new ArrayList<>();
         when(observed.ensureExists(any(), any())).thenAnswer(invocation -> {
             committed.add(Objects.requireNonNull(separately.execute(status -> jdbc.queryForObject(
-                    "SELECT count(*) FROM team_membership m JOIN team t ON t.id = m.team_id WHERE t.organization = ?",
+                    "SELECT count(*) FROM team_membership m JOIN team t ON t.id = m.team_id WHERE t.organization_id = ?",
                     Long.class,
-                    login))));
+                    organizationId(login)))));
             return users.ensureExists(invocation.getArgument(0), invocation.getArgument(1));
         });
 
@@ -362,6 +361,13 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
 
         // A disconnect waits for one team's write, not for those of the whole organization.
         assertThat(committed).containsExactly(0L, 1L);
+    }
+
+    private long organizationId(String login) {
+        return Objects.requireNonNull(organizations
+                .findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId())
+                .orElseThrow()
+                .getId());
     }
 
     private String storedOrganization() {

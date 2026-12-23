@@ -294,8 +294,8 @@ public class GitHubTeamSyncService {
         // GitHub has answered for every team. Each team's members and repositories take their own transaction: a
         // disconnect waits for the write that holds the connection, and one write of a large organization outlasts
         // its lock bound. A database failure propagates, so the caller's retry gets a fresh transaction.
-        List<StoredTeam> stored = sourceWrites.write(
-                grant, () -> storeTeams(organizationId, organizationLogin, scopeId, fetched, complete, logScopeId));
+        List<StoredTeam> stored =
+                sourceWrites.write(grant, () -> storeTeams(organizationId, scopeId, fetched, complete, logScopeId));
         int permissions = 0;
         for (StoredTeam team : stored) {
             permissions += sourceWrites.write(grant, () -> storeAccess(team));
@@ -334,12 +334,7 @@ public class GitHubTeamSyncService {
 
     /** Stores the teams that GitHub listed, resolves parent teams, and removes deleted teams if the listing is complete. */
     private List<StoredTeam> storeTeams(
-            Long organizationId,
-            String organizationLogin,
-            Long scopeId,
-            List<FetchedTeam> fetched,
-            boolean complete,
-            String logScopeId) {
+            Long organizationId, Long scopeId, List<FetchedTeam> fetched, boolean complete, String logScopeId) {
         Organization organization =
                 organizationRepository.findById(organizationId).orElse(null);
         if (organization == null) {
@@ -356,7 +351,7 @@ public class GitHubTeamSyncService {
         List<StoredTeam> stored = new ArrayList<>();
         for (FetchedTeam entry : fetched) {
             GHTeam graphQlTeam = entry.team();
-            Team team = processTeam(graphQlTeam, organizationLogin, context);
+            Team team = processTeam(graphQlTeam, organization, context);
             if (team == null) {
                 continue;
             }
@@ -377,7 +372,7 @@ public class GitHubTeamSyncService {
         // Only a complete listing removes stale teams: an aborted one (rate limit, error, pagination limit,
         // another organization on the login) would delete teams that still exist.
         if (complete) {
-            removeDeletedTeams(organizationLogin, syncedTeamIds, context);
+            removeDeletedTeams(organization, syncedTeamIds, context);
         }
         return stored;
     }
@@ -399,14 +394,13 @@ public class GitHubTeamSyncService {
      * Processes a single GraphQL team and persists it.
      *
      * @param graphQlTeam       the GraphQL team object
-     * @param organizationLogin the organization login
+     * @param organization      the organization that lists the team
      * @param context           the processing context
      * @return the persisted Team entity, or null if processing failed
      */
-    private @Nullable Team processTeam(GHTeam graphQlTeam, String organizationLogin, ProcessingContext context) {
+    private @Nullable Team processTeam(GHTeam graphQlTeam, Organization organization, ProcessingContext context) {
         GitHubTeamEventDTO.GitHubTeamDTO dto = convertToDTO(graphQlTeam);
-        Team team = teamProcessor.process(
-                dto, organizationLogin, Objects.requireNonNull(context.providerId()), EventContext.from(context));
+        Team team = teamProcessor.process(dto, organization, EventContext.from(context));
 
         if (team != null) {
             // NOTE: parentId resolution is deferred to resolveParentReferences()
@@ -937,15 +931,13 @@ public class GitHubTeamSyncService {
     /**
      * Removes teams that no longer exist in the organization.
      *
-     * @param organizationLogin the organization login
+     * @param organization      the organization that was listed
      * @param syncedTeamIds     the set of team IDs that were synced
      * @param context           the processing context
      */
-    private void removeDeletedTeams(String organizationLogin, Set<Long> syncedTeamIds, ProcessingContext context) {
-        // Only teams on this provider: a same-login GitLab group must not be swept by a GitHub sync.
+    private void removeDeletedTeams(Organization organization, Set<Long> syncedTeamIds, ProcessingContext context) {
         long providerId = Objects.requireNonNull(context.providerId());
-        List<Team> existingTeams =
-                teamRepository.findAllByOrganizationIgnoreCaseAndProviderId(organizationLogin, providerId);
+        List<Team> existingTeams = teamRepository.findAllByOrganizationId(Objects.requireNonNull(organization.getId()));
         int removed = 0;
 
         for (Team team : existingTeams) {

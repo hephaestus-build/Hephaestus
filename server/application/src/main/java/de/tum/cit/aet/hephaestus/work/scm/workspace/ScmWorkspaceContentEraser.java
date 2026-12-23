@@ -20,9 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
-import io.micrometer.common.util.StringUtils;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -142,6 +140,12 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         }
 
         List<Long> repositoryIds = repositories.get();
+        Organization organization = organizations.find(workspace).orElse(null);
+        // Read while the repositories still show which of these teams belong here.
+        List<Long> unassignedTeamIds = organization == null
+                ? List.of()
+                : teamRepository.findIdsWithoutOrganizationLinkedTo(
+                        organization.getId(), repositoryIds.toArray(Long[]::new));
         unusedRepositories.lockForRemoval(repositoryIds);
 
         // The event's listeners run in no fixed order, so the fence comes before all of them.
@@ -165,25 +169,21 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             }
         }
 
-        int teamsErased = eraseOrgTierIfLastWorkspace(workspace);
+        int teamsErased =
+                organization == null ? 0 : eraseOrgTierIfLastWorkspace(workspaceId, organization, unassignedTeamIds);
 
         log.info(
                 "scm.audit: mirror erase — actorAccountId={}, workspaceId={}, erasedRepositories={},"
-                        + " sharedRepositoriesSkipped={}, erasedTeams={}",
+                        + " sharedRepositoriesSkipped={}, erasedTeams={}, teamsWithoutOrganization={}",
                 SecurityUtils.getCurrentAccountId().map(id -> "account " + id).orElse("system"),
                 workspaceId,
                 erased,
                 shared,
-                teamsErased);
+                teamsErased,
+                teamRepository.countByOrganizationIsNull());
     }
 
-    private int eraseOrgTierIfLastWorkspace(Workspace workspace) {
-        Organization organization = organizations.find(workspace).orElse(null);
-        if (organization == null || StringUtils.isBlank(organization.getLogin())) {
-            return 0;
-        }
-
-        long workspaceId = workspace.getId();
+    private int eraseOrgTierIfLastWorkspace(long workspaceId, Organization organization, List<Long> unassignedTeamIds) {
         workspaces.unlinkOrganization(workspaceId);
 
         long otherTenants = providerAccounts.otherActiveWorkspacesOfOrganization(organization.getId(), workspaceId);
@@ -196,14 +196,9 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             return 0;
         }
 
-        Long providerId = organization.getProviderId();
-        if (providerId == null) {
-            return 0;
-        }
-
-        Set<Team> teams = new LinkedHashSet<>(
-                teamRepository.findByOrganizationIgnoreCaseAndProviderId(organization.getLogin(), providerId));
-        teamRepository.deleteAll(new ArrayList<>(teams));
+        List<Team> teams = new ArrayList<>(teamRepository.findAllByOrganizationId(organization.getId()));
+        teams.addAll(teamRepository.findAllById(unassignedTeamIds));
+        teamRepository.deleteAll(teams);
         organizationMembershipRepository.deleteByOrganizationId(organization.getId());
         return teams.size();
     }

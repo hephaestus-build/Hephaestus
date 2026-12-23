@@ -452,6 +452,52 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO)).isPresent();
     }
 
+    /** No name leads to these teams any more, so what they hold of the organization is the only way to find them. */
+    @Test
+    @DisplayName("the last workspace of an organization also erases its teams that have no organization yet")
+    void erase_findsTheTeamsWithoutAnOrganizationByWhatTheyHold() {
+        Organization organization = persistOrganization(4245L, "acme-renamed");
+        bindOrganization(tenantA, organization);
+        Long exclusive = repositoryRepository
+                .findByNameWithOwner(EXCLUSIVE_REPO)
+                .orElseThrow()
+                .getId();
+        Team parent = persistTeam(organization, 7201L, "parent");
+        Team permitted = persistTeam(null, 7202L, "permitted");
+        jdbcTemplate.update(
+                "INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES (?, ?, 'READ')",
+                permitted.getId(),
+                exclusive);
+        Team requested = persistTeam(null, 7203L, "requested");
+        requestReview(requested);
+        Team child = persistTeam(null, 7204L, "child");
+        child.setParentId(parent.getId());
+        teamRepository.save(child);
+        Team grandchild = persistTeam(null, 7205L, "grandchild");
+        grandchild.setParentId(child.getId());
+        teamRepository.save(grandchild);
+        Team unrelated = persistTeam(null, 7206L, "unrelated");
+
+        eraser.eraseWorkspaceScmMirror(tenantA.getId());
+
+        assertThat(teamRepository.findAll()).extracting(Team::getId).containsExactly(unrelated.getId());
+    }
+
+    private void requestReview(Team team) {
+        PullRequest asking = new PullRequest();
+        asking.setNativeId(9102L);
+        asking.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        asking.setNumber(3);
+        asking.setTitle("asks a team");
+        asking.setState(Issue.State.OPEN);
+        asking.setHtmlUrl("https://github.com/" + EXCLUSIVE_REPO + "/pull/3");
+        asking.setRepository(
+                repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO).orElseThrow());
+        PullRequest stored = pullRequestRepository.save(asking);
+        stored.replaceRequestedTeams(Set.of(team), Instant.now());
+        pullRequestRepository.save(stored);
+    }
+
     @Test
     @DisplayName("erasing a team takes it off a kept pull request that asked it for a review")
     void erase_takesAnErasedTeamOffAPullRequestOfAKeptRepository() {
@@ -551,7 +597,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Team> teamsFor(Organization organization) {
-        return teamRepository.findByOrganizationIgnoreCaseAndProviderId(organization.getLogin(), gitProviderId());
+        return teamRepository.findAllByOrganizationId(organization.getId());
     }
 
     private Organization persistOrganization(long nativeId, String login) {
@@ -584,14 +630,18 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         return userRepository.save(user);
     }
 
-    private Team persistTeam(Organization organization, long nativeId, String slug) {
+    private Team persistTeam(@Nullable Organization organization, long nativeId, String slug) {
         Team team = new Team();
         team.setNativeId(nativeId);
         team.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         team.setName(slug);
         team.setSlug(slug);
-        team.setOrganization(organization.getLogin());
-        team.setHtmlUrl("https://github.com/orgs/" + organization.getLogin() + "/teams/" + slug);
+        if (organization == null) {
+            team.setOrganizationMissingSince(Instant.now());
+        } else {
+            team.setOrganization(organization);
+        }
+        team.setHtmlUrl("https://github.com/orgs/acme/teams/" + slug);
         team.setCreatedAt(Instant.now());
         team.setUpdatedAt(Instant.now());
         return teamRepository.save(team);
@@ -643,12 +693,6 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         monitor.setNativeId(repository.getNativeId());
         monitor.setWorkspace(workspace);
         repositoryToMonitorRepository.save(monitor);
-    }
-
-    private Long gitProviderId() {
-        Long id = gitProvider.getId();
-        assertNotNull(id);
-        return id;
     }
 
     /** What the end of the workspace's connection erases, in its transaction. */

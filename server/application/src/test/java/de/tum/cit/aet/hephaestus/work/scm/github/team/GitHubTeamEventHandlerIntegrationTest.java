@@ -264,8 +264,15 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         var event = loadPayload("team.org.created");
         var other = gitProviderRepository.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://github.team.example.test"));
-        var previous = storePreviousTeam(gitProvider, 111L, event);
-        var foreign = storePreviousTeam(other, required(event.team().id()), event);
+        var previous = storePreviousTeam(gitProvider, testOrganization, 111L, event);
+        var sameOrganizationThere = new Organization();
+        sameOrganizationThere.setNativeId(testOrganization.getNativeId());
+        sameOrganizationThere.setProviderId(Objects.requireNonNull(other.getId()));
+        sameOrganizationThere.setLogin(testOrganization.getLogin());
+        sameOrganizationThere.setHtmlUrl("https://github.team.example.test/HephaestusTest");
+        organizationRepository.save(sameOrganizationThere);
+        var foreign = storePreviousTeam(
+                other, sameOrganizationThere, required(event.team().id()), event);
 
         handle(handler, event);
 
@@ -281,11 +288,12 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(event.team().slug());
     }
 
-    private Team storePreviousTeam(IdentityProvider provider, long nativeId, GitHubTeamEventDTO event) {
+    private Team storePreviousTeam(
+            IdentityProvider provider, Organization organization, long nativeId, GitHubTeamEventDTO event) {
         var previous = new Team();
         previous.setNativeId(nativeId);
         previous.setProviderId(Objects.requireNonNull(provider.getId()));
-        previous.setOrganization(event.organization().login());
+        previous.setOrganization(organization);
         previous.setName("Previous team");
         previous.setSlug(event.team().slug());
         previous.setHtmlUrl(provider.getServerUrl() + "/orgs/"
@@ -320,17 +328,15 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFreeAReassignedSlugWhenBothTeamsKeepTheFormerOrganizationLogin() throws Exception {
+    void shouldFreeAReassignedSlugWhenTheOrganizationKeepsItsFormerLogin() throws Exception {
         var edited = loadPayload("team.org.edited");
-        var holder = storePreviousTeam(gitProvider, 777L, edited);
-        holder.setOrganization("FormerOrganization");
-        teamRepository.saveAndFlush(holder);
+        var holder = storePreviousTeam(gitProvider, testOrganization, 777L, edited);
+        testOrganization.setLogin("FormerOrganization");
+        organizationRepository.saveAndFlush(testOrganization);
         handle(handler, loadPayload("team.org.created"));
         var renamed = teamRepository
                 .findByNativeIdAndProviderId(required(edited.team().id()), gitProviderId())
                 .orElseThrow();
-        renamed.setOrganization("FormerOrganization");
-        teamRepository.saveAndFlush(renamed);
 
         handle(handler, edited);
 
@@ -343,7 +349,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotLetADelayedEditTakeBackAReassignedSlug() throws Exception {
         var edited = loadPayload("team.org.edited");
-        var current = storePreviousTeam(gitProvider, 777L, edited);
+        var current = storePreviousTeam(gitProvider, testOrganization, 777L, edited);
         handle(handler, loadPayload("team.org.created"));
         when(accessReader.teamMatches(
                         workspaceId,
@@ -529,10 +535,10 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStoreAConfirmedRepositoryRoleWhenTheTeamKeepsTheFormerOrganizationLogin() throws Exception {
+    void shouldStoreAConfirmedRepositoryRoleWhenTheOrganizationKeepsItsFormerLogin() throws Exception {
         var team = storeFixtureTeam();
-        team.setOrganization("FormerOrganization");
-        teamRepository.saveAndFlush(team);
+        testOrganization.setLogin("FormerOrganization");
+        organizationRepository.saveAndFlush(testOrganization);
         githubReportsRepositoryRole("maintain");
 
         handle(handler, loadPayload("team.repo.added_to_repository"));
@@ -643,7 +649,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         team.setName("hephaestussubteam");
         team.setSlug("hephaestussubteam");
         team.setHtmlUrl("https://github.com/orgs/HephaestusTest/teams/hephaestussubteam");
-        team.setOrganization(testOrganization.getLogin());
+        team.setOrganization(testOrganization);
         return teamRepository.save(team);
     }
 

@@ -157,6 +157,20 @@ A list of organization members in which a member has no role is also incomplete.
 GitHub gives such a list, with only the public members, to a token whose owner is not in the organization.
 An incomplete list of members also ends no membership of a workspace.
 
+A team row refers to its organization by ID, because a provider can give a login or a path to another organization.
+The team sync sets the organization from the list that names the team.
+A row without an organization belongs to no workspace, and no sync removes it.
+The next team list that names it by its provider ID sets the organization.
+
+`team.organization_missing_since` holds the time of the upgrade that found no organization for a team row.
+`UnclaimedTeamRetentionJob` deletes the row 30 days after that time.
+It keeps the row longer while a workspace with settings for the team has not finished a team sync since then.
+
+One connected GitLab group can contain another one, and then both list the same subgroups.
+The group that stored a team first keeps it while GitLab shows that group among the parents of the team.
+`GitLabTeamSyncService` compares the parents by ID. If GitLab does not show all of them, the team stays where it is.
+GitLab leaves out a parent that the token cannot see. So a missing parent clears the stored one only for a top-level group.
+
 GitLab checks the project ID on every page of the issue and merge request listings.
 Another project can take the same path after a rename.
 The note listing and the confirmation of each missing note use the numeric project ID in the URL.
@@ -265,6 +279,11 @@ A project can move before its row records the new path.
 The org tier (`team`, `team_membership`, `organization_membership`) has its own guard.
 No repository cascade reaches it.
 Erasure occurs only when no other non-purged workspace binds to the same `Organization`. The `Organization` row itself is global: unlinked, never deleted.
+
+The same step deletes the teams without an organization that hold something of this one.
+That is a repository permission, a review request, or a parent team. The eraser reads them before the repositories go.
+It keeps such a team while another workspace with settings for it has not finished a team sync since the upgrade. `UnclaimedTeamRetentionJob` then decides.
+The erasure of the mirror always deletes the settings that this workspace has for a team without an organization.
 
 Derived rows go first, while the items they reference still exist.
 When a connection ends, Reviews erases the results and their feedback before the eraser runs.

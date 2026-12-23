@@ -42,8 +42,8 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
     }
 
     @Override
-    public List<Team> organizationTeams(String organization, long providerId) {
-        return teams.findAllByOrganizationIgnoreCaseAndProviderId(organization, providerId);
+    public List<Team> organizationTeams(long organizationId) {
+        return teams.findAllByOrganizationId(organizationId);
     }
 
     @Override
