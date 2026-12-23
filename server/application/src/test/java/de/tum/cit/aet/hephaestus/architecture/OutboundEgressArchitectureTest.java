@@ -13,6 +13,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
@@ -259,6 +260,50 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .areAssignableTo(RestTemplate.class)
                 .because("SCM REST access must not introduce an unreviewed legacy transport")
                 .check(classes);
+    }
+
+    /** {@link GitLabCalls} asks the guard that the caller hands over, so the caller must be one that owns the answer. */
+    private static final ArchRule ONLY_WRITERS_WRITE_TO_GITLAB = noClasses()
+            .that()
+            .areNotAnnotatedWith(OutboundEgressGateway.class)
+            .and()
+            .areNotAnnotatedWith(EgressExempt.class)
+            .should()
+            .callMethodWhere(
+                    target(owner(assignableTo(GitLabCalls.Access.class))).and(target(name("send"))))
+            .because("a write to GitLab is feedback of a declared gateway or a reviewed control-plane exemption");
+
+    @Test
+    void shouldWriteToGitLabOnlyFromAFeedbackWriter() {
+        ONLY_WRITERS_WRITE_TO_GITLAB.check(classes);
+    }
+
+    @Test
+    void shouldSeeAClassThatWritesToGitLabWithAGuardOfItsOwn() {
+        var imported = new ClassFileImporter().importClasses(WritesToGitLab.class, ReadsGitLab.class);
+
+        assertThat(ONLY_WRITERS_WRITE_TO_GITLAB
+                        .evaluate(imported)
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(WritesToGitLab.class.getSimpleName());
+    }
+
+    private record WritesToGitLab(GitLabCalls.Access gitlab) implements Runnable {
+        @Override
+        public void run() {
+            gitlab.send(
+                    Duration.ofSeconds(1), operation -> {}, "note", HttpMethod.POST, null, String.class, "/projects");
+        }
+    }
+
+    private record ReadsGitLab(GitLabCalls.Access gitlab) implements Runnable {
+        @Override
+        public void run() {
+            gitlab.read(Duration.ofSeconds(1), String.class, "/projects");
+        }
     }
 
     @Test

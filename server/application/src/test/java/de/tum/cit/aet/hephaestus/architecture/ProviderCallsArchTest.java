@@ -30,7 +30,7 @@ class ProviderCallsArchTest extends HephaestusArchitectureTest {
             Set.of(SOURCES.resolve("work/scm/gitlab/common"), SOURCES.resolve("work/scm/gitlab/credentials"));
 
     private static final Pattern OWN_CLIENT = Pattern.compile(
-            "\\b(?:GitLabWebClients|WebClient|RestClient|RestTemplate|HttpClient)\\b"
+            "\\b(?:GitLabWebClients|WebClient|RestClient|RestTemplate|HttpClient|clientFor)\\b"
                     + "|\\bAUTHORIZATION\\b|(?i:\"(?:authorization|private-token|job-token)\")|\\bset(?:Bearer|Basic)Auth\\b");
 
     @Test
@@ -56,6 +56,7 @@ class ProviderCallsArchTest extends HephaestusArchitectureTest {
             strings = {
                 "this.http = webClients.builder().build(); private final WebClient http;",
                 "java.net.http.HttpClient.newHttpClient()",
+                "var client = endpoints.clientFor(server);",
                 ".header(AUTHORIZATION, \"Bearer \" + token)",
                 ".header(\"Authorization\", \"Bearer \" + token)",
                 ".header(\"PRIVATE-TOKEN\", token)",
