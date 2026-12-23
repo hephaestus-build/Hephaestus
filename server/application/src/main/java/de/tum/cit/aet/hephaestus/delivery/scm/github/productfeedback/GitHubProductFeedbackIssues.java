@@ -228,10 +228,9 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
 
     @Override
     public void edit(Repository repository, long number, String title, String body) {
-        github.send(
+        github.patchIssue(
                 repository.installationId(),
                 "product-feedback.edit",
-                HttpMethod.PATCH,
                 issuePath(repository, number),
                 Map.of("title", title, "body", body));
     }
@@ -240,10 +239,9 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
     public void close(Repository repository, long number, String reason) {
         if (!Set.of("completed", "not_planned").contains(reason))
             throw new Refused("Invalid GitHub issue close reason.");
-        github.send(
+        github.patchIssue(
                 repository.installationId(),
                 "product-feedback.close",
-                HttpMethod.PATCH,
                 issuePath(repository, number),
                 Map.of("state", "closed", "state_reason", reason));
     }

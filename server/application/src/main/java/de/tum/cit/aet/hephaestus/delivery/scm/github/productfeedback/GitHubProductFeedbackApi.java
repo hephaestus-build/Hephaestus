@@ -30,6 +30,7 @@ import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
@@ -44,6 +45,8 @@ import tools.jackson.databind.JsonNode;
 @OutboundEgressGateway
 final class GitHubProductFeedbackApi {
 
+    private static final Pattern ISSUE = Pattern.compile(
+            Pattern.quote(GitHubRestApi.BASE_URL) + "/(repositories/[0-9]+|repos/[\\w.-]+/[\\w.-]+)/issues/[0-9]+");
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
     private static final Duration LONGEST = Duration.ofSeconds(20);
@@ -146,9 +149,44 @@ final class GitHubProductFeedbackApi {
     ResponseEntity<JsonNode> send(
             long installationId, String operation, HttpMethod method, String uri, Map<String, Object> payload) {
         allowWrite(operation);
-        return in(
-                installationId,
-                github -> github.send(LONGEST, this::allowWrite, operation, method, payload, JsonNode.class, uri));
+        return in(installationId, github -> write(github, operation, method, uri, payload));
+    }
+
+    /**
+     * Changes an issue where it is now. GitHub answers 301 for an issue that somebody transferred, and the old place
+     * changes nothing. It goes on once, and only to an issue of GitHub's API, so the token reaches no other server.
+     */
+    void patchIssue(long installationId, String operation, String uri, Map<String, Object> payload) {
+        allowWrite(operation);
+        in(installationId, github -> {
+            try {
+                return write(github, operation, HttpMethod.PATCH, uri, payload);
+            } catch (WebClientResponseException redirect) {
+                if (!moved(redirect)) throw redirect;
+                String place = redirect.getHeaders().getFirst(HttpHeaders.LOCATION);
+                if (place == null || !ISSUE.matcher(place).matches()) throw unreachable(redirect);
+                try {
+                    return write(github, operation, HttpMethod.PATCH, place, payload);
+                } catch (WebClientResponseException answer) {
+                    throw moved(answer) ? unreachable(answer) : answer;
+                }
+            }
+        });
+    }
+
+    private static boolean moved(WebClientResponseException answer) {
+        return answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY);
+    }
+
+    private static Refused unreachable(WebClientResponseException redirect) {
+        var refused = new Refused("GitHub moved the issue to a place that Hephaestus does not follow.");
+        refused.initCause(redirect);
+        return refused;
+    }
+
+    private ResponseEntity<JsonNode> write(
+            GitHubCalls.Access github, String operation, HttpMethod method, String uri, Map<String, Object> payload) {
+        return github.send(LONGEST, this::allowWrite, operation, method, payload, JsonNode.class, uri);
     }
 
     private static Optional<ResponseEntity<JsonNode>> find(GitHubCalls.Access github, String uri, Object... variables) {
@@ -167,8 +205,8 @@ final class GitHubProductFeedbackApi {
             var refused = unavailable();
             refused.initCause(failure);
             throw refused;
-        } catch (Held held) {
-            throw held;
+        } catch (Held | Refused decided) {
+            throw decided;
         } catch (RuntimeException failure) {
             throw providerFailure(failure, WITHOUT_ANSWER);
         }

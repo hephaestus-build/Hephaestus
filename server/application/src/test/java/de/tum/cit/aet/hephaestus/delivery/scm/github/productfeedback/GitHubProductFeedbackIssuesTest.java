@@ -34,12 +34,15 @@ import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import mockwebserver3.SocketEffect;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.RestClient;
@@ -325,6 +328,122 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         assertRequest("PATCH", "/repositories/42/issues/12", "installation-token");
     }
 
+    /**
+     * GitHub's reference lists 301 for "Update an issue". For "Get an issue" it says that a transferred issue gives it, and
+     * its best practices say to repeat the request at the address in {@code location}.
+     */
+    @Test
+    void shouldChangeATransferredIssueAtItsNewPlace() throws Exception {
+        installationToken();
+        moved("/repositories/99/issues/3");
+        respond(200, "{}");
+        moved("/repos/owner/moved.repo/issues/3");
+        respond(200, "{}");
+
+        adapter.edit(REPOSITORY, 12, "title", "replacement");
+        adapter.close(REPOSITORY, 12, "not_planned");
+
+        assertRequest("PATCH", "/repositories/42/issues/12", "installation-token");
+        RecordedRequest edit = request();
+        assertThat(edit.getMethod()).isEqualTo("PATCH");
+        assertThat(edit.getTarget()).isEqualTo("/repositories/99/issues/3");
+        assertThat(payload(edit).path("body").asString()).isEqualTo("replacement");
+        assertRequest("PATCH", "/repositories/42/issues/12", "installation-token");
+        RecordedRequest close = request();
+        assertThat(close.getMethod()).isEqualTo("PATCH");
+        assertThat(close.getTarget()).isEqualTo("/repos/owner/moved.repo/issues/3");
+        assertThat(payload(close).path("state").asString()).isEqualTo("closed");
+    }
+
+    @Test
+    void shouldRefuseWhenTheAppCannotReachTheNewPlaceOfAnIssue() {
+        installationToken();
+        moved("/repositories/99/issues/3");
+        respond(404, "{}");
+
+        assertThatThrownBy(() -> adapter.edit(REPOSITORY, 12, "title", "replacement"))
+                .isInstanceOf(ProductFeedbackIssues.Refused.class);
+    }
+
+    @Test
+    void shouldRefuseWhenTheNewPlaceRedirectsToo() {
+        installationToken();
+        moved("/repositories/99/issues/3");
+        moved("/repositories/100/issues/1");
+
+        assertThatThrownBy(() -> adapter.edit(REPOSITORY, 12, "title", "replacement"))
+                .isInstanceOf(ProductFeedbackIssues.Refused.class);
+        assertThat(github.getRequestCount()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(
+            strings = {
+                "https://example.invalid/repositories/99/issues/3",
+                "https://api.github.com.example.invalid/repositories/99/issues/3",
+                "https://api.github.com@example.invalid/repositories/99/issues/3",
+                "http://api.github.com/repositories/99/issues/3",
+                "/repositories/99/issues/3",
+                "https://api.github.com/repositories/99",
+                "https://api.github.com/repositories/99/issues/3/comments",
+            })
+    void shouldRefuseAndSendNoTokenWhenTheNewPlaceIsNoIssueOfGitHub(@Nullable String location) {
+        installationToken();
+        moved(301, location);
+
+        assertThatThrownBy(() -> adapter.edit(REPOSITORY, 12, "title", "replacement"))
+                .isInstanceOf(ProductFeedbackIssues.Refused.class);
+        assertThat(github.getRequestCount()).isEqualTo(1);
+    }
+
+    /** What the App says about a report does not follow the issue to a repository that nobody chose for it. */
+    @Test
+    void shouldReturnUnknownWhenACommentOrANewIssueIsRedirected() {
+        installationToken();
+        moved("/repositories/99/issues/3/comments");
+        moved("/repositories/99/issues");
+
+        assertThatThrownBy(() -> adapter.comment(REPOSITORY, 12, "body"))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
+                .hasMessageContaining("301");
+        assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
+                .hasMessageContaining("301");
+        assertThat(github.getRequestCount()).isEqualTo(2);
+    }
+
+    /** A temporary redirect does not say that the issue moved. */
+    @Test
+    void shouldNotFollowATemporaryRedirectOfAnIssue() {
+        installationToken();
+        moved(307, GitHubRestApi.BASE_URL + "/repositories/99/issues/3");
+
+        assertThatThrownBy(() -> adapter.close(REPOSITORY, 12, "completed"))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class);
+        assertThat(github.getRequestCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldAskSilentModeAgainBeforeTheWriteAtTheNewPlace() {
+        installationToken();
+        moved("/repositories/99/issues/3");
+        var silent = new ArrayDeque<>(List.of(false, false, true));
+        var held = new GitHubProductFeedbackIssues(
+                calls,
+                app,
+                suspensions,
+                installations,
+                EgressGuards.of(silent::remove, () -> false),
+                RestClient.builder(),
+                github.url("/").toString());
+
+        assertThatThrownBy(() -> held.close(REPOSITORY, 7, "completed")).isInstanceOf(ProductFeedbackIssues.Held.class);
+
+        assertThat(silent).isEmpty();
+        assertThat(github.getRequestCount()).isEqualTo(1);
+    }
+
     @Test
     void shouldRejectForeignPaginationWithoutSendingToken() {
         appJwt();
@@ -572,6 +691,19 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
                 .addHeader("Content-Type", "application/json")
                 .body(body)
                 .build());
+    }
+
+    private void moved(String path) {
+        moved(301, GitHubRestApi.BASE_URL + path);
+    }
+
+    private void moved(int status, @Nullable String location) {
+        var answer = new MockResponse.Builder()
+                .code(status)
+                .addHeader("Content-Type", "application/json")
+                .body("{}");
+        if (location != null) answer.addHeader("Location", location);
+        github.enqueue(answer.build());
     }
 
     private void page(String body, String next) {

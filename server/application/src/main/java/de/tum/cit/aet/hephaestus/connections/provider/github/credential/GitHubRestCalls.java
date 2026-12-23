@@ -17,13 +17,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.web.util.DefaultUriBuilderFactory;
@@ -146,12 +149,22 @@ class GitHubRestCalls implements GitHubCalls {
                     // Inside the attempt, because GitHub can fail while it makes the token too.
                     var credential = usable(credentials);
                     try {
-                        return exchange(credential, Duration.between(Instant.now(), end), body, get(address, accept));
+                        return exchange(
+                                credential,
+                                Duration.between(Instant.now(), end),
+                                body,
+                                HttpStatusCode::isError,
+                                get(address, accept));
                     } catch (WebClientResponseException.Unauthorized refusal) {
                         // GitHub can end an installation token early. A second refusal is about more than the token.
                         if (credential.installationId() == null || !renewed.compareAndSet(false, true)) throw refusal;
                         var next = usable(credentials);
-                        return exchange(next, Duration.between(Instant.now(), end), body, get(address, accept));
+                        return exchange(
+                                next,
+                                Duration.between(Instant.now(), end),
+                                body,
+                                HttpStatusCode::isError,
+                                get(address, accept));
                     }
                 });
             }
@@ -172,7 +185,7 @@ class GitHubRestCalls implements GitHubCalls {
                         .bodyValue(payload);
                 var credential = usable(credentials);
                 guard.requireAllowed(operation);
-                return exchange(credential, longest, body, request);
+                return exchange(credential, longest, body, status -> !status.is2xxSuccessful(), request);
             }
         };
     }
@@ -188,11 +201,16 @@ class GitHubRestCalls implements GitHubCalls {
     }
 
     private <T> ResponseEntity<T> exchange(
-            Credential credential, Duration left, Class<T> body, WebClient.RequestHeadersSpec<?> request) {
+            Credential credential,
+            Duration left,
+            Class<T> body,
+            Predicate<HttpStatusCode> refuses,
+            WebClient.RequestHeadersSpec<?> request) {
         Instant askedAt = limits.now();
         try {
             var answer = Objects.requireNonNull(request.headers(headers -> headers.setBearerAuth(credential.token()))
                     .retrieve()
+                    .onStatus(refuses, ClientResponse::createException)
                     .toEntity(body)
                     .block(left));
             limits.answered(credential.limit(), askedAt, answer.getHeaders());

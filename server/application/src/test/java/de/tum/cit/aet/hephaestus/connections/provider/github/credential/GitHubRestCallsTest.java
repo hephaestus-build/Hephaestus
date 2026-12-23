@@ -314,6 +314,20 @@ class GitHubRestCallsTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotTakeARedirectForAWriteThatGitHubCarriedOut() {
+        answers.add(answer(HttpStatus.MOVED_PERMANENTLY, "{}")
+                .header(HttpHeaders.LOCATION, "https://api.github.com/items/2")
+                .build());
+
+        assertThatThrownBy(() -> send(calls.ofToken("token"), operation -> {}))
+                .isInstanceOfSatisfying(
+                        WebClientResponseException.class,
+                        redirect -> assertThat(redirect.getStatusCode()).isEqualTo(HttpStatus.MOVED_PERMANENTLY));
+
+        assertThat(asked).hasSize(1);
+    }
+
+    @Test
     void shouldNotRepeatAWriteWithARefusedTokenButMintForTheNextOne() {
         var github = calls.ofInstallation(INSTALLATION);
         answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());

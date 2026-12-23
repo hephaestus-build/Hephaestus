@@ -43,7 +43,9 @@ public interface GitHubCalls {
         <T> ResponseEntity<T> readAs(String accept, Duration longest, Class<T> body, String uri, Object... variables);
 
         /**
-         * Sends a write once. After an outage it may have arrived, so only its writer can read GitHub and decide.
+         * Sends a write once. After an outage it may have arrived, so only its writer can read GitHub and decide. A
+         * redirect ends it as a refusal does: GitHub changed nothing, and only the writer knows whether the new place is
+         * right.
          *
          * @param longest for the answer, once the request leaves
          * @param guard asked with {@code operation} as the last step before the request leaves. What it throws comes
