@@ -77,8 +77,8 @@ describe("first-login consent route", () => {
 
 		await waitFor(() => expect(router.state.location.pathname).toBe("/about"));
 		await waitFor(() => {
-			expect(screen.queryByRole("heading", { name: "Get set up" })).not.toBeInTheDocument();
-			expect(screen.getByRole("main")).toHaveFocus();
+			expect(screen.queryByRole("heading", { name: "Get set up" })).toBeNull();
+			expect(document.activeElement).toBe(screen.getByRole("main"));
 		});
 	});
 
