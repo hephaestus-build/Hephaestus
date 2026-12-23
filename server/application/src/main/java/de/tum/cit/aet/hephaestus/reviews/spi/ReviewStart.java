@@ -42,9 +42,10 @@ public interface ReviewStart {
     ReviewStopReason stopReason(long workspaceId, UUID reviewId);
 
     /**
-     * Ends a queued event review, before its claim spends a sandbox, when it is provably obsolete. The workspace's review
-     * settings changed while it waited: each practice ends withheld {@code STALE_ROLLOUT_REVISION}, as admission would
-     * withhold it after the run. Or a newer review of the item measured each listed practice or can still measure it:
+     * Ends a queued event review, before its claim spends a sandbox, when it is provably obsolete. The review
+     * scope no longer covers its work, or the person of each listed practice: each ends withheld
+     * {@code OUTSIDE_REVIEW_SCOPE}, as admission would withhold it after the run, and the review's stop reason is
+     * {@code READINESS_REFUSED}. No other review setting ends a review. Or a newer review of the item measured each listed practice or can still measure it:
      * each ends withheld {@code REPLACED}, and the next readiness edge selects one again if that newer review ends
      * without measuring it. Moved sources alone end nothing: the run captures them again. A person's request, a trial,
      * a scheduled or backfill review, a started review and a review in an inactive workspace are never ended here. The

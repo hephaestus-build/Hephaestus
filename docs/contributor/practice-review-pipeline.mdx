@@ -192,10 +192,13 @@ The unmeasured practices of a replaced review get a withheld membership with the
 
 At claim, before the retry, budget, model and pool checks, `ReviewStartService.endBeforeStart` ends a queued event review that is provably obsolete:
 
-- **Settings changed.** The workspace's review settings changed while the review waited. Each practice gets `STALE_ROLLOUT_REVISION`, as admission gives after a run.
+- **Out of scope.** The review scope no longer covers the work, or the person of each listed practice. Each practice gets `OUTSIDE_REVIEW_SCOPE`.
 - **Superseded.** A newer review of the item measured each listed practice or can still measure it. Each practice gets `REPLACED`.
 
-The review ends `CANCELLED` with that reason, and its job ends with the same cancellation reason. No sandbox starts.
+The review ends `CANCELLED`, and no sandbox starts.
+A superseded review and its job end with `REPLACED`.
+An out-of-scope review ends with `READINESS_REFUSED`.
+Its job ends with `REVIEW_ENDED`.
 Moved sources alone end nothing: the run captures the sources again.
 A started review, a person's requested review, a trial, a scheduled or backfill review, and a review in an inactive workspace are never ended here.
 
@@ -267,13 +270,13 @@ A version with no event review, or a review of another item kind, also waits for
 
 A review whose run ended without a reason of its own takes its reason from its withheld practices.
 When Hephaestus withheld each of them on purpose, the review was not ready.
-On purpose means a selection reason (role, bot or scope), a readiness reason, a capture fit reason, `REPLACED`, `SOURCES_MOVED`, or an admission policy reason (`WORKSPACE_INACTIVE` or `STALE_ROLLOUT_REVISION`).
+On purpose means a selection reason (role, bot or scope), a readiness reason, a capture fit reason, `REPLACED`, `SOURCES_MOVED`, or an admission policy reason (`WORKSPACE_INACTIVE` or `OUTSIDE_REVIEW_SCOPE`).
 `NOT_RUN` is not on purpose: the review's execution did not finish.
 `ReviewWithholdings` holds that set.
 
 The review ends with `REPLACED` when a newer review replaced every withheld practice.
 It ends with `SOURCES_MOVED` when the sources moved for every one and not every one was replaced.
-It ends with `STALE_ROLLOUT_REVISION` when the review settings changed for every one.
+It ends with `STALE_ROLLOUT_REVISION` when every one has that reason, which only reviews from earlier versions can have.
 Otherwise it ends with `READINESS_REFUSED`, which selection also records when it withholds every practice.
 
 When selection withholds every practice and carries none, and a bot holds a role or the work is out of scope, no review starts.
@@ -829,6 +832,8 @@ In `reviews.practices.review.admission`, `ReviewOutputService` checks each candi
 `CandidateEvidenceVerifier` checks citations against the captured text and calls the item adapter for checks that depend on the item kind.
 Its run host supplies the reads through `ReviewEvidence`.
 Before it records the decision, `ReviewJobOutput` checks that the job, attempt, run and capture still match.
+
+Of the review settings, admission asks only the review scope. It withholds a practice with `OUTSIDE_REVIEW_SCOPE` when the scope no longer covers the work or its person.
 
 [ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0063-each-practice-is-staged-when-it-ends.md) owns per-practice staging and one seal. Each completed practice is verified and retained privately. A retry measures only open practices, then seals the retained set once. [ADR 0064](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0064-one-evidence-contract-for-every-producer.md) owns the evidence contract.
 
@@ -2227,6 +2232,10 @@ Thus, readback proves a copy absent only from a read that starts one hour after 
 Until then the send waits without spending an attempt. A request that lands late is found and delivered once.
 
 Current source version, scope, consent, feedback mode and delivery pause are checked at egress.
+A changed review setting stops only the feedback that the setting forbids at that moment.
+The review scope is checked for the person, and for the repository and the base branch of the work.
+After a resume, feedback of a review from before the last pause is not sent. Its reason is `WORKSPACE_DELIVERY_PAUSED`.
+
 A merged GitLab merge request uses its recorded diff head for the delivery check.
 If GitLab confirms that an open merge request has no source branch, delivery records `SOURCE_BRANCH_MISSING` and withholds the feedback.
 A work-state refusal does not erase the result.

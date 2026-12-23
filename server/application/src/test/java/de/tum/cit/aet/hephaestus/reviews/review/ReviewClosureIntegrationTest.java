@@ -41,6 +41,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -178,6 +179,64 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         workspace,
                         newer.getId()))
                 .isEqualTo("QUEUED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"repository", "person"})
+    void shouldEndAQueuedEventReviewWithTheScopeAsTheReasonOnlyWhenTheScopeNoLongerCoversIt(String left) {
+        var scenario = data.scenario();
+        var review = data.activeReview(
+                scenario,
+                Objects.requireNonNull(scenario.account().getId()),
+                ReviewStatus.QUEUED,
+                Instant.now().minusSeconds(60),
+                null);
+        long workspace = review.getWorkspaceId();
+        inARepository(workspace, review.getItemId());
+        jdbc.update("UPDATE workspace SET practice_rollout_revision=practice_rollout_revision+1 WHERE id=?", workspace);
+        var kept = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+        assertThat(kept)
+                .as("a setting that is not about the review ends nothing")
+                .isNull();
+
+        switch (left) {
+            case "repository" ->
+                jdbc.update("UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?", workspace);
+            default -> jdbc.update("UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?", workspace);
+        }
+        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+
+        assertThat(stopped).isEqualTo(ReviewStopReason.READINESS_REFUSED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .isEqualTo("CANCELLED/READINESS_REFUSED");
+        assertThat(jdbc.queryForList(
+                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("WITHHELD/OUTSIDE_REVIEW_SCOPE");
+        assertThat(jdbc.queryForList(
+                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("WITHHELD/OUTSIDE_REVIEW_SCOPE");
+    }
+
+    private void inARepository(long workspace, long itemId) {
+        // An item never changes its parent, so the test sets it past the guard.
+        transactions.executeWithoutResult(ignored -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update("""
+                WITH repository AS (INSERT INTO item(workspace_id,kind,source_id,created_at)
+                  VALUES (?,'scm.repository',4242,now()) RETURNING id)
+                UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
+                """, workspace, workspace, itemId);
+        });
     }
 
     @Test

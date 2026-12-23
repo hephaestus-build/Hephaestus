@@ -2654,6 +2654,37 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         .record());
     }
 
+    /** The model has run and is paid, so only a scope that no longer covers the work or its author withholds a result. */
+    @ParameterizedTest
+    @CsvSource({"another setting, ''", "repository, OUTSIDE_REVIEW_SCOPE", "person, OUTSIDE_REVIEW_SCOPE"})
+    void shouldAdmitTheResultOfARunningReviewUnlessTheChangedReviewSettingForbidsIt(String changed, String reason) {
+        long workspace = scenario.workspace().getId();
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        // An item never changes its parent, so the test sets it past the guard.
+        new TransactionTemplate(transactions).executeWithoutResult(ignored -> {
+            jdbcTemplate.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbcTemplate.update("""
+                WITH repository AS (INSERT INTO item(workspace_id,kind,source_id,created_at)
+                  VALUES (?,'scm.repository',4242,now()) RETURNING id)
+                UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
+                """, workspace, workspace, scenario.item().getId());
+        });
+
+        jdbcTemplate.update(
+                switch (changed) {
+                    case "repository" -> "UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?";
+                    case "person" -> "UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?";
+                    default -> "UPDATE workspace SET practice_rollout_revision=practice_rollout_revision+1 WHERE id=?";
+                },
+                workspace);
+        var receipt = admit(pending, ResultOutcome.MET);
+
+        assertThat(receipt.resultIds()).hasSize(reason.isEmpty() ? 1 : 0);
+        assertThat(receipt.withheldItems())
+                .extracting(withheld -> withheld.reason())
+                .containsExactlyElementsOf(reason.isEmpty() ? List.of() : List.of(reason));
+    }
+
     /** A third review that still selects the practice can measure it, so only the last review to end asks. */
     @Test
     void shouldAskForTheFollowUpOnlyWhenTheLastOpenReviewThatSelectsThePracticeEnds() {

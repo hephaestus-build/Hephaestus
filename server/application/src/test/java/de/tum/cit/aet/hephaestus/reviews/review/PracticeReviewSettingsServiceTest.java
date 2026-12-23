@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -125,14 +126,14 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void updateAppliesPatchIncrementsRevisionAndAudits() {
+    void updateAppliesPatchAndAudits() {
         writesWorkspace();
 
         PracticeReviewSettingsDTO view = service.updatePracticeReview(context, patch(true, 30), tag(0));
 
         assertThat(workspace.getReviewSettings().getDeliverToMerged()).isTrue();
         assertThat(workspace.getReviewSettings().getCooldownMinutes()).isEqualTo(30);
-        assertThat(view.revision()).isEqualTo("1");
+        assertThat(view.revision()).as("only a pause of sending raises it").isEqualTo("0");
         assertThat(view.etag()).isEqualTo("\"1\"");
         verify(configAudit).record(any());
     }
@@ -198,7 +199,7 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void pausingAndResumingEachInvalidateWorkAlreadyInFlight() {
+    void onlyPausingSendingHoldsTheFeedbackOfEarlierReviews() {
         writesWorkspace();
 
         service.updatePracticeReview(
@@ -206,6 +207,7 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
                 new UpdatePracticeReviewSettingsRequestDTO(
                         null, null, null, PracticeDeliveryStatus.PAUSED, null, null, null, null),
                 tag(0));
+        assertThat(workspace.getReviewSettings().getRolloutRevision()).isOne();
         service.updatePracticeReview(
                 context,
                 new UpdatePracticeReviewSettingsRequestDTO(
@@ -213,11 +215,11 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
                 tag(1));
 
         assertThat(workspace.getReviewSettings().getDeliveryStatus()).isEqualTo(PracticeDeliveryStatus.ACTIVE);
-        assertThat(workspace.getReviewSettings().getRolloutRevision()).isEqualTo(2);
+        assertThat(workspace.getReviewSettings().getRolloutRevision()).isOne();
     }
 
     @Test
-    void removingAndReaddingCoverageCannotMakeEarlierWorkCurrentAgain() {
+    void changingTheReviewScopeEndsNothingByItself() {
         writesWorkspace();
         WorkspaceReviewScope selectedEmpty =
                 new WorkspaceReviewScope(ReviewScopeMode.SELECTED, ReviewScopeMode.SELECTED, List.of(), List.of());
@@ -235,11 +237,11 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
                         null, null, wire(WorkspaceReviewScope.ALL), null, null, null, null, null),
                 tag(1));
 
-        assertThat(workspace.getReviewSettings().getRolloutRevision()).isEqualTo(2);
+        assertThat(workspace.getReviewSettings().getRolloutRevision()).isZero();
     }
 
     @Test
-    void promotingDefaultAuthorityInvalidatesEarlierWork() {
+    void changingTheDefaultFeedbackModeEndsNothingByItself() {
         writesWorkspace();
 
         service.updatePracticeReview(
@@ -248,7 +250,21 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
                         null, null, null, null, FeedbackMode.AUTOMATIC, null, null, null),
                 tag(0));
 
-        assertThat(workspace.getReviewSettings().getRolloutRevision()).isOne();
+        assertThat(workspace.getReviewSettings().getRolloutRevision()).isZero();
+    }
+
+    @Test
+    void changingGeneratedPathsEndsNothing() {
+        writesWorkspace();
+        when(coverageService.generatedPaths(any())).thenReturn(Map.of()).thenReturn(Map.of("2", List.of("dist/**")));
+
+        service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, null, null, null, null, Map.of("2", List.of("dist/**")), null),
+                tag(0));
+
+        assertThat(workspace.getReviewSettings().getRolloutRevision()).isZero();
     }
 
     @Test
@@ -265,7 +281,7 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
         assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isTrue();
         assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isEqualTo("AUTOMATIC");
         assertThat(view.workCopyEnabled()).isTrue();
-        assertThat(workspace.getReviewSettings().getRolloutRevision()).isOne();
+        assertThat(workspace.getReviewSettings().getRolloutRevision()).isZero();
     }
 
     @Test

@@ -7,7 +7,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceReviewRepositories;
@@ -28,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +43,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     final ReviewScopeRepositoryRepository targets = mock(ReviewScopeRepositoryRepository.class);
     final MonitoredRepositoryQuery indexed = mock(MonitoredRepositoryQuery.class);
     final ProductItemRepository items = mock(ProductItemRepository.class);
+    final ProductItemQuery productItems = mock(ProductItemQuery.class);
     final WorkspaceQueriesAdapter queries = new WorkspaceQueriesAdapter(
             mock(WorkspaceRepository.class), monitors, targets, mock(WorkspaceQueryService.class));
     final PracticeReviewCoverageService service = new PracticeReviewCoverageService(
@@ -45,7 +52,8 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
             items,
             indexed,
             mock(MembershipReviewSelection.class),
-            new WorkspaceReviewRepositories(queries, indexed));
+            new WorkspaceReviewRepositories(queries, indexed),
+            productItems);
     Workspace workspace;
 
     @BeforeEach
@@ -95,6 +103,56 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
                 List.of());
         assertThat(selected.admitsRepository(2L, "feature", true)).isFalse();
         assertThat(selected.admitsRepository(2L, null, false)).isTrue();
+    }
+
+    @Test
+    void workStaysInScopeOnlyWhileItsRepositoryAndItsCurrentBaseBranchAre() {
+        var scope = new WorkspaceReviewScope(
+                ReviewScopeMode.SELECTED,
+                ReviewScopeMode.ALL,
+                List.of(new ReviewRepositoryTarget(2L, List.of("main")), new ReviewRepositoryTarget(3L, List.of())),
+                List.of());
+        var pull = new ItemRef(1L, 20L, new ItemKind("scm.pull_request"), 42L, 2L, null);
+        var issue = new ItemRef(1L, 21L, new ItemKind("scm.issue"), 43L, 2L, null);
+        when(items.repositoryItemId(1L, 20L)).thenReturn(2L);
+        when(items.repositoryItemId(1L, 21L)).thenReturn(2L);
+        when(items.repositoryItemId(1L, 30L)).thenReturn(3L);
+        when(items.repositoryItemId(1L, 40L)).thenReturn(4L);
+        when(items.repositoryItemId(1L, 50L)).thenReturn(null);
+        when(productItems.find(1L, 20L)).thenReturn(Optional.of(pull));
+        when(productItems.find(1L, 21L)).thenReturn(Optional.of(issue));
+        when(productItems.pin(issue, null))
+                .thenReturn(
+                        ItemFixtures.snapshot(issue, Map.of("state", "open")).build());
+        when(productItems.pin(pull, null))
+                .thenReturn(ItemFixtures.snapshot(pull, Map.of("baseBranch", "main"))
+                        .build())
+                .thenReturn(ItemFixtures.snapshot(pull, Map.of("baseBranch", "release"))
+                        .build())
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "not visible"));
+
+        assertThat(service.admitsWork(1L, scope, 20L))
+                .as("selected base branch")
+                .isTrue();
+        assertThat(service.admitsWork(1L, scope, 20L))
+                .as("moved to another base branch")
+                .isFalse();
+        assertThat(service.admitsWork(1L, scope, 20L))
+                .as("unreadable work is no scope decision")
+                .isTrue();
+        assertThat(service.admitsWork(1L, scope, 21L))
+                .as("an issue has no base branch")
+                .isTrue();
+        assertThat(service.admitsWork(1L, scope, 30L))
+                .as("a repository with every branch")
+                .isTrue();
+        assertThat(service.admitsWork(1L, scope, 40L))
+                .as("a repository that left the scope")
+                .isFalse();
+        assertThat(service.admitsWork(1L, scope, 50L))
+                .as("work without a repository")
+                .isTrue();
+        assertThat(service.admitsWork(1L, WorkspaceReviewScope.ALL, 40L)).isTrue();
     }
 
     @Test

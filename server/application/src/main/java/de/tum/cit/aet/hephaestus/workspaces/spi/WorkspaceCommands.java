@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 public interface WorkspaceCommands {
     void markPracticeCatalogInstalled(long workspaceId, Instant installedAt);
 
-    PracticeReviewPolicy saveReviewPolicy(long workspaceId, PracticeReviewPolicy policy, boolean rolloutChanged);
+    PracticeReviewPolicy saveReviewPolicy(long workspaceId, PracticeReviewPolicy policy, boolean sendingPaused);
 
     void replaceReviewScope(
             long workspaceId, ReviewScopeMode repositories, ReviewScopeMode people, Map<Long, List<String>> targets);

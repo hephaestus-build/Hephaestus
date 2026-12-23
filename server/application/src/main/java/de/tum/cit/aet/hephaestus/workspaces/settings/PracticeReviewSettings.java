@@ -41,6 +41,11 @@ public class PracticeReviewSettings {
     @Column(name = "practice_delivery_status", nullable = false, length = 16)
     private PracticeDeliveryStatus deliveryStatus = PracticeDeliveryStatus.ACTIVE;
 
+    /**
+     * Counts how often sending was paused. A review keeps the count of its start, and its feedback is sent only while
+     * the two are equal, so a resume never releases feedback from before the pause. No other setting raises it: each one is
+     * asked where it decides.
+     */
     @ColumnDefault("0")
     @Column(name = "practice_rollout_revision", nullable = false)
     private long rolloutRevision;
