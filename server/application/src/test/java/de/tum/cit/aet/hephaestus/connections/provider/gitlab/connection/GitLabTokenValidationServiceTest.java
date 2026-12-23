@@ -275,7 +275,23 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
             assertThat(result.username()).isEqualTo("lrz-user");
             assertThat(asked)
                     .extracting(ClientRequest::url)
-                    .containsExactly(URI.create("https://gitlab.lrz.de/api/v4/user"));
+                    .containsExactly(
+                            URI.create("https://gitlab.lrz.de/api/v4/user"),
+                            URI.create("https://gitlab.lrz.de/api/v4/personal_access_tokens/self"));
+        }
+
+        /** The setup page stops here, before the person chooses a group for a token that cannot write. */
+        @Test
+        void shouldAskForTheApiScopeWhenTheTokenOnlyReads() {
+            gitlab = request -> request.url().getPath().endsWith("/user")
+                    ? json("{\"id\":42,\"username\":\"testuser\"}")
+                    : json("{\"scopes\":[\"read_api\"]}");
+
+            assertThatThrownBy(() -> tokenValidationService.validateToken("glpat-test", null))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                        assertThat(refused.getReason()).contains("Create a token with the api scope");
+                    });
         }
 
         @Test

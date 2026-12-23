@@ -39,8 +39,14 @@ class GitLabTokenCheckTest extends BaseUnitTest {
     private final List<String> asked = new ArrayList<>();
     private ExchangeFunction gitlab = request -> Mono.error(new IllegalStateException("The test answers nothing"));
     private List<Long> monitored = List.of();
+    /** What GitLab says about the token itself. */
+    private ClientResponse.Builder ownToken = json(HttpStatus.OK, "{\"scopes\":[\"api\"]}");
+
     private final GitLabTokenCheck check = new GitLabTokenCheck(GitLabCallsFixture.answeredBy(
-            mock(SourceCredentials.class), request -> Mono.defer(() -> gitlab.exchange(request))));
+            mock(SourceCredentials.class),
+            request -> Mono.defer(() -> request.url().getPath().endsWith("/personal_access_tokens/self")
+                    ? Mono.just(ownToken.build())
+                    : gitlab.exchange(request))));
 
     private void answer(HttpStatus status, String body) {
         gitlab = request -> {
@@ -287,6 +293,46 @@ class GitLabTokenCheckTest extends BaseUnitTest {
         answer(HttpStatus.valueOf(answered), "{}");
 
         assertRefused(reason);
+    }
+
+    /** Such a token reads everything that the check asks for, and fails at the first comment. */
+    @ParameterizedTest
+    @ValueSource(strings = {"[\"read_api\"]", "[\"read_api\",\"self_rotate\"]", "[]"})
+    void shouldRefuseATokenThatOnlyReads(String scopes) {
+        answer(HttpStatus.OK, "{\"id\":42,\"full_path\":\"group\"}");
+        ownToken = json(HttpStatus.OK, "{\"scopes\":" + scopes + "}");
+
+        assertRefused("Create a token with the api scope");
+    }
+
+    /** GitLab did not name the scopes, so nobody knows that one is missing. */
+    @ParameterizedTest
+    @CsvSource({"OK, {}", "FORBIDDEN, {}", "NOT_FOUND, {}"})
+    void shouldNotRefuseATokenWhoseScopesGitLabDoesNotName(HttpStatus answered, String body) {
+        answer(HttpStatus.OK, "{\"id\":42,\"full_path\":\"group\"}");
+        ownToken = json(answered, body);
+
+        assertConfirmed();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TOO_MANY_REQUESTS", "FORBIDDEN"})
+    void shouldPassOnTheLimitThatStopsTheReadOfTheScopes(HttpStatus limited) {
+        answer(HttpStatus.OK, "{\"id\":42,\"full_path\":\"group\"}");
+        ownToken = json(limited, "{}").header(HttpHeaders.RETRY_AFTER, "90");
+
+        assertThat(check())
+                .isInstanceOfSatisfying(
+                        Answer.Unanswered.class,
+                        unanswered -> assertThat(unanswered.limit()).isNotNull());
+    }
+
+    @Test
+    void shouldNotDecideWhenGitLabFailsToNameTheScopes() {
+        answer(HttpStatus.OK, "{\"id\":42,\"full_path\":\"group\"}");
+        ownToken = json(HttpStatus.BAD_GATEWAY, "{}");
+
+        assertUnanswered();
     }
 
     /**

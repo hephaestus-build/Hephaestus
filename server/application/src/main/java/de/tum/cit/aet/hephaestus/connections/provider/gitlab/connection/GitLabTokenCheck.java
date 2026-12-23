@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService.GitLabProjectItem;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService.GitLabTokenResponse;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Duration;
 import java.time.Instant;
@@ -62,7 +63,8 @@ public class GitLabTokenCheck implements TokenCheck {
 
     /**
      * The token must read the group. The group is asked for by its ID if one is known, so a group that was renamed on
-     * GitLab is still found.
+     * GitLab is still found. The token must also have the scope to write, because a token that only reads fails at the
+     * first comment.
      *
      * <p>If the workspace monitors projects, the token must also read them. GitLab shows a public project to everyone,
      * so a private one is the evidence. Without one, the token must read every monitored project.
@@ -86,6 +88,8 @@ public class GitLabTokenCheck implements TokenCheck {
             } else if (!path.equalsIgnoreCase(question.accountName())) {
                 return new Answer.Refused(unreadable);
             }
+
+            if (lacksTheWriteScope(access)) return new Answer.Refused(GitLabTokenValidationService.FORBIDDEN);
 
             List<Repository> chosen = new ArrayList<>();
             for (Chosen project : chosen(access, path, question.chosen())) {
@@ -127,6 +131,24 @@ public class GitLabTokenCheck implements TokenCheck {
     private static Object idOrPath(Question question) {
         if (question.accountId() != null) return Long.valueOf(question.accountId());
         return Objects.requireNonNull(question.accountName(), "A GitLab connection follows one group");
+    }
+
+    /**
+     * Whether GitLab names the scopes of this token and {@code api} is not one of them. If GitLab does not show the
+     * token its own scopes, that proves nothing about them.
+     */
+    static boolean lacksTheWriteScope(GitLabCalls.Access gitlab) {
+        try {
+            GitLabTokenResponse token = gitlab.read(
+                            REQUEST_TIMEOUT, GitLabTokenResponse.class, "/personal_access_tokens/self")
+                    .getBody();
+            return token != null && token.scopes() != null && !token.scopes().contains("api");
+        } catch (RuntimeException failure) {
+            return switch (replyTo(failure)) {
+                case ProviderReply.Forbidden _, ProviderReply.NotFound _ -> false;
+                default -> throw failure;
+            };
+        }
     }
 
     /** A failure without an answer says nothing about the token. */

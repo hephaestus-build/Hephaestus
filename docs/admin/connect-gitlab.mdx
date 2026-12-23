@@ -179,7 +179,7 @@ The list also includes the members of a group that was invited to the project.
 Hephaestus reads the list at each sync with the token of the workspace.
 
 - GitLab must be version 16.0 or later. On an older version, each listing stops, and Hephaestus cannot confirm the readers.
-- The token needs the `read_api` scope. The `api` scope includes it.
+- The token needs the `api` scope. Hephaestus does not accept a new token without it.
 - The user of the token must be a member of the project.
   If not, GitLab can leave out the members of an invited private group, and Hephaestus cannot confirm them.
   A group access token is a member of each project in its group.

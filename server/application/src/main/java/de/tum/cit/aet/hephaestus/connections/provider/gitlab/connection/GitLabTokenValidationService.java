@@ -69,24 +69,27 @@ public class GitLabTokenValidationService {
     }
 
     /**
-     * The user that GitLab names for a token.
+     * The user that GitLab names for a token that may write.
      *
      * @param serverUrl the default GitLab instance, or null for it
-     * @throws ErrorResponseException as {@link #refusal} says
+     * @throws ErrorResponseException 422 for a token without the {@code api} scope, else as {@link #refusal} says
      */
     public GitLabTokenValidationResponseDTO validateToken(String token, @Nullable String serverUrl) {
         String resolvedUrl = instance.require(serverUrl);
         @Nullable GitLabUserResponse user;
+        boolean readOnly;
         try {
-            user = gitlab.ofToken(resolvedUrl, token)
-                    .read(REQUEST_TIMEOUT, GitLabUserResponse.class, "/user")
+            var access = gitlab.ofToken(resolvedUrl, token);
+            user = access.read(REQUEST_TIMEOUT, GitLabUserResponse.class, "/user")
                     .getBody();
+            readOnly = GitLabTokenCheck.lacksTheWriteScope(access);
         } catch (RuntimeException e) {
             throw refusal(e, TOKEN_UNCHECKED, null);
         }
         if (user == null || user.id() == null || user.username() == null) {
             throw unavailable(TOKEN_UNCHECKED, null);
         }
+        if (readOnly) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, FORBIDDEN);
         return new GitLabTokenValidationResponseDTO(user.username(), user.id());
     }
 
@@ -287,6 +290,9 @@ public class GitLabTokenValidationService {
             @Nullable String name,
             @JsonProperty("avatar_url") @Nullable String avatarUrl,
             @JsonProperty("web_url") @Nullable String webUrl) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record GitLabTokenResponse(@Nullable List<String> scopes) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record GitLabGroupResponse(
