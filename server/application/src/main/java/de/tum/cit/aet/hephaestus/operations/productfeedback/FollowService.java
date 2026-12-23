@@ -274,6 +274,9 @@ class FollowService {
             return new ActionResult.Done(published.url());
         } catch (ProductFeedbackIssues.Held held) {
             return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
+        } catch (ProductFeedbackIssues.Limited limited) {
+            // The executor waits until the limit ends. Before a write that spends no attempt.
+            throw limited;
         } catch (RuntimeException failed) {
             meters.failed(failed);
             meters.promotion("failed");

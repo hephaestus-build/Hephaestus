@@ -137,6 +137,9 @@ class FileIssueAdapter implements ActionAdapter {
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
             return new ActionResult.Defer(HELD_WAIT);
+        } catch (ProductFeedbackIssues.Limited limited) {
+            // The executor waits until the limit ends. Before a write that spends no attempt.
+            throw limited;
         } catch (RuntimeException unclear) {
             // GitHub may hold the issue: the next attempt looks for it by its marker before it writes again.
             return fenced || attempt.writeStarted()

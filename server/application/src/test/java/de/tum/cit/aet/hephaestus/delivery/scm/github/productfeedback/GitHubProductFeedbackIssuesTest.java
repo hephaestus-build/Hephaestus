@@ -157,7 +157,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReturnUnknownWithRetryTimeWhenRateLimited() {
+    void shouldBeLimitedUntilTheTimeThatGitHubNames() {
         installationToken();
         Instant reset = Instant.now().plusSeconds(600).truncatedTo(ChronoUnit.SECONDS);
         github.enqueue(new MockResponse.Builder()
@@ -167,12 +167,13 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
                 .body("{}")
                 .build());
         assertThatThrownBy(() -> adapter.comment(REPOSITORY, 12, "body"))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
-                .hasMessageContaining("Retry at " + reset);
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageContaining("Retry at " + reset)
+                .satisfies(limited -> assertThat(limitOf(limited)).isEqualTo(reset));
     }
 
     @Test
-    void shouldReturnUnknownWhenRetryAfterNamesSecondaryRateLimit() {
+    void shouldBeLimitedWhenRetryAfterNamesASecondaryLimit() {
         installationToken();
         github.enqueue(new MockResponse.Builder()
                 .code(429)
@@ -180,8 +181,19 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
                 .body("{}")
                 .build());
         assertThatThrownBy(() -> adapter.edit(REPOSITORY, 12, "title", "body"))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
                 .hasMessageContaining("Retry at");
+    }
+
+    @Test
+    void shouldLeaveAWriteOpenWhenGitHubEndedTheTokenEarly() {
+        installationToken();
+        respond(401, "{}");
+
+        assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class);
+
+        assertThat(github.getRequestCount()).isEqualTo(1);
     }
 
     @Test
@@ -585,11 +597,11 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
                 .body("{}")
                 .build());
         assertThatThrownBy(() -> adapter.openIssues(REPOSITORY, 2))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
                 .hasMessageContaining("Retry at");
 
         assertThatThrownBy(() -> adapter.comment(REPOSITORY, 12, "body"))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
                 .hasMessageContaining("Retry at");
 
         assertThat(github.getRequestCount()).isEqualTo(1);
@@ -625,16 +637,17 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReturnUnknownWhenGraphQlHasTransientError() {
+    void shouldBeLimitedWhenGraphQlNamesALimit() {
         installationToken();
         respond(200, "{\"errors\":[{\"type\":\"RATE_LIMITED\",\"message\":\"private text\"}]}");
         assertThatThrownBy(() -> adapter.transfer(new ProductFeedbackIssues.Issue(1, "I_issue", "url"), REPOSITORY))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
-                .hasMessageNotContaining("private text");
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageNotContaining("private text")
+                .satisfies(limited -> assertThat(limitOf(limited)).isAfter(Instant.now()));
     }
 
     @Test
-    void shouldReturnUnknownWhenTokenMintingWasRateLimited() {
+    void shouldBeLimitedWhenGitHubLimitsTheMint() {
         var headers = new HttpHeaders();
         headers.set(HttpHeaders.RETRY_AFTER, "60");
         var rateLimit =
@@ -642,14 +655,15 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         when(app.installationToken(7)).thenThrow(new InstallationSuspendedException(7, rateLimit));
 
         assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
-                .hasMessageContaining("Retry at");
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageContaining("Retry at")
+                .satisfies(limited -> assertThat(limitOf(limited)).isAfter(Instant.now()));
         assertThat(github.getRequestCount()).isZero();
     }
 
     /** GitHub names a secondary limit only in the body, so the headers of the refusal behind it look like a real one. */
     @Test
-    void shouldReturnUnknownWithTheRetryTimeWhenGitHubLimitsTheAppWithoutAHeader() {
+    void shouldBeLimitedUntilTheKnownTimeWhenGitHubLimitsTheAppWithoutAHeader() {
         Instant until = Instant.parse("2026-10-31T00:00:00Z");
         var limit = new ProviderReply.ThrottleException(until);
         limit.initCause(WebClientResponseException.create(
@@ -657,8 +671,9 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         when(app.installationToken(7)).thenThrow(limit);
 
         assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
-                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
-                .hasMessageContaining("Retry at " + until);
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageContaining("Retry at " + until)
+                .satisfies(limited -> assertThat(limitOf(limited)).isEqualTo(until));
         assertThat(github.getRequestCount()).isZero();
     }
 
@@ -675,6 +690,12 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
                 .isInstanceOf(ProductFeedbackIssues.Unknown.class);
         assertThat(github.getRequestCount()).isEqualTo(1);
+    }
+
+    /** The time that the action executor reads. */
+    private static @Nullable Instant limitOf(Throwable limited) {
+        var limit = ProviderReply.causeOf(limited, ProviderReply.ThrottleException.class);
+        return limit == null ? null : limit.until();
     }
 
     private void installationToken() {

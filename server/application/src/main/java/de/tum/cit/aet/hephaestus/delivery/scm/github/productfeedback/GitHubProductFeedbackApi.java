@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Held;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Limited;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Refused;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Unknown;
 import java.time.DateTimeException;
@@ -106,7 +107,7 @@ final class GitHubProductFeedbackApi {
 
     private static RuntimeException providerFailure(RuntimeException failure, String withoutAnswer) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof ProviderReply.ThrottleException limit) return limited(limit.until(), failure);
+            if (cause instanceof ProviderReply.ThrottleException limit) return limited(limit);
             if (cause instanceof WebClientResponseException response) {
                 return httpFailure(response.getStatusCode().value(), response.getHeaders(), failure);
             }
@@ -159,17 +160,19 @@ final class GitHubProductFeedbackApi {
     void patchIssue(long installationId, String operation, String uri, Map<String, Object> payload) {
         allowWrite(operation);
         in(installationId, github -> {
+            String place;
             try {
                 return write(github, operation, HttpMethod.PATCH, uri, payload);
             } catch (WebClientResponseException redirect) {
                 if (!moved(redirect)) throw redirect;
-                String place = redirect.getHeaders().getFirst(HttpHeaders.LOCATION);
+                place = redirect.getHeaders().getFirst(HttpHeaders.LOCATION);
                 if (place == null || !ISSUE.matcher(place).matches()) throw unreachable(redirect);
-                try {
-                    return write(github, operation, HttpMethod.PATCH, place, payload);
-                } catch (WebClientResponseException answer) {
-                    throw moved(answer) ? unreachable(answer) : answer;
-                }
+            }
+            try {
+                return write(github, operation, HttpMethod.PATCH, place, payload);
+            } catch (WebClientResponseException answer) {
+                if (moved(answer)) throw unreachable(answer);
+                throw answer;
             }
         });
     }
@@ -234,8 +237,8 @@ final class GitHubProductFeedbackApi {
         }
     }
 
-    private static Unknown limited(Instant until, @Nullable Throwable cause) {
-        return new Unknown("GitHub rate limit reached. Retry at " + until + ".", cause);
+    private static Limited limited(ProviderReply.ThrottleException limit) {
+        return new Limited("GitHub rate limit reached. Retry at " + limit.until() + ".", limit);
     }
 
     private static RuntimeException httpFailure(int status, HttpHeaders headers, @Nullable Throwable cause) {
@@ -243,9 +246,12 @@ final class GitHubProductFeedbackApi {
                 || (status == 403
                         && (headers.containsHeader(HttpHeaders.RETRY_AFTER)
                                 || "0".equals(headers.getFirst("x-ratelimit-remaining"))))) {
-            return limited(retryAt(headers), cause);
+            var limit = new ProviderReply.ThrottleException(retryAt(headers));
+            if (cause != null) limit.initCause(cause);
+            return limited(limit);
         }
-        if (status >= 400 && status < 500) {
+        // GitHub can end the App's token early. The next call takes a new one.
+        if (status >= 400 && status < 500 && status != 401) {
             var refused = new Refused("GitHub refused the request (HTTP " + status + ").");
             if (cause != null) refused.initCause(cause);
             return refused;

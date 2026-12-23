@@ -30,7 +30,10 @@ public interface ProductFeedbackIssues {
     /** A comment on a followed issue; {@code byApp} is true for the instance app's own comments. */
     record Comment(long id, String authorLogin, boolean byApp, String body, Instant createdAt) {}
 
-    /** The tracker could not tell whether a write was applied: a timeout, a dropped connection or a 5xx after sending. */
+    /**
+     * The tracker could not tell whether a write was applied: a timeout, a dropped connection or a 5xx after sending. Also
+     * an answer after which a new attempt can succeed, such as an access token that ended early.
+     */
     final class Unknown extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
@@ -48,7 +51,19 @@ public interface ProductFeedbackIssues {
         }
     }
 
-    /** The tracker refused the write for good: a 4xx other than a rate limit. */
+    /**
+     * The tracker takes no call of this app until a later time: it carried out nothing of the call that met the limit. The
+     * action executor finds that time in the cause, so an action passes this on.
+     */
+    final class Limited extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public Limited(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /** The tracker refused the write for good: a 4xx other than a rate limit or an access token that ended. */
     final class Refused extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
