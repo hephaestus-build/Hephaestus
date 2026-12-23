@@ -1,13 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import java.util.Locale;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Why a connection that a person started at a provider did not finish. The browser gets only the {@link #code()}, and the
  * web app has the text for each one. The API description lists them all, so a code without a text fails a web test.
  */
-@NamedInterface(name = "provider", propagate = false)
 public enum ConnectFailure {
     UNKNOWN_KIND,
     ACCESS_DENIED,
