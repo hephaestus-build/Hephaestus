@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -168,8 +169,8 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
                     "UPDATE provider_resource_operation SET next_attempt_at = clock_timestamp() - interval '1 second'"
                             + " WHERE id = ?",
                     removal);
-            dispatcher.dispatch(removal);
         }
+        dispatcher.removeNow(owner.getWorkspaceId(), Objects.requireNonNull(owner.getId()), Instant.MAX);
 
         assertThat(upstream.get(firstProject)).isEmpty();
         assertThat(upstream.get(secondProject)).isEmpty();

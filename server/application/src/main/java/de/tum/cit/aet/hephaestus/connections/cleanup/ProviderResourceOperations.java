@@ -174,7 +174,7 @@ public class ProviderResourceOperations {
                 .forEach(operation -> events.publishEvent(new ProviderResourceCleanupRequested(operation.getId())));
     }
 
-    public Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {
+    Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {
         return adapters.stream().filter(adapter -> adapter.kind() == kind).findFirst();
     }
 

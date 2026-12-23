@@ -745,15 +745,14 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     /** Does what the scheduled retry does, without the wait. */
     private void retryRemovalsAtTheOldAddress() {
-        jdbc.queryForList("""
+        jdbc.update("""
                 UPDATE provider_resource_operation operation SET next_attempt_at = clock_timestamp() - interval '1 minute'
                 FROM provider_resource_operation_owner reference
                 WHERE reference.operation_id = operation.id AND reference.connection_id = ? AND operation.origin = ?
                   AND operation.resource_type = 'SUBSCRIPTION'
-                RETURNING operation.id
-                """, UUID.class, connection.getId(), SERVER_URL).stream()
-                .map(Objects::requireNonNull)
-                .forEach(removalDispatcher::dispatch);
+                """, connection.getId(), SERVER_URL);
+        removalDispatcher.removeNow(
+                connection.getWorkspaceId(), Objects.requireNonNull(connection.getId()), Instant.MAX);
     }
 
     private long formerTeam(String team) {

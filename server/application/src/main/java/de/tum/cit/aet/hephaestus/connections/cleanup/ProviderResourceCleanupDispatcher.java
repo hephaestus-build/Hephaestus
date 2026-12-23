@@ -83,7 +83,7 @@ public class ProviderResourceCleanupDispatcher {
         }
     }
 
-    public void dispatch(UUID operationId) {
+    void dispatch(UUID operationId) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),
                 "Provider calls require no active transaction");
