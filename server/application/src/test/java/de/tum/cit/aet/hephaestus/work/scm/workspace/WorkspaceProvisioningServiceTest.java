@@ -154,7 +154,7 @@ class WorkspaceProvisioningServiceTest {
                 sources,
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                WebClient.builder(),
+                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of());
@@ -264,7 +264,7 @@ class WorkspaceProvisioningServiceTest {
                 sources,
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                WebClient.builder(),
+                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of(reports));
@@ -412,7 +412,7 @@ class WorkspaceProvisioningServiceTest {
                 sources,
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                WebClient.builder(),
+                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of());
@@ -599,7 +599,7 @@ class WorkspaceProvisioningServiceTest {
                 gitLab,
                 sources,
                 endpoints,
-                WebClient.builder(),
+                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of());

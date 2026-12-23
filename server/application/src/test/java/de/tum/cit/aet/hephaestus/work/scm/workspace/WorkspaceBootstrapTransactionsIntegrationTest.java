@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.BootstrapOwnerLookup;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
@@ -331,20 +332,28 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 gitHubProviderId()));
     }
 
-    /** The GitHub PAT bootstrap for {@code login}; GitHub answers {@code /users/{login}} from this test. */
+    /** The GitHub PAT bootstrap for {@code login}; this test answers for GitHub. */
     private WorkspaceProvisioningService gitHubService(
             String login, ErasedScmPeople erasure, long reportedNativeId, String reportedLogin) {
-        var github = WebClient.builder().exchangeFunction(request -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                    .isFalse();
-            assertThat(request.url().getPath()).isEqualTo("/users/" + login);
-            return Mono.just(ClientResponse.create(HttpStatus.OK)
-                    .header("Content-Type", "application/json")
-                    .body("{\"id\":" + reportedNativeId + ",\"login\":\"" + reportedLogin
-                            + "\",\"name\":\"Pat Owner\",\"avatar_url\":\"https://avatars.example.com/p\","
-                            + "\"html_url\":\"https://github.com/" + reportedLogin + "\"}")
-                    .build());
-        });
+        var github = new BootstrapOwnerLookup() {
+            @Override
+            public IntegrationKind kind() {
+                return IntegrationKind.GITHUB;
+            }
+
+            @Override
+            public Owner find(String token, String asked) {
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                        .isFalse();
+                assertThat(asked).isEqualTo(login);
+                return new Owner(
+                        reportedNativeId,
+                        reportedLogin,
+                        "Pat Owner",
+                        "https://avatars.example.com/p",
+                        "https://github.com/" + reportedLogin);
+            }
+        };
         var settings = new WorkspaceProperties(
                 true,
                 new WorkspaceProperties.DefaultProperties(login, "pat-token", List.of()),
@@ -368,7 +377,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}),
                 context.getBean(SourceConnections.class),
                 mock(ScmServerEndpointPolicy.class),
-                github,
+                List.of(github),
                 List.of(),
                 transactions,
                 List.of());
@@ -416,7 +425,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 new UnaskedSource(IntegrationKind.GITLAB, origin, connector, calls::incrementAndGet),
                 context.getBean(SourceConnections.class),
                 endpoints,
-                context.getBean(WebClient.Builder.class),
+                List.of(),
                 List.of(),
                 transactions,
                 List.of());
