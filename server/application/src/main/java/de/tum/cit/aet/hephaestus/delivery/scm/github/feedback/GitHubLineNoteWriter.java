@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -106,7 +107,9 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             // The package needs the rest of the budget: a read that spent it lets the send wait, not fail.
             return gitHubProvider.isRateLimitCritical(workspace) ? LiveHead.RATE_LIMITED : LiveHead.CURRENT;
         } catch (RuntimeException unknown) {
-            return LiveHead.READ_FAILED;
+            return ProviderReply.causeOf(unknown, ProviderReply.ThrottleException.class) == null
+                    ? LiveHead.READ_FAILED
+                    : LiveHead.RATE_LIMITED;
         }
     }
 

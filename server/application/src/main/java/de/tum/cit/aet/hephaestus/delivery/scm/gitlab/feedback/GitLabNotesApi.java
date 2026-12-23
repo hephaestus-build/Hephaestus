@@ -110,6 +110,10 @@ class GitLabNotesApi {
         Object[] variables() {
             return path.toArray();
         }
+
+        void checkLimit(HttpMethod method) {
+            gitlab.checkLimit(method, uri);
+        }
     }
 
     /** For the merge request itself when {@code path} is empty, else for what {@code path} names below it. */

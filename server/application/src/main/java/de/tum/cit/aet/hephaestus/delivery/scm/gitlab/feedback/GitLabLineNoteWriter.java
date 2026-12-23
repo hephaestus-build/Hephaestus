@@ -287,6 +287,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             var staging = Staging.of(connected.rest(), mr, publication, target);
             var pending = ownDrafts(workspace, staging, scan.author(), expected, alternatives);
             egressGuard.requireDeliveryAllowed("gitlab.publish-feedback-package");
+            // GitLab can limit one of these addresses alone. After the first draft the package could not wait for it.
+            if (pending.size() < expected.size()) staging.request("").checkLimit(HttpMethod.POST);
+            staging.request("/bulk_publish").checkLimit(HttpMethod.POST);
             // A refused fence started nothing: the copies stay as they were.
             if (!fence.beforeCreate(publication.copyIds(), List.of()))
                 return notSent(target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);

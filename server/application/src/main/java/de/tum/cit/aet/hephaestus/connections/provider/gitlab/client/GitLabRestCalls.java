@@ -146,6 +146,11 @@ class GitLabRestCalls implements GitLabCalls {
             }
 
             @Override
+            public void checkLimit(HttpMethod method, String uri) {
+                limits.check(names(credentials.get(), method, uri));
+            }
+
+            @Override
             public <T> ResponseEntity<T> send(
                     Duration longest,
                     ProviderWriteGuard guard,

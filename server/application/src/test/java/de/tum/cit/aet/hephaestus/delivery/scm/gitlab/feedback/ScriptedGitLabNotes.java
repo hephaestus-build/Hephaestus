@@ -83,6 +83,7 @@ public final class ScriptedGitLabNotes {
     private int gatewayTimeoutDraft;
     private boolean publishOnDraftRead;
     private boolean losePublish;
+    private boolean limitPublish;
     private int bulkPublications;
     private @Nullable String limited;
 
@@ -178,6 +179,11 @@ public final class ScriptedGitLabNotes {
 
     void losePublish(boolean lose) {
         losePublish = lose;
+    }
+
+    /** GitLab limits the bulk publication alone, and names no time. */
+    void limitPublish(boolean limit) {
+        limitPublish = limit;
     }
 
     /** The next reads at this address below the merge request are limited, and GitLab names no time. */
@@ -464,6 +470,7 @@ public final class ScriptedGitLabNotes {
             return ScriptedGitLabRest.respond(201, draft);
         }
         if (!endpoint.equals("draft_notes/bulk_publish")) return Mono.error(new IllegalArgumentException(endpoint));
+        if (limitPublish) return ScriptedGitLabRest.respond(429, Map.of("message", "Retry later"));
         publish(parent);
         if (fields.get("note") instanceof String summary) {
             String id = threads.append(parent, "gid://gitlab/Note/", summary);

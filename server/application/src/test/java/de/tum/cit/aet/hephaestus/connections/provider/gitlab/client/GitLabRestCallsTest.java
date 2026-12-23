@@ -253,6 +253,10 @@ class GitLabRestCallsTest extends BaseUnitTest {
                 }))
                 .as("a limit holds the write before its writer is asked")
                 .isInstanceOf(ProviderReply.ThrottleException.class);
+        assertThatThrownBy(() -> gitlab.checkLimit(HttpMethod.POST, "/projects/{id}/notes"))
+                .as("the writer can ask before it starts")
+                .isInstanceOf(ProviderReply.ThrottleException.class);
+        gitlab.checkLimit(HttpMethod.POST, "/projects/{id}/discussions");
         assertThat(asked).hasSize(1);
         assertThat(gitlab.read(LONGEST, String.class, "/projects/{id}/notes", 7).getBody())
                 .as("reads at the address have their own limit")

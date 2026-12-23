@@ -53,7 +53,10 @@ public class FeedbackSendService {
     /** How long a send waits before it reads back a copy whose package write may still land. */
     static final Duration SETTLING = Duration.ofMinutes(5);
 
-    /** How long a send waits after a provider limited it. Until the limit ends, a new attempt asks nothing. */
+    /**
+     * How long a send waits after a provider limited it. If the limit has not ended by then, the next attempt makes the
+     * reads that the limit allows, writes nothing and waits again.
+     */
     static final Duration LIMITED = Duration.ofMinutes(1);
 
     private final FeedbackSendTransactions transactions;

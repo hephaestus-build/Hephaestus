@@ -614,7 +614,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         writer.postPackage(TARGET, publication(), (ids, done) -> true);
         assertThat(provider.pendingDrafts()).isZero();
         long drafts = draftsAsked();
-        writer.postPackage(TARGET, publication(), (ids, done) -> true);
+        assertThatItWaits(publication());
         assertThat(draftsAsked())
                 .as("GitLab gets no draft before the wait is over")
                 .isEqualTo(drafts);
@@ -626,6 +626,28 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         writer.postPackage(TARGET, publication(), (ids, done) -> true);
         assertThat(provider.bulkPublications()).isEqualTo(1);
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42))).hasSize(3);
+    }
+
+    @Test
+    void shouldCreateNoDraftWhileGitLabLimitsTheBulkPublication() {
+        provider.limitPublish(true);
+        assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
+                        .receipts())
+                .allMatch(CopyReceipt::unconfirmed);
+        assertThat(writer.findPosted(TARGET, publication())).isEmpty();
+        long drafts = draftsAsked();
+
+        assertThatItWaits(otherPublication());
+
+        assertThat(draftsAsked()).isEqualTo(drafts);
+        assertThat(provider.pendingDrafts()).isZero();
+    }
+
+    private void assertThatItWaits(OnWorkPackage publication) {
+        var fenced = new AtomicInteger();
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> fenced.incrementAndGet() > 0))
+                .isEqualTo(publication.notSent(CopyNotSentReason.RATE_LIMITED));
+        assertThat(fenced).as("no write of the package started").hasValue(0);
     }
 
     private long draftsAsked() {

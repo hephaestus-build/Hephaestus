@@ -50,6 +50,14 @@ public interface GitLabCalls {
                 Duration longest, ParameterizedTypeReference<T> body, String uri, Object... variables);
 
         /**
+         * Ends with {@link ProviderReply.ThrottleException} while a call to this address must wait. It sends nothing. Ask
+         * before the first of several writes that belong together, so that they wait together.
+         *
+         * @param uri as for {@link #read}
+         */
+        void checkLimit(HttpMethod method, String uri);
+
+        /**
          * Sends a write once. After an outage it may have arrived, so only its writer can read GitLab and decide.
          *
          * @param longest for the answer, once the request leaves
