@@ -3,12 +3,17 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -22,8 +27,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
 
 @ExtendWith(MockitoExtension.class)
 class OutlineTokenCheckTest extends BaseUnitTest {
@@ -105,6 +114,58 @@ class OutlineTokenCheckTest extends BaseUnitTest {
         when(outline.validateToken(SERVER_URL, "ol_new")).thenThrow(new OutlineApiException("timed out"));
 
         assertThat(check(null)).isEqualTo(new Answer.Unanswered("Outline did not confirm this key"));
+    }
+
+    @Test
+    void shouldLogThatTheInstanceDoesNotApproveTheAddress() {
+        var client = OutlineClientFixture.client(request -> Mono.error(new AssertionError("sent")));
+
+        assertThat(logOfTheCheck(client)).containsExactly("Outline key check failed: reason=ADDRESS_NOT_APPROVED");
+    }
+
+    @Test
+    void shouldLogTheStatusAndNoTextOfOutline() {
+        var client = outlineAt(HttpStatus.BAD_REQUEST, "private answer");
+
+        assertThat(logOfTheCheck(client)).containsExactly("Outline key check failed: reason=HTTP 400");
+    }
+
+    @Test
+    void shouldLogThatTheAnswerHasNoTeam() {
+        var client = outlineAt(HttpStatus.OK, "{\"data\":{\"user\":{\"id\":\"private user\"}}}");
+
+        assertThat(logOfTheCheck(client)).containsExactly("Outline key check failed: reason=NO_TEAM_IN_THE_ANSWER");
+    }
+
+    @Test
+    void shouldLogTheKindOfAFailureWithoutAnAnswer() {
+        var client = OutlineClientFixture.client(
+                request -> Mono.error(new IllegalStateException("private address")), SERVER_URL);
+
+        assertThat(logOfTheCheck(client)).containsExactly("Outline key check failed: reason=IllegalStateException");
+    }
+
+    private static OutlineApiClient outlineAt(HttpStatus status, String body) {
+        return OutlineClientFixture.client(
+                request -> Mono.just(ClientResponse.create(status)
+                        .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                        .body(body)
+                        .build()),
+                SERVER_URL);
+    }
+
+    private static List<String> logOfTheCheck(OutlineApiKeyClient client) {
+        Logger logger = (Logger) LoggerFactory.getLogger(OutlineTokenCheck.class);
+        ListAppender<ILoggingEvent> lines = new ListAppender<>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            assertThat(new OutlineTokenCheck(client).check(new Question(SERVER_URL, "ol_new", null, List.of())))
+                    .isEqualTo(new Answer.Unanswered("Outline did not confirm this key"));
+            return lines.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+        } finally {
+            logger.detachAppender(lines);
+        }
     }
 
     private void outlineAnswers(int status) {

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException.Reason;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineApiKey;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineAuth;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
@@ -105,7 +106,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 || response.data() == null
                 || response.data().getTeam() == null
                 || response.data().getTeam().getId() == null) {
-            throw new OutlineApiException("Outline auth.info returned no team for this API key");
+            throw new OutlineApiException(
+                    "Outline auth.info returned no team for this API key", Reason.NO_TEAM_IN_THE_ANSWER);
         }
         OutlineTeam team = response.data().getTeam();
         OutlineUser user = response.data().getUser();
@@ -514,13 +516,14 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
 
     private String resolveAndValidateServerUrl(String serverUrl) {
         if (serverUrl == null || serverUrl.isBlank()) {
-            throw new OutlineApiException("An Outline server URL is required");
+            throw new OutlineApiException("An Outline server URL is required", Reason.NO_ADDRESS);
         }
         String trimmed = serverUrl.trim();
         String normalized = trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
         if (!originPolicy.allows(normalized)) {
             throw new OutlineApiException(
-                    "This Outline address is not approved on this instance. Ask your instance operator to approve it.");
+                    "This Outline address is not approved on this instance. Ask your instance operator to approve it.",
+                    Reason.ADDRESS_NOT_APPROVED);
         }
         return normalized;
     }
