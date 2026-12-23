@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.registry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.util.EnumSet;

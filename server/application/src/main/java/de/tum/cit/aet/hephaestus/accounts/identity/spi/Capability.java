@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider;
+package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
 /**
  * Something Hephaestus can do with a provider. An adapter declares each value as supported or missing in its

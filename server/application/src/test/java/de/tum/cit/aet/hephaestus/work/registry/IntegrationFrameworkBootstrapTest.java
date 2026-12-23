@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.work.registry;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilitiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilitiesFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;

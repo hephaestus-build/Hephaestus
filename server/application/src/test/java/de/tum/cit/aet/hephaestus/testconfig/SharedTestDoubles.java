@@ -4,12 +4,12 @@ import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ToolChoiceTestError;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;

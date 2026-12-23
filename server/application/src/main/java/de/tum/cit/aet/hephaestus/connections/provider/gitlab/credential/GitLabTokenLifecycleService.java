@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLogWriter;
@@ -9,8 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderChangesQuery;

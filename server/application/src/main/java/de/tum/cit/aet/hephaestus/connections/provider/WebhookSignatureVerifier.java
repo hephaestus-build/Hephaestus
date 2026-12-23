@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
