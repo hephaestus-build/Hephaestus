@@ -1937,6 +1937,18 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(registrations).as("the unknown outcome on project 8").hasSize(1);
         }
 
+        /** Their stored fingerprints match what GitLab has, but the receiver refuses what they deliver. */
+        @Test
+        void shouldReportTheProblemWhenGitLabRefusesToReplaceTheHooksOfAnEarlierVersion() {
+            storeProjectHooksOfAnEarlierVersion();
+            refusing.addAll(List.of(7L, 8L));
+
+            webhookService.checkWebhookHealth();
+
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            assertThat(registered).isEmpty();
+        }
+
         /** One webhook at another public address, on project 8 or 7, stops the whole set. */
         @ParameterizedTest
         @ValueSource(longs = {7, 8})

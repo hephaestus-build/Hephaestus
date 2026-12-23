@@ -53,7 +53,11 @@ class GitLabWebhookAddresses {
         CURRENT,
         /** The receiver still accepts it until its replacement is stored. */
         OUTDATED,
-        /** It delivers nothing that the receiver accepts. */
+        /**
+         * Nothing shows that the receiver accepts what it delivers. This is also the state of a webhook that names an
+         * earlier path of the group, although the receiver accepts it: its URL holds only a digest of the path. The
+         * stored fingerprint cannot tell it from a webhook of an earlier version, which the receiver refuses.
+         */
         BROKEN,
         /** A server with a newer key registered it. */
         UNKNOWN_KEY,
