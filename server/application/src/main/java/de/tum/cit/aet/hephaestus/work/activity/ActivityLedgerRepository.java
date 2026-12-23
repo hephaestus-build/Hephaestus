@@ -40,9 +40,9 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
           AND e.target_type = 'commit' AND e.event_type = 'COMMIT_CREATED'
           AND e.actor_id IS DISTINCT FROM source.author_id
           AND (source.author_id IS NULL OR source.author_id IN (:admitted))
-          AND NOT EXISTS (SELECT 1 FROM identity_restriction s JOIN "user" u
-              ON u.provider_id = s.provider_id AND s.kind = 'ERASED'
-                AND u.native_id::text = s.provider_user_key AND s.provider_team_id = ''
+          AND NOT EXISTS (SELECT 1 FROM person_view p JOIN "user" u
+              ON u.provider_id = p.provider_id AND p.refuses_records
+                AND u.native_id::text = p.provider_user_key AND p.provider_team_id = ''
               WHERE u.id = source.author_id)
         """,
             nativeQuery = true)
@@ -63,10 +63,11 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
      * space per repository, so a stored GitHub pull request with its provider, repository and number means
      * {@code i} is not an issue. Native ids are not compared: an issue payload's id is not the pull
      * request's. GitLab numbers issues and merge requests separately, so it is never a witness there.
+     * {@code providerType} is the type of the repository's provider.
      */
     String PULL_REQUEST_SIBLING = """
-                EXISTS (SELECT 1 FROM issue p JOIN identity_provider ip ON ip.id=p.provider_id
-                    WHERE p.issue_type='PULL_REQUEST' AND ip.type='GITHUB' AND p.provider_id=i.provider_id
+                EXISTS (SELECT 1 FROM issue p
+                    WHERE p.issue_type='PULL_REQUEST' AND :providerType='GITHUB' AND p.provider_id=i.provider_id
                       AND p.repository_id=i.repository_id AND p.number=i.number)
                 """;
     /**
@@ -184,6 +185,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
             nativeQuery = true)
     List<Long> findChunkActors(
             @Param("repositoryId") long repositoryId,
+            @Param("providerType") String providerType,
             @Param("source") String source,
             @Param("after") long after,
             @Param("last") long last);
@@ -197,6 +199,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     int deleteReplyEvents(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
+            @Param("providerType") String providerType,
             @Param("source") String source,
             @Param("after") long after,
             @Param("last") long last);
@@ -214,6 +217,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     int deleteInvalidIssueEvents(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
+            @Param("providerType") String providerType,
             @Param("source") String source,
             @Param("after") long after,
             @Param("last") long last);
@@ -250,9 +254,9 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
                    :repositoryId, target_type, target_id, CURRENT_TIMESTAMP
             FROM candidate c
             WHERE occurred_at IS NOT NULL AND actor_id IN (:actors)
-              AND NOT EXISTS (SELECT 1 FROM identity_restriction s JOIN "user" u
-                  ON u.provider_id=s.provider_id AND s.kind='ERASED' AND u.native_id::text=s.provider_user_key
-                  WHERE u.id=c.actor_id AND s.provider_team_id='')
+              AND NOT EXISTS (SELECT 1 FROM person_view p JOIN "user" u
+                  ON u.provider_id=p.provider_id AND p.refuses_records AND u.native_id::text=p.provider_user_key
+                  WHERE u.id=c.actor_id AND p.provider_team_id='')
               AND NOT EXISTS (SELECT 1 FROM activity_event e
                   WHERE e.workspace_id=:workspaceId AND e.target_type=c.target_type
                     AND e.target_id=c.target_id AND (c.target_type='review' OR e.event_type=c.event_type))
@@ -261,6 +265,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     int insertChunk(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
+            @Param("providerType") String providerType,
             @Param("source") String source,
             @Param("after") long after,
             @Param("last") long last,

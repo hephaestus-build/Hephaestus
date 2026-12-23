@@ -12,10 +12,10 @@ de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.unresolvedCommit
 de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.clearErasedCommitActors(java.util.List)
 de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.correctCommitActors(long, java.util.List)
 de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.findCeiling(long)
-de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.findChunkActors(long, java.lang.String, long, long)
+de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.findChunkActors(long, java.lang.String, java.lang.String, long, long)
 de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.findChunkParents(long, long, long, int)
 de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.findCorrectedCommitAuthors(long)
-de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.insertChunk(long, long, java.lang.String, long, long, java.util.List)
+de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.insertChunk(long, long, java.lang.String, java.lang.String, long, long, java.util.List)
 de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityService
 de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.findAllByIdIn(java.util.Collection)
 de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.findRequestedReviewers(java.util.Collection)

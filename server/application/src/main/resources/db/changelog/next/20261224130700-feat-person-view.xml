@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798078547000-1" author="hephaestus">
+        <comment>A person's answers count also after the person removed the link, so a lookup by provider key must find ended links too. The unique index holds only live links. This index holds all.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'</sql>
+        <createIndex indexName="ix_identity_person" tableName="identity">
+            <column name="provider_id"/>
+            <column name="provider_user_key"/>
+            <column name="provider_team_id"/>
+        </createIndex>
+        <rollback><dropIndex indexName="ix_identity_person" tableName="identity"/></rollback>
+    </changeSet>
+    <changeSet id="1798078547000-2" author="hephaestus">
+        <comment>Accounts promises other modules its answers about a provider identity: what public pages show, whether AI may read the person's text, and whether anything new may be recorded. A statement of another module reads this view and not the tables account, identity, identity_provider and identity_restriction. Older statements still read the tables until they move. The view holds no name, email address or login, no status of an account and no kind of a restriction. Only an erasure sets refuses_records. Each half reads one table, and the other answers are scalar subqueries: PostgreSQL then looks a key up in the index of each table, and with a join it reads all people. The view runs with the rights of the reader.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE VIEW public.person_view WITH (security_invoker = true) AS
+    SELECT i.provider_id, i.provider_team_id, i.provider_user_key, i.account_id,
+        (SELECT p.outline_origin FROM public.identity_provider p
+            WHERE p.id = i.provider_id AND p.type = 'OUTLINE') AS outline_origin,
+        (SELECT CASE WHEN a.status = 'DELETING' OR a.status = 'DELETED' THEN 'HIDDEN'
+                     WHEN a.public_activity_visible THEN 'SHOWN'
+                     WHEN a.status = 'UNCLAIMED' THEN 'NOT_ANSWERED'
+                     ELSE 'HIDDEN' END
+            FROM public.account a WHERE a.id = i.account_id) AS public_activity,
+        EXISTS (SELECT 1 FROM public.account a WHERE a.id = i.account_id AND a.ai_choice = 'NO_AI') AS refuses_ai,
+        false AS refuses_records
+    FROM public.identity i
+    UNION ALL
+    SELECT r.provider_id, r.provider_team_id, r.provider_user_key, NULL,
+        (SELECT p.outline_origin FROM public.identity_provider p
+            WHERE p.id = r.provider_id AND p.type = 'OUTLINE'),
+        'HIDDEN', false, r.kind = 'ERASED'
+    FROM public.identity_restriction r;
+COMMENT ON VIEW public.person_view IS 'What Accounts answers about a provider identity. One identity can have several rows, and a refusal in one row counts. An identity without a row has no answer. Accounts owns it. A statement of another module reads it instead of the tables account, identity, identity_provider and identity_restriction.';
+COMMENT ON COLUMN public.person_view.account_id IS 'The account that the identity belongs to, also after the person removed the link. Empty if the answer has no account.';
+COMMENT ON COLUMN public.person_view.outline_origin IS 'The Outline server of the identity. Empty for every other tool.';
+COMMENT ON COLUMN public.person_view.public_activity IS 'SHOWN or HIDDEN on public pages. NOT_ANSWERED while nobody claimed the account and no choice hides or shows it.';
+COMMENT ON COLUMN public.person_view.refuses_ai IS 'The person chose that AI does not read their text.';
+COMMENT ON COLUMN public.person_view.refuses_records IS 'Nothing new about the identity may be recorded, because the person was erased. For an Outline identity, a row without a team counts at every team.';
+        ]]></sql>
+        <rollback><sql>DROP VIEW public.person_view</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

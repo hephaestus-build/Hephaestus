@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,28 +25,16 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * AI readers exclude the documents that a person with No AI created, edited or worked on. Mirror writes do not. The
      * choice counts at each address of the person's team. Without a team ID, it counts only at the linked address. The
      * caller asks {@code OutlineSources} for the active connection first and passes it as {@code source}. Without one,
-     * nothing may be read. JPQL and SQL need one text each.
+     * nothing may be read.
      */
     String PERSON_PROJECTION_GUARD = """
-            AND d.connectionId=:#{#source.connectionId()}
-            AND NOT EXISTS (SELECT 1 FROM Identity i, IdentityProvider p, Account a
-              WHERE i.providerId=p.id AND i.account.id=a.id
-                AND p.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.OUTLINE
-                AND i.providerTeamId=:#{#source.providerTeamId()}
-                AND (i.providerTeamId<>'' OR p.outlineOrigin=:#{#source.origin()})
-                AND a.aiChoice=de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice.NO_AI
-                AND (i.providerUserKey=d.createdBySubject OR i.providerUserKey=d.updatedBySubject
-                  OR FUNCTION('jsonb_exists',d.collaboratorSubjects,i.providerUserKey)=TRUE))
-        """;
-
-    String PERSON_PROJECTION_SQL_GUARD = """
             AND d.connection_id=:#{#source.connectionId()}
-            AND NOT EXISTS (SELECT 1 FROM identity i JOIN identity_provider p ON i.provider_id=p.id
-              JOIN account a ON a.id=i.account_id
-              WHERE p.type='OUTLINE' AND i.provider_team_id=:#{#source.providerTeamId()}
-                AND (i.provider_team_id<>'' OR p.outline_origin=:#{#source.origin()})
-                AND a.ai_choice='NO_AI' AND (i.provider_user_key=d.created_by_subject OR i.provider_user_key=d.updated_by_subject
-                  OR jsonb_exists(d.collaborator_subjects,i.provider_user_key)))
+            AND NOT EXISTS (SELECT 1 FROM person_view p
+              WHERE p.refuses_ai AND p.outline_origin IS NOT NULL
+                AND p.provider_team_id=:#{#source.providerTeamId()}
+                AND (p.provider_team_id<>'' OR p.outline_origin=:#{#source.origin()})
+                AND (p.provider_user_key=d.created_by_subject OR p.provider_user_key=d.updated_by_subject
+                  OR jsonb_exists(d.collaborator_subjects,p.provider_user_key)))
         """;
 
     boolean existsByWorkspaceIdAndId(Long workspaceId, Long id);
@@ -132,9 +121,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("documentId") String documentId);
 
     /** A bounded page of the workspace's mirrored documents: live rows first, most-recently-updated first within each group. */
-    @Query("SELECT d FROM OutlineDocument d WHERE d.workspaceId = :workspaceId "
+    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId "
             + PERSON_PROJECTION_GUARD
-            + "ORDER BY d.deletedAt ASC NULLS FIRST, d.outlineUpdatedAt DESC NULLS LAST, d.id ASC")
+            + "ORDER BY d.deleted_at ASC NULLS FIRST, d.outline_updated_at DESC NULLS LAST, d.id ASC")
     List<OutlineDocument> findForProjection(
             @Param("workspaceId") long workspaceId, @Param("source") OutlineSource source, Pageable pageable);
 
@@ -142,15 +131,15 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * The linked-document lookup: matches reference tokens against either the document id or the slug, so a raw id
      * or a URL's trailing segment both resolve.
      */
-    @Query(
-            "SELECT d FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND (d.documentId IN :refs OR d.slug IN :refs) "
+    @NativeQuery(
+            "SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId AND (d.document_id IN (:refs) OR d.slug IN (:refs)) "
                     + PERSON_PROJECTION_GUARD)
     List<OutlineDocument> findByWorkspaceIdAndReferenceIn(
             @Param("workspaceId") long workspaceId,
             @Param("source") OutlineSource source,
             @Param("refs") Collection<String> refs);
 
-    @Query("SELECT d FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.id=:documentId "
+    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id=:documentId "
             + PERSON_PROJECTION_GUARD)
     Optional<OutlineDocument> findByWorkspaceIdAndIdForProjection(
             @Param("workspaceId") long workspaceId,
@@ -187,7 +176,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Query(
             value =
                     "SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId "
-                            + PERSON_PROJECTION_SQL_GUARD
+                            + PERSON_PROJECTION_GUARD
                             + "AND deleted_at IS NULL AND body_markdown IS NOT NULL AND to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)) @@ websearch_to_tsquery('simple', :query) ORDER BY ts_rank(to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)), websearch_to_tsquery('simple', :query)) DESC, outline_updated_at DESC NULLS LAST, id ASC LIMIT :limit",
             nativeQuery = true)
     List<OutlineDocument> searchByRelevance(
