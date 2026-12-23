@@ -7,11 +7,14 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.CopySupport;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.QuietDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.Support;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
@@ -30,12 +33,14 @@ import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions.Sealed;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -69,6 +74,9 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>An answer decides each practice that the person did not meet once: a card, or a withholding. A card follows the
  * rules of {@link PracticePageCards}, and the page's support must admit its practice. The drafts that a checked answer
  * builds are the ones that preparation admits at the mentor's commit.
+ *
+ * <p>A practice that only one piece of work shows gets no card. The server then leaves a note about it for the person's
+ * next conversation with Hephaestus ({@link #note}). No model writes the note.
  */
 @Component
 @ConditionalOnServerRole
@@ -81,6 +89,15 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
     static final int BODY = 1200;
 
     static final int NEXT_STEP = 600;
+
+    /** The sentence before the result's own words in a note. Hephaestus reads the note and answers in its own words. */
+    static final String NOTE = "A practice review of the developer's own work recorded one observation to talk about.";
+
+    /** A note that Hephaestus raised keeps the next one about its practice away for this long, from its preparation. */
+    static final Duration NOTE_PAUSE = Duration.ofDays(28);
+
+    /** The most pieces of the person's feedback that are read to find the raised notes. */
+    private static final int NOTES_READ = 50;
 
     private static final String SYSTEM = """
             You are the person's mentor. You write the private feedback on their practice page after a review of their \
@@ -106,6 +123,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
     private final AttemptCopyReceipts receipts;
     private final FeedbackCompositionService composition;
     private final AdmittedResultProjectionService projection;
+    private final FeedbackHistoryQuery history;
     private final TransactionTemplate transactions;
     private final ObjectMapper mapper;
 
@@ -237,7 +255,11 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 switch (verdict(answer, own.practices(), read.context().practicePageSupport())) {
                     case Decided(List<ComposedFeedback> pieces) ->
                         new WorkPlaceCompositions.Check.Checked(
-                                draftId(prompt, tool, arguments), drafts(job, rows, own, pieces, read));
+                                draftId(prompt, tool, arguments),
+                                Stream.concat(
+                                                drafts(job, rows, own, pieces, read).stream(),
+                                                note(job, accountId, rows, own, read, prompt.answerCutoff()).stream())
+                                        .toList());
                     case Rejected(List<String> errors) ->
                         new WorkPlaceCompositions.Check.Refused(CheckRefusal.DRAFT_INVALID, errors);
                 },
@@ -253,6 +275,78 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             FeedbackCompositionService.Read read) {
         var pieces = new ArrayList<>(decided);
         own.closed().values().forEach(ids -> pieces.add(closed(ids)));
+        return build(job, rows, pieces, read);
+    }
+
+    /**
+     * The note of this review for the person's next conversation: at most one, about the first practice that the page
+     * cannot speak about because only one piece of work shows it. The conversation's own rules must admit the result, and
+     * Hephaestus must not have raised a note about the practice lately. A note that still waits is replaced at the commit.
+     *
+     * <p>A result with a problem that the person answered gives no note, because its words can repeat that problem. Nor
+     * does a result whose words the text policy refuses: the card must not fail for words that the model did not write.
+     */
+    private Optional<FeedbackDraft> note(
+            Sealed job,
+            long accountId,
+            List<AdmittedResultSnapshot> rows,
+            Own own,
+            FeedbackCompositionService.Read read,
+            Instant cutoff) {
+        var support = read.context().practicePageSupport();
+        var eligibility = read.context().conversationEligibility();
+        if (support == null || eligibility == null) return Optional.empty();
+        var single = support.practices().stream()
+                .filter(practice -> practice.decision() == PracticePageDecision.UNCORROBORATED)
+                .map(PracticePageSupport.PracticeSupport::practiceSlug)
+                .collect(Collectors.toSet());
+        var admitted = eligibility.results().stream()
+                .filter(result -> result.decision() == ConversationDecision.ADMIT)
+                .map(ConversationEligibility.ResultDecision::resultId)
+                .collect(Collectors.toSet());
+        single.retainAll(own.practices().keySet());
+        if (single.isEmpty() || admitted.isEmpty()) return Optional.empty();
+        history.forDeveloper(job.workspaceId(), accountId, cutoff.minus(NOTE_PAUSE), NOTES_READ).stream()
+                .filter(entry ->
+                        entry.destination() == FeedbackDestination.CONVERSATION && entry.state() != FeedbackState.READY)
+                .forEach(entry -> single.removeAll(entry.practiceSlugs()));
+        return own.practices().entrySet().stream()
+                .filter(practice -> single.contains(practice.getKey()))
+                .flatMap(practice -> practice.getValue().stream())
+                .filter(row -> admitted.contains(row.id())
+                        && row.problems().stream()
+                                .noneMatch(problem -> own.answered().contains(problem.id())))
+                .flatMap(row -> {
+                    try {
+                        return build(job, rows, List.of(note(row)), read).stream();
+                    } catch (FeedbackTextRefusedException refused) {
+                        return Stream.empty();
+                    }
+                })
+                .findFirst();
+    }
+
+    private static ComposedFeedback note(AdmittedResultSnapshot row) {
+        var basis = new Support(row.id(), null);
+        return new ComposedFeedback(
+                FeedbackDestination.CONVERSATION,
+                List.of(row.id()),
+                NOTE + "\n\n" + row.candidate().summary(),
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new CopySupport(FeedbackCopyKind.CHAT_TURN, 0, List.of(basis))),
+                        List.of(),
+                        null,
+                        row.id()),
+                null);
+    }
+
+    private List<FeedbackDraft> build(
+            Sealed job,
+            List<AdmittedResultSnapshot> rows,
+            List<ComposedFeedback> pieces,
+            FeedbackCompositionService.Read read) {
         var resultIds = new LinkedHashSet<UUID>();
         pieces.forEach(piece -> resultIds.addAll(piece.resultIds()));
         return FeedbackDraftBuilder.build(

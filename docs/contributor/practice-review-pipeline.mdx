@@ -1691,6 +1691,11 @@ The page can have nothing new to say about a practice. Then that practice is sto
 The practice-page answer gives one decision for each of those practices: a card or a withholding.
 A card follows the rules of `PracticePageCards`, and the page's support must admit its practice.
 
+When only one piece of work shows a practice, the page can say nothing about it (`UNCORROBORATED`).
+The server then adds one `CONVERSATION` draft for the first such practice: a fixed sentence and the result's summary.
+No model writes it, and the rules of conversation feedback decide whether it is admitted.
+A note that Hephaestus raised keeps the next one about its practice away for 28 days.
+
 Each decision is stored, a withholding too.
 One package holds at most 30 pieces of feedback, so the commit submits a larger set in several packages.
 The commit at the end of the attempt submits the page's feedback to preparation.

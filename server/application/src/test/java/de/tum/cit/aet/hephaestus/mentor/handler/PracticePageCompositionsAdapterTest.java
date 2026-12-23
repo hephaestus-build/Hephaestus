@@ -18,9 +18,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentor.composer.JsonText;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
@@ -86,6 +90,7 @@ class PracticePageCompositionsAdapterTest {
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
     private final FeedbackCompositionService composition = mock(FeedbackCompositionService.class);
     private final AdmittedResultProjectionService projection = mock(AdmittedResultProjectionService.class);
+    private final FeedbackHistoryQuery history = mock(FeedbackHistoryQuery.class);
     private final TransactionTemplate transactions = new TransactionTemplate() {
         @Override
         public <T extends @Nullable Object> T execute(TransactionCallback<T> action) {
@@ -93,7 +98,7 @@ class PracticePageCompositionsAdapterTest {
         }
     };
     private final PracticePageCompositionsAdapter adapter = new PracticePageCompositionsAdapter(
-            admissions, sealed, routes, receipts, composition, projection, transactions, mapper);
+            admissions, sealed, routes, receipts, composition, projection, history, transactions, mapper);
     private final SealedReviewRef review = review();
 
     @BeforeEach
@@ -211,6 +216,7 @@ class PracticePageCompositionsAdapterTest {
                 .thenReturn(Set.of(answered.problems().getFirst().id()));
         reads(
                 page(List.of()),
+                null,
                 Map.of(FeedbackDestination.PRACTICE_PAGE, List.of(rows.get(1).id())));
 
         Prompt prompt = open();
@@ -381,6 +387,162 @@ class PracticePageCompositionsAdapterTest {
                                 assertThat(refused.reason()).isEqualTo(WorkPlaceCompositions.CheckRefusal.PLACE_GONE));
     }
 
+    /** No card can speak about work that only one item shows. The server then leaves a note, and no model writes it. */
+    @Test
+    void shouldLeaveOneNoteForTheConversationAboutAPracticeThatOneItemShows() {
+        var rows = results(2);
+        seenOnce(rows, ConversationDecision.ADMIT);
+
+        assertThat(notes(rows)).singleElement().satisfies(note -> {
+            assertThat(note.state()).isEqualTo(FeedbackState.READY);
+            assertThat(note.developerId()).isEqualTo(ACCOUNT);
+            assertThat(note.body())
+                    .isEqualTo(PracticePageCompositionsAdapter.NOTE + "\n\n"
+                            + rows.getFirst().candidate().summary());
+            assertThat(note.basis())
+                    .singleElement()
+                    .extracting(FeedbackBasisInput::resultId)
+                    .isEqualTo(rows.getFirst().id());
+        });
+    }
+
+    /** A practice whose pattern the page admits belongs on the page, so it gets no note. */
+    @Test
+    void shouldLeaveNoNoteAboutAPracticeThatThePageCanSpeakAbout() {
+        var rows = results(1);
+        reads(
+                page(List.of(occurrence(rows.getFirst().id(), "42"), occurrence(UUID.randomUUID(), "84"))),
+                eligible(rows, ConversationDecision.ADMIT),
+                Map.of());
+
+        assertThat(notes(rows)).isEmpty();
+    }
+
+    /** The conversation's own rules decide who gets a note, as they do for a composed one. */
+    @Test
+    void shouldLeaveNoNoteThatTheConversationDoesNotAdmit() {
+        var rows = results(1);
+        seenOnce(rows, ConversationDecision.CONVERSATION_UNAVAILABLE);
+
+        assertThat(notes(rows)).isEmpty();
+    }
+
+    /** Hephaestus raised the note about the first practice, so this review's note is about the second one. */
+    @Test
+    void shouldNotRepeatANoteThatHephaestusRaisedLately() {
+        var rows = results(2);
+        seenOnce(rows, ConversationDecision.ADMIT);
+        var raised = mock(FeedbackHistoryEntry.class);
+        when(raised.destination()).thenReturn(FeedbackDestination.CONVERSATION);
+        when(raised.state()).thenReturn(FeedbackState.DELIVERED);
+        when(raised.practiceSlugs()).thenReturn(List.of("practice-1"));
+        when(history.forDeveloper(
+                        eq(review.workspaceId()),
+                        eq(ACCOUNT),
+                        eq(AT.minus(PracticePageCompositionsAdapter.NOTE_PAUSE)),
+                        anyInt()))
+                .thenReturn(List.of(raised));
+
+        assertThat(notes(rows))
+                .singleElement()
+                .satisfies(note -> assertThat(note.basis())
+                        .singleElement()
+                        .extracting(FeedbackBasisInput::resultId)
+                        .isEqualTo(rows.getLast().id()));
+    }
+
+    /** The words of a result can repeat a problem that the person answered, or break the text policy. The page stays. */
+    @Test
+    void shouldKeepThePageWhenTheWordsOfTheResultCannotBeANote() {
+        var answered = withProblems(results(1).getFirst(), "The answered point", "The open point");
+        when(sealed.forOwner(review.workspaceId(), review.reviewId(), ACCOUNT)).thenReturn(List.of(answered));
+        when(projection.answeredProblems(anyLong(), any(), any(), any()))
+                .thenReturn(Set.of(answered.problems().getFirst().id()));
+        seenOnce(List.of(answered), ConversationDecision.ADMIT);
+        assertThat(notes(List.of(answered))).isEmpty();
+
+        when(projection.answeredProblems(anyLong(), any(), any(), any())).thenReturn(Set.of());
+        var mention = withSummary(answered, "Ask @someone to look at it");
+        when(sealed.forOwner(review.workspaceId(), review.reviewId(), ACCOUNT)).thenReturn(List.of(mention));
+        assertThat(notes(List.of(mention))).isEmpty();
+    }
+
+    /** The conversation drafts beside an answer that withholds every card. The page's own drafts are always there. */
+    private List<FeedbackDraft> notes(List<AdmittedResultSnapshot> rows) {
+        Prompt prompt = open();
+        var answer = mapper.createObjectNode();
+        var cards = answer.putArray("cards");
+        for (int practice = 1; practice <= rows.size(); practice++)
+            cards.addObject()
+                    .put("practiceSlug", "practice-" + practice)
+                    .put("action", "WITHHOLD")
+                    .putArray("basedOn")
+                    .add(rows.get(practice - 1).id().toString());
+        var drafts = assertThat(adapter.call(review, ACCOUNT, prompt, prompt.toolName(), answer.toString()))
+                .asInstanceOf(type(WorkPlaceCompositions.Check.Checked.class))
+                .actual()
+                .drafts();
+        assertThat(drafts)
+                .filteredOn(draft -> draft.destination() == FeedbackDestination.PRACTICE_PAGE)
+                .hasSize(rows.size());
+        return drafts.stream()
+                .filter(draft -> draft.destination() == FeedbackDestination.CONVERSATION)
+                .toList();
+    }
+
+    /** Only one item shows each practice of these results. */
+    private void seenOnce(List<AdmittedResultSnapshot> rows, ConversationDecision conversation) {
+        reads(
+                new PracticePageSupport(
+                        PracticePageSupport.State.COMPLETE,
+                        AT,
+                        rows.stream()
+                                .map(row -> new PracticePageSupport.PracticeSupport(
+                                        "practice-" + row.candidate().practiceId(),
+                                        PracticePageDecision.UNCORROBORATED,
+                                        FeedbackStopReason.UNCORROBORATED,
+                                        List.of()))
+                                .toList(),
+                        null),
+                eligible(rows, conversation),
+                Map.of());
+    }
+
+    private static ConversationEligibility eligible(
+            List<AdmittedResultSnapshot> rows, ConversationDecision conversation) {
+        return new ConversationEligibility(
+                ConversationEligibility.State.COMPLETE,
+                AT,
+                rows.stream()
+                        .map(row -> new ConversationEligibility.ResultDecision(
+                                row.id(),
+                                conversation,
+                                conversation == ConversationDecision.ADMIT
+                                        ? null
+                                        : FeedbackStopReason.RECIPIENT_UNAVAILABLE))
+                        .toList());
+    }
+
+    private static AdmittedResultSnapshot withSummary(AdmittedResultSnapshot row, String summary) {
+        var found = row.candidate();
+        return new AdmittedResultSnapshot(
+                row.id(),
+                new ResultCandidate(
+                        found.practiceId(),
+                        found.practiceVersionId(),
+                        found.itemId(),
+                        found.itemVersion(),
+                        found.developerId(),
+                        found.outcome(),
+                        summary,
+                        found.explanation(),
+                        found.evidence(),
+                        found.example(),
+                        found.coverage(),
+                        found.problems()),
+                row.problems());
+    }
+
     private String withhold(String slug, AdmittedResultSnapshot row) {
         var answer = mapper.createObjectNode();
         answer.putArray("cards")
@@ -464,7 +626,7 @@ class PracticePageCompositionsAdapterTest {
     }
 
     private void support(List<PracticePageSupport.Occurrence> occurrences) {
-        reads(page(occurrences), Map.of());
+        reads(page(occurrences), null, Map.of());
     }
 
     private static PracticePageSupport page(List<PracticePageSupport.Occurrence> occurrences) {
@@ -478,12 +640,15 @@ class PracticePageCompositionsAdapterTest {
                 null);
     }
 
-    private void reads(PracticePageSupport page, Map<FeedbackDestination, List<UUID>> nothingNew) {
-        reads(new FeedbackCompositionContext(page, null, nothingNew), null);
-    }
-
     private void reads(PracticePageSupport page, PrivateFeedbackHistory said) {
         reads(new FeedbackCompositionContext(page, null, Map.of()), said);
+    }
+
+    private void reads(
+            PracticePageSupport page,
+            @Nullable ConversationEligibility conversation,
+            Map<FeedbackDestination, List<UUID>> nothingNew) {
+        reads(new FeedbackCompositionContext(page, conversation, nothingNew), null);
     }
 
     private void reads(FeedbackCompositionContext context, @Nullable PrivateFeedbackHistory said) {

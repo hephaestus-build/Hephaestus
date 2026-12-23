@@ -59,7 +59,7 @@ Option 3.
      - The server, not the model, owns the audience and the approval policy.
      - A handoff that expires before the task starts records silence for this outcome.
    - **Advice on the Practice profile.** See § Advice on the Practice profile.
-   - **Contact or silence.** The contact policy decides after authorization, and the default is silence. There are no more per-review conversation notes.
+   - **Contact or silence.** The contact policy decides after authorization, and the default is silence. There are no more per-review conversation notes. *Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-one-result-can-become-a-note-for-the-conversation).*
 4. **`WORK_PLACE` reviews get only the fix on the work.** They have no advice, no contact and no account-owned rows. So `REVIEW_COMPOSE` can be removed. The [amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) states what unlinked authors can lose.
    The mentor decides that fix ([amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
 5. **What is retired, kept and reused.**
@@ -422,7 +422,7 @@ It also replaces these statements:
      No value from this call reaches the call for the fix on the work.
    - The rules of a practice-page entry stay as they are, with one home that the mentor uses.
      For example, an entry names a pattern only when it is seen across enough items.
-   - The conversation gets no automatic note after a review. Contact needs an agreement with the person: what it is about, where and when it happens, and how to stop it.
+   - The conversation gets no automatic note after a review. *Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-one-result-can-become-a-note-for-the-conversation).* Contact needs an agreement with the person: what it is about, where and when it happens, and how to stop it.
      The person can always ask the mentor about any review.
    - Lasting advice (§ Advice on the Practice profile) is deferred. It needs its own reader and display, and it is not part of this cutover.
    - The default of item 5 ships only in a release where the mentor writes this practice-page feedback.
@@ -446,7 +446,7 @@ It also replaces these statements:
 - Good: a reviewer's Results reach the reviewer's own mentor, not the author's, and each review still has one producer.
 - Bad: a review of a file, a repository, a chat thread or a document gives nobody feedback. Its observations stay.
 - Bad: an issue author, an assignee, a reviewer or a person who merged gets no feedback without a qualifying account.
-- Bad: the conversation no longer gets a note after each review. A person who wants to talk about a review asks the mentor.
+- Bad: the conversation no longer gets a note after each review. A person who wants to talk about a review asks the mentor. *Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-one-result-can-become-a-note-for-the-conversation).*
 - Bad: one pull request can now have several reviews, one for each person. Each review has its own seal, pin and effect keys ([ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md)).
 
 **Confirmation of this amendment:** tests beside each unit.
@@ -511,3 +511,27 @@ This amendment replaces the update "the AI choice must be explicit" and the cond
 - `ReviewToDeliveryContractIntegrationTest`: marked text in the goal, the advice, the memory and the conversation of an author without a choice is not in the request for their practice page. `PracticePageCompositionsAdapterTest`: no note for a conversation is in this request.
 - `PracticePageCompositionsAdapterTest`: a review that is also about somebody else reads nothing private when its model is not within the person's choice.
 - `MemberAiRoutingAdapterTest`: that route is the workspace's model whatever the person chose, and none for No AI.
+
+## Amendment of 2026-12-23: one result can become a note for the conversation
+
+**Status of this amendment:** Accepted (coordinator decision of 2026-12-23).
+**Basis:** People keep what they get today. `REVIEW_COMPOSE` can prepare a note that Hephaestus brings up in a later conversation.
+Without it, a person hears nothing private about a practice that only one piece of their work shows, because an entry on the practice page needs a pattern.
+
+1. **The server leaves the note, and no model writes it.** The note is one fixed sentence and the summary of the result, which the review already wrote and the person can read.
+2. **A review leaves at most one note.** It is about the first practice that the practice page refuses because only one piece of work shows it. A practice with a pattern belongs on the practice page.
+3. **The rules for who gets a note and when stay as they are.** Only the author of the work gets one, in the app, when the feedback controls permit it and a conversation is possible.
+   - A new note replaces a note about the same practice that still waits.
+   - A note that nobody raised ends after 14 days.
+   - Hephaestus raises a note only where it fits an answer. It sends no message on its own, so a note is no contact in the sense of decision 3.
+4. **A note does not repeat.** When Hephaestus raised a note about a practice, the next one about it comes at the earliest 28 days after the earlier note was prepared.
+5. **The note stays out of each request for a review.** The server reads which practices had a note, and when. No text of a note goes to the model that writes the practice page.
+
+This amendment replaces the sentences on conversation notes in decision 3, in item 6 of the amendment of 2026-12-14 and in its consequences.
+
+- Bad: a summary that breaks a text rule, for example with a number that no quote supplies, gives no note.
+
+**Confirmation of this amendment:**
+
+- `PracticePageCompositionsAdapterTest`: which result gives a note, and which gives none.
+- `FeedbackPreparationReceiptIntegrationTest`: a note after the seal is ready for the conversation and replaces the one that waits.
