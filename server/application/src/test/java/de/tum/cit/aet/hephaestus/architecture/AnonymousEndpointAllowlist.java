@@ -31,7 +31,6 @@ final class AnonymousEndpointAllowlist {
             "DevLoginController.devLogin",
             "DevLoginController.devClientLogin",
             "OAuthCallbackController.callbackGet",
-            "OAuthCallbackController.callbackPost",
             "WebhookController.ingest",
             "IdentityProviderDiscoveryController.list",
             "HostPairingController.create",

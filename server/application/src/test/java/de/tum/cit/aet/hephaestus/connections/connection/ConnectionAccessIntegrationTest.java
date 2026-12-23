@@ -147,11 +147,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.DELETE, WORKSPACE + "/slack/me/personal-context", null));
 
     /** What a provider or its redirect calls. A signature or a one-time state protects these, not a sign-in. */
-    private static final Set<String> PROVIDER = Set.of(
-            "GET /oauth/callback/{kind}",
-            "POST /oauth/callback/{kind}",
-            "POST /webhooks/{kind}/{*path}",
-            "POST /webhooks/slack/interactivity");
+    private static final Set<String> PROVIDER =
+            Set.of("GET /oauth/callback/{kind}", "POST /webhooks/{kind}/{*path}", "POST /webhooks/slack/interactivity");
 
     /** Connections, the sync, and each package of a provider in the modules that use them. */
     private static final Pattern PACKAGES = Pattern.compile("de\\.tum\\.cit\\.aet\\.hephaestus\\."
