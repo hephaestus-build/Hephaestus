@@ -19,24 +19,22 @@ class GitLabTokenRotationPropertiesTest extends BaseUnitTest {
         server.run(context -> assertThat(context.getBean(GitLabTokenRotationProperties.class))
                 .isEqualTo(new GitLabTokenRotationProperties(7, 90)));
         server.withPropertyValues(
-                        "hephaestus.webhook.token-rotation.threshold-days=0",
-                        "hephaestus.webhook.token-rotation.validity-days=30")
+                        "hephaestus.integration.gitlab.access-token-rotation.threshold-days=0",
+                        "hephaestus.integration.gitlab.access-token-rotation.validity-days=30")
                 .run(context -> assertThat(context.getBean(GitLabTokenRotationProperties.class))
                         .isEqualTo(new GitLabTokenRotationProperties(0, 30)));
     }
 
     @Test
     void shouldRefuseToStartWithATokenThatCannotLive() {
-        server.withPropertyValues("hephaestus.webhook.token-rotation.threshold-days=-1")
+        server.withPropertyValues("hephaestus.integration.gitlab.access-token-rotation.threshold-days=-1")
                 .run(context -> assertThat(context)
                         .getFailure()
                         .rootCause()
-                        .hasMessage("tokenRotation.thresholdDays must be >= 0, got: -1"));
-        server.withPropertyValues("hephaestus.webhook.token-rotation.validity-days=0")
-                .run(context -> assertThat(context)
-                        .getFailure()
-                        .rootCause()
-                        .hasMessage("tokenRotation.validityDays must be >= 1, got: 0"));
+                        .hasMessage("threshold-days must be >= 0, got: -1"));
+        server.withPropertyValues("hephaestus.integration.gitlab.access-token-rotation.validity-days=0")
+                .run(context ->
+                        assertThat(context).getFailure().rootCause().hasMessage("validity-days must be >= 1, got: 0"));
     }
 
     @Configuration(proxyBeanMethods = false)

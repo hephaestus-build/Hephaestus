@@ -30,7 +30,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * The route is stored with the subscription, and the signing secret is derived from it and never stored.
  *
  * <p>Outline disables a subscription after repeated delivery failures. Such a one, one that Outline no longer has, one
- * on the route of an earlier routing key, and one at another URL of this server are replaced.
+ * on the route of an earlier signing key, and one at another URL of this server are replaced.
  */
 @Component
 @RequiredArgsConstructor

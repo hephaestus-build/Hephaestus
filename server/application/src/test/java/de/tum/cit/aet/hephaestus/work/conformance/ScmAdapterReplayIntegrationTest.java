@@ -273,7 +273,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             if (kind == IntegrationKind.GITHUB) {
                 var mac = Mac.getInstance("HmacSHA256");
                 var secret = Objects.requireNonNull(
-                        context.getBean(GitHubWebhookProperties.class).secret());
+                        context.getBean(GitHubWebhookProperties.class).webhookSecret());
                 mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
                 String signature = HexFormat.of().formatHex(mac.doFinal(valid ? body : new byte[0]));
                 signed = post.uri(ApiWebTestClient.root(context, "/webhooks/github"))

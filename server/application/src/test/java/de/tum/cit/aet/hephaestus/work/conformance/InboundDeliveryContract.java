@@ -118,7 +118,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     @Autowired
     private SqlRequestTrace trace;
 
-    @Value("${hephaestus.webhook.http.max-payload-bytes}")
+    @Value("${hephaestus.connections.webhook.max-payload-bytes}")
     private long maxPayloadBytes;
 
     abstract IntegrationKind kind();

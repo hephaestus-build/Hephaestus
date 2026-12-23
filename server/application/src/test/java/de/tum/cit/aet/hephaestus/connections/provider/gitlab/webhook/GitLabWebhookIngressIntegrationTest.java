@@ -52,7 +52,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private GitLabWebhookSecretToken webhookSecretToken;
 
-    @Value("${hephaestus.webhook.secret}")
+    @Value("${hephaestus.integration.github.webhook-secret}")
     private String secret;
 
     private static final String ORIGIN = "https://gitlab.fixture.invalid";

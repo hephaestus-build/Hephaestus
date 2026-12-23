@@ -35,7 +35,7 @@ scenario and tests their contracts using the same digest-pinned k6 image, with n
 vp run test:load:syntax
 export BASE_URL=https://hephaestus-load.example.test
 export LOAD_TEST_ACKNOWLEDGE=isolated-host
-export WEBHOOK_SECRET=...
+export GITHUB_WEBHOOK_SECRET=...
 vp run test:load:webhook-burst
 
 export AUTH_TOKEN=... WORKSPACE_SLUG=capacity-test

@@ -52,7 +52,7 @@ If you already installed the app, add `group_deleted` to its bot event subscript
 
    ```bash
    jq -n --arg client "$SLACK_CLIENT_SECRET" --arg signing "$SLACK_SIGNING_SECRET" \
-     '{stringData: {HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET: $client, HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET: $signing}}' |
+     '{stringData: {SLACK_CLIENT_SECRET: $client, SLACK_SIGNING_SECRET: $signing}}' |
      kubectl -n hephaestus patch secret hephaestus-app --type merge --patch-file /dev/stdin
    ```
 
@@ -65,7 +65,7 @@ If you already installed the app, add `group_deleted` to its bot event subscript
        clientId: "1234567890.1234567890123"
    ```
 
-   With `config.slack.enabled`, a server without `HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET` does not start.
+   With `config.slack.enabled`, a server without `SLACK_SIGNING_SECRET` does not start.
    While it is `false`, the Slack page of each workspace says that Slack is not enabled on this instance.
 
 4. Apply `site.yaml`.

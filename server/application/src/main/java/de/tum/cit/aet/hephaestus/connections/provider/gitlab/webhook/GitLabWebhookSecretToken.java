@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The bearer token a connection-scoped GitLab webhook sends as {@code X-Gitlab-Token}: an HS256 JWS signed with
- * {@code hephaestus.webhook.routing.secret} that binds one connection, its workspace, the configured GitLab origin,
+ * {@code hephaestus.connections.webhook.signing-key} that binds one connection, its workspace, the configured GitLab origin,
  * the connected group, the registration that created the webhook, the webhook itself and, for a project webhook, its project.
  * The signature proves what the token names. Whether the connection still holds that webhook is decided under its
  * lifecycle lock, before the delivery is stored; the server re-checks the other claims before it handles the delivery.
@@ -119,7 +119,8 @@ public class GitLabWebhookSecretToken {
     /** The token for {@code route} under the current key. */
     public Issued issue(GitLabWebhookRoute route) {
         RoutingKeys.Key key = keys.current()
-                .orElseThrow(() -> new IllegalStateException("hephaestus.webhook.routing.secret is not configured"));
+                .orElseThrow(() ->
+                        new IllegalStateException("hephaestus.connections.webhook.signing-key is not configured"));
         if (!isWellFormed(route)) {
             throw new IllegalArgumentException("GitLab route cannot be signed: connectionId=" + route.connectionId());
         }

@@ -89,7 +89,7 @@ export const SEVERITIES = ["MAJOR"] as const;
 		"export const definePracticeScript = () => {};\nexport type { Outcome } from './core/practice-script.ts';\n",
 	],
 	[PROBLEMS, "public enum ProblemType {\n    STEP_UP_REQUIRED,\n    SYNC_NOT_SUPPORTED;\n}\n"],
-	[TEMPLATE, secretEnv("WEBHOOK_SECRET") + secretEnv("GH_AUTH_TOKEN", true)],
+	[TEMPLATE, secretEnv("GITHUB_WEBHOOK_SECRET") + secretEnv("GITHUB_CONTRIBUTORS_TOKEN", true)],
 	[SCM, "export function scm() {}\n"],
 	[CHAT, "export function chat() {}\n"],
 	[DOCS, "export function docs() {}\n"],
@@ -188,8 +188,8 @@ for (const [name, head, expected] of [
 	],
 	[
 		"an optional Secret key made required",
-		after(TEMPLATE, secretEnv("WEBHOOK_SECRET") + secretEnv("GH_AUTH_TOKEN")),
-		/requires the Secret key GH_AUTH_TOKEN/u,
+		after(TEMPLATE, secretEnv("GITHUB_WEBHOOK_SECRET") + secretEnv("GITHUB_CONTRIBUTORS_TOKEN")),
+		/requires the Secret key GITHUB_CONTRIBUTORS_TOKEN/u,
 	],
 	[
 		"a lost problem type",
@@ -281,8 +281,8 @@ void test("a new required Secret key fails unless a major changeset declares the
 	// The database roles change: one login became an owner and an application login.
 	const head = after(
 		TEMPLATE,
-		secretEnv("WEBHOOK_SECRET") +
-			secretEnv("GH_AUTH_TOKEN", true) +
+		secretEnv("GITHUB_WEBHOOK_SECRET") +
+			secretEnv("GITHUB_CONTRIBUTORS_TOKEN", true) +
 			secretEnv("DATABASE_OWNER_PASSWORD") +
 			secretEnv("DATABASE_APP_PASSWORD"),
 	);
@@ -330,7 +330,7 @@ void test("Secret keys come from secretEnv calls and secretKeyRef blocks", () =>
 	assert.deepEqual(
 		[
 			...secretKeys(`{{ include "hephaestus.secretEnv" (dict "root" . "env" "PGPASSWORD" "key" "DATABASE_ADMIN_PASSWORD") }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "GH_AUTH_TOKEN" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "GITHUB_CONTRIBUTORS_TOKEN" "optional" true) }}
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "EXAMPLE_PASSWORD" "optional" true) }}
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "EXAMPLE_PASSWORD") }}
 - name: PGBACKREST_PG1_USER
@@ -343,7 +343,7 @@ void test("Secret keys come from secretEnv calls and secretKeyRef blocks", () =>
 		],
 		[
 			["DATABASE_ADMIN_PASSWORD", true],
-			["GH_AUTH_TOKEN", false],
+			["GITHUB_CONTRIBUTORS_TOKEN", false],
 			["EXAMPLE_PASSWORD", true],
 			["DATABASE_ADMIN_USERNAME", false],
 		],

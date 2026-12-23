@@ -131,8 +131,12 @@ await test("a setting scoped to a deleted application path fails loudly", () => 
 	);
 });
 await test("required settings fail even when every reader omits them", () => {
-	const missing = changeEnvironment("server", "WEBHOOK_ROUTING_SECRET");
-	assert.ok(check(missing).failures.some((failure) => failure.includes("WEBHOOK_ROUTING_SECRET")));
+	const missing = changeEnvironment("server", "HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY");
+	assert.ok(
+		check(missing).failures.some((failure) =>
+			failure.includes("HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY"),
+		),
+	);
 	const stale = analyse(
 		application.replaceAll("reference:", "removed-reference:"),
 		[["Helm", rendered]],

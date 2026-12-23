@@ -75,7 +75,7 @@ public class ProviderEventErrorHandler {
     public boolean handleFailure(ProviderEventStore.Claimed claimed, Throwable failure) {
         String subject = claimed.event().subject();
         FailureKind kind = classify(failure);
-        var budget = properties.poison();
+        var budget = properties.retry();
         Instant now = clock.instant();
         Instant windowEnd =
                 Objects.requireNonNullElse(claimed.transientSince(), now).plus(budget.transientWindow());
@@ -156,8 +156,8 @@ public class ProviderEventErrorHandler {
         // The attempt is 1-based, so the first retry waits the base delay.
         return Duration.ofMillis(exponentialBackoffMillis(
                 claimed.attempt() - 1,
-                properties.poison().baseDelay().toMillis(),
-                properties.poison().maxDelay().toMillis()));
+                properties.retry().baseDelay().toMillis(),
+                properties.retry().maxDelay().toMillis()));
     }
 
     /**

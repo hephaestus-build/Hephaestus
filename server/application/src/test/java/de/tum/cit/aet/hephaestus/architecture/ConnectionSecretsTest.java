@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceConnectionTokenRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
@@ -29,8 +32,8 @@ class ConnectionSecretsTest extends HephaestusArchitectureTest {
     /** Long enough for a record that demands a length. The name of the part follows, so that no two secrets are equal. */
     private static final String SECRET = "sentinel-secret-with-32-characters-";
 
-    private static final Pattern SECRET_NAME =
-            Pattern.compile(".*(token|secret|password|apiKey|privateKey)|code", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SECRET_NAME = Pattern.compile(
+            ".*(token|secret|password|apiKey|privateKey|signingKey)(previous)?|code|key", Pattern.CASE_INSENSITIVE);
 
     private static final Set<String> CREATION =
             Set.of(BASE_PACKAGE + ".workspaces.dto", BASE_PACKAGE + ".workspaces.spi");
@@ -61,13 +64,16 @@ class ConnectionSecretsTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldFindTheRequestsAndTheAnswersThatHoldASecret() {
+    void shouldFindTheRequestsTheAnswersAndTheSettingsThatHoldASecret() {
         assertThat(recordsWithASecret())
                 .contains(
                         CreateWorkspaceRequestDTO.class,
                         ReplaceConnectionTokenRequestDTO.class,
                         ReconnectGitLabRequestDTO.class,
-                        OAuthV2Access.class);
+                        OAuthV2Access.class,
+                        OAuthStateProperties.class,
+                        GitHubWebhookProperties.class,
+                        WebhookRoutingProperties.class);
     }
 
     /** GitLab sends the secret of a webhook in a header, and its address holds the ID of the route. */

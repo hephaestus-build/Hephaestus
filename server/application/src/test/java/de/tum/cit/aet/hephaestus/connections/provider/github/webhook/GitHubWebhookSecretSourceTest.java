@@ -32,11 +32,11 @@ class GitHubWebhookSecretSourceTest extends BaseUnitTest {
         start(CURRENT, PREVIOUS, ROUTING, PREVIOUS_ROUTING, context -> {
             assertThat(context).hasNotFailed();
             var properties = context.getBean(GitHubWebhookProperties.class);
-            assertThat(properties.secret()).isEqualTo(CURRENT);
-            assertThat(properties.previousSecret()).isEqualTo(PREVIOUS);
-            assertThat(properties.previousSecretUntil()).isEqualTo(UNTIL);
+            assertThat(properties.webhookSecret()).isEqualTo(CURRENT);
+            assertThat(properties.webhookSecretPrevious()).isEqualTo(PREVIOUS);
+            assertThat(properties.webhookSecretPreviousUntil()).isEqualTo(UNTIL);
             assertThat(properties.toString())
-                    .contains("secret=<redacted>", "previousSecret=<redacted>")
+                    .contains("webhookSecret=<redacted>", "webhookSecretPrevious=<redacted>")
                     .doesNotContain(CURRENT, PREVIOUS);
         });
     }
@@ -49,7 +49,7 @@ class GitHubWebhookSecretSourceTest extends BaseUnitTest {
                 ROUTING,
                 "",
                 context -> assertThat(
-                                context.getBean(GitHubWebhookProperties.class).previousSecret())
+                                context.getBean(GitHubWebhookProperties.class).webhookSecretPrevious())
                         .isNull());
     }
 
@@ -58,22 +58,22 @@ class GitHubWebhookSecretSourceTest extends BaseUnitTest {
         start("", "", "", "", context -> {
             assertThat(context).hasNotFailed();
             assertThat(context.getBean(GitHubWebhookProperties.class).toString())
-                    .contains("secret=<unset>", "previousSecret=<unset>");
+                    .contains("webhookSecret=<unset>", "webhookSecretPrevious=<unset>");
         });
     }
 
     @Test
     void shouldRefuseToStartWhenThePreviousSecretCannotBelongToARotation() {
-        start("", PREVIOUS, ROUTING, "", refused("previousSecret requires secret"));
-        start(CURRENT, CURRENT, ROUTING, "", refused("previousSecret must differ from secret"));
-        start(CURRENT, "too-short", ROUTING, "", refused("previousSecret must be at least 32 characters"));
+        start("", PREVIOUS, ROUTING, "", refused("webhook-secret-previous requires webhook-secret"));
+        start(CURRENT, CURRENT, ROUTING, "", refused("webhook-secret-previous must differ from webhook-secret"));
+        start(CURRENT, "too-short", ROUTING, "", refused("webhook-secret-previous must be at least 32 characters"));
     }
 
     @Test
     @DisplayName("a secret that GitHub holds or held does not sign routes")
     void shouldRefuseToStartWhenARoutingSecretIsAWebhookSecret() {
-        var refused = refused(
-                "hephaestus.webhook.routing secrets must differ from hephaestus.webhook.secret and its previous value");
+        var refused = refused("hephaestus.connections.webhook.signing-key and its previous value must differ from"
+                + " hephaestus.integration.github.webhook-secret and its previous value");
         start(CURRENT, "", CURRENT, "", refused);
         start(CURRENT, "", ROUTING, CURRENT, refused);
         start(CURRENT, PREVIOUS, PREVIOUS, "", refused);
@@ -97,11 +97,11 @@ class GitHubWebhookSecretSourceTest extends BaseUnitTest {
         new ApplicationContextRunner()
                 .withUserConfiguration(Settings.class)
                 .withPropertyValues(
-                        "hephaestus.webhook.secret=" + secret,
-                        "hephaestus.webhook.previous-secret=" + previous,
-                        "hephaestus.webhook.previous-secret-until=" + UNTIL,
-                        "hephaestus.webhook.routing.secret=" + routing,
-                        "hephaestus.webhook.routing.previous-secret=" + previousRouting)
+                        "hephaestus.integration.github.webhook-secret=" + secret,
+                        "hephaestus.integration.github.webhook-secret-previous=" + previous,
+                        "hephaestus.integration.github.webhook-secret-previous-until=" + UNTIL,
+                        "hephaestus.connections.webhook.signing-key=" + routing,
+                        "hephaestus.connections.webhook.signing-key-previous=" + previousRouting)
                 .run(check::accept);
     }
 

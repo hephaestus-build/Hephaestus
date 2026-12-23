@@ -1,0 +1,8 @@
+### `hephaestus.connections`
+
+| Variable | Setting | Application default | Containers | Description |
+| --- | --- | --- | --- | --- |
+| `HEPHAESTUS_CONNECTIONS_INBOX_CONCURRENCY` | `hephaestus.connections.inbox.concurrency` |  | `server` | How many events one server handles at once, each of another scope. 0 claims none. |
+| `HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY` | `hephaestus.connections.oauth-state.key` | `default: (empty)` | `server` | Key that signs OAuth state tokens. Required in production; outside production a temporary key is generated. |
+| `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` | `hephaestus.connections.webhook.signing-key` | `default: (empty)` | `server` | Key that signs the webhook token of each GitLab connection and derives the signing secret of each Outline subscription. At least 32 characters, and must differ from the GitHub webhook secret. GitLab and Outline webhook registration is skipped when it is unset. |
+| `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY_PREVIOUS` | `hephaestus.connections.webhook.signing-key-previous` | `default: (empty)` | `server` | Previous signing key that the receiver still accepts during a rotation. Keep it until every hook signed with it is replaced. Requires the signing key and must differ from it. |

@@ -655,3 +655,8 @@ Two intervals keep the poll age below `HephaestusStreamPollStale`, so that alert
 [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md) supersedes the separate `webhook-server` container and JetStream as the event buffer.
 The server receives each delivery, verifies it and inserts it into the PostgreSQL inbox before it answers.
 The context above still holds: GitHub and GitLab do not redeliver push events. ADR 0080 accepts the loss during a database outage, and the routine sync and a GitHub redelivery job bound it.
+
+## Update — 2026-12-22: the webhook secret has the name of its provider
+
+The shared secret is now `GITHUB_WEBHOOK_SECRET` (`hephaestus.integration.github.webhook-secret`).
+It verifies only GitHub deliveries.
