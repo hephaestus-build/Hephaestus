@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -20,10 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The model route of a sealed review's mentor work: the workspace's practice review model, as it routes for the scope
- * now. Mentor work for one person stays within their AI choice and has no route without one. A team's review routes
- * only to the course-approved model, the workspace's team model ({@link RunModelRoutes#isTeamModel}). A work place's
- * review uses the workspace's practice review model without a member. The team AI rule can refuse all three routes
- * before the mentor makes a call.
+ * now. Mentor work for one person takes the route of a review job about them, so their feedback uses the model that
+ * reviewed their work. A team's review routes only to the course-approved model, the workspace's team model ({@link
+ * RunModelRoutes#isTeamModel}). A work place's review uses the workspace's practice review model without a member. The
+ * team AI rule can refuse all three routes before the mentor makes a call.
  */
 @Component
 @ConditionalOnServerRole
@@ -90,7 +91,8 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
 
     private Optional<ModelRoute> route(ReviewScope scope, long workspace) {
         return switch (scope) {
-            case ReviewScope.Personal(long account) -> routes.route(workspace, RunModelUse.PRACTICE_REVIEW, account);
+            case ReviewScope.Personal(long account) ->
+                routes.routeForPeople(workspace, RunModelUse.PRACTICE_REVIEW, List.of(account));
             case ReviewScope.Team(long teamWorkspace, var ignored) ->
                 teamWorkspace != workspace
                         ? Optional.empty()

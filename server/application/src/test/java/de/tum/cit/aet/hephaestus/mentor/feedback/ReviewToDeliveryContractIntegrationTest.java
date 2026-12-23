@@ -98,6 +98,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -343,6 +344,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkPlaceCompositions workPlaces;
+
+    @Autowired
+    private PracticePageCompositions practicePages;
 
     @Autowired
     private MentorWorkPlaceAttempts placeAttempts;
@@ -2651,6 +2655,47 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             Objects.requireNonNullElse(prompt.publicationContext(), "")))
                     .noneMatch(text -> text.contains(canary));
             assertThat(workPlaces.silence(sealed)).isEmpty();
+        }
+    }
+
+    /**
+     * The mentor writes for a person on the terms of their review, also on a model that their own choice does not name
+     * (ADR 0160, amendment of 2026-12-23). So the request for their practice page holds nothing that only the person's
+     * conversations with Hephaestus know: no advice, no memory, no goal and no message.
+     */
+    @Test
+    void shouldKeepWhatAPersonWithoutAChoiceToldTheMentorOutOfTheirPracticePagesRequest() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            String canary = "practice-page-canary-" + UUID.randomUUID();
+            seedPrivateContext(review, canary);
+            unpinnedAndStaged(review);
+            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            withMentorSelected(review, () -> seal(review));
+            assertThat(producer(review)).first().isEqualTo("MENTOR");
+            String digest = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT admission_digest FROM review_job WHERE id=?",
+                    String.class,
+                    review.identity().jobId()));
+
+            var session = practicePages.prompt(
+                    new SealedReviewRef(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            review.identity().jobId(),
+                            digest),
+                    review.developerId());
+
+            assertThat(session).get().isInstanceOfSatisfying(PracticePageCompositions.Session.Open.class, open -> {
+                var prompt = open.prompt();
+                assertThat(prompt.input()).contains("The failure cause is dropped");
+                assertThat(List.of(
+                                prompt.system(),
+                                prompt.input(),
+                                prompt.toolName(),
+                                prompt.toolDescription(),
+                                prompt.toolParameters()))
+                        .noneMatch(text -> text.contains(canary));
+            });
         }
     }
 

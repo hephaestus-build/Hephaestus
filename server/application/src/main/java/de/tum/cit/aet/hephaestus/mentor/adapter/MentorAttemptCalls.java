@@ -71,7 +71,7 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
 
     /**
      * Team work that no team AI rule permits is refused as a review's is, whatever else holds. A person's review call is
-     * sent on the workspace that the review belongs to, on a model that the person's own AI choice permits there. A work
+     * sent on the workspace that the review belongs to, on a model that a review of the person may use there. A work
      * place's call is sent on the review's workspace, on a model with a declared data-handling tier and no member's
      * choice. A team's call is sent on the review's workspace, on the model that its review routes to. The attempt's
      * dispatch fence decides again around the send.
@@ -95,13 +95,13 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
             case Source.WorkPlace place -> {
                 if (workspace != place.workspaceId()) yield Refusal.AI_CHOICE;
                 if (!teamAi.permits(workspace, place.reviewId())) yield Refusal.TEAM_AI_NOT_PERMITTED;
-                yield routes.allows(workspace, null, model) ? null : Refusal.AI_CHOICE;
+                yield routes.allowsInReview(workspace, null, model) ? null : Refusal.AI_CHOICE;
             }
             case Source.Personal personal -> {
                 UUID review = personal.reviewId();
                 if (review == null || !Objects.equals(personal.workspaceId(), workspace)) yield Refusal.AI_CHOICE;
                 if (!teamAi.permits(workspace, review)) yield Refusal.TEAM_AI_NOT_PERMITTED;
-                yield routes.allows(workspace, personal.accountId(), model) ? null : Refusal.AI_CHOICE;
+                yield routes.allowsInReview(workspace, personal.accountId(), model) ? null : Refusal.AI_CHOICE;
             }
         };
     }

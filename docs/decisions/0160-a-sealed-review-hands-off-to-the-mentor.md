@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed.
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) (accepted, coordinator decision): only No AI stops the mentor's feedback, and it uses the model of the review.
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md): its compose stage, decisions 11 to 14 and the private destinations of decision 16. [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md): the cutover steps.
 
@@ -198,6 +198,8 @@ If people need an explicit mentor opt-in, a later update adds it through a conse
 
 ## Update — 2026-11-27: the AI choice must be explicit
 
+*Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review).*
+
 The update above admits an author whose AI choice is empty.
 Practice feedback delivery is on by default, so a person who never chose anything counts as consenting.
 That is not a choice the person made.
@@ -320,7 +322,7 @@ This update replaces two statements of the updates of 2026-11-27:
 At seal, the author now consents when all of these hold:
 
 - the author resolves to a linked, active account
-- their AI choice is set, and it is not `NO_AI`
+- their AI choice is set, and it is not `NO_AI` *Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review).*
 - the person-data write fence admits them, with no processing restriction and no erasure
 
 The same conditions apply each time the mentor acts on the review.
@@ -462,3 +464,41 @@ It also replaces these statements:
 - Erasure cleans each advice store and each mentor store. A store that the test does not map fails it.
 - After step 5, no seal and no intake can store `LEGACY`, and the database refuses the value. The migration rewrites each stored `LEGACY` pin. It changes nothing while a `REVIEW_COMPOSE` run is open.
 - After step 5, no production code starts `REVIEW_COMPOSE`. An architecture test refuses a reference to the legacy composition.
+
+## Amendment of 2026-12-23: the mentor's feedback follows the terms of the review
+
+**Status of this amendment:** Accepted (coordinator decision of 2026-12-23: people keep the feedback that they get from `REVIEW_COMPOSE`).
+
+`REVIEW_COMPOSE` writes practice feedback for a member who made no AI choice, on the model that the workspace chose for its practice reviews.
+The user guide promises both.
+The mentor refused a person without a choice. For a person who chose **In-house** or **Cloud**, it used only a model within that choice.
+If the workspace had no such model, the person got nothing, also no comment on the work.
+A switch to the mentor would thus take feedback away from people who changed nothing.
+
+The old rule gave one reason: a person who never chose anything made no choice.
+It named no law and no consent that a person had refused.
+[ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#amendment-of-2026-12-09-institutional-reviews-no-latch-and-four-rules-not-to-build) later decided that the workspace, not the choice of a member, selects the model of a practice review.
+
+1. **Who qualifies.** An account qualifies for `MENTOR` when its AI choice is not `NO_AI`. A missing choice qualifies. The other conditions stay: a linked, active account, a current, visible membership, and a write fence that admits the person.
+2. **Which model.** In a team workspace, the mentor's work on a review uses the model of the review itself, for every person: without a choice, with **In-house** and with **Cloud**. This is the workspace's practice review model. Of several ready assignments, it is the strictest one: In-house, then Cloud, then Undeclared.
+3. **No AI stops all of it.** The seal, the intake, each model call and each delivery check the choice again.
+4. **What the request holds.** The mentor's request holds no kind of personal text that the request of `REVIEW_COMPOSE` does not hold.
+   - The request for the work holds the work and its public history only.
+   - The request for the practice page holds the person's results in this review, their results on the same practices from other work, and their earlier feedback on the practice page. `REVIEW_COMPOSE` reads the same three from the same source, and more.
+   - It holds no conversation with Hephaestus, no note for a conversation, no advice, no goal and nothing else that the mentor remembers about the person.
+   - One case is new. If a review also has a result about another person, `REVIEW_COMPOSE` writes nothing private. The mentor writes for the author, so it sends the author's three kinds of text for that review too.
+   A later kind of personal text in this request needs its own decision about the person's choice.
+5. **Where a choice is still necessary.** A review in a personal workspace and every conversation with Hephaestus stay within the person's choice. Without a choice, no model serves them.
+
+One rule decides the model of the review job and of the mentor's work on it (`MemberAiRoutingAdapter`).
+A later decision that a choice also limits practice reviews thus changes both together.
+
+This amendment replaces the update "the AI choice must be explicit" and the condition on the AI choice in the update of 2026-12-10.
+
+**Confirmation of this amendment:**
+
+- `ReviewToDeliveryContractIntegrationTest`: the seal pins `MENTOR` for an author without a choice, and never for an author who chose No AI.
+- `MentorReviewIntakeIntegrationTest`: such an author gets a review request. An author who chose No AI gets none.
+- `MentorReviewRoutesTest` and `ProxyRequestPolicyTest`: the mentor's work for a person takes the route and the call check of a review job.
+- `ReviewToDeliveryContractIntegrationTest`: marked text in the goal, the advice, the memory and the conversation of an author without a choice is not in the request for their practice page. `FeedbackCompositionSupportTest`: this request reads no note for a conversation.
+- `MemberAiRoutingAdapterTest`: that route is the workspace's model whatever the person chose, and none for No AI.

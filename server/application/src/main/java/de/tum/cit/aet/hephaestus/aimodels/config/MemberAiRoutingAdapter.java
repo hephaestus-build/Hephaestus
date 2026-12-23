@@ -24,9 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Which model serves whom. A practice review job of a team workspace is authorized by the workspace: it runs on the
- * workspace's assignment, and of a person only erasure and No AI keep their work from it. Everything else is a person's
- * own scope, where their AI choice is a ceiling and a missing choice serves nothing: their conversations, the mentor
- * work for them alone, and the reviews of a personal workspace.
+ * workspace's assignment, and of a person only erasure and No AI keep their work from it. The mentor's work on such a
+ * review follows the same rule. Everything else is a person's own scope, where their AI choice is a ceiling and a
+ * missing choice serves nothing: their conversations and the reviews of a personal workspace.
  */
 @Service
 @RequiredArgsConstructor
@@ -175,13 +175,13 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         return served;
     }
 
-    /** Whether {@code model} is within the person's own scope: their conversation, or mentor work for them alone. */
+    /** Whether {@code model} is within the person's own scope: their conversation. */
     @Transactional(readOnly = true)
     public boolean allows(long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model) {
         return permitsModel(workspaceId, developerId, model, false);
     }
 
-    /** Whether a practice review job may put the person's work on {@code model}. */
+    /** Whether a practice review job, or the mentor's work on its review, may put the person's work on {@code model}. */
     @Transactional(readOnly = true)
     public boolean allowsInReview(long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model) {
         return permitsModel(workspaceId, developerId, model, institutional(workspaceId, ModelPurpose.PRACTICE_REVIEW));
