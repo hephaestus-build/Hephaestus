@@ -21,7 +21,8 @@
 patches/*.patch whitespace=-space-before-tab
 
 # Generated files. GitHub collapses them in diffs and leaves them out of language statistics.
-# server/openapi.yaml is generated too, but it stays expanded: reviewers read the wire contract there.
+# server/openapi.yaml and server/agent-gateway.yaml are generated too, but they stay expanded: reviewers read the
+# wire contracts there.
 webapp/src/api/** linguist-generated=true
 extension/src/api/** linguist-generated=true
 figma-plugin/src/api/** linguist-generated=true
