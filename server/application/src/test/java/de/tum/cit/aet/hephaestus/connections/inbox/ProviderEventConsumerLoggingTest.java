@@ -12,7 +12,6 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
@@ -231,7 +230,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         } finally {
             consumer.close();
         }
-        assertThat(registry.get(ConnectionMetricNames.INTEGRATION_INBOX_DEAD_LETTERS)
+        assertThat(registry.get(InboxMetricNames.DEAD_LETTERS)
                         .tag("kind", "github")
                         .counter()
                         .count())

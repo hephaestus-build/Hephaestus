@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
@@ -205,7 +205,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private double refused() {
-        return meters.counter(ConnectionMetricNames.WEBHOOK_REJECTED, "provider", "slack", "reason", "unverified")
+        return meters.counter(InboxMetricNames.WEBHOOK_REJECTED, "provider", "slack", "reason", "unverified")
                 .count();
     }
 

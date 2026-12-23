@@ -6,15 +6,16 @@ import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterReplayService;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.webhook.WebhookMetricNames;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -259,10 +260,8 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
             assertThat(post(forged(delivery)))
                     .as("the signature of %s is checked first", event)
                     .isEqualTo(HttpStatus.UNAUTHORIZED);
-            var unhandled = meters.counter(
-                    ConnectionMetricNames.WEBHOOK_UNHANDLED, "provider", provider(), "event_type", label);
-            var published =
-                    meters.counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider(), "outcome", "success");
+            var unhandled = meters.counter(WebhookMetricNames.UNHANDLED, "provider", provider(), "event_type", label);
+            var published = meters.counter(WebhookMetricNames.PUBLISH, "stream", provider(), "outcome", "success");
             double before = unhandled.count();
             double publishedBefore = published.count();
 
@@ -477,7 +476,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     }
 
     protected final double rejected(String reason) {
-        return meters.counter(ConnectionMetricNames.WEBHOOK_REJECTED, "provider", provider(), "reason", reason)
+        return meters.counter(InboxMetricNames.WEBHOOK_REJECTED, "provider", provider(), "reason", reason)
                 .count();
     }
 

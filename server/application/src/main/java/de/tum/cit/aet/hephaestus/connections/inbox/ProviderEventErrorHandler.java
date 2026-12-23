@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -249,16 +248,14 @@ public class ProviderEventErrorHandler {
         String kindTag = kindTag(subject);
         return retryCounters.computeIfAbsent(
                 kindTag,
-                k -> Counter.builder(ConnectionMetricNames.INTEGRATION_INBOX_RETRY)
-                        .tag("kind", k)
-                        .register(meterRegistry));
+                k -> Counter.builder(InboxMetricNames.RETRY).tag("kind", k).register(meterRegistry));
     }
 
     private Counter poisonCounter(String subject) {
         String kindTag = kindTag(subject);
         return poisonCounters.computeIfAbsent(
                 kindTag,
-                k -> Counter.builder(ConnectionMetricNames.INTEGRATION_INBOX_DEAD_LETTERS)
+                k -> Counter.builder(InboxMetricNames.DEAD_LETTERS)
                         .tag("kind", k)
                         .register(meterRegistry));
     }

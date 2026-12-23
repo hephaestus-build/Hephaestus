@@ -7,6 +7,11 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.IdentifierTree;
+import com.sun.source.tree.ImportTree;
+import com.sun.source.tree.MemberSelectTree;
+import com.sun.source.util.TreeScanner;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -21,6 +26,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import jakarta.persistence.Entity;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -30,6 +39,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -69,6 +79,14 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
 
     private static final Pattern PROVIDER_BEFORE_WORKSPACE =
             Pattern.compile("(?:GitHub|GitLab|Slack|Outline|Figma)Workspace");
+
+    private static final Path SOURCES = Path.of("src/main/java");
+
+    private static final Pattern TYPE_NAME =
+            Pattern.compile(Pattern.quote(CONNECTIONS) + "(?:\\.[a-z]\\w*)*\\.[A-Z]\\w*");
+
+    /** What the source of each class names. The compiler copies a constant, so the class file can hide its owner. */
+    private static final Map<String, Set<String>> NAMED = namedInSources();
 
     @Test
     void shouldGiveEachComponentOneFolder() {
@@ -385,6 +403,27 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .isEmpty();
     }
 
+    @Test
+    void shouldSeeTheOwnerOfAConstantInEachForm() throws IOException {
+        var source = JavaSources.parse("""
+                import static de.tum.cit.aet.hephaestus.connections.connection.Names.FIRST;
+                import de.tum.cit.aet.hephaestus.connections.inbox.Event.Header;
+                import de.tum.cit.aet.hephaestus.connections.inbox.OnlyInAComment;
+                /** See {@link OnlyInAComment}. */
+                class Sample {
+                    String first = FIRST;
+                    String header = Header.NAME;
+                    String full = de.tum.cit.aet.hephaestus.connections.webhook.Limits.LONGEST;
+                    String other = de.tum.cit.aet.hephaestus.work.Limits.LONGEST;
+                }
+                """);
+        assertThat(named(source))
+                .containsExactlyInAnyOrder(
+                        CONNECTIONS + ".connection.Names",
+                        CONNECTIONS + ".inbox.Event",
+                        CONNECTIONS + ".webhook.Limits");
+    }
+
     private static boolean writes(JavaAccess<?> call, Set<JavaMethod> writers) {
         return call.getTarget().resolveMember().filter(writers::contains).isPresent();
     }
@@ -404,7 +443,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         return classes.stream().filter(ConnectionFoldersArchTest::inConnections).toList();
     }
 
-    private static boolean inConnections(JavaClass type) {
+    static boolean inConnections(JavaClass type) {
         return (type.getPackageName() + ".").startsWith(CONNECTIONS + ".");
     }
 
@@ -429,16 +468,80 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .orElse(Set.of());
     }
 
-    private static JavaClass outermost(JavaClass type) {
+    static JavaClass outermost(JavaClass type) {
         return type.getEnclosingClass()
                 .map(ConnectionFoldersArchTest::outermost)
                 .orElse(type);
     }
 
-    private static Set<JavaClass> used(JavaClass type) {
-        return type.getDirectDependenciesFromSelf().stream()
-                .map(dependency -> dependency.getTargetClass().getBaseComponentType())
+    /**
+     * From the class file and from the source, which alone shows whose constant the class holds a copy of. A generated
+     * client is a library, so only the class file shows a use of it.
+     */
+    static Set<JavaClass> used(JavaClass type) {
+        return Stream.concat(
+                        type.getDirectDependenciesFromSelf().stream()
+                                .map(dependency -> dependency.getTargetClass().getBaseComponentType()),
+                        NAMED.getOrDefault(type.getName(), Set.of()).stream()
+                                .filter(classes::contain)
+                                .map(classes::get))
                 .filter(ConnectionFoldersArchTest::inConnections)
+                .collect(Collectors.toSet());
+    }
+
+    private static Map<String, Set<String>> namedInSources() {
+        try (var files = Files.walk(SOURCES)) {
+            var naming = files.filter(file -> file.toString().endsWith(".java"))
+                    .filter(ConnectionFoldersArchTest::namesConnections)
+                    .toList();
+            return JavaSources.parse(naming).stream()
+                    .collect(Collectors.toMap(ConnectionFoldersArchTest::className, ConnectionFoldersArchTest::named));
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    private static boolean namesConnections(Path file) {
+        try {
+            return Files.readString(file).contains(CONNECTIONS + ".");
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    private static String className(CompilationUnitTree source) {
+        String file = Path.of(source.getSourceFile().toUri()).getFileName().toString();
+        return source.getPackageName() + "." + file.substring(0, file.length() - ".java".length());
+    }
+
+    /** The outermost types of Connections that the code of a source names. A link in a comment is no use. */
+    private static Set<String> named(CompilationUnitTree source) {
+        var names = new TreeSet<String>();
+        new TreeScanner<Void, Void>() {
+            @Override
+            public Void visitImport(ImportTree line, Void unused) {
+                return null;
+            }
+
+            @Override
+            public Void visitIdentifier(IdentifierTree name, Void unused) {
+                names.add(name.getName().toString());
+                return null;
+            }
+
+            @Override
+            public Void visitMemberSelect(MemberSelectTree name, Void unused) {
+                names.add(name.toString());
+                return super.visitMemberSelect(name, null);
+            }
+        }.scan(source, null);
+        var imported = source.getImports().stream()
+                .map(line -> line.getQualifiedIdentifier().toString())
+                .filter(name -> names.contains(name.substring(name.lastIndexOf('.') + 1)));
+        return Stream.concat(imported, names.stream())
+                .map(TYPE_NAME::matcher)
+                .filter(Matcher::lookingAt)
+                .map(Matcher::group)
                 .collect(Collectors.toSet());
     }
 
@@ -446,7 +549,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
      * The first package below Connections. A folder of {@code connection} or {@code provider} counts as its own, so that
      * nesting hides no dependency.
      */
-    private static String folder(JavaClass type) {
+    static String folder(JavaClass type) {
         String name = type.getPackageName();
         if (name.equals(CONNECTIONS)) return "";
         String provider = providerFolder(type);
@@ -459,7 +562,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     }
 
     /** The name of the provider that the type is for. Empty for a type of the core. */
-    private static String providerFolder(JavaClass type) {
+    static String providerFolder(JavaClass type) {
         String name = type.getPackageName();
         if ((name + ".").startsWith(CALLS + ".")) return "";
         return name.startsWith(PROVIDER + ".") ? firstOf(name.substring(PROVIDER.length() + 1)) : "";

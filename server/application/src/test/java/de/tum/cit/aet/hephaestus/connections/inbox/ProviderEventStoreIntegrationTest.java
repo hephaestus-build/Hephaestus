@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -330,7 +329,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private double oldestLockWait() {
-        return oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS);
+        return oldest(InboxMetricNames.OLDEST_LOCK_WAIT_SECONDS);
     }
 
     private double oldest(String gauge) {
@@ -359,16 +358,14 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                     received_at = now() - interval '20 minutes', available_at = now() WHERE id = ?
                 """, id);
         assertThat(oldestLockWait()).isGreaterThanOrEqualTo(960);
-        assertThat(oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS))
-                .isZero();
+        assertThat(oldest(InboxMetricNames.OLDEST_DUE_SECONDS)).isZero();
 
         workspace.suspend();
         workspaces.save(workspace);
 
         assertThat(claim()).isEmpty();
         assertThat(oldestLockWait()).isZero();
-        assertThat(oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS))
-                .isGreaterThanOrEqualTo(1200);
+        assertThat(oldest(InboxMetricNames.OLDEST_DUE_SECONDS)).isGreaterThanOrEqualTo(1200);
     }
 
     @Test
@@ -384,9 +381,9 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                     received_at = now() - interval '20 minutes', available_at = now() WHERE id = ?
                 """, notice);
 
-        assertThat(oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS, IntegrationKind.SLACK))
+        assertThat(oldest(InboxMetricNames.OLDEST_LOCK_WAIT_SECONDS, IntegrationKind.SLACK))
                 .isGreaterThanOrEqualTo(960);
-        assertThat(oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS, IntegrationKind.SLACK))
+        assertThat(oldest(InboxMetricNames.OLDEST_DUE_SECONDS, IntegrationKind.SLACK))
                 .isZero();
     }
 
@@ -743,7 +740,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private static long newestDead(SimpleMeterRegistry meters, String provider) {
-        return (long) meters.get(ConnectionMetricNames.INTEGRATION_INBOX_NEWEST_DEAD_TIMESTAMP_SECONDS)
+        return (long) meters.get(InboxMetricNames.NEWEST_DEAD_TIMESTAMP_SECONDS)
                 .tag("provider", provider)
                 .gauge()
                 .value();

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
@@ -289,7 +288,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     void shouldRejectWorkWithoutAnInstallationBeforePatFanout() {
         Workspace recipient = patWorkspace("missing-installation", 20008L, "https://github.com");
         var refused = meters.counter(
-                ConnectionMetricNames.WEBHOOK_REJECTED, "provider", "github", "reason", "work-event-without-source");
+                InboxMetricNames.WEBHOOK_REJECTED, "provider", "github", "reason", "work-event-without-source");
         double before = refused.count();
 
         assertThat(receiver.receive(

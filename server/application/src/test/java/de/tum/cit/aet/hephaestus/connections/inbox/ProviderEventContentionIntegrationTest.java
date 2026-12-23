@@ -8,7 +8,6 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -214,12 +213,12 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                         .isZero();
                 assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
                 assertThat(captureLogs.messagesAtLeast(Level.WARN)).isEmpty();
-                assertThat(registry.get(ConnectionMetricNames.INTEGRATION_INBOX_RETRY)
+                assertThat(registry.get(InboxMetricNames.RETRY)
                                 .tag("kind", provider)
                                 .counter()
                                 .count())
                         .isEqualTo(1);
-                assertThat(registry.get(ConnectionMetricNames.INTEGRATION_EVENT_PROCESS_DURATION)
+                assertThat(registry.get(InboxMetricNames.EVENT_PROCESS_DURATION)
                                 .tags("kind", provider, "outcome", "retried")
                                 .timer()
                                 .count())
