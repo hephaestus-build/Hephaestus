@@ -1,0 +1,2 @@
+# The calls that change model call pools had no client and are removed (#7436).
+in API PUT /admin/llm/call-pools/{id} api path removed without deprecation
