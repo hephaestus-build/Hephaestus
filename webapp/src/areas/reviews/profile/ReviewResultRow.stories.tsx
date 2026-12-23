@@ -314,7 +314,9 @@ export const EveryOutcome = meta.story({
 export const OutcomeExplained = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.hover(canvas.getByText("Met"));
-		await expectSettledVisible(await screen.findByText(/found no problem in what it read/u));
+		await expectSettledVisible(
+			await screen.findByText(/practice standard is met in the reviewed evidence/u),
+		);
 	},
 });
 
@@ -324,7 +326,7 @@ export const OutcomeWithoutDetails = meta.story({
 		const outcome = canvas.getByRole("button", { name: "Met" });
 		await userEvent.tab();
 		await expect(outcome).toHaveFocus();
-		const name = /found no problem in what it read/u;
+		const name = /practice standard is met in the reviewed evidence/u;
 		const explanation = await screen.findByRole("tooltip", { name });
 		await expectSettledVisible(explanation);
 

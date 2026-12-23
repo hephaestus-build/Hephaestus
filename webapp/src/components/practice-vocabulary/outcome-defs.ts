@@ -1,6 +1,6 @@
 import { CircleCheckIcon, CircleDashedIcon, CircleHelpIcon, WrenchIcon } from "lucide-react";
 import type { ResultList } from "@/api/types.gen";
-import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 
 export type Outcome = ResultList["outcome"];
 export const OUTCOME_DEFS: StatusDefs<Outcome> = {
@@ -8,7 +8,7 @@ export const OUTCOME_DEFS: StatusDefs<Outcome> = {
 		label: "Met",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "This review found no problem in what it read.",
+		description: "The applicable practice standard is met in the reviewed evidence.",
 	},
 	NOT_MET: {
 		label: "Not met",
@@ -29,12 +29,6 @@ export const OUTCOME_DEFS: StatusDefs<Outcome> = {
 		description:
 			"The review read the evidence, and a question it names stayed open, so it did not decide whether the practice standard is met.",
 	},
-};
-
-/** Met on an observation that a later review kept: that review did not judge it again. */
-export const KEPT_MET_DEF: StatusDef = {
-	...OUTCOME_DEFS.MET,
-	description: "An earlier review found no problem in what it read.",
 };
 
 export function outcomeCountNoun(outcome: Outcome, count: number): string {
