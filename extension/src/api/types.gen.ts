@@ -2534,6 +2534,14 @@ export type EmailStatus = {
 	 * this instance has a relay and a sender, so it can try to send email at all
 	 */
 	configured: boolean;
+	/**
+	 * the newest email that this instance tried to send; absent while none is on record
+	 */
+	lastEmail?: LastEmail;
+	/**
+	 * the emails that wait for another try after one that failed
+	 */
+	waitingForRetry: number;
 };
 
 export type EmailTestRequest = {
@@ -4001,6 +4009,16 @@ export type LabelParam = {
 	type: string;
 	value?: string;
 };
+
+export type LastEmail = {
+	/**
+	 * when the attempt ended
+	 */
+	at: string;
+	result: LastEmailResult;
+};
+
+export type LastEmailResult = "SENT" | "UNCONFIRMED" | "NOT_SENT";
 
 /**
  * A published release. <code>schemaMigrations</code> is the flag the release workflow publishes for

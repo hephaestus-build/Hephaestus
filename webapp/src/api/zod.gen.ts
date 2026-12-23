@@ -1065,10 +1065,6 @@ export const zEmailDeliveryResultOutcome = z.enum([
 	"UNCONFIRMED",
 ]);
 
-export const zEmailStatus = z.object({
-	configured: z.boolean(),
-});
-
 export const zEmailTestRequest = z.object({
 	to: z.email().min(0).max(254).optional(),
 });
@@ -2359,6 +2355,19 @@ export const zDeliveredWorkFeedbackItem = z.object({
 export const zDeliveredWorkFeedback = z.object({
 	feedback: z.array(zDeliveredWorkFeedbackItem),
 	item: zItemRef.optional(),
+});
+
+export const zLastEmailResult = z.enum(["SENT", "UNCONFIRMED", "NOT_SENT"]);
+
+export const zLastEmail = z.object({
+	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	result: zLastEmailResult,
+});
+
+export const zEmailStatus = z.object({
+	configured: z.boolean(),
+	lastEmail: zLastEmail.optional(),
+	waitingForRetry: z.int(),
 });
 
 /**
