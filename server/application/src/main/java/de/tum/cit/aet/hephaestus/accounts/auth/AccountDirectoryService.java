@@ -61,8 +61,8 @@ public class AccountDirectoryService
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Account.AppRole> activeInstanceRole(long accountId) {
-        return accounts.findActiveInstanceRole(accountId);
+    public Optional<Boolean> activeInstanceAdmin(long accountId) {
+        return accounts.findActiveInstanceRole(accountId).map(role -> role == Account.AppRole.APP_ADMIN);
     }
 
     @Override

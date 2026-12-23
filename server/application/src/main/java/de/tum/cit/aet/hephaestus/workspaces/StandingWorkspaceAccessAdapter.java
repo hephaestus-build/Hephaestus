@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.InstanceRoleQuery;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
@@ -21,11 +20,11 @@ class StandingWorkspaceAccessAdapter implements StandingWorkspaceAccess {
 
     @Override
     public boolean mayAdminister(long workspaceId, long accountId) {
-        Optional<AppRole> instanceRole = instanceRoles.activeInstanceRole(accountId);
+        Optional<Boolean> activeInstanceAdmin = instanceRoles.activeInstanceAdmin(accountId);
         Optional<Workspace> workspace = workspaces.findById(workspaceId).filter(WorkspaceAdmission::serves);
-        if (instanceRole.isEmpty() || workspace.isEmpty()) return false;
+        if (activeInstanceAdmin.isEmpty() || workspace.isEmpty()) return false;
 
-        boolean instanceAdmin = instanceRole.get() == AppRole.APP_ADMIN;
+        boolean instanceAdmin = activeInstanceAdmin.get();
         Set<WorkspaceRole> roles = memberships
                 .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
                 .flatMap(WorkspaceAdmission::roleOf)
