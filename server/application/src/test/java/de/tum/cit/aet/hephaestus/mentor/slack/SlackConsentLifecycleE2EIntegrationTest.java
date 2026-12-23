@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -57,7 +58,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
-import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.ClickArrival;
 import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
@@ -415,7 +415,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(candidate.getParticipantAccountIds()).containsExactlyInAnyOrder(u1MemberId, u2MemberId);
 
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> handler.receive(optOut("U1"), ClickArrival.of(workspaceId)));
+                .executeWithoutResult(status -> handler.receive(optOut("U1"), EventArrivalFixture.of(workspaceId)));
         assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
                         workspaceId, "U1"))
                 .isTrue();

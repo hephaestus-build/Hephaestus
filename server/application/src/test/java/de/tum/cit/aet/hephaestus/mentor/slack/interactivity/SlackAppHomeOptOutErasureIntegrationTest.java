@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -576,7 +577,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         var optOut =
                 action(SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT, unlinkedSlackUser, "1793000010.000100");
         handleBlockActions(optOut);
-        transactions.executeWithoutResult(status -> handler.receive(optOut, ClickArrival.of(workspaceId)));
+        transactions.executeWithoutResult(status -> handler.receive(optOut, EventArrivalFixture.of(workspaceId)));
 
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "unlinked.1"))
                 .isFalse();
@@ -618,7 +619,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void handleBlockActions(ObjectNode action) {
-        transactions.executeWithoutResult(status -> handler.receive(action, ClickArrival.of(workspaceId)));
+        transactions.executeWithoutResult(status -> handler.receive(action, EventArrivalFixture.of(workspaceId)));
     }
 
     private UUID seedOwnConversationDm() {

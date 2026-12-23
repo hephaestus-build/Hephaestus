@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -107,7 +108,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     }
 
     private void handleBlockActions(ObjectNode payload) {
-        assertThat(handler.receive(payload, new ClickArrival(WORKSPACE_ID, 3, 5, RECEIVED_AT)))
+        assertThat(handler.receive(payload, new EventArrivalFixture(WORKSPACE_ID, 3, 5, RECEIVED_AT)))
                 .as("the row keeps no content and no header about the person")
                 .isEqualTo(new Answer.Handled(Map.of(), false));
     }
