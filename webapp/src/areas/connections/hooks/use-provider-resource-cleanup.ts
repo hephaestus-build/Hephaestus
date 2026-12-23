@@ -75,7 +75,7 @@ function useCleanupView({
 }) {
 	const client = useQueryClient();
 	useQueryReadRefusal(queryKey, query.isError, query.error);
-	useClampedPage(page, query.data?.totalPages, onPageChange);
+	const isMissingPage = useClampedPage({ page, query, queryKey, onPageChange });
 	const onSettled = async () => {
 		await client.invalidateQueries({ queryKey: allPagesKey });
 	};
@@ -109,8 +109,7 @@ function useCleanupView({
 			error: query.error,
 			...readRetry(query),
 		};
-	} else if (query.isPending || (page > 0 && page >= query.data.totalPages)) {
-		// Until the list is back on its last page, an empty page is no sign that nothing waits.
+	} else if (query.isPending || isMissingPage) {
 		state = { status: "loading" };
 	} else {
 		state = { status: "ready", cleanups: query.data.content };

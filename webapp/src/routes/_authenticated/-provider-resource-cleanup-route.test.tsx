@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -133,6 +133,57 @@ describe("provider resource cleanup routes", () => {
 		observer.disconnect();
 		expect(shown.filter((text) => text.includes("Nothing waits for cleanup."))).toStrictEqual([]);
 	});
+
+	it.each([
+		{
+			list: "instance",
+			path: "*/admin/provider-resource-cleanup",
+			open: (client: QueryClient) => renderRouteAt("/admin/provider-resource-cleanup", client),
+		},
+		{
+			list: "connection",
+			path: "*/workspaces/own/connections/7/provider-resource-cleanup",
+			open: (client: QueryClient) =>
+				render(
+					<QueryClientProvider client={client}>
+						<WorkspaceProviderResourceCleanups workspaceSlug="own" connectionId={7} />
+					</QueryClientProvider>,
+				),
+		},
+	])(
+		"opens page 2 of the $list list when it exists again after a release",
+		async ({ path, open }) => {
+			const entry = (id: string, resourceId: string) => ({ ...cleanup, id, resourceId });
+			const held = entry("0f5a0a4e-6f0c-4c1b-9b1e-0d6f6a7f3a11", "still-held");
+			let pages = [[held], [cleanup]];
+			server.use(
+				http.get(path, ({ request }) => {
+					const index = Number(new URL(request.url).searchParams.get("page"));
+					return HttpResponse.json({
+						...page(pages.slice(index, index + 1).flat()),
+						totalPages: pages.length,
+					});
+				}),
+				http.post(`${path}/:cleanupId/release`, () => {
+					pages = [[held]];
+					return new HttpResponse(null, { status: 204 });
+				}),
+			);
+			const client = testQueryClient({ staleTime: QUERY_STALE_TIME_MS });
+			open(client);
+			await screen.findByText("still-held", { exact: false }, ROUTE_RENDER_WAIT);
+			await userEvent.click(screen.getByRole("button", { name: "Next" }));
+			await screen.findByText("old-subscription", { exact: false });
+			await confirm();
+			await screen.findByText("still-held", { exact: false });
+
+			pages = [[held], [entry("7d0b3c52-51b5-4f0e-8a55-2f3f3f0c9e21", "new-subscription")]];
+			await client.refetchQueries({ type: "active" });
+			await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+
+			await screen.findByText("new-subscription", { exact: false });
+		},
+	);
 
 	it("binds a workspace release to the connection that displayed the removal", async () => {
 		let visible = [cleanup];
