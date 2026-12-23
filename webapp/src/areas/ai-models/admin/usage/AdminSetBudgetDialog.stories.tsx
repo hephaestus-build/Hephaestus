@@ -19,6 +19,8 @@ const meta = preview.meta({
 			ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
 			ownProviderTotalCostUsd: 0,
 			events: 118,
+			instanceBudgetChoice: "LIMIT",
+			ownProviderBudgetChoice: "NO_LIMIT",
 			instanceBudgetVerdict: "EXHAUSTED",
 			ownProviderBudgetVerdict: "WITHIN" as const,
 			ownProviderPaused: false,
@@ -33,7 +35,8 @@ const meta = preview.meta({
 
 export const WithExistingCap = meta.story();
 
-export const Uncapped = meta.story({
+/** The upgrade kept no limit without a person's choice; the dialog offers No limit to confirm it. */
+export const NoLimitNotChosenByPerson = meta.story({
 	args: {
 		workspace: {
 			workspaceSlug: "sandbox",
@@ -43,6 +46,8 @@ export const Uncapped = meta.story({
 			ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
 			ownProviderTotalCostUsd: 0,
 			events: 3,
+			instanceBudgetChoice: "NO_LIMIT_NOT_CHOSEN_BY_PERSON",
+			ownProviderBudgetChoice: "NO_LIMIT",
 			instanceBudgetVerdict: "WITHIN",
 			ownProviderBudgetVerdict: "WITHIN" as const,
 			ownProviderPaused: false,

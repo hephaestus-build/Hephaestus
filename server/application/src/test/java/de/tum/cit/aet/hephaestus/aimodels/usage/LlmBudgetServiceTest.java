@@ -58,8 +58,8 @@ class LlmBudgetServiceTest extends BaseUnitTest {
     private Workspace workspaceWithBudgets(@Nullable BigDecimal instanceBudget, @Nullable BigDecimal byoBudget) {
         Workspace workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
-        workspace.setMonthlyLlmBudgetUsd(instanceBudget);
-        workspace.setMonthlyByoLlmBudgetUsd(byoBudget);
+        workspace.chooseInstanceLlmBudget(instanceBudget);
+        workspace.chooseOwnProviderLlmBudget(byoBudget);
         return workspace;
     }
 

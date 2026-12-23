@@ -375,6 +375,26 @@ Model tests never require a budget choice.
 Only `NO_CHARGE` bypasses a finite budget.
 See [Installation budget](/admin/ai-providers#installation-budget) for the upgrade rule.
 
+## Rule 13 — A budget is a choice
+
+Each of the two budgets is one of four states, which the reports give as `LlmBudgetChoice`:
+
+| State | Stored on `workspace` | Words |
+| --- | --- | --- |
+| `LIMIT` | An amount. Zero pauses paid calls | The amount |
+| `NO_LIMIT` | No amount, origin `ADMIN` | No limit |
+| `NO_LIMIT_NOT_CHOSEN_BY_PERSON` | No amount, origin `UPGRADE` | No limit (not chosen by a person) |
+| `NOT_CHOSEN` | No amount, no origin | Not chosen |
+
+An empty amount alone is not "no limit". The budget request takes either an amount or `"unlimited": true`. It refuses both together, and neither, with 422 `budget-choice-required`.
+Only the upgrade writes `UPGRADE`, for each budget that was empty before it. A person's choice writes `ADMIN`.
+A new workspace starts with `NOT_CHOSEN` for both budgets.
+
+An amount wins over an origin.
+The previous release writes only the amount, so during an upgrade or after a rollback a row can hold both.
+If the previous release removes an amount in that time, the row holds neither, and it reads as `NOT_CHOSEN`.
+The database checks only the origin's values, not the pair.
+
 ## Where the words are enforced
 
 | Concern | Owner |
@@ -382,6 +402,7 @@ See [Installation budget](/admin/ai-providers#installation-budget) for the upgra
 | Price wording (rules 1, 4) | `webapp/src/areas/ai-models/lib/llm-pricing.ts` |
 | USD rendering (rules 1, 5) | `webapp/src/lib/money.ts` |
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
+| What a budget is (rule 13) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |

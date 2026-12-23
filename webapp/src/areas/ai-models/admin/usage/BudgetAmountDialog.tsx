@@ -1,5 +1,6 @@
 import { type ReactNode, type SubmitEvent, useState } from "react";
 
+import type { LlmBudgetChoice } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -22,25 +23,25 @@ export interface BudgetAmountDialogProps {
 	title: string;
 	description: ReactNode;
 	fieldLabel: string;
-	/** The cap in force today, in USD; `null`/`undefined` means uncapped (no "Remove cap"). */
+	/** The limit in force today, in USD; `null`/`undefined` when the budget has no amount. */
 	currentValueUsd?: number | null;
+	/** What the budget is today. A person's "No limit" offers no second "No limit". */
+	currentChoice: LlmBudgetChoice;
 	pending: boolean;
 	/** Rendered as this field's error, not a toast: the value that was rejected is still on screen. */
 	serverError?: string | null;
 	submitLabel: string;
-	/** For example "Remove cap" or "Remove budget". */
-	removeLabel: string;
 	fx?: Fx;
 	/** Defaults to `false`: a caller that has not thought about it gets no estimate, not a frozen one. */
 	isCurrentMonth?: boolean;
 	onOpenChange: (open: boolean) => void;
-	/** `null` removes the cap; a number (USD, >= 0, at most 2 decimals) sets it. */
+	/** `null` chooses "No limit"; a number (USD, >= 0, at most 2 decimals) is the limit. */
 	onSubmit: (valueUsd: number | null) => void;
 }
 
 /**
- * The money-cap editor both budget dialogs share: one set of rules — USD, >= 0, cent precision,
- * `null` removes, `0` pauses immediately — so the wrappers supply only the copy.
+ * The budget editor both budget dialogs share: one set of rules — USD, >= 0, cent precision,
+ * `null` is "No limit", `0` pauses immediately — so the wrappers supply only the copy.
  */
 export function BudgetAmountDialog({
 	open,
@@ -53,7 +54,7 @@ export function BudgetAmountDialog({
 			{/* Keyed on the amount the form seeds from, so the input never carries a stale value. */}
 			{open && (
 				<BudgetAmountDialogContent
-					key={contentProps.currentValueUsd ?? "none"}
+					key={contentProps.currentValueUsd ?? contentProps.currentChoice}
 					pending={pending}
 					{...contentProps}
 				/>
@@ -69,10 +70,10 @@ function BudgetAmountDialogContent({
 	description,
 	fieldLabel,
 	currentValueUsd,
+	currentChoice,
 	pending,
 	serverError,
 	submitLabel,
-	removeLabel,
 	fx,
 	isCurrentMonth = false,
 	onSubmit,
@@ -88,9 +89,9 @@ function BudgetAmountDialogContent({
 	// At most two decimals: a cap is an amount of money, and the server column is NUMERIC(10,2).
 	const hasCentPrecision = /^\d*(?:\.\d{0,2})?$/u.test(value.trim());
 	const isValid = !isEmpty && Number.isFinite(parsed) && parsed >= 0 && hasCentPrecision;
-	const canRemove = currentValueUsd != null;
-	// Names the remove button only when it is on screen; a subject with no cap yet has none.
-	const emptyError = canRemove ? `Enter an amount, or use ${removeLabel}.` : "Enter an amount.";
+	// A person who already chose "No limit" can only replace it with an amount.
+	const offersNoLimit = currentChoice !== "NO_LIMIT";
+	const emptyError = offersNoLimit ? "Enter an amount, or choose No limit." : "Enter an amount.";
 	let localError = "Enter an amount with at most two decimal places.";
 	if (isEmpty) {
 		localError = emptyError;
@@ -152,7 +153,7 @@ function BudgetAmountDialogContent({
 					</FieldGroup>
 				</DialogBody>
 				<DialogFooter>
-					{canRemove && (
+					{offersNoLimit && (
 						<Button
 							type="button"
 							variant="destructive-outline"
@@ -160,7 +161,7 @@ function BudgetAmountDialogContent({
 							disabled={pending}
 							onClick={() => onSubmit(null)}
 						>
-							{removeLabel}
+							No limit
 						</Button>
 					)}
 					<DialogClose render={<Button type="button" variant="outline" disabled={pending} />}>

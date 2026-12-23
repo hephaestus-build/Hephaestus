@@ -42,6 +42,8 @@ function dayReport(
 		instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		unpricedEventCount: 0,
+		instanceBudgetChoice: "NO_LIMIT",
+		ownProviderBudgetChoice: "NO_LIMIT",
 		instanceBudgetVerdict: "WITHIN",
 		instancePaused: false,
 		ownProviderBudgetVerdict: "WITHIN",

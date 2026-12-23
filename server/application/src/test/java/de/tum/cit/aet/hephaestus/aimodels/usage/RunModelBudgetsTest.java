@@ -42,8 +42,8 @@ class RunModelBudgetsTest extends BaseUnitTest {
     private void spentInstanceAndUnpricedOwnProvider() {
         Workspace workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("10.00"));
-        workspace.setMonthlyByoLlmBudgetUsd(new BigDecimal("25.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("10.00"));
+        workspace.chooseOwnProviderLlmBudget(new BigDecimal("25.00"));
         when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         lenient()
                 .when(usageRepository.sumCost(eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))

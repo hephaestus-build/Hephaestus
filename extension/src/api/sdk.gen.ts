@@ -4167,7 +4167,7 @@ export const adminListWorkspaces = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Set or clear a workspace's monthly cap on host-funded LLM spend
+ * Choose a workspace's monthly budget on host-funded LLM spend: an amount, or no limit
  */
 export const adminUpdateWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
 	options: Options<AdminUpdateWorkspaceLlmBudgetData, ThrowOnError>,
@@ -7973,7 +7973,7 @@ export const workspaceListAvailableLlmModels = <ThrowOnError extends boolean = f
 	});
 
 /**
- * Set or clear this workspace's monthly cap on its own-provider LLM spend
+ * Choose this workspace's monthly budget on its own-provider LLM spend: an amount, or no limit
  */
 export const updateWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateWorkspaceLlmBudgetData, ThrowOnError>,
