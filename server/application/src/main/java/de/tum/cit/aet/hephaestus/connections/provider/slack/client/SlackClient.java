@@ -122,7 +122,7 @@ public class SlackClient implements SlackCalls, AutoCloseable {
     private <T> T repeated(Attempt<T> attempt) throws SlackApiException, IOException {
         Answer<T> answer;
         try {
-            answer = reads.read(longest, () -> {}, left -> answerOf(attempt, left));
+            answer = reads.read("Slack", longest, () -> {}, left -> answerOf(attempt, left));
         } catch (UncheckedIOException last) {
             throw original(last);
         }
