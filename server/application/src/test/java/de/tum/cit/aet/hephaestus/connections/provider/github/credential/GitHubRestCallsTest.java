@@ -200,7 +200,7 @@ class GitHubRestCallsTest extends BaseUnitTest {
         assertThat(received()).isEqualTo(1);
     }
 
-    /** A spent count holds its own calls. The next call asks under the name that the answer was stored under. */
+    /** The next call asks under the name that the answer was stored under, also when the count is not {@code core}. */
     @ParameterizedTest
     @CsvSource({"core, /user", "search, /search/issues?q=a"})
     void shouldWaitForTheNewWindowWhenACountIsSpent(String resource, String path) {
@@ -226,9 +226,7 @@ class GitHubRestCallsTest extends BaseUnitTest {
         var github = calls.ofToken("token");
         for (int minutes : List.of(1, 2, 4)) {
             clock.advance(Duration.ofSeconds(1));
-            answers.add(answer(HttpStatus.FORBIDDEN, "{\"message\":\"You have exceeded a secondary rate limit\"}")
-                    .header("X-RateLimit-Remaining", "4000")
-                    .build());
+            answers.add(secondaryLimit());
             var until = clock.instant().plus(Duration.ofMinutes(minutes));
             assertThatThrownBy(() -> read(github))
                     .isInstanceOfSatisfying(
@@ -237,6 +235,26 @@ class GitHubRestCallsTest extends BaseUnitTest {
             clock.advance(Duration.ofMinutes(minutes));
         }
         assertThat(received()).isEqualTo(3);
+    }
+
+    @Test
+    void shouldKeepTheGrowingWaitWhenGitHubRefusesTheTokenInBetween() {
+        var github = calls.ofToken("token");
+        clock.advance(Duration.ofSeconds(1));
+        answers.add(secondaryLimit());
+        assertThatThrownBy(() -> read(github)).isInstanceOf(ProviderReply.ThrottleException.class);
+        clock.advance(Duration.ofMinutes(1));
+        answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
+        assertThatThrownBy(() -> read(github)).isInstanceOf(WebClientResponseException.Unauthorized.class);
+        clock.advance(Duration.ofSeconds(1));
+
+        answers.add(secondaryLimit());
+
+        var until = clock.instant().plus(Duration.ofMinutes(2));
+        assertThatThrownBy(() -> read(github))
+                .isInstanceOfSatisfying(
+                        ProviderReply.ThrottleException.class,
+                        limited -> assertThat(limited.until()).isEqualTo(until));
     }
 
     @Test
@@ -366,6 +384,13 @@ class GitHubRestCallsTest extends BaseUnitTest {
                         new ConnectionFencingToken(
                                 connectionId, IntegrationKind.GITHUB, lifecycleGeneration, token.hashCode())),
                 new BearerToken(token, null));
+    }
+
+    /** A limit that names no time. */
+    private static ClientResponse secondaryLimit() {
+        return answer(HttpStatus.FORBIDDEN, "{\"message\":\"You have exceeded a secondary rate limit\"}")
+                .header("X-RateLimit-Remaining", "4000")
+                .build();
     }
 
     private static ClientResponse.Builder answer(HttpStatus status, String body) {

@@ -22,8 +22,9 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * The names of GitHub's limits, and what an answer says about one.
  *
  * <p>GitHub counts by installation, by the user of a token, and by App. A credential has one count for each group of
- * calls, such as {@code core} for REST, and secondary limits that count all its calls together. A spent count holds only
- * its own calls. A secondary limit holds the whole credential, because the answer does not say which rule it was.
+ * calls, such as {@code core} for REST, and secondary limits that count all its calls together. A spent {@code core}
+ * count holds only the calls that check it. Another spent count holds the whole credential, because a call does not know
+ * beforehand under which count it falls. A secondary limit does too, because the answer does not say which rule it was.
  */
 @Component
 public class GitHubLimits {
@@ -84,7 +85,11 @@ public class GitHubLimits {
         HttpHeaders headers = refusal.getHeaders();
         if (!(ProviderReply.classify(ProviderReply.signalOf(refusal), now())
                 instanceof ProviderReply.Throttled throttled)) {
-            if (refusal.getStatusCode().is4xxClientError()) answered(credential, askedAt, headers);
+            // An answer to a credential that GitHub does not accept says nothing about its limits.
+            if (refusal.getStatusCode().is4xxClientError()
+                    && !(refusal instanceof WebClientResponseException.Unauthorized)) {
+                answered(credential, askedAt, headers);
+            }
             return null;
         }
         received.increment();
