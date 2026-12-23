@@ -268,10 +268,9 @@ for (const { stop, reason, program, session } of [
 			ended.stderr,
 		);
 		assert.equal(capturedLines(ended.cwd, "admission").length, 1);
-		assert.partialDeepStrictEqual(readJsonFile(ended.cwd, "out/result.json"), {
-			results: [],
-			nonResults: [{ practiceSlug: "a-only", reason }],
-		});
+		const written = readJsonFile(ended.cwd, "out/result.json");
+		assert.deepEqual(field(written, "results"), []);
+		assert.deepEqual(field(written, "nonResults"), [{ practiceSlug: "a-only", reason }]);
 	});
 }
 

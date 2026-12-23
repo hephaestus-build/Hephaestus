@@ -1141,6 +1141,16 @@ async function runReview(): Promise<void> {
 		cancelled: "CANCELLED",
 		unavailable: "EXECUTION_INCOMPLETE",
 	};
+	/** Whether a practice ended without a result for good. An interrupted measurement stays open for another attempt. */
+	function endedForGood(practiceSlug: string): boolean {
+		const stop = executions.get(practiceSlug)?.stopReason ?? unreachedReason;
+		return (
+			!reviewState.has(practiceSlug) &&
+			stop !== "unavailable" &&
+			stop !== "error" &&
+			stop !== "deadline"
+		);
+	}
 	async function stageEnded(practiceSlug: string) {
 		if (stagedPractices.has(practiceSlug) || skippedPractices.has(practiceSlug)) {
 			return;
@@ -1148,12 +1158,8 @@ async function runReview(): Promise<void> {
 		const request = admissionRequest();
 		const results = request.results.filter((result) => result.practiceSlug === practiceSlug);
 		const stop = executions.get(practiceSlug)?.stopReason ?? unreachedReason;
-		// An interrupted measurement stays open for another attempt. Only a completed result or a
-		// terminal runtime refusal can end its membership.
-		if (
-			results.length === 0 &&
-			(stop === "unavailable" || stop === "error" || stop === "deadline")
-		) {
+		// Only a completed result or a terminal runtime refusal can end its membership.
+		if (results.length === 0 && !endedForGood(practiceSlug)) {
 			return;
 		}
 		try {
@@ -1244,7 +1250,7 @@ async function runReview(): Promise<void> {
 		writeFileSync(REVIEW_STATE_PATH, JSON.stringify(admissionRequest(), null, 2));
 	}
 
-	/** The run asked for work, but no model answered and no program finished it: another attempt can. */
+	/** No model answered the run, or a practice program stalled before one did. Another attempt can still measure. */
 	function unanswered(): boolean {
 		return (
 			(programStalls > 0 || providerFailures > 0 || measurementReply.asked) &&
@@ -1257,12 +1263,8 @@ async function runReview(): Promise<void> {
 	function everyPracticeEnded(): boolean {
 		return (
 			practiceIndex.length > 0 &&
-			practiceIndex.every(
-				({ slug }) =>
-					skippedPractices.has(slug) ||
-					executions.get(slug)?.stopReason === "too-large" ||
-					(stagedPractices.has(slug) && !unanswered()),
-			)
+			!unanswered() &&
+			practiceIndex.every(({ slug }) => skippedPractices.has(slug) || endedForGood(slug))
 		);
 	}
 
