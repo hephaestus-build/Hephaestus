@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationTargetEventDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
@@ -45,6 +46,9 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
     private ConnectionRepository connectionRepository;
 
     @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     @BeforeEach
@@ -52,7 +56,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         databaseTestUtils.cleanDatabase();
     }
 
-    private void setupTestWorkspace(Long installationId, String login) {
+    private Workspace setupTestWorkspace(Long installationId, String login) {
         // Create GitHub provider
         IdentityProvider gitProvider = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
@@ -82,7 +86,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
                 workspaceRepository, connectionRepository, builder, installationId);
         saved.setPublicActivityEnabled(true);
         saved.setOrganizationId(org.getId());
-        workspaceRepository.save(saved);
+        return workspaceRepository.save(saved);
     }
 
     @Test
@@ -100,6 +104,26 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
 
         // Then - handler processes without error
         assertThat(event.action()).isEqualTo("renamed");
+    }
+
+    /** The event has no workspace, so the inbox does not keep it for the resume. */
+    @Test
+    void shouldRenameTheAccountAlsoWhileTheWorkspaceIsSuspended() throws Exception {
+        GitHubInstallationTargetEventDTO event = loadPayload("installation_target");
+        Workspace workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
+        workspace.suspend();
+        workspace = workspaceRepository.saveAndFlush(workspace);
+        var monitor =
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "HephaestusTest/demo", 41L));
+
+        handle(handler, event);
+
+        Workspace renamed =
+                workspaceRepository.findById(required(workspace.getId())).orElseThrow();
+        assertThat(renamed.getAccountLogin()).isEqualTo("HephaestusTest2");
+        assertThat(renamed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(monitors.findById(monitor.getId()).orElseThrow().getNameWithOwner())
+                .isEqualTo("HephaestusTest2/demo");
     }
 
     @Test

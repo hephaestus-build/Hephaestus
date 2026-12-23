@@ -162,6 +162,9 @@ To use the account again, uninstall the App on GitHub and install it again.
 ### Suspended workspaces
 
 A server restart checks the installation at GitHub. It cannot end a suspension that an admin requested.
+While an admin has a workspace suspended, Hephaestus still applies changes to the installation.
+These are a new account name, and repositories that you add or remove.
+While the installation is suspended at GitHub, GitHub sends none of these changes.
 After the upgrade, an admin must resume a workspace that was already suspended because the previous version did not record who suspended it.
 
 ### Workspaces without the GitHub App

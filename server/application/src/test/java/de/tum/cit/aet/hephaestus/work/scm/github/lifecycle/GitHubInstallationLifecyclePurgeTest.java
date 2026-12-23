@@ -171,7 +171,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         Workspace workspace = workspace(11L, "acme");
         WorkspaceStatusFixture.markPurged(workspace);
         workspace.setRepositorySelection(RepositorySelection.SELECTED);
-        installed(workspace);
+        connected(workspace);
 
         assertThat(listener.updateRepositorySelection(INSTALLATION_ID, RepositorySelection.ALL))
                 .isEmpty();
@@ -185,7 +185,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         Workspace workspace = workspace(11L, "acme");
         WorkspaceStatusFixture.markPurged(workspace);
         workspace.setAccountLogin("acme");
-        installed(workspace);
+        connected(workspace);
 
         listener.handleAccountRename(INSTALLATION_ID, "acme", "renamed", Instant.EPOCH);
 
@@ -226,15 +226,10 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         when(workspaceRepository.findByIdForUpdate(workspace.getId())).thenReturn(Optional.of(workspace));
     }
 
-    /** The same workspace, found by the installation. */
-    private void installed(Workspace workspace) {
-        locked(workspace);
-        when(installations.findWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
-    }
-
     /** The active connection of the workspace names the installation. */
     private void connected(Workspace workspace) {
-        installed(workspace);
+        locked(workspace);
+        when(installations.findWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
         var inUse = new ConnectionQueries.ConnectionView(
                 1L, IntegrationKind.GITHUB, ConnectionState.ACTIVE, Long.toString(INSTALLATION_ID), null);
         when(connections.findByProviderAccountId(

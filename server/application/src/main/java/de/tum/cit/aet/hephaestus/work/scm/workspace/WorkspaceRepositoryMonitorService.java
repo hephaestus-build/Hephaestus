@@ -239,6 +239,17 @@ public class WorkspaceRepositoryMonitorService {
         removeRepositoryFromMonitor(requireSlug(workspaceContext), nameWithOwner);
     }
 
+    /**
+     * The workspace of the installation, locked. It can be suspended: the inbox does not keep an event of the
+     * installation for the resume.
+     */
+    private Optional<Workspace> lockUsing(long installationId) {
+        return installations
+                .findWorkspaceId(installationId)
+                .flatMap(workspaceLocks::lock)
+                .filter(workspace -> workspace.getStatus() != Workspace.WorkspaceStatus.PURGED);
+    }
+
     /** A removal keeps the native repository id carried by the payload; null only for a payload that omitted it. */
     public record RepositoryRemoval(@Nullable Long nativeId, String nameWithOwner) {}
 
@@ -249,7 +260,7 @@ public class WorkspaceRepositoryMonitorService {
      */
     @Transactional
     public void removeRepositoryMonitorsForInstallation(long installationId, List<RepositoryRemoval> repositories) {
-        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
+        var workspaceOpt = lockUsing(installationId);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -356,6 +367,7 @@ public class WorkspaceRepositoryMonitorService {
         return workspaceOpt;
     }
 
+    /** Monitors a repository that GitHub added to the installation in use, also while the workspace is suspended. */
     @Transactional
     public void ensureRepositoryAndMonitorFromSnapshot(
             long installationId, InstallationRepositoryListing.InstallationRepository snapshot, Instant observedAt) {
@@ -363,7 +375,7 @@ public class WorkspaceRepositoryMonitorService {
             return;
         }
 
-        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
+        var workspaceOpt = lockUsing(installationId);
         if (workspaceOpt.isEmpty()) {
             return;
         }

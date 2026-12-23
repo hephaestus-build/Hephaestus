@@ -197,7 +197,7 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
         long installationId = installation.installationId();
         log.info("Verified installation status via API: installationId={}, status=ACTIVE", installationId);
         gitHubAppTokenService.markInstallationActive(installationId);
-        // The report holds the installation before the workspace, and only a resumed workspace takes the selection.
+        // The report holds the installation before the workspace.
         binding.report(installation, null);
         binding.reportSuspension(installationId, false);
         workspaceSetup.update(installation, repositorySelection);

@@ -302,6 +302,8 @@ An answer that was still waiting is not sent after the workspace resumes.
 
 Its members cannot open it, and its data stays.
 Data still goes when its [retention period](/admin/data-retention) ends, or when a person deletes their own data.
+An admin's suspension does not keep a repository that someone removes from the GitHub App installation.
+It leaves the workspace at once, as with [Stop monitoring](#stop-monitoring-a-repository).
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
 

@@ -895,7 +895,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepository.saveAndFlush(workspace);
 
         workspaceRepositoryMonitorService.removeRepositoryMonitorsForInstallation(
-                INSTALLATION_ID, List.of(new RepositoryRemoval(null, "HephaestusTest/retained")));
+                INSTALLATION_ID, List.of(new RepositoryRemoval(99999L, "HephaestusTest/retained")));
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNameWithOwner)

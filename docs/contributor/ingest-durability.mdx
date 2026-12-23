@@ -97,6 +97,9 @@ The claim reads the state of the workspace from `workspace_standing`, a view tha
 It takes no lock on the workspace, so it can lease an event of a workspace that is suspended at the same time.
 [The named step of the handler](#the-database-inbox) holds the workspace and checks it again.
 
+An event of the GitHub installation has no workspace, so it never waits for a resume.
+Its handlers also apply a new account name and a changed list of repositories to a suspended workspace.
+
 For a row without a key, the claim transaction runs the same parser as the receiver.
 It stores the key under the lease epoch. If the server lacks the handler, the transaction returns the row to the queue with its original due time, attempt count and retry window.
 An older row without a key becomes a dead letter if its subject cannot be parsed.
@@ -210,7 +213,7 @@ If the workspace was suspended after the claim, the step writes nothing. The eve
 The inbox applies the same rule at the end of an event. A handler can look for the connection first, find none because of the suspension, and return without a step.
 Such an event also returns to the queue and waits. After the resume, the handler runs again and skips each step that it already committed.
 Let `ConnectionEndedException` leave the handler, so that the inbox delivers the event again. If a step returns normally after a refused write, its record commits and no later delivery can repeat it.
-Of the events in the queue, only a removal notice runs its steps and ends in a suspended workspace.
+Of the events of a workspace in the queue, only a removal notice runs its steps and ends in a suspended workspace.
 An event that its admission answers with `Later` is in the queue too, so it waits for the resume.
 A step does not stop for a suspension that is not committed yet. Its writes can commit beside that suspension.
 A write without a named step does not check the workspace.
