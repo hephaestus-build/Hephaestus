@@ -17,21 +17,11 @@ public final class LocalSlackMessages extends SlackMessageService implements Aut
     }
 
     public LocalSlackMessages(SlackAccess access, SlackCalls calls, OutboundEgressGuard guard) {
-        this(access, calls, new SlackRateLimitTracker(new SimpleMeterRegistry()), guard);
+        this(access, calls, guard, SlackTime.SYSTEM);
     }
 
-    public LocalSlackMessages(
-            SlackAccess access, SlackCalls calls, SlackRateLimitTracker throttles, OutboundEgressGuard guard) {
-        this(access, calls, throttles, guard, SlackTime.SYSTEM);
-    }
-
-    LocalSlackMessages(
-            SlackAccess access,
-            SlackCalls calls,
-            SlackRateLimitTracker throttles,
-            OutboundEgressGuard guard,
-            SlackTime time) {
-        super(access, calls, throttles, guard, new SlackMetrics(new SimpleMeterRegistry()), time);
+    LocalSlackMessages(SlackAccess access, SlackCalls calls, OutboundEgressGuard guard, SlackTime time) {
+        super(access, calls, guard, new SlackMetrics(new SimpleMeterRegistry()), time);
         this.calls = calls;
     }
 

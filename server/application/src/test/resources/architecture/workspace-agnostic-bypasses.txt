@@ -546,7 +546,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackRequestClaimRepository
 de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackRequestReplayGuard.deleteExpiredClaims()
 de.tum.cit.aet.hephaestus.mentor.slack.item.SlackThreadEventScheduler.sweep()
 de.tum.cit.aet.hephaestus.mentor.slack.item.SlackThreadEventScheduler.sweepNow()
-de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker
 de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService
 de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper
 de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler

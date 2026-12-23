@@ -2,12 +2,16 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.slack.api.methods.SlackApiException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Call;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.NotConnected;
@@ -15,20 +19,34 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGran
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
+import mockwebserver3.SocketEffect;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class SlackClientTest extends BaseUnitTest {
     private static final Grant GRANT = new Grant(7L, 42L, "T1", 3L);
     private static final Call<Boolean> PAGE = methods ->
             methods.conversationsHistory(request -> request.channel("C1")).isOk();
+    private static final Call<Boolean> MEMBER =
+            methods -> methods.usersInfo(request -> request.user("U1")).isOk();
 
     private final SlackGrants grants = mock(SlackGrants.class);
     private final SlackTokenAnswers answers = mock(SlackTokenAnswers.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final MutableClock clock = MutableClock.atFixedInstant();
     private MockWebServer api;
     private SlackClient calls;
 
@@ -36,7 +54,9 @@ class SlackClientTest extends BaseUnitTest {
     void setUp() throws Exception {
         api = new MockWebServer();
         api.start();
-        calls = new SlackClient(new SlackProperties(api.url("/").toString()), grants, answers);
+        var config = LocalSlack.configOf(api.url("/").toString());
+        config.setHttpClientCallTimeoutMillis(500);
+        calls = LocalSlack.client(SlackTransport.create(config), grants, answers, meters, clock);
     }
 
     @AfterEach
@@ -81,6 +101,139 @@ class SlackClientTest extends BaseUnitTest {
         assertThat(calls.readForRestore(GRANT, PAGE)).isFalse();
 
         verifyNoInteractions(answers);
+    }
+
+    @Test
+    void shouldHoldBackOnlyTheMethodOfTheTeamThatSlackLimited() throws Exception {
+        var other = new Grant(8L, 43L, "T2", 1L);
+        when(grants.token(any())).thenReturn(token("xoxb-first"));
+        api.enqueue(limited("60"));
+        api.enqueue(answer("{\"ok\":true}"));
+        api.enqueue(answer("{\"ok\":true}"));
+        api.enqueue(answer("{\"ok\":true}"));
+
+        assertLimited(() -> calls.read(GRANT, PAGE), 60);
+        assertThat(calls.read(GRANT, MEMBER)).isTrue();
+        assertThat(calls.read(other, PAGE)).isTrue();
+        clock.advance(Duration.ofSeconds(59));
+        assertLimited(() -> calls.read(GRANT, PAGE), 1);
+        assertThat(api.getRequestCount()).isEqualTo(3);
+
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(calls.read(GRANT, PAGE)).isTrue();
+        assertThat(api.getRequestCount()).isEqualTo(4);
+    }
+
+    @Test
+    void shouldCountARefusalOnceAndNoCallThatItHoldsBack() {
+        when(grants.token(GRANT)).thenReturn(token("xoxb-first"));
+        api.enqueue(limited("60"));
+
+        assertLimited(() -> calls.read(GRANT, PAGE), 60);
+        assertLimited(() -> calls.read(GRANT, PAGE), 60);
+
+        assertThat(meters.get(ConnectionMetricNames.SLACK_LIMITED)
+                        .tag("method", "conversations.history")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        assertThat(api.getRequestCount()).isOne();
+        verifyNoInteractions(answers);
+    }
+
+    @Test
+    void shouldTellTheLatestWaitOfTheTeamAlone() {
+        when(grants.token(GRANT)).thenReturn(token("xoxb-first"));
+        api.enqueue(limited("60"));
+
+        assertLimited(() -> calls.read(GRANT, PAGE), 60);
+
+        assertThat(calls.latestLimit("T1"))
+                .hasValueSatisfying(limit -> assertThat(limit.throttledUntil())
+                        .isEqualTo(clock.instant().plusSeconds(60)));
+        assertThat(calls.latestLimit("T")).isEmpty();
+        assertThat(calls.latestLimit("T2")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "-",
+            value = {"-, 1", "soon, 1", "-5, 1", "0, 0", "7, 7", "99999999999999999999, 86400"})
+    void shouldWaitAsLongAsSlackAsksButNoLongerThanADay(@Nullable String retryAfter, long seconds) {
+        when(grants.token(GRANT)).thenReturn(token("xoxb-first"));
+        var answer = new MockResponse.Builder().code(429);
+        if (retryAfter != null) answer.addHeader("Retry-After", retryAfter);
+        api.enqueue(answer.build());
+
+        assertLimited(() -> calls.read(GRANT, PAGE), seconds);
+    }
+
+    @Test
+    void shouldRepeatAReadAfterABrokenConnectionAndAfterAnOutageWithTheTokenOfThatTime() throws Exception {
+        when(grants.token(GRANT))
+                .thenReturn(token("xoxb-first"))
+                .thenReturn(token("xoxb-second"))
+                .thenReturn(token("xoxb-third"));
+        api.enqueue(new MockResponse.Builder()
+                .onResponseStart(new SocketEffect.CloseSocket())
+                .build());
+        api.enqueue(new MockResponse.Builder().code(503).build());
+        api.enqueue(answer("{\"ok\":true}"));
+
+        assertThat(calls.read(GRANT, PAGE)).isTrue();
+
+        for (String token : List.of("xoxb-first", "xoxb-second", "xoxb-third"))
+            assertThat(api.takeRequest().getHeaders().get("Authorization")).isEqualTo("Bearer " + token);
+    }
+
+    @Test
+    void shouldSendAWriteOnceWhenSlackHasAnOutage() {
+        when(grants.token(GRANT)).thenReturn(token("xoxb-first"));
+        api.enqueue(new MockResponse.Builder().code(503).build());
+
+        assertThatThrownBy(
+                        () -> calls.send(GRANT, methods -> methods.conversationsJoin(request -> request.channel("C1"))))
+                .isInstanceOf(SlackApiException.class);
+
+        assertThat(api.getRequestCount()).isOne();
+    }
+
+    @Test
+    void shouldEndAReadThatSlackNeverAnswersWithinTheTimeOfOneCall() {
+        when(grants.token(GRANT)).thenReturn(token("xoxb-first"));
+        api.enqueue(new MockResponse.Builder()
+                .onResponseStart(SocketEffect.Stall.INSTANCE)
+                .build());
+
+        assertThatThrownBy(() -> calls.read(GRANT, PAGE)).isInstanceOf(IOException.class);
+
+        assertThat(api.getRequestCount()).isOne();
+    }
+
+    @Test
+    void shouldTellNoConnectionWhatSlackSaysAboutATokenThatNoneStores() throws Exception {
+        api.enqueue(answer("{\"ok\":false,\"error\":\"invalid_auth\"}"));
+
+        assertThat(calls.readWith("T1", "xoxb-new", PAGE)).isFalse();
+
+        verifyNoInteractions(answers, grants);
+    }
+
+    private void assertLimited(ThrowingCallable call, long seconds) {
+        assertThatThrownBy(call)
+                .isInstanceOfSatisfying(
+                        ThrottleException.class,
+                        limited -> assertThat(limited.until())
+                                .isEqualTo(clock.instant().plusSeconds(seconds)));
+    }
+
+    private static MockResponse limited(String retryAfter) {
+        return new MockResponse.Builder()
+                .code(429)
+                .addHeader("Retry-After", retryAfter)
+                .addHeader("Content-Type", "application/json")
+                .body("{\"ok\":false,\"error\":\"ratelimited\"}")
+                .build();
     }
 
     private static Optional<BearerToken> token(String value) {

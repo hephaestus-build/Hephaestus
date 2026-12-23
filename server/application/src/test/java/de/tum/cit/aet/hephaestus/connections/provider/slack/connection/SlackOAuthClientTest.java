@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
@@ -21,24 +23,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.web.client.RestClient;
 
 class SlackOAuthClientTest extends BaseUnitTest {
 
     private MockWebServer slackMock;
+    private SlackClient slack;
     private SlackOAuthClient client;
 
     @BeforeEach
     void setUp() throws IOException {
         slackMock = new MockWebServer();
         slackMock.start();
-        String base = slackMock.url("/").toString().replaceAll("/$", "");
-        client = new SlackOAuthClient(
-                "test-client-id", "test-client-secret", new SlackProperties(base), RestClient.builder());
+        slack = LocalSlack.client(slackMock);
+        client = new SlackOAuthClient("test-client-id", "test-client-secret", slack);
     }
 
     @AfterEach
     void tearDown() throws IOException {
+        slack.close();
         slackMock.close();
     }
 
@@ -96,8 +98,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
 
     @Test
     void exchangeCode_blankClientCredentials_throwsBeforeHttp() throws IOException {
-        SlackOAuthClient unconfigured = new SlackOAuthClient(
-                "", "", new SlackProperties(slackMock.url("/").toString()), RestClient.builder());
+        SlackOAuthClient unconfigured = new SlackOAuthClient("", "", slack);
         assertThatThrownBy(() -> unconfigured.exchangeCode("code", "https://example.test/api/oauth/callback/slack"))
                 .isInstanceOf(SlackOAuthException.class)
                 .hasMessageContaining("slack oauth client not configured");
@@ -266,11 +267,41 @@ class SlackOAuthClientTest extends BaseUnitTest {
 
     @Test
     void shouldReportAnOutageDuringATokenCheckAsTransient() {
-        slackMock.enqueue(new MockResponse.Builder().code(503).build());
+        for (int attempt = 0; attempt < 3; attempt++)
+            slackMock.enqueue(new MockResponse.Builder().code(503).build());
 
         assertThatThrownBy(() -> client.check("T1", new BearerToken("xoxb-outage", null)))
-                .satisfies(failure ->
-                        assertThat(TransientFailures.isTransient(failure)).isTrue());
+                .isInstanceOfSatisfying(SlackOAuthException.class, failure -> {
+                    assertThat(failure.error()).isEqualTo("transport_failure");
+                    assertThat(TransientFailures.isTransient(failure)).isTrue();
+                });
+    }
+
+    /** A check that asks again before that time would only make the limit last longer. */
+    @Test
+    void shouldNameTheEndOfALimitThatSlackPutOnATokenCheck() {
+        slackMock.enqueue(new MockResponse.Builder()
+                .code(429)
+                .addHeader("Retry-After", "60")
+                .build());
+
+        for (int attempt = 0; attempt < 2; attempt++)
+            assertThatThrownBy(() -> client.check("T1", new BearerToken("xoxb-limited", null)))
+                    .hasMessage("ratelimited")
+                    .hasCauseInstanceOf(ThrottleException.class);
+
+        assertThat(slackMock.getRequestCount()).isOne();
+    }
+
+    @Test
+    void shouldExchangeACodeOnceWhenSlackHasAnOutage() {
+        slackMock.enqueue(new MockResponse.Builder().code(503).build());
+
+        assertThatThrownBy(() -> client.exchangeCode("code", "https://example.test/api/oauth/callback/slack"))
+                .isInstanceOf(SlackOAuthException.class)
+                .hasMessage("transport_failure");
+
+        assertThat(slackMock.getRequestCount()).isOne();
     }
 
     private void answer(String body) {

@@ -10,10 +10,15 @@ import com.slack.api.Slack;
 import com.slack.api.SlackConfig;
 import com.slack.api.util.http.SlackHttpClient;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
+import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.util.Optional;
 import java.util.function.Supplier;
 import mockwebserver3.MockWebServer;
@@ -33,7 +38,12 @@ public final class LocalSlack {
     }
 
     public static SlackCalls calls(SlackConfig config, SlackGrants grants, SlackTokenAnswers answers) {
-        return new SlackClient(SlackTransport.create(config), grants, answers);
+        return calls(config, grants, answers, Clock.systemUTC());
+    }
+
+    /** @param clock the time in which the calls wait for a limit */
+    public static SlackCalls calls(SlackConfig config, SlackGrants grants, SlackTokenAnswers answers, Clock clock) {
+        return client(SlackTransport.create(config), grants, answers, new SimpleMeterRegistry(), clock);
     }
 
     /** The same client, whose connections tell {@code listener} what they do. */
@@ -45,7 +55,28 @@ public final class LocalSlack {
                 .newBuilder()
                 .eventListener(listener)
                 .build();
-        return new SlackClient(Slack.getInstance(config, new SlackHttpClient(http)), grants, (_, _, _) -> {});
+        return client(
+                Slack.getInstance(config, new SlackHttpClient(http)),
+                grants,
+                (_, _, _) -> {},
+                new SimpleMeterRegistry(),
+                Clock.systemUTC());
+    }
+
+    /** A client for calls whose token no connection stores. */
+    public static SlackClient client(MockWebServer api) {
+        return client(
+                SlackTransport.create(configOf(api.url("/").toString())),
+                mock(SlackGrants.class),
+                (_, _, _) -> {},
+                new SimpleMeterRegistry(),
+                Clock.systemUTC());
+    }
+
+    static SlackClient client(
+            Slack slack, SlackGrants grants, SlackTokenAnswers answers, MeterRegistry meters, Clock clock) {
+        var limits = new SlackLimits(new ProviderLimits(clock), meters, clock);
+        return new SlackClient(slack, grants, answers, limits, ProviderReadsFixture.withoutWaits());
     }
 
     /** Closes calls that this class made. A mock has nothing to close. */

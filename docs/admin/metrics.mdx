@@ -356,6 +356,10 @@ Its `outcome` is `confirmed`, `ineligible`, or `unconfirmed`.
 Its `reason` is `none` when Slack confirms eligibility or ineligibility.
 An unconfirmed result has reason `credential`, `provider`, `rate_limited`, `transport`, or `payload`.
 
+Slack limits each method of a Slack workspace separately.
+The counter `slack_calls_limited_total` counts each call that Slack refused with status 429. Its `method` is the Slack method, for example `conversations.history`.
+Hephaestus then sends no call to that method for that Slack workspace until the time that Slack gives. The counter does not include the calls that wait.
+
 Web and Slack turns both count.
 An attempt that ends before any part of an answer records no first-token time.
 Private questions with attached team work also record no first-token time.

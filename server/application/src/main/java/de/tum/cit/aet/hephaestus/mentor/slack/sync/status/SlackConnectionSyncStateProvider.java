@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.slack.sync.status;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
@@ -26,17 +26,17 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
 
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackSyncProperties properties;
-    private final SlackRateLimitTracker rateLimitTracker;
+    private final SlackCalls calls;
     private final Clock clock;
 
     public SlackConnectionSyncStateProvider(
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackSyncProperties properties,
-            SlackRateLimitTracker rateLimitTracker,
+            SlackCalls calls,
             Clock clock) {
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.properties = properties;
-        this.rateLimitTracker = rateLimitTracker;
+        this.calls = calls;
         this.clock = clock;
     }
 
@@ -57,12 +57,10 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
         // "deliveries are wired up", which is a different claim and one we cannot make.
         Boolean webhookRegistered = null;
 
-        // Slack reports no budget, ever — no remaining/limit headers exist, and its per-method tiers are
-        // published as floors ("50+ per minute"), not quotas. The only rate-limit fact Slack can state is
-        // "I threw a 429 and asked you to wait until T", so that is the only thing this snapshot carries;
-        // it is null until Slack has actually done so. Inventing a gauge from the tier tables would be a
-        // fabrication — see SlackRateLimitTracker.
-        RateLimitSnapshot rateLimit = rateLimitTracker.snapshot(ref.workspaceId());
+        // Slack counts by team, and it only ever names a wait, so there is no remaining count to show.
+        String team = ref.providerAccountId();
+        RateLimitSnapshot rateLimit =
+                team == null ? null : calls.latestLimit(team).orElse(null);
 
         return new ConnectionSyncDetails(
                 webhookRegistered,

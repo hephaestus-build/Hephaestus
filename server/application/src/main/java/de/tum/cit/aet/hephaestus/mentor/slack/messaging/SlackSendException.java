@@ -74,7 +74,7 @@ public class SlackSendException extends RuntimeException {
     }
 
     /**
-     * The delay in milliseconds from a Slack 429 or an active recorded throttle, else {@link #NOT_RATE_LIMITED}.
+     * The delay in milliseconds until Slack takes the call again, else {@link #NOT_RATE_LIMITED}.
      */
     public long retryAfterMillis() {
         return retryAfterMillis;

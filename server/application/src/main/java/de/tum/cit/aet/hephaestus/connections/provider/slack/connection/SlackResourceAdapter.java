@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClientException;
 
 @Component
 @ConditionalOnServerRole
@@ -46,9 +45,6 @@ public class SlackResourceAdapter implements ProviderResourceAdapter {
                 case "invalid_auth", "account_inactive" -> Removal.NEEDS_AUTHORIZATION;
                 default -> Removal.AWAITING_CONFIRMATION;
             };
-        } catch (RestClientException unanswered) {
-            // Unlike the client's other calls, botIdentity does not wrap a transport failure.
-            return Removal.AWAITING_CONFIRMATION;
         }
         if (!(identity.teamId() + "/" + identity.userId()).equals(resource.parentId())
                 && !(identity.teamId() + "/*").equals(resource.parentId())) return Removal.DIFFERENT_OWNER;

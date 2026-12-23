@@ -276,7 +276,6 @@ de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceVerifier is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckClient is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService is a Spring bean

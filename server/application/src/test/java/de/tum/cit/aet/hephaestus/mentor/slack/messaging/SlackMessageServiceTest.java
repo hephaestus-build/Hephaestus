@@ -29,13 +29,13 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Ephe
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
@@ -44,6 +44,7 @@ import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import okio.ByteString;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,7 +66,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
     private SlackTokenAnswers tokenAnswers;
 
     private LocalSlackMessages service;
-    private SlackRateLimitTracker rateLimits;
 
     /** Read by the guard on the test's thread, and set by a local Slack server's thread in one test. */
     private volatile boolean silentModeEngaged;
@@ -77,7 +77,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
     void setUp() {
         silentModeEngaged = false;
         time = new VirtualSlackTime();
-        rateLimits = new SlackRateLimitTracker(new SimpleMeterRegistry());
         service = localMessages(LocalSlack.configOf(SlackProperties.SLACK));
     }
 
@@ -129,8 +128,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
             slackApi.start();
             var local = new LocalSlackMessages(
                     grants,
-                    LocalSlack.calls(localConfig(slackApi, 1000), grants, tokenAnswers),
-                    new SlackRateLimitTracker(new SimpleMeterRegistry()),
+                    LocalSlack.calls(localConfig(slackApi, 1000), grants, tokenAnswers, time.clock()),
                     EgressGuards.open(),
                     time);
             try {
@@ -171,11 +169,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
             when(grants.find(7L, "T123", eligible)).thenReturn(Optional.of(GRANT));
             tokenIs("xoxb-test");
             var local = new LocalSlackMessages(
-                    grants,
-                    LocalSlack.calls(config, grants, tokenAnswers),
-                    new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                    EgressGuards.open(),
-                    time);
+                    grants, LocalSlack.calls(config, grants, tokenAnswers, time.clock()), EgressGuards.open(), time);
             try {
                 var allowed =
                         View.builder().type("home").callbackId("allowed-view").build();
@@ -286,52 +280,68 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldDeferAPostBeforeAdmissionWhenTheWorkspaceIsThrottled() throws Exception {
+    void shouldDeferAPostBeforeAdmissionUntilTheLimitOfAnEarlierPostEnds() throws Exception {
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.start();
+            slackApi.enqueue(limitedFor(121));
             slackApi.enqueue(json("{\"ok\":true,\"channel\":\"D1ABCDEFGH\",\"ts\":\"171234.5678\"}"));
-            SlackConfig config = localConfig(slackApi);
-            rateLimits.recordPostThrottle(7L, 120_750L);
-            rateLimits.recordPostThrottle(7L, 0L);
             var admissions = new AtomicInteger();
 
-            try (LocalSlackMessages local = localService(config)) {
-                assertThatThrownBy(() -> local.postAdmitted(
-                                7L,
-                                new SlackMessageService.Outgoing("D1ABCDEFGH", null, List.of(), "hi", null),
-                                () -> admissions.incrementAndGet() == 1))
-                        .isInstanceOfSatisfying(SlackSendException.class, failure -> {
-                            assertThat(failure.isRateLimited()).isTrue();
-                            assertThat(failure.retryAfterMillis()).isPositive();
-                            assertThat(failure.retryAfterMillis() % 1000).isZero();
-                        });
+            try (LocalSlackMessages local = localService(slackApi)) {
+                assertLimited(() -> post(local, 7L, admissions), 121);
+                time.advance(250);
+                assertLimited(() -> post(local, 7L, admissions), 121);
             }
-            assertThat(admissions).hasValue(0);
-            assertThat(slackApi.getRequestCount()).isZero();
+            assertThat(admissions).hasValue(1);
+            assertThat(slackApi.getRequestCount()).isOne();
             assertThat(time.waits()).isEmpty();
         }
     }
 
     @Test
-    void shouldAdmitAPostWhenOnlyAnotherWorkspaceHasAnActiveThrottle() throws Exception {
+    void shouldAdmitAPostWhenSlackLimitsOnlyAnotherTeam() throws Exception {
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.start();
+            slackApi.enqueue(limitedFor(121));
             slackApi.enqueue(json("{\"ok\":true,\"channel\":\"D1ABCDEFGH\",\"ts\":\"171234.5678\"}"));
-            SlackConfig config = localConfig(slackApi);
-            rateLimits.recordPostThrottle(7L, 0L);
-            rateLimits.recordPostThrottle(8L, 120_750L);
             var admissions = new AtomicInteger();
 
-            try (LocalSlackMessages local = localService(config)) {
-                assertThat(local.postAdmitted(
-                                7L,
-                                new SlackMessageService.Outgoing("D1ABCDEFGH", null, List.of(), "hi", null),
-                                () -> admissions.incrementAndGet() == 1))
+            try (LocalSlackMessages local = localService(slackApi)) {
+                var other = new Grant(8L, 43L, "T2", 1L);
+                when(grants.find(8L)).thenReturn(Optional.of(other));
+                when(grants.token(other)).thenReturn(Optional.of(new BearerToken("xoxb-other", null)));
+                assertLimited(() -> post(local, 8L, admissions), 121);
+
+                assertThat(post(local, 7L, admissions))
                         .isEqualTo(new SlackMessageService.Posted("D1ABCDEFGH", "171234.5678"));
             }
-            assertThat(admissions).hasValue(1);
-            assertThat(slackApi.getRequestCount()).isOne();
+            assertThat(admissions).hasValue(2);
+            assertThat(slackApi.getRequestCount()).isEqualTo(2);
         }
+    }
+
+    private static SlackMessageService.Posted post(
+            SlackMessageService messages, long workspaceId, AtomicInteger admissions) {
+        return messages.postAdmitted(
+                workspaceId,
+                new SlackMessageService.Outgoing("D1ABCDEFGH", null, List.of(), "hi", null),
+                () -> admissions.incrementAndGet() > 0);
+    }
+
+    private static void assertLimited(ThrowingCallable call, long seconds) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(SlackSendException.class, failure -> {
+            assertThat(failure.isRateLimited()).isTrue();
+            assertThat(failure.retryAfterMillis()).isEqualTo(TimeUnit.SECONDS.toMillis(seconds));
+        });
+    }
+
+    private static MockResponse limitedFor(long seconds) {
+        return new MockResponse.Builder()
+                .code(429)
+                .addHeader("Retry-After", String.valueOf(seconds))
+                .addHeader("Content-Type", "application/json")
+                .body("{\"ok\":false,\"error\":\"ratelimited\"}")
+                .build();
     }
 
     /** Slack limits each Web API method on its own; a throttled history read does not throttle chat.postMessage. */
@@ -498,8 +508,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
     private LocalSlackMessages localMessages(SlackConfig config) {
         return new LocalSlackMessages(
                 grants,
-                LocalSlack.calls(config, grants, tokenAnswers),
-                rateLimits,
+                LocalSlack.calls(config, grants, tokenAnswers, time.clock()),
                 EgressGuards.of(() -> silentModeEngaged, () -> false),
                 time);
     }

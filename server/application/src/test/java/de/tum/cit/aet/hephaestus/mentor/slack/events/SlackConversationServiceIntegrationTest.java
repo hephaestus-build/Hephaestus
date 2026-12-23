@@ -57,7 +57,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackConversationDmMessageHandler;
@@ -245,12 +244,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         slackApi.start();
         var grants = mock(SlackGrants.class);
         slackCalls = LocalSlack.calls(slackApi, grants);
-        slack = new SlackMessageService(
-                grants,
-                slackCalls,
-                new SlackRateLimitTracker(slackMeters),
-                EgressGuards.open(),
-                new SlackMetrics(slackMeters));
+        slack = new SlackMessageService(grants, slackCalls, EgressGuards.open(), new SlackMetrics(slackMeters));
 
         User developer = persistUser("slack-ask-developer");
         developerId = accountId(developer);

@@ -60,7 +60,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.LocalSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -75,7 +74,6 @@ import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -1021,8 +1019,6 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply");
         var grants = LocalSlack.grants(() -> "xoxb-test");
-        var metrics = new SimpleMeterRegistry();
-        var throttles = new SlackRateLimitTracker(metrics);
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
@@ -1031,8 +1027,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                     .addHeader("Retry-After", "121")
                     .build());
             slackApi.enqueue(acceptedPost());
-            try (var gateway = new LocalSlackMessages(
-                    grants, LocalSlack.calls(slackApi, grants), throttles, EgressGuards.open())) {
+            var calls = LocalSlack.calls(slackApi, grants);
+            try (var gateway = new LocalSlackMessages(grants, calls)) {
                 var outbox = executorFor(gateway);
                 long workspaceId = workspace.getId();
                 assertThatThrownBy(() -> gateway.postAdmitted(
@@ -1042,7 +1038,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
                                 failure -> assertThat(failure.isRateLimited()).isTrue());
-                var observation = Objects.requireNonNull(throttles.snapshot(workspaceId));
+                var observation = calls.latestLimit("T1").orElseThrow();
                 var deadline = Timestamp.from(Objects.requireNonNull(observation.throttledUntil()));
 
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))

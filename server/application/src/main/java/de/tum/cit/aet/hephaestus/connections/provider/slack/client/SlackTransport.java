@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import java.io.IOException;
 import java.net.ProtocolException;
+import java.time.Duration;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -31,8 +32,9 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The one HTTP client of the Slack Web API. It sends each write once, admits a post, an update or a delete after
- * connection setup, just before OkHttp writes the request, and puts the token on a call that its caller made without one.
+ * The one HTTP client of the Slack Web API. It sends each request once and holds back a call that must wait for a limit.
+ * It admits a post, an update or a delete after connection setup, just before OkHttp writes the request, and puts the
+ * token on a call that its caller made without one.
  */
 @EgressExempt(EgressExemption.TRANSPORT)
 final class SlackTransport {
@@ -40,7 +42,7 @@ final class SlackTransport {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final long ENVELOPE_BYTES = 8 * 1024;
 
-    /** The methods that only read. OkHttp may send only these again after a broken connection. */
+    /** The methods that only read. Only these may be sent again after a broken connection. */
     private static final Set<String> READS = Set.of(
             "auth.test",
             "conversations.history",
@@ -73,6 +75,7 @@ final class SlackTransport {
     static Slack create(SlackConfig config) {
         var http = SlackHttpClient.buildOkHttpClient(config)
                 .newBuilder()
+                .retryOnConnectionFailure(false)
                 .addInterceptor(SlackTransport::sendWriteOnce)
                 .addNetworkInterceptor(SlackTransport::admit)
                 .build();
@@ -80,24 +83,38 @@ final class SlackTransport {
     }
 
     /**
-     * A client for one call under {@code token}, through the connections and the interceptors of {@code slack}. It passes
-     * what the answer says about the token to {@code answered}, on the calling thread.
+     * Whose call it is.
+     *
+     * @param team the team whose limits count the call, or null if the call finds it out
+     * @param token null for a sign-in, which has none
+     * @param answered takes what the answer says about the token, on the calling thread
      */
-    static Slack under(Slack slack, String token, Use use, Consumer<SlackTokenAnswer> answered) {
-        var http = slack.getHttpClient().getOkHttpClient().newBuilder();
+    record Caller(@Nullable String team, @Nullable String token, Consumer<SlackTokenAnswer> answered) {
+        /** Excludes the token, so that no log can show it. */
+        @Override
+        public String toString() {
+            return "Caller[team=" + team + "]";
+        }
+    }
+
+    /** A client for one call that ends within {@code longest}, through the connections and interceptors of {@code slack}. */
+    static Slack under(Slack slack, SlackLimits limits, Caller caller, Use use, Duration longest) {
+        var http = slack.getHttpClient().getOkHttpClient().newBuilder().callTimeout(longest);
         // First in the chain: the interceptor that sends a write once wraps its body, and no token shows in it then.
         http.interceptors().add(0, chain -> {
             var request = chain.request();
-            if (use instanceof Use.Read && !READS.contains(method(request))) {
-                throw new ProtocolException(method(request) + " is no known read");
+            String method = method(request);
+            if (use instanceof Use.Read && !READS.contains(method)) {
+                throw new IllegalArgumentException(method + " is no known read");
             }
             if (namesToken(request)) throw new IllegalArgumentException("A call names no token of its own");
-            Response response = chain.proceed(request.newBuilder()
-                    .header("Authorization", "Bearer " + token)
-                    .tag(Use.class, use)
-                    .build());
+            limits.check(caller.team(), method);
+            var sent = request.newBuilder().tag(Use.class, use);
+            if (caller.token() != null) sent.header("Authorization", "Bearer " + caller.token());
+            Response response = chain.proceed(sent.build());
             try {
-                answered.accept(tokenAnswer(response));
+                limits.answered(caller.team(), method, response.code(), response.header("Retry-After"));
+                caller.answered().accept(tokenAnswer(response));
             } catch (IOException | RuntimeException e) {
                 response.close();
                 throw e;
@@ -153,8 +170,7 @@ final class SlackTransport {
         }
         // The SDK disables redirects. A one-shot body also stops HTTP follow-ups such as 503 with Retry-After: 0.
         // Slack may have done the write already, so only its caller can decide to send it again.
-        return chain.withRetryOnConnectionFailure(false)
-                .proceed(request.newBuilder().post(oneShot(body)).build());
+        return chain.proceed(request.newBuilder().post(oneShot(body)).build());
     }
 
     /** Slack reads a token from the header, the form or the address. The SDK writes "Bearer null" for a call without one. */

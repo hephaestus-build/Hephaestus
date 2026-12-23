@@ -3,9 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack;
 import com.slack.api.methods.MethodsClient;
 import com.slack.api.methods.SlackApiException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import java.io.IOException;
 import java.net.ProtocolException;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -14,7 +17,8 @@ import java.util.function.BooleanSupplier;
  * Slack again.
  *
  * <p>Each call throws {@link NotConnected} when its connection ended or holds no token, and
- * {@link CredentialUnreadableException} for a token that no key reads. It never waits for a limit.
+ * {@link CredentialUnreadableException} for a token that no key reads. It never waits for a limit: a call to a method that
+ * Slack limits for the team ends with {@link ThrottleException}, and until that time it does not leave.
  */
 public interface SlackCalls {
     /** The deadline of one call: connecting, writing the request and reading the whole response. */
@@ -23,7 +27,7 @@ public interface SlackCalls {
     /** Whether a call under this grant would find a token. */
     boolean isUsable(Grant grant);
 
-    /** A call to a method that only reads. A connection that breaks may repeat it. Any other method is refused. */
+    /** A call to a method that only reads. An outage may repeat it, within {@link #LONGEST_CALL}. Any other method fails. */
     <T> T read(Grant grant, Call<T> call) throws SlackApiException, IOException;
 
     /** The same for a restore: neither the token nor what Slack says about it changes the state of the connection. */
@@ -40,6 +44,9 @@ public interface SlackCalls {
      * refusal is {@link NotAdmitted}, and nothing left.
      */
     <T> T sendAdmitted(Grant grant, BooleanSupplier admit, Call<T> call) throws SlackApiException, IOException;
+
+    /** The latest wait that Slack asked this team for; empty if it never did. Slack tells no remaining count. */
+    Optional<RateLimitSnapshot> latestLimit(String teamId);
 
     @FunctionalInterface
     interface Call<T> {
