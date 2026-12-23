@@ -17,8 +17,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -33,7 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabAccessLevel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabMemberUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
@@ -86,7 +88,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
     private ErasedScmPeople erased;
 
     @Mock
-    private GitLabWorkspaceLinkService workspaceLinkService;
+    private GitLabOrganizationLinkService organizationLinkService;
 
     @Mock
     private WorkspaceActorSelector actorSelector;
@@ -125,7 +127,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
         // GitLabInheritedMembershipIntegrationTest).
         lenient().when(responseHandler.isWholePage(any(), anyString())).thenReturn(true);
         // Default: this scope's reading of the group is authoritative for it.
-        lenient().when(workspaceLinkService.mayWriteGroup(anyLong(), any())).thenReturn(true);
+        lenient().when(organizationLinkService.mayWriteGroup(anyLong(), any())).thenReturn(true);
         // Default: the database stores each membership row; it refuses only an erased person's.
         lenient()
                 .when(organizationMembershipRepository.upsertMembership(anyLong(), anyLong(), any()))
@@ -138,11 +140,11 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
                 organizationMembershipRepository,
                 userRepository,
                 erased,
-                workspaceLinkService,
+                organizationLinkService,
                 actorSelector,
                 gitLabProperties,
                 organizationMembershipListener,
-                txTemplate);
+                SourceWritesFixture.over(txTemplate, IntegrationKind.GITLAB));
 
         testOrg = new Organization();
         testOrg.setId(42L);
@@ -223,7 +225,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
         @Test
         void groupThisScopeMayNotWrite_syncsNothing() {
-            when(workspaceLinkService.mayWriteGroup(SCOPE_ID, testOrg)).thenReturn(false);
+            when(organizationLinkService.mayWriteGroup(SCOPE_ID, testOrg)).thenReturn(false);
 
             assertThat(service.syncGroupMemberships(SCOPE_ID, GROUP_PATH, testOrg))
                     .isEqualTo(-1);
@@ -274,10 +276,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             verify(userRepository).freeLoginConflicts("alice", 10L, TEST_PROVIDER_ID);
             verify(userRepository).freeLoginConflicts("bob", 20L, TEST_PROVIDER_ID);
 
-            verify(graphQlClientProvider).acquirePermission();
             verify(graphQlClientProvider).waitIfRateLimitLow(SCOPE_ID);
-
-            verify(graphQlClientProvider).recordSuccess();
 
             ArgumentCaptor<OrganizationSyncedEvent> eventCaptor =
                     ArgumentCaptor.forClass(OrganizationSyncedEvent.class);
@@ -366,8 +365,6 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(2);
 
-            // acquirePermission called per page (2 pages = 2 calls)
-            verify(graphQlClientProvider, times(2)).acquirePermission();
             verify(graphQlClientProvider, times(2)).waitIfRateLimitLow(SCOPE_ID);
         }
 
@@ -441,8 +438,6 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             verify(organizationMembershipRepository, never()).deleteByOrganizationIdAndUserIdIn(anyLong(), any());
             // Event NOT fired on incomplete sync
             verify(organizationMembershipListener, never()).onOrganizationMembershipsSynced(any());
-            // Failure recorded
-            verify(graphQlClientProvider).recordFailure(any());
         }
     }
 
@@ -554,7 +549,6 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             int result = service.syncGroupMemberships(SCOPE_ID, GROUP_PATH, testOrg);
 
             assertThat(result).isEqualTo(-1);
-            verify(graphQlClientProvider).recordFailure(any(Exception.class));
         }
 
         @Test
@@ -599,11 +593,11 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
                     organizationMembershipRepository,
                     userRepository,
                     erased,
-                    workspaceLinkService,
+                    organizationLinkService,
                     actorSelector,
                     gitLabProperties,
                     null,
-                    txTemplate);
+                    SourceWritesFixture.over(txTemplate, IntegrationKind.GITLAB));
 
             var member = createMember("gid://gitlab/User/10", "alice", "Alice", 30);
             ClientGraphQlResponse response = mockMembersPage(List.of(member), LAST_PAGE);

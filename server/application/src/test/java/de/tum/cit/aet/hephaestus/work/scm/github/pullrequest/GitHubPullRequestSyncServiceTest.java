@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -149,7 +150,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                 reviewCommentSyncService,
                 issueCommentProcessor,
                 issueCommentSyncService,
-                transactionTemplate,
+                SourceWritesFixture.over(transactionTemplate),
                 syncProperties,
                 new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
                 exceptionClassifier,

@@ -9,22 +9,21 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -51,17 +50,12 @@ class SlackMessageServiceLiveTest {
         assumeThat(channelId).as("SLACK_E2E_CHANNEL env").isNotBlank();
 
         long workspaceId = 1L;
-        Workspace workspace = new Workspace();
-        workspace.setId(workspaceId);
 
         // Real per-row AES-GCM encryption (same converter the app wires), AAD-bound to this row.
         CredentialBundleConverter converter = new CredentialBundleConverter("a".repeat(32));
         Connection connection = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                "T-live-e2e",
-                new ConnectionConfig.SlackConfig("T-live-e2e", "hephaestus-test", null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                workspaceId, IntegrationKind.SLACK, new SlackConfig("T-live-e2e", "hephaestus-test", null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken(botToken, null), converter);
         // Prove the round-trip before we ever hit Slack: the stored blob decrypts back to the token.
         assertThatCode(() -> CredentialReaders.forTests(converter).credentialsOf(connection))
@@ -70,12 +64,13 @@ class SlackMessageServiceLiveTest {
         ConnectionService connectionService = mock(ConnectionService.class);
         when(connectionService.findActive(workspaceId, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
 
-        SlackCredentialProvider credentialProvider =
-                new SlackCredentialProvider(connectionService, CredentialReaders.forTests(converter));
+        SlackCredentialProvider credentialProvider = new SlackCredentialProvider(
+                connectionService, CredentialReaders.forTests(converter), mock(SlackBots.class));
         SlackMessageService service = new SlackMessageService(
                 credentialProvider,
+                (_, _, _) -> {},
                 new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                new OutboundEgressGuard(() -> false, () -> false),
+                EgressGuards.open(),
                 new SlackMetrics(new SimpleMeterRegistry()),
                 new SlackProperties(SlackProperties.SLACK));
 

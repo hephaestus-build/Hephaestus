@@ -17,14 +17,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
@@ -41,7 +43,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -129,7 +130,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         var item = productItems.require(event.workspaceId(), event.itemId());
         var author = new PersonIdentity(event.providerId(), Long.toString(event.authorNativeId()), null);
         var pinned = ItemFixtures.snapshot(item, Map.of("state", "OPEN", "draft", "false"))
-                .integration(new IntegrationRef(kind, event.workspaceId(), null))
+                .integration(new WorkspaceConnectionRef(kind, event.workspaceId(), null, 1L))
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, author, true, false)))
                 .build();
         doReturn(pinned).when(productItems).pin(eq(item), nullable(ItemVersion.class));
@@ -187,12 +188,11 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         identity.setProviderUserKey(Long.toString(author));
         identities.saveAndFlush(identity);
 
-        ConnectionConfig config = isGitHub
-                ? new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of())
-                : new ConnectionConfig.GitLabConfig(origin, author, null, Set.of(), null);
-        var connection = new Connection(workspace, kind, null, config);
+        ConnectionConfig config = isGitHub ? new GitHubPatConfig(null) : new GitLabConfig(origin, author, null);
+        var connection = new Connection(workspace.getId(), kind, config);
+
         connection.setCredentials(new BearerToken("test-review-command", null), credentials);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
 
         long item = scenario.item().getId();

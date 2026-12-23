@@ -25,6 +25,7 @@ public class ScmRepositoryItemLifecycle {
     private final RepositoryRepository repositories;
     private final ScmRepositoryAccess access;
     private final ScmWorkItemIndex work;
+    private final ScmItemSourceQuery queries;
     private final Clock clock;
 
     /** Removing the repository item alone would leave the work under it, with the words it retained. */
@@ -60,7 +61,11 @@ public class ScmRepositoryItemLifecycle {
                 continue;
             }
             repositories.claimForIndex(repositoryId);
-            monitored.add(repositories.findById(repositoryId).orElseThrow());
+            var repository = repositories.findById(repositoryId).orElseThrow();
+            // Empty when a removal committed since the check above. It has already unindexed the repository.
+            if (queries.claimMonitoringWorkspaces(repository.getNameWithOwner(), event.workspaceId())
+                    .isEmpty()) continue;
+            monitored.add(repository);
         }
         var providers = access.providersFor(monitored);
         for (var repository : monitored) {

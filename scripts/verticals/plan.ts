@@ -161,6 +161,54 @@ export function placed(space: "java" | "test", path: string) {
 	return home ?? first;
 }
 
+const newNames: ReadonlyMap<string, string> = new Map(Object.entries<string>(homes.names));
+
+/** The path of a production source that arrived at its place, with the new name that homes.json gives the class there. */
+export function renamed(path: string, given: ReadonlyMap<string, string> = newNames) {
+	const name = given.get(path.replace(/\.java$/u, "").replaceAll("/", "."));
+	return name === undefined ? path : `${nodePath.posix.dirname(path)}/${name}.java`;
+}
+
+/** The present text of a production source, by its path below the source root. */
+type ReadSource = (file: string) => string | undefined;
+
+/** Whether a nested type is a class of its own now: the class is there, and its old class no longer declares the type. */
+function leftItsClass(outer: string, nested: string, target: string, read: ReadSource) {
+	const source = (type: string) => read(`${type.replaceAll(".", "/")}.java`);
+	const declaration = new RegExp(
+		String.raw`\b(?:class|enum|interface|record)\s+${RegExp.escape(nested)}\b`,
+		"u",
+	);
+	return source(target) !== undefined && !declaration.test(source(outer) ?? "");
+}
+
+/**
+ * A debt list with the new names of nested types. A nested type has no file, so its class gives its place. A name with
+ * a package is the full new address of a nested type that became a class of its own.
+ */
+export function withNestedNames(
+	list: string,
+	read: ReadSource,
+	given: ReadonlyMap<string, string> = newNames,
+) {
+	let result = list;
+	for (const [type, name] of given) {
+		const [outer = "", nested] = type.split("$");
+		if (nested === undefined) {
+			continue;
+		}
+		const ownClass = name.includes(".");
+		if (ownClass && !leftItsClass(outer, nested, name, read)) {
+			continue;
+		}
+		result = result.replaceAll(
+			new RegExp(String.raw`\b${RegExp.escape(`${root}.${type}`)}\b`, "gu"),
+			() => `${root}.${ownClass ? name : `${outer}$${name}`}`,
+		);
+	}
+	return result;
+}
+
 // Each class needs an owner, the platform, the application root or a home of its own in homes.json.
 function destinationOf(file: string) {
 	const dir = file.startsWith(main) ? main : testRoot;

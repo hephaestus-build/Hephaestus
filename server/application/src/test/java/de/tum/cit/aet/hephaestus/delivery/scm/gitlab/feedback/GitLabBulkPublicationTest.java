@@ -1,25 +1,30 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
+import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection.pair;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
@@ -31,6 +36,8 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.work.conformance.InlineFeedbackContract;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +45,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFeedbackContract {
 
@@ -62,7 +70,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     private static final String DRAFTS = "/api/v4/projects/group%2Fproject/merge_requests/42/draft_notes";
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
-            new IntegrationRef(IntegrationKind.GITLAB, 1L, null), "group/project!42", "c".repeat(40));
+            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", "c".repeat(40));
     private static final FeedbackTarget COMMAND =
             new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L);
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
@@ -74,7 +82,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets) {
         return new GitLabLineNoteWriter(
                 provider.provider(),
-                new GitLabNotesApi(provider.provider(), () -> provider.rest(), tokens, guard),
+                new GitLabNotesApi(provider.provider(), () -> provider.rest(), guard),
                 tokens,
                 guard,
                 targets,
@@ -85,9 +93,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     @BeforeEach
     void setUp() {
         writer = writerFor(ScmFeedbackFixtures.resolver());
-        lenient().when(tokens.resolveServerUrl(1L)).thenReturn("https://gitlab.example");
-        lenient().when(tokens.getAccessToken(1L)).thenReturn("test-token");
-        lenient().when(versions.read(eq(1L), any(), any())).thenReturn(GitLabDiffPositionsTest.VERSION);
+        lenient().when(tokens.access(1L)).thenReturn(new ServerAccess("https://gitlab.example", "test-token"));
+        lenient().when(versions.read(eq(1L), any(), any(), any())).thenReturn(GitLabDiffPositionsTest.VERSION);
     }
 
     @Test
@@ -110,6 +117,41 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                         .isEqualTo(ScmFeedbackFixtures.formatter()
                                 .footer(TARGET.item())
                                 .summary(Objects.requireNonNull(publication.summary()))));
+    }
+
+    @Test
+    void shouldSendTheWholePackageWithOneConnection() {
+        var connection = new ReplacedGitLabConnection(1L);
+        var replaced = new GitLabLineNoteWriter(
+                provider.provider(),
+                new GitLabNotesApi(provider.provider(), () -> connection.recorded(provider.rest()), guard),
+                connection.tokens(),
+                guard,
+                ScmFeedbackFixtures.resolver(),
+                versions,
+                ScmFeedbackFixtures.formatter());
+
+        var result = replaced.postPackage(TARGET, publication(), (ids, done) -> true);
+
+        assertThat(result.receipts()).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        assertThat(connection.requests()).hasSizeGreaterThan(1).containsOnly(pair(1));
+        var token = ArgumentCaptor.forClass(String.class);
+        var server = ArgumentCaptor.forClass(String.class);
+        verify(provider.provider(), atLeastOnce()).forScope(eq(1L), token.capture(), server.capture());
+        assertThat(token.getAllValues()).containsOnly(ReplacedGitLabConnection.token(1));
+        assertThat(server.getAllValues()).containsOnly(ReplacedGitLabConnection.server(1));
+        verify(provider.provider(), never()).forScope(anyLong());
+    }
+
+    @Test
+    void shouldReportAnUnavailableTargetWithoutAnActiveGitLabConnection() {
+        when(tokens.access(1L)).thenThrow(new IllegalStateException("Scope 1 has no active GitLab connection."));
+        var publication = publication();
+
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.TARGET_UNAVAILABLE));
+        assertThat(writer.findPosted(TARGET, publication)).isNull();
+        assertThat(provider.calls()).isEmpty();
     }
 
     @Test
@@ -248,7 +290,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldExplainAnUnavailableDiffBeforeCreatingDrafts() {
-        when(versions.read(eq(1L), any(), any())).thenThrow(new FeedbackDeliveryException("No matching diff"));
+        when(versions.read(eq(1L), any(), any(), any())).thenThrow(new FeedbackDeliveryException("No matching diff"));
         var publication = publication();
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
                 .isEqualTo(publication.notSent(CopyNotSentReason.DIFF_VERSION_UNAVAILABLE));

@@ -360,7 +360,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             return null;
         }
         boolean isNew = existingOpt.isEmpty();
-        // An older hook would restore older words (sync-lifecycle.mdx).
+        // An older webhook would restore older words (sync-lifecycle.mdx).
         Instant eventUpdatedAt = attrs.updatedAt() == null ? null : parseGitLabTimestamp(attrs.updatedAt());
         if (!isNew
                 && eventUpdatedAt != null

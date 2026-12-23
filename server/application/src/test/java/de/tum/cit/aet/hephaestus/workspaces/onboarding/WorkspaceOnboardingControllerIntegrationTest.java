@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -42,7 +42,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -223,15 +222,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
         var connection = sourceConnections
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "TEST_DISCONNECTED",
-                        "SYSTEM",
-                        "activity-fixture",
-                        UUID.randomUUID().toString(),
-                        "Source disconnected"));
+        ConnectionFixtures.end(connectionLifecycle, connection);
 
         // This transition erases no monitored repository, so only the connection decides here.
         assertThat(sourceConnections.findActive(workspace.getId(), IntegrationKind.GITHUB))

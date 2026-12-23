@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProductFeedbackAudit;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.RepositoryCheck;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
 import java.time.Clock;
 import java.time.Instant;

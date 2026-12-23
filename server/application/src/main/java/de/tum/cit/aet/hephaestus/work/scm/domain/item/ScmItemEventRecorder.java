@@ -122,7 +122,9 @@ public class ScmItemEventRecorder {
         for (long workspace : audience.workspaces()) {
             for (var parent : queries.closingPullRequests(workspace, issue.id())) {
                 // A workspace that monitors only the pull request cannot receive the linked issue's update.
-                var target = new Audience(claim(parent.getRepositoryId()), List.of(workspace));
+                var holder = claim(parent.getRepositoryId());
+                var target =
+                        new Audience(holder, queries.claimMonitoringWorkspaces(holder.getNameWithOwner(), workspace));
                 pinUnresolved(target, parent.getSourceId());
                 record(
                         target,
@@ -190,7 +192,7 @@ public class ScmItemEventRecorder {
 
     private Audience audience(long repositoryId) {
         var repository = claim(repositoryId);
-        return new Audience(repository, queries.monitoredWorkspaces(repository.getNameWithOwner()));
+        return new Audience(repository, queries.claimMonitoringWorkspaces(repository.getNameWithOwner(), null));
     }
 
     private void record(

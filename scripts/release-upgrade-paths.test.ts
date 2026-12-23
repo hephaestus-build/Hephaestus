@@ -249,7 +249,7 @@ globalThis.fetch = async (input, init) => {
     && new Headers(init?.headers).get("x-xsrf-token") !== "fixture-csrf") {
     return new Response(null, { status: 403 });
   }
-  if (url.endsWith("/workspaces/gitlab/preflight") && init?.method === "POST") {
+  if (url.endsWith("/workspaces/gitlab/token-validation") && init?.method === "POST") {
     recorded.push({ sequence: 3, source: "running", method: "POST", host: "gitlab.com", path: "/api/graphql", body: "{}" });
     return Response.json({ valid: false });
   }

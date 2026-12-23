@@ -86,9 +86,9 @@ After that, the server ignores the client ID and secret of the chart for account
    Slack returns you to Hephaestus.
    The Slack page shows **Connected**.
 4. In Slack, send the app a direct message.
-   Hephaestus checks full membership in the connected Slack team before it accepts a question.
+   Hephaestus checks full membership in the connected Slack workspace before it accepts a question.
    The member must also link their Slack account.
-   The workspace must have a ready **Ask Hephaestus** model ([Assign models](/user/ai-models#assign-models)).
+   The Hephaestus workspace must have a ready **Ask Hephaestus** model ([Assign models](/user/ai-models#assign-models)).
    Hephaestus refuses the question if Slack reports that the sender is ineligible.
    If the lookup fails, the provider event inbox keeps the question and tries again.
    If the retry budget runs out, Hephaestus tells the sender that it could not verify membership.
@@ -107,18 +107,30 @@ After that, the server ignores the client ID and secret of the chart for account
 ## Undo
 
 1. In each workspace with a Slack connection, select **Disconnect Slack** if its Slack data must be erased.
-   A connection cannot disconnect while Slack is off for the instance.
+   The dialog names what the disconnect erases and what stays.
+   If the page shows an erasure date, select **Erase now** instead.
+   Neither works while Slack is off for the instance.
 2. Set `config.slack.enabled` to `false` in `site.yaml`.
 3. Apply `site.yaml`.
 4. Delete the app on [api.slack.com/apps](https://api.slack.com/apps) if no other instance uses it.
 
 If someone removes the app in Slack while Slack is on for the instance, Hephaestus asks Slack if the stored token has ended.
-If it has, Hephaestus disconnects the workspace and erases its Slack data.
+If it has, Hephaestus disconnects the workspace at once and deletes its tokens.
+From then on, Hephaestus reads no Slack data of the workspace for an answer, a review or a sync.
 
-Hephaestus does this also while the workspace is suspended.
+Hephaestus erases the Slack data 7 days after it received the notice from Slack.
+Slack allows 14 business days.
+The page **Slack** of the workspace shows the date.
 
-If Slack gives no clear answer, Hephaestus erases nothing and tries the event again. After the retry budget runs out, the event becomes a dead letter, and the data stays.
-The row `HephaestusConsumerPoison` in the [runbook](./production-operations-runbook#alert-response) gives the steps and the deadline.
+- To keep the data, a workspace admin connects the same Slack workspace again before that date.
+- To erase the data earlier, a workspace admin selects **Erase now**.
+- To connect another Slack workspace before that date, a workspace admin first selects **Erase now**.
+
+Hephaestus also erases the data while the workspace is suspended, or while Slack is off for the instance.
+If the erasure fails, the alert `HephaestusPrivacyJobFailing` fires.
+
+If Slack gives no clear answer, Hephaestus changes nothing and tries the event again. After the retry budget runs out, the event becomes a dead letter, and the data stays.
+The row `HephaestusInboxDeadLetter` in the [runbook](./production-operations-runbook#alert-response) gives the steps and the deadline.
 
 ## What the app can read
 
@@ -131,7 +143,7 @@ The manifest asks for these bot scopes, and Hephaestus uses no other scope:
 | `channels:history`, `groups:history` | Messages in the public and private channels that a workspace admin activates |
 | `channels:read`, `groups:read` | The channel list for the channel picker, and channel names |
 | `channels:join` | A workspace admin adds a public channel from the picker. |
-| `users:read` | A Slack user's display name and current team membership |
+| `users:read` | A Slack user's display name and current membership in the Slack workspace |
 
 Account linking uses the user scopes `openid`, `profile` and `email`.
 Hephaestus reads no reactions.

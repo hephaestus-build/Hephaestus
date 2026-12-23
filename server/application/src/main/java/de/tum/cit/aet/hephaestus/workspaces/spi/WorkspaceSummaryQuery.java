@@ -13,6 +13,7 @@ public interface WorkspaceSummaryQuery {
 
     Optional<Long> findActiveIdBySlug(String slug);
 
+    /** The state as the database holds it now, never as a cached entity holds it. */
     Optional<WorkspaceState> findState(long workspaceId);
 
     /** The workspace that holds or last held the GitHub App installation. */

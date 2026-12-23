@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.connections.api.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import java.nio.file.Path;
 import java.util.function.Predicate;

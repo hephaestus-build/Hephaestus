@@ -15,6 +15,7 @@ import static de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candi
 import static de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateLimits.WARRANT_FIELD_CHARS;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.CoverageOmission;
+import de.tum.cit.aet.hephaestus.reviews.spi.DiffReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -160,7 +161,41 @@ final class CandidateValidation {
                 .constraint(new SizeDef().max(OMISSION_ITEMS))
                 .containerElementType()
                 .constraint(new SizeDef().min(1).max(WARRANT_FIELD_CHARS));
+        mapping.type(DiffReviewScope.Range.class)
+                .field("start")
+                .constraint(new PositiveDef())
+                .field("end")
+                .constraint(new PositiveDef());
+        mapping.type(DiffReviewScope.class)
+                .field("chosenBy")
+                .constraint(new PatternDef().regexp("session"))
+                .field("filesIn")
+                .constraint(new PositiveDef())
+                .constraint(new MaxDef().value(MAX_COUNT))
+                .field("filesOut")
+                .constraint(new PositiveOrZeroDef())
+                .constraint(new MaxDef().value(MAX_COUNT))
+                .field("linesIn")
+                .constraint(new PositiveDef())
+                .constraint(new MaxDef().value(MAX_COUNT))
+                .field("linesOut")
+                .constraint(new PositiveOrZeroDef())
+                .constraint(new MaxDef().value(MAX_COUNT))
+                .field("leftOut")
+                .constraint(new SizeDef().min(1).max(WARRANT_FIELD_CHARS))
+                .constraint(new PatternDef().regexp("[^\\r\\n]*\\S[^\\r\\n]*"))
+                .field("version")
+                .constraint(new SizeDef().min(1).max(VERSION_CHARS))
+                .field("ranges")
+                .constraint(new SizeDef().min(1))
+                .valid()
+                .field("excludedPaths")
+                .constraint(new SizeDef().max(OMISSION_ITEMS))
+                .containerElementType()
+                .constraint(new SizeDef().min(1).max(WARRANT_FIELD_CHARS));
         mapping.type(HostCoverage.class)
+                .field("scope")
+                .valid()
                 .field("reads")
                 .constraint(new PositiveOrZeroDef())
                 .constraint(new MaxDef().value(MAX_COUNT))

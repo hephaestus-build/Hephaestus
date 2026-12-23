@@ -2,42 +2,28 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionSnapshot;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** The last holder can be a disconnected workspace. Only a source still in use or its own redelivery can end it. */
+/** What GitHub's reports on an installation may change. The last holder can be a disconnected workspace. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class GitHubInstallationUsage {
-    static final String PROVIDER_UNINSTALLED = "PROVIDER_UNINSTALLED";
-
     private final ConnectionQueries connections;
-    private final ConnectionQueries.SourceRemoval removals;
 
-    boolean endsWorkspace(long workspaceId, long installationId) {
-        return removals.endsWorkspaceSource(
-                ref(workspaceId, installationId), PROVIDER_UNINSTALLED, correlation(installationId));
-    }
-
-    /** Whether the connection of the installation is active or can become active without a person. */
-    boolean bindsAutomatically(long workspaceId, long installationId) {
+    /** The connection of the installation, if it is active. One that ended waits for a person. */
+    Optional<Long> activeConnection(long workspaceId, long installationId) {
         return connections
-                .findReferenced(ref(workspaceId, installationId))
-                .filter(connection -> connection.state() != IntegrationState.UNINSTALLED)
-                .isPresent();
-    }
-
-    Optional<Long> activeConnection(long workspaceId) {
-        return connections.findActive(workspaceId, IntegrationKind.GITHUB).map(ConnectionSnapshot::id);
+                .findByProviderAccountId(workspaceId, IntegrationKind.GITHUB, Long.toString(installationId))
+                .filter(connection -> connection.state() == ConnectionState.ACTIVE)
+                .map(ConnectionView::id);
     }
 
     /**
@@ -47,11 +33,11 @@ class GitHubInstallationUsage {
     boolean appliesTo(long workspaceId, long installationId) {
         var rows = connections.findByWorkspaceId(workspaceId);
         return own(rows, installationId)
-                .filter(own -> own.state() != IntegrationState.UNINSTALLED)
+                .filter(own -> own.state() == ConnectionState.ACTIVE)
                 .filter(own -> rows.stream()
                         .filter(other -> other.id() != own.id())
                         .filter(other -> other.kind().family() == IntegrationFamily.SCM)
-                        .noneMatch(other -> other.state() == IntegrationState.ACTIVE))
+                        .noneMatch(other -> other.state() == ConnectionState.ACTIVE))
                 .isPresent();
     }
 
@@ -66,7 +52,7 @@ class GitHubInstallationUsage {
                 .filter(own -> rows.stream()
                         .filter(other -> other.id() != own.id())
                         .filter(other -> other.kind() == IntegrationKind.GITHUB)
-                        .noneMatch(other -> other.state() == IntegrationState.ACTIVE))
+                        .noneMatch(other -> other.state() == ConnectionState.ACTIVE))
                 .isPresent();
     }
 
@@ -74,15 +60,7 @@ class GitHubInstallationUsage {
     private static Optional<ConnectionView> own(List<ConnectionView> rows, long installationId) {
         return rows.stream()
                 .filter(row -> row.kind() == IntegrationKind.GITHUB)
-                .filter(row -> Long.toString(installationId).equals(row.instanceKey()))
+                .filter(row -> Long.toString(installationId).equals(row.providerAccountId()))
                 .findFirst();
-    }
-
-    static IntegrationRef ref(long workspaceId, long installationId) {
-        return new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId));
-    }
-
-    static String correlation(long installationId) {
-        return "provider-uninstall-github-" + installationId;
     }
 }

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
@@ -8,25 +11,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -48,13 +45,10 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     private HttpGraphQlClient baseClient;
 
     @Mock
-    private InstallationTokenProvider tokenProvider;
+    private SourceCredentials credentials;
 
     @Mock
-    private GitHubAppTokenService appTokens;
-
-    @Mock
-    private CircuitBreaker circuitBreaker;
+    private GitHubInstallationTokens installationTokens;
 
     @Mock
     private RateLimitTracker rateLimitTracker;
@@ -63,60 +57,66 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     private GitHubRestRateLimitSeeder rateLimitSeeder;
 
     @Mock
-    private SilentModeGraphQlClientFactory clientFactory;
+    private ProviderGraphQlClientFactory clientFactory;
 
     private GitHubGraphQlClientProvider provider;
 
     @BeforeEach
     void setUp() {
         provider = new GitHubGraphQlClientProvider(
-                baseClient, tokenProvider, appTokens, circuitBreaker, rateLimitTracker, rateLimitSeeder, clientFactory);
+                baseClient, credentials, installationTokens, rateLimitTracker, rateLimitSeeder, clientFactory);
     }
 
     @Test
     void shouldRefuseACredentialFromTheOtherProviderBeforeBuildingAClient() {
-        var credential = new ActiveScm(
-                new ConnectionGrant(1L, IntegrationKind.GITLAB, 0L, 0L),
-                new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://other.example.test"),
-                new BearerToken("synthetic-token", null));
+        var credential = new SourceAccess(
+                gitLab(1L, 41L, "https://other.example.test"), new BearerToken("synthetic-token", null));
+        when(credentials.withToken(42L)).thenReturn(Optional.of(credential));
 
         assertThatThrownBy(() -> provider.forRestoreRead(credential)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> provider.forCredential(42L, credential, new ProviderReply.Exchange()))
                 .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(clientFactory);
+        assertThatThrownBy(() -> provider.forScope(42L)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(clientFactory, installationTokens);
     }
 
     @Test
     void shouldRefuseAnAppWithoutAnInstallationIdBeforeMintingAToken() {
-        var app = new ActiveScm(
-                new ConnectionGrant(1L, IntegrationKind.GITHUB, 0L, 0L),
-                new ScmConnection(AuthMode.INSTALLATION_APP, null, "https://github.com"),
-                null);
+        var app = new SourceAccess(gitHubApp(1L, null), null);
 
         assertThatThrownBy(() -> provider.forRestoreRead(app)).isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(appTokens, clientFactory);
-    }
-
-    @Test
-    void shouldBuildNoClientForAScopeThatIsConnectedToAnotherTool() {
-        when(tokenProvider.access(42L, IntegrationKind.GITHUB))
-                .thenReturn(new InstallationTokenProvider.ScmAccess(true, ScmConnection.NONE, null));
-
-        assertThatThrownBy(() -> provider.forScope(42L)).isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(clientFactory, appTokens);
+        verifyNoInteractions(installationTokens, clientFactory);
     }
 
     @Test
     void shouldReturnGuardedClientWhenPersonalAccessTokenScopeIsActive() {
-        when(tokenProvider.access(42L, IntegrationKind.GITHUB))
-                .thenReturn(new InstallationTokenProvider.ScmAccess(
-                        true, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), "github-token"));
+        when(credentials.withToken(42L))
+                .thenReturn(Optional.of(new SourceAccess(
+                        gitHubToken(1L, "https://github.com"), new BearerToken("github-token", null))));
         HttpGraphQlClient guardedClient = mock(HttpGraphQlClient.class);
         when(clientFactory.withBearerTokenAndAttribute(
                         baseClient, "github-token", GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, 42L))
                 .thenReturn(guardedClient);
 
         assertThat(provider.forScope(42L)).isSameAs(guardedClient);
+    }
+
+    @Test
+    void shouldUseATokenOfTheInstallationOfTheConnection() {
+        when(credentials.withToken(42L)).thenReturn(Optional.of(new SourceAccess(gitHubApp(1L, 7L), null)));
+        when(installationTokens.installationToken(7L)).thenReturn("installation-token");
+
+        assertThat(provider.getToken(42L)).isEqualTo("installation-token");
+    }
+
+    @Test
+    void shouldRefuseAScopeThatMayNotCallTheProvider() {
+        when(credentials.withToken(42L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> provider.forScope(42L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not active");
+        verifyNoInteractions(installationTokens, clientFactory);
     }
 
     @Test
@@ -133,13 +133,11 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
                             .build());
                 })
                 .build();
-        var factory =
-                new SilentModeGraphQlClientFactory(new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
+        var factory = new ProviderGraphQlClientFactory();
         var bound = new GitHubGraphQlClientProvider(
                 factory.create(transport, name -> Mono.just("query Probe { probe }")),
-                tokenProvider,
-                appTokens,
-                circuitBreaker,
+                credentials,
+                installationTokens,
                 rateLimitTracker,
                 rateLimitSeeder,
                 factory);
@@ -150,7 +148,7 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
             assertThat(request.url()).isEqualTo(URI.create("https://api.github.com/graphql"));
             assertThat(request.headers().get(HttpHeaders.AUTHORIZATION)).containsExactly("Bearer " + token);
         });
-        verifyNoInteractions(tokenProvider, appTokens, rateLimitSeeder);
+        verifyNoInteractions(credentials, installationTokens, rateLimitSeeder);
     }
 
     @Nested
@@ -206,17 +204,6 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
         @Test
         void getRateLimitTrackerReturnsInstance() {
             assertThat(provider.getRateLimitTracker()).isSameAs(rateLimitTracker);
-        }
-    }
-
-    @Nested
-    class CircuitBreakerTests {
-
-        @Test
-        void isCircuitClosedWhenClosed() {
-            when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.CLOSED);
-
-            assertThat(provider.isCircuitClosed()).isTrue();
         }
     }
 }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
@@ -106,18 +107,39 @@ public class FeedbackOwnCopyEditor {
                 // The cutoff can pass during the read; then the closed lineage is why no edit follows.
                 var reason = closedToEdits(workspace, previous)
                         ? FeedbackStopReason.LINEAGE_CLOSED
-                        : FeedbackStopReason.DELIVERY_UNCONFIRMED;
+                        : observed.status() == CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT
+                                ? FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT
+                                : FeedbackStopReason.DELIVERY_UNCONFIRMED;
                 transactions.withholdCopies(workspace, feedbackId, owner, List.of(copy.getId()), reason);
                 continue;
             }
             if (!writes.begin(() -> transactions.fenceEdit(workspace, feedbackId, owner, copy.getId(), comment)))
                 continue;
-            var update = update(attempt, target, copy, prior);
+            CopyUpdateReceipt update;
+            try {
+                update = update(attempt, target, copy, prior);
+            } catch (OutboundEgressSuppressedException held) {
+                // The lost post that an adopted copy edits is still on the work, so that copy stays unconfirmed.
+                if (adopted)
+                    transactions.unconfirmed(
+                            workspace,
+                            feedbackId,
+                            owner,
+                            copy.getId(),
+                            "Hephaestus held back the edit of the copy found on the work.");
+                else transactions.editHeld(workspace, feedbackId, owner, copy.getId());
+                continue;
+            }
             if (!copy.getId().equals(update.copyId())
                     || (update.externalRef() != null && !prior.nativeRef().equals(update.externalRef())))
                 throw new IllegalArgumentException("A quiet edit must keep its original provider reference.");
             if (update.kind() == CopyUpdateKind.GONE) {
                 transactions.absent(workspace, feedbackId, owner, copy.getId(), clock.instant());
+                continue;
+            }
+            // The lost post that an adopted copy edits is still on the work, so that copy is not withheld as absent.
+            if (update.kind() == CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT && !adopted) {
+                transactions.writtenByAnotherAccount(workspace, feedbackId, owner, copy.getId());
                 continue;
             }
             if (update.kind() == CopyUpdateKind.EDITED && !adopted) {
@@ -134,6 +156,7 @@ public class FeedbackOwnCopyEditor {
                     owner,
                     copy.getId(),
                     update.kind() == CopyUpdateKind.UNSUPPORTED
+                                    || update.kind() == CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT
                             ? "The provider refused to edit the copy found on the work."
                             : "The provider did not confirm the corrected copy.");
         }

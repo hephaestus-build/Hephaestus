@@ -30,6 +30,16 @@ const apiPaths = [
 ];
 const erdPath = "docs/contributor/erd";
 const erdFile = `${erdPath}/integration.mmd`;
+const configurationPaths = [
+	"docs/admin/configuration-reference.mdx",
+	"docs/admin/_configuration-reference",
+];
+/** The generated paths of each step of the job. */
+const generators = {
+	openapi: apiPaths,
+	"configuration-reference": configurationPaths,
+	schema: [erdPath],
+};
 
 function fixture() {
 	const repo = mkdtempSync(path.join(tmpdir(), "generated-clean-"));
@@ -66,10 +76,10 @@ function fixture() {
 				env,
 				encoding: "utf8",
 			}),
-		shell: (script: string, runnerTemp: string) =>
+		shell: (script: string, runnerTemp: string, more: Record<string, string> = {}) =>
 			spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
 				cwd: repo,
-				env: { ...env, RUNNER_TEMP: runnerTemp },
+				env: { ...env, RUNNER_TEMP: runnerTemp, ...more },
 				encoding: "utf8",
 			}),
 		index: () => readFileSync(path.join(repo, ".git/index")),
@@ -192,7 +202,7 @@ function executable(file: string): boolean {
 
 for (const state of ["matching base", "different generated base", "dirty generated file"]) {
 	void test(
-		`apply the generated API artifact with a ${state}`,
+		`apply the patch of the generated files with a ${state}`,
 		{ skip: process.platform === "win32" },
 		(t) => {
 			const { repo, git, index, shell } = fixture();
@@ -200,16 +210,24 @@ for (const state of ["matching base", "different generated base", "dirty generat
 			const workflow = parseDocument(readFileSync(".github/workflows/ci-build.yml", "utf8"));
 			const steps = workflow.getIn(["jobs", "server-api", "steps"]);
 			assert.ok(isSeq(steps));
-			const step = steps.items.find((item) => isMap(item) && item.get("id") === "openapi-patch");
+			const step = steps.items.find((item) => isMap(item) && item.get("id") === "generated-patch");
 			assert.ok(isMap(step));
-			assert.equal(step.get("if"), "steps.openapi.outputs.drift == 'true'");
+			// A tool that a later step cannot set up must not cost the author the patch.
+			assert.match(String(step.get("if")), /^always\(\) && \(/u);
+			for (const [id, paths] of Object.entries(generators)) {
+				const generator = steps.items.find((item) => isMap(item) && item.get("id") === id);
+				assert.ok(isMap(generator));
+				assert.ok(String(generator.get("run")).includes(`echo "drift=${paths.join(" ")}" >>`), id);
+				assert.ok(String(step.get("if")).includes(`steps.${id}.outputs.drift`), id);
+				assert.ok(String(step.getIn(["env", "DRIFT"])).includes(`steps.${id}.outputs.drift`), id);
+			}
 			const docs = readFileSync("docs/contributor/ci-cd.mdx", "utf8");
-			const section = docs.split("### Generated API drift\n")[1]?.split("\n### ")[0];
+			const section = docs.split("### Generated file drift\n")[1]?.split("\n### ")[0];
 			const repair = section?.match(/```sh\n(?<commands>[^`]*git apply --check[^`]*)```/u)?.groups
 				?.commands;
 			assert.ok(repair !== undefined && repair !== "", "the repair commands");
 
-			const artifact = path.join(repo, ".context/openapi-generated");
+			const artifact = path.join(repo, ".context/generated-files");
 			mkdirSync(artifact, { recursive: true });
 			symlinkSync(path.dirname(checker), path.join(repo, "scripts"), "dir");
 			const spec = "server/openapi.yaml";
@@ -221,12 +239,15 @@ for (const state of ["matching base", "different generated base", "dirty generat
 			writeFileSync(path.join(repo, spec), "generated spec\n");
 			chmodSync(path.join(repo, spec), 0o755);
 			writeFileSync(path.join(repo, added), binary);
+			writeFileSync(path.join(repo, erdFile), "generated diagram\n");
 			rmSync(path.join(repo, removed));
 			writeFileSync(path.join(repo, handwritten), "handwritten edit\n");
-			const generated = shell(String(step.get("run")), artifact);
+			const generated = shell(String(step.get("run")), artifact, {
+				DRIFT: `${apiPaths.join(" ")}  ${erdPath}`,
+			});
 			assert.equal(generated.status, 0, generated.stderr);
 			assert.equal(git("diff", "--cached", "--name-only"), "");
-			git("restore", "--", spec, removed);
+			git("restore", "--", spec, removed, erdFile);
 			rmSync(path.join(repo, added));
 			// A contributor's clone lacks the blobs that `git add` wrote here, so the patch alone must carry them.
 			git("prune", "--expire=now");
@@ -249,6 +270,7 @@ for (const state of ["matching base", "different generated base", "dirty generat
 			if (state === "matching base") {
 				assert.equal(applied.status, 0, applied.stderr);
 				assert.equal(readFileSync(path.join(repo, spec), "utf8"), "generated spec\n");
+				assert.equal(readFileSync(path.join(repo, erdFile), "utf8"), "generated diagram\n");
 				assert.equal(executable(path.join(repo, spec)), true);
 				assert.deepEqual(readFileSync(path.join(repo, added)), binary);
 				assert.equal(existsSync(path.join(repo, removed)), false);

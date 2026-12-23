@@ -20,12 +20,17 @@ public interface RestoredRepositoryRemovals {
     /**
      * Stops the GitLab project in the workspace, as the operator did, and removes the work that the stop kept. The stop
      * receipt that the live removal spent is not needed: the receipt only guards a live request. The project comes from
-     * the fact's native ID, or, for a fact of an earlier release, from the restored repository row.
+     * the fact's native ID, or, for a fact of an earlier release, from the restored repository row. Its server comes from
+     * the fact's connection, which a later disconnect can have ended, or, for a fact of an earlier release, from the
+     * active connection. The kept work goes also when the project cannot be stopped.
      *
      * @param nativeId the project's native ID that the fact names, or {@code null} for a fact of an earlier release
+     * @param connectionId the GitLab connection that the project was stopped on, or {@code null} for a fact of an earlier
+     *     release
      * @param receipt the stop receipt that the original removal named; it is the fact's entry ID
-     * @return whether the project is stopped; {@code false} when the fact has no native ID and the restore lacks the
-     *     repository row
+     * @return whether the project is stopped; {@code false} when neither the fact nor the restore names the project or its
+     *     server
      */
-    boolean removeStoppedProjectAgain(long workspaceId, long repositoryId, @Nullable Long nativeId, UUID receipt);
+    boolean removeStoppedProjectAgain(
+            long workspaceId, long repositoryId, @Nullable Long nativeId, @Nullable Long connectionId, UUID receipt);
 }

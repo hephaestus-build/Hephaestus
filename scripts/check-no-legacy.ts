@@ -145,7 +145,7 @@ function javaRedirects(
 	}
 	matches("path-alias", /["'](?:redirect|forward):(?:\/|https?:\/\/)/gu);
 	matches("path-alias", /\b(?:setStatus|status|valueOf)\(\s*30[178]\s*\)/gu);
-	if (!/\/(?:accounts\/auth|connections\/oauth)\//u.test(file)) {
+	if (!/\/(?:accounts\/auth|connections\/connection\/oauth)\//u.test(file)) {
 		matches("path-alias", /(?:\.sendRedirect|new\s+RedirectView)\(\s*["']\//gu);
 	}
 }

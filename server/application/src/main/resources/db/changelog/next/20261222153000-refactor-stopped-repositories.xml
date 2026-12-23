@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797953400000-1" author="hephaestus">
+        <comment>A stopped GitLab project is a fact of the workspace, not a setting of its connection. This change set moves each stop with its receipt into its own row and then removes it from the settings. A stop names the stored server, so it outlives the connection.</comment>
+        <createTable tableName="stopped_repository">
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="stopped_repositoryPK"/>
+            </column>
+            <column name="provider_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="stopped_repositoryPK"/>
+            </column>
+            <column name="native_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="stopped_repositoryPK"/>
+            </column>
+            <column name="receipt" type="UUID"/>
+        </createTable>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.connection IN SHARE ROW EXCLUSIVE MODE;
+ALTER TABLE public.stopped_repository
+    ADD CONSTRAINT ck_stopped_repository_native_id CHECK (native_id > 0),
+    ADD CONSTRAINT sfk_stopped_repository_workspace FOREIGN KEY (workspace_id)
+        REFERENCES public.workspace (id) ON DELETE CASCADE,
+    ADD CONSTRAINT sfk_stopped_repository_provider FOREIGN KEY (provider_id)
+        REFERENCES public.identity_provider (id) ON DELETE CASCADE;
+CREATE INDEX idx_stopped_repository_provider ON public.stopped_repository (provider_id);
+ALTER TABLE public.stopped_repository ENABLE ROW LEVEL SECURITY;
+CREATE POLICY stopped_repository_owner ON public.stopped_repository TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+
+-- A workspace can have several connections to one server. If two of them stopped the same project, the one that did not
+-- end wins, then the one that changed last. Its receipt moves with it, or no receipt if it has none.
+-- An ended connection does not stop a project that the workspace monitors now. A monitor names no server: it is the
+-- server of the source connection that did not end, or else of the one that changed last.
+-- A purge erases the stops of its workspace, and a purged workspace is never purged again. Its stops do not move.
+-- Only a connection that was active could stop a project, and an activation registers its server. This change set does
+-- not register one, because a new row must first inherit the erasures of the same server under another spelling. The
+-- outer joins skip nothing: a stop without a registered server or an ID breaks a NOT NULL constraint and undoes this
+-- change set.
+WITH source AS (
+    SELECT c.id, c.workspace_id, c.kind, c.server_url,
+           NULLIF(c.config -> 'projectExclusions', 'null') AS stops, c.state <> 'UNINSTALLED' AS current, c.updated_at
+    FROM public.connection c JOIN public.workspace w ON w.id = c.workspace_id
+    WHERE c.kind IN ('GITHUB', 'GITLAB') AND w.status <> 'PURGED'
+), monitored AS (
+    SELECT DISTINCT ON (s.workspace_id) s.workspace_id, s.kind, s.server_url
+    FROM source s ORDER BY s.workspace_id, s.current DESC, s.updated_at DESC, s.id DESC
+), stop AS (
+    SELECT s.id, s.workspace_id, s.server_url, s.current, s.updated_at, p.id AS provider_id,
+           entry.native_id::bigint AS native_id, entry.receipt::uuid AS receipt
+    FROM source s
+    CROSS JOIN LATERAL jsonb_to_record(s.stops) AS stored("nativeIds" jsonb, "stopReceipts" jsonb)
+    CROSS JOIN LATERAL (
+        SELECT stopped.native_id, receipts.receipt
+        FROM jsonb_array_elements_text(COALESCE(stored."nativeIds", '[]')) AS stopped(native_id)
+        FULL JOIN jsonb_each_text(COALESCE(stored."stopReceipts", '{}')) AS receipts(native_id, receipt)
+            USING (native_id)
+    ) AS entry
+    LEFT JOIN public.identity_provider p ON p.type = 'GITLAB' AND p.server_url = s.server_url
+    WHERE s.kind = 'GITLAB' AND s.stops IS NOT NULL
+)
+INSERT INTO public.stopped_repository (workspace_id, provider_id, native_id, receipt)
+SELECT DISTINCT ON (s.workspace_id, s.provider_id, s.native_id) s.workspace_id, s.provider_id, s.native_id, s.receipt
+FROM stop s
+WHERE s.current OR NOT EXISTS (
+    SELECT FROM public.repository_to_monitor m
+    JOIN monitored latest ON latest.workspace_id = m.workspace_id AND latest.kind = 'GITLAB'
+        AND latest.server_url = s.server_url
+    WHERE m.workspace_id = s.workspace_id AND m.native_id = s.native_id)
+ORDER BY s.workspace_id, s.provider_id, s.native_id, s.current DESC, s.updated_at DESC, s.id DESC;
+
+UPDATE public.connection SET config = config - 'projectExclusions'
+WHERE kind = 'GITLAB' AND jsonb_exists(config, 'projectExclusions');
+ALTER TABLE public.connection DROP CONSTRAINT ck_connection_gitlab_native_ids;
+        ]]></sql>
+        <rollback>
+            <comment>Each connection to the server gets every stop of its workspace there, because the previous release reads the stops of the active connection alone.</comment>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.connection IN SHARE ROW EXCLUSIVE MODE;
+WITH stops AS (
+    SELECT s.workspace_id, p.server_url, jsonb_build_object(
+               'nativeIds', jsonb_agg(s.native_id ORDER BY s.native_id),
+               'stopReceipts', COALESCE(
+                   jsonb_object_agg(s.native_id::text, s.receipt) FILTER (WHERE s.receipt IS NOT NULL), '{}')) AS stops
+    FROM public.stopped_repository s
+    JOIN public.identity_provider p ON p.id = s.provider_id AND p.type = 'GITLAB'
+    GROUP BY s.workspace_id, p.server_url
+)
+UPDATE public.connection c SET config = c.config || jsonb_build_object('projectExclusions', s.stops)
+FROM stops s
+WHERE c.workspace_id = s.workspace_id AND c.kind = 'GITLAB' AND c.server_url = s.server_url;
+ALTER TABLE public.connection
+    ADD CONSTRAINT ck_connection_gitlab_native_ids CHECK (kind <> 'GITLAB' OR (
+        NOT jsonb_exists(COALESCE(config -> 'projectExclusions', '{}'), 'unresolvedPaths')
+        AND NOT jsonb_path_exists(COALESCE(config #> '{projectExclusions,nativeIds}', '[]'),
+            '$[*] ? (@.type() != "number" || @ <= 0)')));
+DROP TABLE public.stopped_repository;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

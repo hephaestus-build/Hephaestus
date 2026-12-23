@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionChangeLog;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLog;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -39,8 +39,8 @@ public class GitLabRepositorySelectionService {
 
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceProviderAccounts providerAccounts;
-    private final ConnectionSources sources;
-    private final ConnectionGrants grants;
+    private final SourceConnections sources;
+    private final ConnectionLocks locks;
     private final ConnectionChangeLog changes;
     private final TransactionTemplate transactionTemplate;
 
@@ -49,8 +49,8 @@ public class GitLabRepositorySelectionService {
             WorkspaceLocks workspaceLocks,
             WorkspaceLookup workspaceLookup,
             WorkspaceProviderAccounts providerAccounts,
-            ConnectionSources sources,
-            ConnectionGrants grants,
+            SourceConnections sources,
+            ConnectionLocks locks,
             ConnectionChangeLog changes,
             TransactionTemplate transactionTemplate) {
         this.workspaces = workspaces;
@@ -58,7 +58,7 @@ public class GitLabRepositorySelectionService {
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
         this.sources = sources;
-        this.grants = grants;
+        this.locks = locks;
         this.changes = changes;
         this.transactionTemplate = transactionTemplate;
     }
@@ -68,7 +68,7 @@ public class GitLabRepositorySelectionService {
     public RepositorySelection getGitLabRepositorySelection(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
         Long workspaceId = requireWorkspace(slug).getId();
-        if (sources.findActiveGitLab(workspaceId).isEmpty()) {
+        if (sources.findActive(workspaceId, IntegrationKind.GITLAB).isEmpty()) {
             throw gitLabNotActive(slug);
         }
         return storedSelection(workspaceId);
@@ -83,8 +83,8 @@ public class GitLabRepositorySelectionService {
             var _ = workspaceLocks
                     .lock(workspaceId)
                     .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-            GitLabSource current = grants.holdActive(workspaceId, IntegrationKind.GITLAB)
-                    .flatMap(held -> sources.findActiveGitLab(workspaceId))
+            SourceConnection current = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
+                    .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITLAB))
                     .orElseThrow(() -> gitLabNotActive(slug));
             RepositorySelection stored = storedSelection(workspaceId);
             if (stored == requested) return stored;
@@ -119,7 +119,6 @@ public class GitLabRepositorySelectionService {
                 connectionId,
                 "PROJECT_SELECTION_CHANGED",
                 actorAccountId,
-                // The idempotency index treats an absent correlation id as one value, so each change carries its own.
                 UUID.randomUUID().toString(),
                 from + " → " + to);
     }

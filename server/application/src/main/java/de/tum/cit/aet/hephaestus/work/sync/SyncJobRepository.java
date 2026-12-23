@@ -84,6 +84,23 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     @Query("UPDATE SyncJob j SET j.cancelRequested = true WHERE j.id = :id AND j.status IN :statuses")
     int markCancelRequested(@Param("id") long id, @Param("statuses") Collection<SyncJobStatus> statuses);
 
+    /**
+     * Closes the active job of a connection that ended, so a connection that comes back can sync at once. The cancel
+     * flag also stops a runner on another replica, which reads it at its next heartbeat whatever the status is.
+     *
+     * @return the id of the job that this call closed
+     */
+    @Query(value = """
+            UPDATE sync_job SET status = 'CANCELLED', cancel_requested = true, finished_at = now(),
+                error_summary = :reason
+            WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND status IN ('PENDING', 'RUNNING')
+            RETURNING id
+            """, nativeQuery = true)
+    Optional<Long> closeActiveJob(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("reason") String reason);
+
     /** Status-guarded bulk reap for the zombie sweep — only rows still in a non-terminal status flip. */
     @WorkspaceAgnostic("ID-based reap; ids come from the cross-workspace zombie sweep")
     @Modifying(clearAutomatically = true)

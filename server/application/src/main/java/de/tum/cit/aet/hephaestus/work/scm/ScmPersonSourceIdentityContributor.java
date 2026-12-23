@@ -202,7 +202,7 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
         return jdbc
                 .query(
                         """
-                        SELECT c.kind,c.config->>'serverUrl' FROM repository_to_monitor rm
+                        SELECT c.kind,c.server_url FROM repository_to_monitor rm
                         JOIN connection c ON c.workspace_id=rm.workspace_id
                         WHERE rm.workspace_id=? AND rm.native_id=? AND c.kind=?
                         """,

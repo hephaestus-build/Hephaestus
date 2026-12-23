@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -38,21 +37,15 @@ public class GitHubAccessReader {
 
     private final GitHubGraphQlClientProvider tokens;
     private final GitHubSyncProperties syncProperties;
-    private final SyncTargetProvider syncTargets;
     private final WebClient restClient;
 
     public GitHubAccessReader(
             GitHubGraphQlClientProvider tokens,
             GitHubSyncProperties syncProperties,
-            SyncTargetProvider syncTargets,
             @Qualifier("gitHubGraphQlWebClient") WebClient webClient) {
         this.tokens = tokens;
         this.syncProperties = syncProperties;
-        this.syncTargets = syncTargets;
-        this.restClient = webClient
-                .mutate()
-                .baseUrl(GitHubSyncConstants.GITHUB_API_BASE_URL)
-                .build();
+        this.restClient = webClient.mutate().baseUrl(GitHubRestApi.BASE_URL).build();
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -76,11 +69,6 @@ public class GitHubAccessReader {
     record TeamRepository(
             @JsonProperty("role_name") @Nullable String roleName,
             @Nullable Map<String, Boolean> permissions) {}
-
-    /** Whether the workspace can read GitHub now: an inactive or purged workspace has no token to read with. */
-    public boolean isReadable(long scopeId) {
-        return syncTargets.isScopeActiveForSync(scopeId);
-    }
 
     /** The person's role in the organization, {@code admin} or {@code member}. An open invitation is not membership. */
     public Optional<String> organizationRole(long scopeId, String organization, long userId) {
@@ -146,7 +134,7 @@ public class GitHubAccessReader {
             var response = restClient
                     .get()
                     .uri("/orgs/{org}/teams/{team}/repos/{owner}/{repo}", organization, teamSlug, owner, repository)
-                    .headers(ScmApiVersion::applyToGitHub)
+                    .headers(GitHubRestApi::setVersion)
                     // Without this media type GitHub answers a team with access with an empty 204.
                     .header("Accept", "application/vnd.github.v3.repository+json")
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
@@ -195,7 +183,7 @@ public class GitHubAccessReader {
             return Optional.ofNullable(restClient
                     .get()
                     .uri(uri, variables)
-                    .headers(ScmApiVersion::applyToGitHub)
+                    .headers(GitHubRestApi::setVersion)
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
                     .retrieve()
                     .bodyToMono(type)
@@ -214,7 +202,7 @@ public class GitHubAccessReader {
             var response = restClient
                     .get()
                     .uri(uri, variables)
-                    .headers(ScmApiVersion::applyToGitHub)
+                    .headers(GitHubRestApi::setVersion)
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
                     .retrieve()
                     .toBodilessEntity()

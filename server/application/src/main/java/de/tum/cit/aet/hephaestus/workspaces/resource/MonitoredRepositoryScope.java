@@ -5,17 +5,15 @@ import org.hibernate.boot.model.FunctionContributor;
 import org.hibernate.type.StandardBasicTypes;
 
 /**
- * Whether a workspace's {@code repository_to_monitor} row covers a {@code repository} row of the
- * same {@code name_with_owner}.
+ * Whether a workspace's {@code repository_to_monitor} row covers a {@code repository} row. The
+ * provider and the provider's id identify the repository. A path can move before both rows record it.
  *
- * <p>Repositories are unique per {@code (provider_id, name_with_owner)}. A monitor covers a repository
- * only when, besides the name:
+ * <p>A monitor covers a repository only when:
  *
  * <ul>
  *   <li>the monitor's native id is the repository's, and
  *   <li>the repository's provider is the one registered for the workspace's active GitHub or
- *       GitLab connection: the same kind and the connection's configured server URL, or {@link
- *       PersonSourceNamespace}'s default for that kind when it configures none. {@code
+ *       GitLab connection: the same kind and the connection's server URL. {@code
  *       SourceProviderNamespaces} registers exactly that spelling, so it is compared as stored.
  * </ul>
  *
@@ -23,14 +21,15 @@ import org.hibernate.type.StandardBasicTypes;
  *
  * <p>JPQL calls {@value #FUNCTION}{@code (monitor.workspace.id, monitor.nativeId,
  * repository.nativeId, repository.providerId) = true}; native SQL appends {@link #NATIVE_RTM_R}.
- * Keep the join's name match: it is what the indexes serve.
+ * A query that reads the work of a workspace also joins by name. The count of the monitors of a
+ * repository and the set of a removal join by the native id instead, so a moved repository is found.
  */
 public final class MonitoredRepositoryScope implements FunctionContributor {
 
     public static final String FUNCTION = "monitor_covers_repository";
 
     private static final String SOURCE_PROVIDER =
-            " FROM connection monitor_connection JOIN identity_provider monitor_provider ON monitor_provider.type = monitor_connection.kind AND monitor_provider.server_url = monitor_connection.config ->> 'serverUrl' WHERE monitor_connection.kind IN ('GITHUB', 'GITLAB') AND monitor_connection.state = 'ACTIVE'";
+            " FROM connection monitor_connection JOIN identity_provider monitor_provider ON monitor_provider.type = monitor_connection.kind AND monitor_provider.server_url = monitor_connection.server_url WHERE monitor_connection.kind IN ('GITHUB', 'GITLAB') AND monitor_connection.state = 'ACTIVE'";
 
     /**
      * The predicate over {@code ?1} monitor workspace id, {@code ?2} monitor native id, {@code ?3}

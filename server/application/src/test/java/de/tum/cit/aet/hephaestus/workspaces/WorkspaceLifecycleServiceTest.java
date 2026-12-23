@@ -33,7 +33,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         var service = new WorkspaceLifecycleService(
                 workspaces,
                 memberships,
-                mock(WorkspaceSlugHistoryRepository.class),
+                mock(WorkspaceStoppedRepositories.class),
                 mock(WorkspaceSlugService.class),
                 List.of(),
                 List.of(),

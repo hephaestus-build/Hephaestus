@@ -69,6 +69,7 @@ class EndedVersionResultSweeper {
     private final EndedVersionRepository reviews;
     private final ResultRepository results;
     private final DerivedResultEraser eraser;
+    private final ReviewCopies copies;
     private final ConversationContextLocks context;
     private final ItemIndexService items;
     private final SubmittedVersions versions;
@@ -85,6 +86,7 @@ class EndedVersionResultSweeper {
             EndedVersionRepository reviews,
             ResultRepository results,
             DerivedResultEraser eraser,
+            ReviewCopies copies,
             ConversationContextLocks context,
             ItemIndexService items,
             SubmittedVersions versions,
@@ -96,6 +98,7 @@ class EndedVersionResultSweeper {
         this.reviews = reviews;
         this.results = results;
         this.eraser = eraser;
+        this.copies = copies;
         this.context = context;
         this.items = items;
         this.versions = versions;
@@ -253,10 +256,8 @@ class EndedVersionResultSweeper {
                     erased = eraser.erase(workspaceId, ids, AdviceStaleCause.WITHDRAWAL);
                 }
                 return erased
-                        + reviews.clearStagedContent(
-                                workspaceId, review.getReviewId(), ReviewWithholdings.VERSION_UNAVAILABLE)
-                        + outputs.clearSettled(workspaceId, review.getReviewId())
-                        + reviews.clearTrialReport(workspaceId, review.getReviewId());
+                        + copies.clear(
+                                workspaceId, List.of(review.getReviewId()), ReviewWithholdings.VERSION_UNAVAILABLE);
             });
             if (removed == null) run.incomplete = true;
             else run.removed += removed;

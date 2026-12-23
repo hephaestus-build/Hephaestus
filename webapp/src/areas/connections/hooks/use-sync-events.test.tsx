@@ -352,8 +352,7 @@ describe("useSyncEvents", () => {
 			[
 				{
 					kind: "OUTLINE",
-					connected: true,
-					connectable: true,
+					nextAction: "SYNC",
 					appInstallation: false,
 					credentialsStored: true,
 					connectionId: CONNECTION_ID,
@@ -361,8 +360,7 @@ describe("useSyncEvents", () => {
 				},
 				{
 					kind: "SLACK",
-					connected: true,
-					connectable: true,
+					nextAction: "SYNC",
 					appInstallation: false,
 					credentialsStored: true,
 					connectionId: 99,
@@ -504,8 +502,7 @@ describe("repository reads after a resources hint", () => {
 			catalog: [
 				{
 					kind: "GITLAB",
-					connected: true,
-					connectable: true,
+					nextAction: "SYNC",
 					appInstallation: false,
 					credentialsStored: true,
 					connectionId: CONNECTION_ID,
@@ -529,7 +526,7 @@ describe("repository reads after a resources hint", () => {
 			);
 			const firstStop = {
 				repositoryItemId: "9001",
-				nameWithOwner: "acme/platform/api",
+				pathWithNamespace: "acme/platform/api",
 				stopReceipt: "00000000-0000-4000-8000-000000000001",
 			} satisfies GitLabStoppedProject;
 			const secondStop = {

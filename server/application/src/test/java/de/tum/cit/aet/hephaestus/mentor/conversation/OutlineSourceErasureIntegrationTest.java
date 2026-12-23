@@ -4,14 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
@@ -25,7 +25,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -85,7 +84,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private OutlineMirrorRetentionService retention;
 
     @Autowired
-    private OutlineConnectionStrategy outline;
+    private ConnectionErasures erasures;
 
     @Autowired
     private RestoredCollectionErasures recovery;
@@ -111,11 +110,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         ws = workspace.getId();
         main = conversations.findOrCreateMain(ws, accountId(developer));
         var outlineConnection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                TEAM,
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
-        ConnectionFixtures.reachState(outlineConnection, IntegrationState.ACTIVE);
+                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", TEAM));
+        ConnectionFixtures.reachState(outlineConnection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(outlineConnection);
     }
 
@@ -158,7 +154,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered readSecond = answerReadingArchive(List.of(second), readCall(FILE), "From the second.");
 
         transactions.executeWithoutResult(status ->
-                outline.eraseLocalData(new IntegrationRef(IntegrationKind.OUTLINE, ws, TEAM, connection.getId())));
+                erasures.erase(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, ws, TEAM, connection.getId())));
 
         assertThat(redacted(readFirst.answer(), readSecond.answer())).containsExactly(true, true);
         assertThat(documents.existsById(first.getId())).isFalse();

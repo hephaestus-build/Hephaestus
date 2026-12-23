@@ -66,7 +66,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     // Pin its shape so weakening the shared predicate cannot weaken this test's check.
     private static final String MONITOR_SCOPE = normalized(MonitoredRepositoryScope.NATIVE_RTM_R);
     private static final boolean REVIEWED_MONITOR_SCOPE =
-            fingerprint(MONITOR_SCOPE).equals("316b58fb914fd1680b31252da1fc7aa0f92d464daadda886a7cb6bef2810c556");
+            fingerprint(MONITOR_SCOPE).equals("a2f130581df212cf20511cb6931082fe38c5790c8c52bdd387803c89e8d753a3");
 
     // The one predicate that compares a copied identity's subject binds its provider by type and origin, which
     // identity_provider holds unique together. Pin its text so a change to it needs a review of this test.

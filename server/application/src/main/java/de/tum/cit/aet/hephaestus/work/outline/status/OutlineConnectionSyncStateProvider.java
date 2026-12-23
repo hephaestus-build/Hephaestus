@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.outline.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -31,7 +31,8 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final ConnectionSources sources;
+    private final OutlineSources sources;
+    private final ConnectionWebhookQueries hooks;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
     private final ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider;
@@ -39,13 +40,16 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     private final Clock clock;
 
     public OutlineConnectionSyncStateProvider(
-            ConnectionSources sources,
+            OutlineSources sources,
+            ConnectionWebhookQueries hooks,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
             ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider,
             Clock clock,
             @Value("${hephaestus.integration.outline.sync.cron:0 0 */6 * * *}") String syncCron) {
         this.sources = sources;
+        this.hooks = hooks;
+
         this.collectionRepository = collectionRepository;
         this.documentRepository = documentRepository;
         this.rateLimitTrackerProvider = rateLimitTrackerProvider;
@@ -59,9 +63,11 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     }
 
     @Override
-    public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
-        var source = sources.findOutline(ref.workspaceId(), connectionId);
-        Boolean webhookRegistered = source.map(OutlineSource::webhookRegistered).orElse(null);
+    public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
+        var source = sources.find(ref.workspaceId(), connectionId);
+        Boolean webhookRegistered = source.map(ignored ->
+                        !hooks.find(ref.workspaceId(), connectionId).hooks().isEmpty())
+                .orElse(null);
 
         // Rate-limit budget observed on the connection's Outline host, or null until the first API call
         // since restart (the UI renders that as "–"). Keyed by server origin — see OutlineRateLimitTracker.
@@ -81,7 +87,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     }
 
     @Override
-    public List<SyncResourceState> resources(IntegrationRef ref, long connectionId) {
+    public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
         Map<String, Long> itemCountByCollectionId =
                 documentRepository.countLiveByCollection(workspaceId, connectionId).stream()

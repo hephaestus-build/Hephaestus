@@ -12,8 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection.ProjectedDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -47,7 +47,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     private OutlineCollectionRepository collectionRepository;
 
     @Mock
-    private ConnectionSources sources;
+    private OutlineSources sources;
 
     @Mock
     private OutlineIdentityResolver identityResolver;
@@ -75,7 +75,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
                 permission);
         lenient().when(permission.workspaceReadable(WORKSPACE_ID)).thenReturn(true);
         lenient().when(permission.permits(eq(WORKSPACE_ID), anyLong())).thenReturn(true);
-        lenient().when(sources.findOutline(WORKSPACE_ID, 7L)).thenReturn(Optional.of(activeConnection()));
+        lenient().when(sources.find(WORKSPACE_ID, 7L)).thenReturn(Optional.of(activeConnection()));
         lenient()
                 .when(identityResolver.resolveAccountId(anyLong(), anyString(), any(), anyString()))
                 .thenReturn(Optional.empty());
@@ -85,7 +85,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     }
 
     private static OutlineSource activeConnection() {
-        return new OutlineSource(7L, WORKSPACE_ID, true, SERVER_URL, SERVER_URL, TEAM_ID, false);
+        return new OutlineSource(7L, WORKSPACE_ID, true, SERVER_URL, SERVER_URL, TEAM_ID);
     }
 
     private static final Instant CREATED = Instant.parse("2025-11-01T00:00:00Z");
@@ -318,8 +318,8 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         second.setId(12L);
         second.setConnectionId(8L);
         String other = "https://other.example.com";
-        var otherConnection = new OutlineSource(8L, WORKSPACE_ID, true, other, other, "other-team", false);
-        when(sources.findOutline(WORKSPACE_ID, 8L)).thenReturn(Optional.of(otherConnection));
+        var otherConnection = new OutlineSource(8L, WORKSPACE_ID, true, other, other, "other-team");
+        when(sources.find(WORKSPACE_ID, 8L)).thenReturn(Optional.of(otherConnection));
         when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
                 .thenReturn(List.of(first, second));
         when(identityResolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "same-subject"))
@@ -455,7 +455,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         when(documentSelector.select(WORKSPACE_ID, "nothing", 5)).thenReturn(List.of());
 
         assertThat(projector.searchDocuments(WORKSPACE_ID, "nothing", 5)).isEmpty();
-        verify(sources, never()).findOutline(anyLong(), anyLong());
+        verify(sources, never()).find(anyLong(), anyLong());
     }
 
     @Test

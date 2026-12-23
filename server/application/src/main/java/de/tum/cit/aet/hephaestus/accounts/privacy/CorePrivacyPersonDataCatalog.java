@@ -210,7 +210,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "identity",
                         "identity",
                         "t.account_id = :account",
-                        "id,account_id,provider_id,provider_user_key,team_key,identifier,linked_at,linked_via,last_login_at,disabled_at",
+                        "id,account_id,provider_id,provider_user_key,provider_team_id,identifier,linked_at,linked_via,last_login_at,disabled_at",
                         "id",
                         "",
                         900),
@@ -409,7 +409,9 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                                 + " jsonb_array_elements((t.scope_json::jsonb)->'identities') stored"
                                 + " JOIN jsonb_array_elements(CAST(:identities AS jsonb)) chosen ON"
                                 + " stored=chosen))",
-                        "id,state,created_at,expires_at,completed_at,counts_json,completed_json,failure_code",
+                        // Not counts_json: a preview also counts the rows at other addresses, which only an erasure may
+                        // use.
+                        "id,state,created_at,expires_at,completed_at,completed_json,failure_code",
                         "id",
                         "scope_json=CASE WHEN state IN ('ERASING','FAILED') THEN scope_json"
                                 + " END,selections_json=CASE WHEN state IN ('ERASING','FAILED') THEN"
@@ -433,8 +435,8 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "EXISTS(SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))"
                                 + " i(\"providerId\" bigint,subject text,\"teamId\" text) WHERE"
                                 + " i.\"providerId\"=t.provider_id AND i.subject=t.provider_user_key"
-                                + " AND COALESCE(i.\"teamId\",'')=t.team_key)",
-                        "id,provider_id,provider_user_key,team_key,kind",
+                                + " AND COALESCE(i.\"teamId\",'')=t.provider_team_id)",
+                        "id,provider_id,provider_user_key,provider_team_id,kind",
                         "id",
                         "",
                         0) {

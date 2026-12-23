@@ -6,10 +6,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -86,7 +87,8 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var snapshot = mock(ItemSnapshot.class);
         when(source.supports(any())).thenReturn(true);
         when(source.pin(any(), any())).thenReturn(snapshot);
-        when(snapshot.integration()).thenReturn(new IntegrationRef(IntegrationKind.GITLAB, workspace.getId(), null));
+        when(snapshot.integration())
+                .thenReturn(new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspace.getId(), null, 1L));
         var resolution = new FeedbackTargetResolver(
                 basis, context.getBean(FeedbackReviews.class), new ItemSourceRegistry(List.of(source)));
         assertThat(context.getBean(ReviewSnapshotQuery.class).requestedByComment(workspace.getId(), reviewId, itemId))
@@ -108,8 +110,8 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         if (scenario == MergeRequestCase.MERGED_WITHOUT_BRANCH || scenario == MergeRequestCase.OPEN_WITHOUT_BRANCH)
             gitlab.deleteBranch(42);
         var tokens = mock(GitLabTokenService.class);
-        when(tokens.resolveServerUrl(workspace.getId())).thenReturn("https://gitlab.example.test");
-        when(tokens.getAccessToken(workspace.getId())).thenReturn("synthetic-token");
+        when(tokens.access(workspace.getId()))
+                .thenReturn(new ServerAccess("https://gitlab.example.test", "synthetic-token"));
         var reads = new AtomicInteger();
         var reader = new GitLabDiffVersionReader(
                 tokens,
@@ -133,7 +135,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 }));
         var writer = new GitLabLineNoteWriter(
                 gitlab.provider(),
-                new GitLabNotesApi(gitlab.provider(), () -> gitlab.rest(), tokens, guard),
+                new GitLabNotesApi(gitlab.provider(), () -> gitlab.rest(), guard),
                 tokens,
                 guard,
                 targets,

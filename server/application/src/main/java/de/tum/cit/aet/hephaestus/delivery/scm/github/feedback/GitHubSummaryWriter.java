@@ -3,22 +3,24 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.api.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
+import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -33,16 +35,19 @@ public class GitHubSummaryWriter implements SummaryWriter {
     private static final Logger log = LoggerFactory.getLogger(GitHubSummaryWriter.class);
 
     private final GitHubGraphQlClientProvider gitHubProvider;
+    private final GitHubPrNodeIdResolver nodeIds;
     private final OutboundEgressGuard egressGuard;
     private final ScmFeedbackTargetResolver targets;
     private final ScmFeedbackFormatter formatter;
 
     public GitHubSummaryWriter(
             GitHubGraphQlClientProvider gitHubProvider,
+            GitHubPrNodeIdResolver nodeIds,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             ScmFeedbackFormatter formatter) {
         this.gitHubProvider = gitHubProvider;
+        this.nodeIds = nodeIds;
         this.egressGuard = egressGuard;
         this.targets = targets;
         this.formatter = formatter;
@@ -74,8 +79,9 @@ public class GitHubSummaryWriter implements SummaryWriter {
      * externalId}) addresses it directly.
      *
      * <p>Mirrors the GitLab channel's typed outcome: rate-limit / transport / unknown errors are
-     * {@code TRANSIENT} (keep the prior summary, do not re-post); a confirmed not-found comment is
-     * {@code GONE} (re-post); only a blank external id — a data bug — throws.
+     * {@code TRANSIENT} (keep the prior summary, do not re-post); a comment that a read shows deleted is
+     * {@code GONE} (re-post); a comment that another account wrote and that the current one may not
+     * edit is {@code WRITTEN_BY_ANOTHER_ACCOUNT}; only a blank external id — a data bug — throws.
      */
     @Override
     public CopyUpdateReceipt updateSummary(FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
@@ -99,13 +105,13 @@ public class GitHubSummaryWriter implements SummaryWriter {
             String body = formatter.footer(target.item()).summary(content);
             if (review && target.commandCommentId() != null)
                 body = reviewBody(targets, target, parseSubjectExternalId(subject), body);
-            response = gitHubProvider
-                    .forScope(scopeId)
+            var write = new GraphQlWrite(egressGuard);
+            var request = gitHubProvider
+                    .forWrites(scopeId, write)
                     .documentName(review ? "UpdateFeedbackReview" : "UpdateIssueComment")
                     .variable("id", externalId)
-                    .variable("body", body)
-                    .execute()
-                    .block(GRAPHQL_TIMEOUT);
+                    .variable("body", body);
+            response = write.send(request, GRAPHQL_TIMEOUT);
         } catch (OutboundEgressSuppressedException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -119,19 +125,14 @@ public class GitHubSummaryWriter implements SummaryWriter {
         }
         gitHubProvider.trackRateLimit(scopeId, response);
 
-        // A DELETED comment surfaces as a top-level GraphQL error (the node id resolves to
-        // nothing). A NOT_FOUND
-        // is GONE (re-post); any other error is TRANSIENT (keep the prior summary, do not
-        // double-post).
+        // A deleted comment, one that the token cannot see and one that the account may not edit all
+        // surface as a top-level GraphQL error.
         if (response.getErrors() != null && !response.getErrors().isEmpty()) {
             List<String> errors = response.getErrors().stream()
                     .map(e -> e.getMessage())
                     .filter(Objects::nonNull)
                     .toList();
-            return looksGone(errors)
-                    ? CopyUpdateReceipt.gone(content.copyId(), "GitHub updateIssueComment: " + errors)
-                    : CopyUpdateReceipt.transientFailure(
-                            content.copyId(), "GitHub updateIssueComment failed: " + errors);
+            return readRefused(scopeId, subject, externalId, content.copyId(), errors);
         }
 
         String commentNodeId = response.field(
@@ -154,16 +155,31 @@ public class GitHubSummaryWriter implements SummaryWriter {
                                 .getValue()));
     }
 
-    // GitHub reports deleted comments through free-text top-level errors.
-    static boolean looksGone(List<String> errors) {
-        return errors.stream()
-                .filter(Objects::nonNull)
-                .map(e -> e.toLowerCase(Locale.ROOT))
-                .anyMatch(e -> e.contains("not found")
-                        || e.contains("does not exist")
-                        || e.contains("could not be found")
-                        || e.contains("couldn't be found")
-                        || e.contains("could not resolve"));
+    /** Reads why GitHub refused the edit: the comment is gone, or another account wrote it and keeps it. */
+    private CopyUpdateReceipt readRefused(
+            long scopeId, String subject, String externalId, UUID copyId, List<String> errors) {
+        try {
+            var read = gitHubProvider
+                    .forScope(scopeId)
+                    .document("query ReadSummaryAuthor($id:ID!){node(id:$id){__typename"
+                            + " ... on PullRequestReview{id viewerDidAuthor viewerCanUpdate}"
+                            + " ... on IssueComment{id viewerDidAuthor viewerCanUpdate}}}")
+                    .variable("id", externalId)
+                    .execute()
+                    .block(GRAPHQL_TIMEOUT);
+            if (read != null && nodeIds.commentGone(scopeId, subject, read))
+                return CopyUpdateReceipt.gone(copyId, "The summary no longer exists");
+            if (read != null
+                    && read.getErrors().isEmpty()
+                    && read.field("node").getValue() instanceof Map<?, ?> comment
+                    && externalId.equals(comment.get("id"))
+                    && Boolean.FALSE.equals(comment.get("viewerDidAuthor"))
+                    && Boolean.FALSE.equals(comment.get("viewerCanUpdate")))
+                return CopyUpdateReceipt.writtenByAnotherAccount(copyId);
+        } catch (RuntimeException unreadable) {
+            return CopyUpdateReceipt.transientFailure(copyId, "The refused summary edit could not be checked");
+        }
+        return CopyUpdateReceipt.transientFailure(copyId, "GitHub updateIssueComment failed: " + errors);
     }
 
     static boolean isIssueSubject(String subjectExternalId) {

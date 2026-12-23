@@ -12,7 +12,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -28,7 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
 import java.util.List;
@@ -49,6 +52,7 @@ import reactor.core.publisher.Mono;
 class GitLabTeamSyncServiceTest extends BaseUnitTest {
 
     private static final long PROVIDER_ID = 100L;
+    private static final SourceGrant GRANT = SourceWritesFixture.grant(1L, IntegrationKind.GITLAB);
     private static final String ROOT = "course";
     private static final String TEAM_PATH = "course/team-1";
 
@@ -62,7 +66,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     private GitLabGraphQlResponseHandler responseHandler;
 
     @Mock
-    private GitLabWorkspaceLinkService workspaceLinkService;
+    private GitLabOrganizationLinkService organizationLinkService;
 
     @Mock
     private RepositoryCollaboratorRepository collaboratorRepository;
@@ -82,7 +86,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
         when(responseHandler.isWholePage(any(), anyString())).thenReturn(true);
         lenient()
-                .when(workspaceLinkService.groupWriteProviderId(anyLong(), anyString()))
+                .when(organizationLinkService.groupWriteProviderId(anyLong(), anyString()))
                 .thenReturn(Optional.of(PROVIDER_ID));
         team = new Team();
         team.setId(73L);
@@ -111,7 +115,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldListATeamsOwnAndInvitedGroupsMembersButNotInheritedOnes() {
-        service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
+        service.syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
         verify(request).variable("relations", List.of("DIRECT", "SHARED_FROM_GROUPS"));
     }
@@ -123,7 +127,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 .thenReturn(new GitLabPageInfo(true, "next"), new GitLabPageInfo(false, null));
         when(groupId.getValue()).thenReturn("gid://gitlab/Group/7", "gid://gitlab/Group/8");
 
-        var result = service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
+        var result = service.syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
         assertThat(result.complete()).isFalse();
         assertThat(team.getMemberships()).hasSize(1);
@@ -143,7 +147,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                         List.of(RepositoryCollaborator.Permission.WRITE, RepositoryCollaborator.Permission.TRIAGE)))
                 .thenReturn(List.of(student));
 
-        var result = service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
+        var result = service.syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
         assertThat(result.complete()).isTrue();
         assertThat(team.getMemberships())
@@ -159,7 +163,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                         anyString(), anyLong(), anyLong(), anyList()))
                 .thenThrow(new DataAccessResourceFailureException("collaborators unavailable"));
 
-        assertThatThrownBy(() -> service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID))
+        assertThatThrownBy(() -> service.syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID))
                 .isInstanceOf(DataAccessResourceFailureException.class);
         assertThat(team.getMemberships())
                 .extracting(membership -> membership.getUser().getId())
@@ -169,9 +173,10 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldChangeNothingOnceThisScopeNoLongerOwnsTheGroup() {
         team.addMembership(new TeamMembership(team, user(1L), TeamMembership.Role.MEMBER));
-        when(workspaceLinkService.groupWriteProviderId(anyLong(), anyString())).thenReturn(Optional.empty());
+        when(organizationLinkService.groupWriteProviderId(anyLong(), anyString()))
+                .thenReturn(Optional.empty());
 
-        var result = service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
+        var result = service.syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
         assertThat(result.complete()).isFalse();
         assertThat(team.getMemberships()).hasSize(1);
@@ -194,11 +199,37 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                         anyString(), anyLong(), anyLong(), anyList()))
                 .thenReturn(List.of());
 
-        var result = service(users).syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
+        var result = service(users).syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
         assertThat(result.complete())
                 .as("the erased member is left out and the listing stays complete")
                 .isTrue();
+    }
+
+    @Test
+    void shouldChangeNoMembershipWhenALaterListedPersonCannotBeStored() {
+        GitLabUserService users = mock(GitLabUserService.class);
+        User stored = user(1L);
+        team.addMembership(new TeamMembership(team, stored, TeamMembership.Role.MEMBER));
+        when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(stored)
+                .thenReturn(null);
+        when(nodes.toEntityList(GitLabGroupMemberResponse.class))
+                .thenReturn(List.of(listed(1L, "MAINTAINER", 40), listed(2L, "DEVELOPER", 30)));
+
+        var result = service(users).syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
+
+        assertThat(result.complete()).isFalse();
+        assertThat(team.getMemberships())
+                .extracting(TeamMembership::getRole)
+                .containsExactly(TeamMembership.Role.MEMBER);
+    }
+
+    private static GitLabGroupMemberResponse listed(long nativeId, String level, int accessLevel) {
+        return new GitLabGroupMemberResponse(
+                new GitLabGroupMemberResponse.GitLabMemberUser(
+                        "gid://gitlab/User/" + nativeId, "user-" + nativeId, null, null, null, false),
+                new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel));
     }
 
     private GitLabTeamSyncService service(GitLabUserService users) {
@@ -210,11 +241,11 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 responseHandler,
                 mock(GitLabTeamProcessor.class),
                 users,
-                workspaceLinkService,
+                organizationLinkService,
                 new GitLabProperties(
                         "https://gitlab.com", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)),
                 collaboratorRepository,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 null);
     }
 

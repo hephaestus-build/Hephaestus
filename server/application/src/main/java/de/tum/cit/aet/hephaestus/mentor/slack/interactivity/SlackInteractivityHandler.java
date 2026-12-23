@@ -6,7 +6,7 @@ import static com.slack.api.model.block.composition.BlockCompositions.markdownTe
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
@@ -63,7 +63,7 @@ public class SlackInteractivityHandler {
 
     private final ExecutorService followUpExecutor;
 
-    private final SlackBindings workspaceResolver;
+    private final SlackConnections workspaceResolver;
     private final SlackConversationIdentityResolver identityResolver;
     private final SlackAppHomeService appHomeService;
     private final SlackParticipantConsentService participantConsentService;
@@ -75,7 +75,7 @@ public class SlackInteractivityHandler {
 
     @Autowired
     public SlackInteractivityHandler(
-            SlackBindings workspaceResolver,
+            SlackConnections workspaceResolver,
             SlackConversationIdentityResolver identityResolver,
             SlackAppHomeService appHomeService,
             SlackParticipantConsentService participantConsentService,
@@ -98,7 +98,7 @@ public class SlackInteractivityHandler {
     }
 
     SlackInteractivityHandler(
-            SlackBindings workspaceResolver,
+            SlackConnections workspaceResolver,
             SlackConversationIdentityResolver identityResolver,
             SlackAppHomeService appHomeService,
             SlackParticipantConsentService participantConsentService,
@@ -203,7 +203,7 @@ public class SlackInteractivityHandler {
     public void onOptOutConfirmation(OptOutConfirmation event) {
         journal.confirmStored(event.fact());
         var subject = event.subjectIdentity();
-        String teamId = subject.teamKey();
+        String teamId = subject.providerTeamId();
         String userId = subject.subject();
         BooleanSupplier eligible =
                 () -> participantConsentService.isCurrentWithdrawal(event.workspaceId(), userId, event.decidedAt());

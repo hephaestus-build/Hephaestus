@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationInputGuard
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementDTO;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.QueryTimeoutException;
 
 /**
  * Obvious-abuse fast-path tests: the few unambiguous self-harm cues divert with support text, harassment cues are
@@ -39,6 +40,18 @@ class KeywordSlackConversationInputGuardTest extends BaseUnitTest {
                         + "\n\nYou can also find help here:\nCounselling &lt;help@example.org&gt;");
         assertThat(withResources.decide("Reply in a chat thread").responseText())
                 .isEqualTo(KeywordSlackConversationInputGuard.THREADING_RESPONSE);
+    }
+
+    @Test
+    void shouldStillSendTheFixedSupportReplyWhenTheInstanceTextCannotBeRead() {
+        var unreadable = new KeywordSlackConversationInputGuard(() -> {
+            throw new QueryTimeoutException("The settings read timed out");
+        });
+
+        assertThat(unreadable.decide("I want to die"))
+                .isEqualTo(new Verdict(Action.REPLY, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE));
+        assertThat(unreadable.supportReply("I want to die"))
+                .contains(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
     }
 
     @Test

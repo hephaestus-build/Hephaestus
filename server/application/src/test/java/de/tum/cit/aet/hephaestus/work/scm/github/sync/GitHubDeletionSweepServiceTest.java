@@ -21,7 +21,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -132,7 +134,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 graphQlClientProvider,
                 graphQlSyncHelper,
                 syncProperties,
-                syncTargets);
+                syncTargets,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
     }
 
     private static Repository repository() {

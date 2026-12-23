@@ -11,14 +11,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -39,7 +40,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepo
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -58,7 +58,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
@@ -74,7 +74,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -101,7 +100,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "item");
 
     @MockitoSpyBean
-    private GitLabPreflightService fixtureGitLabGroups;
+    private GitLabTokenValidationService fixtureGitLabGroups;
 
     @BeforeEach
     void confirmFixtureGroup() {
@@ -122,6 +121,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycleService;
+
+    @Autowired
+    private ActiveGitLabStops gitLabStops;
 
     @Autowired
     private RepositoryToMonitorRepository repositoryToMonitorRepository;
@@ -161,9 +163,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SlackRetentionSweeper slackRetentionSweeper;
-
-    @Autowired
-    private SlackWorkspacePurgeAdapter slackWorkspacePurgeAdapter;
 
     @Autowired
     private ResultRepository practiceResultRepository;
@@ -246,7 +245,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Link organization
         IdentityProvider provider = ensureGitLabProvider();
         Organization org = new Organization();
-        org.setNativeId(42L);
+        org.setNativeId(workspace.getId());
         org.setProviderId(Objects.requireNonNull(provider.getId()));
         org.setLogin(slug + "-group");
         org.setName("Test Org " + slug);
@@ -272,12 +271,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
         // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.
-        Connection slack = new Connection(
-                removed,
-                IntegrationKind.SLACK,
-                "T-PURGED",
-                new ConnectionConfig.SlackConfig("T-PURGED", null, null, Set.of()));
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        Connection slack = new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T-PURGED", null, null));
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(slack);
         seedRemovalRecords(ws, connectionId);
         String nonce = UUID.randomUUID().toString().replace("-", "");
@@ -360,9 +355,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .toList();
         assertThat(remaining)
                 .containsExactlyInAnyOrder(
-                        "connection", // The connection links a pending provider removal to its workspace.
-                        "connection_provider_repair", // A provider resource still needs confirmation.
-                        "slack_binding_guard", // The inactive guard prevents use of the former Slack binding.
+                        "connection", // The connection links a pending removal at a provider to its workspace.
+                        "provider_resource_operation_owner", // A provider resource still needs confirmation.
                         "provider_credential_pause", // A deadline for an inactive credential generation has no effect.
                         "auth_event", // Security history has its own retention period.
                         "config_audit_event", // The audit keeps the change without the grant.
@@ -374,8 +368,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "support_share"); // The recipient record stays until the share expires.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT active FROM slack_binding_guard WHERE workspace_id = ?", Boolean.class, ws))
-                .isFalse();
+                        "SELECT bool_and(state = 'DISCONNECTED') FROM connection WHERE workspace_id = ?",
+                        Boolean.class,
+                        ws))
+                .as("no former binding can be used")
+                .isTrue();
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT mcp_client_grant_id IS NULL FROM config_audit_event WHERE workspace_id = ? AND id = ?",
                         Boolean.class,
@@ -398,6 +395,45 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .execute(status -> activityConnections.holdForActivity(ws, connectionId));
         assertThat(writable).isFalse();
         assertThat(connectionActivity.existsById(connectionId)).isFalse();
+    }
+
+    /**
+     * The purge keeps the row of the workspace, so no foreign key removes its stops. A restore of an earlier backup
+     * brings the workspace and a stop back, and erasure recovery purges it again.
+     */
+    @Test
+    void shouldRemoveTheStopsOfOnlyThePurgedWorkspaceAndRemoveThemAgainAfterARestore() {
+        Workspace removed = createGitLabWorkspaceWithData("purge-stops");
+        Workspace kept = createGitLabWorkspaceWithData("keep-stops");
+        for (var workspace : List.of(removed, kept)) {
+            assertThat(gitLabStops.stop(workspace.getId(), 7001L, UUID.randomUUID()))
+                    .isTrue();
+        }
+
+        workspaceLifecycleService.purgeWorkspace(removed.getWorkspaceSlug());
+
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThat(stoppedBy(owner, removed)).isEmpty();
+        assertThat(stoppedBy(owner, kept)).containsExactly(7001L);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            // A restore writes the rows of the backup without the trigger that keeps a purged workspace purged.
+            jdbcTemplate.execute("SET LOCAL session_replication_role = replica");
+            jdbcTemplate.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", removed.getId());
+        });
+        owner.update(
+                "INSERT INTO stopped_repository (workspace_id, provider_id, native_id) VALUES (?, ?, 7001)",
+                removed.getId(),
+                ensureGitLabProvider().getId());
+        assertThat(workspaceLifecycleService.purgeAgain(removed.getId())).isTrue();
+
+        assertThat(stoppedBy(owner, removed)).isEmpty();
+        assertThat(stoppedBy(owner, kept)).containsExactly(7001L);
+    }
+
+    private static List<@Nullable Long> stoppedBy(JdbcTemplate owner, Workspace workspace) {
+        return owner.queryForList(
+                "SELECT native_id FROM stopped_repository WHERE workspace_id = ?", Long.class, workspace.getId());
     }
 
     private void insertMessage(Long workspaceId, String slackTs, String slackThreadTs, Instant ingestedAt) {
@@ -450,16 +486,16 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void seedRemovalRecords(long workspaceId, long connectionId) {
         UUID repair = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO provider_resource_repair(id, identity_hash, kind, origin, resource_type, parent_id,
+                INSERT INTO provider_resource_operation(id, identity_hash, kind, origin, resource_type, parent_id,
                     resource_id, state, created_at, updated_at, next_attempt_at, version, attempt_epoch, removal_attempts)
                 VALUES (?, ?, 'GITLAB', 'https://gitlab.example', 'GROUP_HOOK', '77', '42',
                     'CONFIRMATION_REQUIRED', now(), now(), now(), 0, 0, 1)
                 """, repair, repair.toString().replace("-", "").repeat(2));
         jdbcTemplate.update("""
-                INSERT INTO connection_provider_repair(id, workspace_id, connection_id, repair_id,
+                INSERT INTO provider_resource_operation_owner(workspace_id, connection_id, operation_id,
                     credentials_generation, lifecycle_generation, connection_version)
-                VALUES (?, ?, ?, ?, 0, 0, 0)
-                """, UUID.randomUUID(), workspaceId, connectionId, repair);
+                VALUES (?, ?, ?, 0, 0, 0)
+                """, workspaceId, connectionId, repair);
         UUID request = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO person_data_request(id, state, counts_json, completed_json, created_at, expires_at, version)
@@ -583,7 +619,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(connectionRepository.findByWorkspaceId(workspaceId))
                 .singleElement()
                 .satisfies(connection -> {
-                    assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
+                    assertThat(connection.getState()).isEqualTo(ConnectionState.ACTIVE);
                     assertThat(connection.getCredentialsEncrypted()).isNotNull();
                 });
     }
@@ -785,14 +821,14 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(connections).isNotEmpty();
             assertThat(connections)
                     .anyMatch(c -> c.getKind() == IntegrationKind.GITLAB
-                            && c.getState() == IntegrationState.ACTIVE
+                            && c.getState() == ConnectionState.ACTIVE
                             && c.getCredentialsEncrypted() != null);
 
             workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
 
-            // Post-purge: every Connection is UNINSTALLED and its credential blob is null.
+            // Post-purge: every Connection is DISCONNECTED and its credential blob is null.
             var postPurge = connectionRepository.findByWorkspaceId(workspaceId);
-            assertThat(postPurge).allMatch(c -> c.getState() == IntegrationState.UNINSTALLED);
+            assertThat(postPurge).allMatch(c -> c.getState() == ConnectionState.DISCONNECTED);
             assertThat(postPurge).allMatch(c -> c.getCredentialsEncrypted() == null);
             assertThat(postPurge).allMatch(c -> c.getCredentialsAlg() == null);
         }
@@ -985,30 +1021,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .isEqualTo(1);
             assertThat(slackDmConversations(b)).isEqualTo(1);
             assertThat(slackOptOuts(b)).isEqualTo(1);
-        }
-
-        @Test
-        @DisplayName("SlackWorkspacePurgeAdapter erases the workspace's derived CONVERSATION rows;"
-                + " another workspace's survive")
-        void purgeAdapterErasesDerivedConversationRows() {
-            Workspace a = createBareWorkspace("slack-conv-a");
-            Workspace b = createBareWorkspace("slack-conv-b");
-
-            SlackThread threadA = insertThread(a.getId(), "CA", "500.1", "500.1");
-            DerivedConversation derivedA = seedDerivedConversation(a, threadA.getId());
-
-            SlackThread threadB = insertThread(b.getId(), "CB", "600.1", "600.1");
-            DerivedConversation derivedB = seedDerivedConversation(b, threadB.getId());
-
-            // Run this contributor alone to prove it erases derived rows without the practices
-            // contributor.
-            TransactionTemplate tx = new TransactionTemplate(transactionManager);
-            tx.executeWithoutResult(status -> slackWorkspacePurgeAdapter.deleteWorkspaceData(a.getId()));
-
-            assertDerivedConversationErased(derivedA);
-            assertDerivedConversationExists(derivedB);
-            tx.executeWithoutResult(status -> slackWorkspacePurgeAdapter.deleteWorkspaceData(a.getId()));
-            assertDerivedConversationExists(derivedB);
         }
 
         @Test

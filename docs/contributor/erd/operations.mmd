@@ -26,6 +26,9 @@ erDiagram
         TIMESTAMPTZ restore_point
         TIMESTAMPTZ restored_at
         TIMESTAMPTZ review_history_since
+        VARCHAR(512) public_address
+        TIMESTAMPTZ public_address_confirmed_at
+        BOOLEAN provider_changes_held "NOT NULL"
     }
 
     ProductFeedback {

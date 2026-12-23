@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -14,8 +16,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -36,7 +38,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
-    private final ConnectionQueries.ActiveSources connections = mock(ConnectionQueries.ActiveSources.class);
+    private final SourceConnections connections = mock(SourceConnections.class, CALLS_REAL_METHODS);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final ScmTokenSource tokens = mock(ScmTokenSource.class);
     private ScmCaptureContext context;
@@ -57,10 +59,11 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(pullRequests.findReviewRepository(3L))
                 .thenReturn(Optional.of(new PullRequestRepository.ReviewRepository(2L, 4L, "owner/repo")));
         when(repositories.isMonitored(1L, 2L)).thenReturn(true);
-        when(connections.findActiveId(1L, IntegrationKind.GITHUB)).thenReturn(Optional.of(11L));
+        when(connections.findActive(1L))
+                .thenReturn(Optional.of(gitHubToken(ScmCaptureFixtures.CONNECTION_ID, "https://scm.example")));
         when(tokens.kind()).thenReturn(IntegrationKind.GITHUB);
         when(tokens.serverUrl(1L)).thenReturn(Optional.of("https://scm.example"));
-        when(tokens.accessToken(1L)).thenReturn(Optional.of("test-token"));
+        when(tokens.accessToken(1L, "https://scm.example/owner/repo.git")).thenReturn(Optional.of("test-token"));
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
@@ -101,7 +104,6 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(own.getNameWithOwner()).thenReturn("owner/repo");
         var foreign = mock(RepositoryRepository.MonitoredRepositoryRow.class);
         when(foreign.getProviderId()).thenReturn(5L);
-        when(connections.findActiveProviderKind(1L)).thenReturn(Optional.of(IntegrationKind.GITHUB));
         when(repositories.findMonitoredRepositories(1L)).thenReturn(List.of(own, foreign));
         when(providers.requireByIds(Set.of(4L, 5L)))
                 .thenReturn(Map.of(
@@ -119,7 +121,6 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     void shouldRefuseTheCredentialWhenTheServerChangesAfterListingRepositories() {
         var permitted = new ReviewRepositoryPreparer.PermittedRepositories(
                 IntegrationKind.GITHUB, "https://other.example", List.of());
-        when(connections.findActiveProviderKind(1L)).thenReturn(Optional.of(IntegrationKind.GITHUB));
 
         assertThat(preparer.currentSource(1L, permitted)).isEmpty();
     }
@@ -143,15 +144,16 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAPinFromAnotherConnection() {
-        assertRefused(new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 12L));
+        assertRefused(
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, ScmCaptureFixtures.CONNECTION_ID + 1));
     }
 
     @Test
     void shouldRefuseAPinFromAnotherWorkspace() {
-        assertRefused(new IntegrationRef(IntegrationKind.GITHUB, 2L, null, 11L));
+        assertRefused(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 2L, null, ScmCaptureFixtures.CONNECTION_ID));
     }
 
-    private void assertRefused(IntegrationRef integration) {
+    private void assertRefused(WorkspaceConnectionRef integration) {
         var pin = context.pinned();
         var other = new ItemSnapshot(pin.item(), pin.version(), integration, pin.state(), pin.roles(), pin.label());
         assertThatThrownBy(() -> preparer.remote(other, context.work()))

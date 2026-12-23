@@ -190,17 +190,14 @@ public class FeedbackStoreService implements FeedbackStore {
     }
 
     /**
-     * Runs the recorded withdrawal's correction again after it stopped with a posted copy whose removal the provider
-     * did not acknowledge. It records no decision and keeps the copies' receipts. The copies decide: the withdrawal's own
-     * send may be gone, because the outbox keeps an ended send for 30 days.
+     * Runs the recorded withdrawal's correction again after it stopped with a posted copy whose removal can still
+     * succeed ({@link FeedbackCopy#removalRetryable}). It records no decision and keeps the copies' receipts. The
+     * copies decide: the withdrawal's own send may be gone, because the outbox keeps an ended send for 30 days.
      */
     private void retryWithdrawal(Feedback row, Optional<FeedbackSend> send, List<FeedbackCopy> children) {
         if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent())
             throw conflict("The withdrawal is still in progress.");
-        if (children.stream()
-                .noneMatch(c -> c.getState() == FeedbackCopyState.POSTED
-                        && c.getExternalRef() != null
-                        && c.getReadback() == FeedbackCopyReadback.TRANSIENT))
+        if (children.stream().noneMatch(FeedbackCopy::removalRetryable))
             throw conflict("No withdrawn copy can be retried.");
         sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
     }

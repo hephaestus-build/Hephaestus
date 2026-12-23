@@ -12,10 +12,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Optional;
@@ -56,7 +57,10 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     private static final Instant INGEST_AFTER_BEFORE = Instant.ofEpochSecond(50);
 
     @Mock
-    private SlackBindings workspaceResolver;
+    private WorkspaceLocks workspaceLocks;
+
+    @Mock
+    private SlackStoredConnections workspaceResolver;
 
     @Mock
     private SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -83,8 +87,13 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(workspaceLocks.holdActive(anyLong())).thenReturn(true);
+        lenient()
+                .when(monitoredChannelRepository.holdForWrite(anyLong(), any()))
+                .thenReturn(Optional.of(1L));
         SlackIngestService ingestService = new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 monitoredChannelRepository,
                 consentGate,
                 participantConsentGate,
@@ -124,6 +133,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     private SlackChannelMessageHandler handlerWithIngestDisabled() {
         SlackIngestService ingestService = new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 monitoredChannelRepository,
                 consentGate,
                 participantConsentGate,

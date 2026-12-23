@@ -5,7 +5,7 @@ page_type: how-to
 ---
 
 A database restore brings back the data that Hephaestus erased after the recovery point.
-That is disconnected connections, purged workspaces, erased Outline collections, deleted conversation messages, forgotten personal goals and erased people.
+That is removed and disconnected connections, purged workspaces, erased Outline collections, deleted conversation messages, forgotten personal goals and erased people.
 It is also erased Slack channels, and the old words of Slack messages that their authors edited or deleted in Slack.
 It is also work that a team project submitted and that was withdrawn, and a team project or a team member that was removed.
 And it brings back an earlier default project end or project end, and the later end dates of team work that came with it.
@@ -21,7 +21,7 @@ The server's `erasure-recovery` startup profile turns background work off: no sc
 Startup stops if a setting turns background work on beside the profile.
 The profile then reapplies each privacy fact in a manifest, in order.
 
-The order is disconnects, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
+The order is ends of a connection, erasures of its data, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
 Then come removed teams and team members, changed default project ends and project ends, erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
 Then come membership ends.
 Then come people, account blocks, session revocations and research consent withdrawals.
@@ -94,6 +94,8 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 
 | Kind | References | Cross-check event |
 | --- | --- | --- |
+| `CONNECTION_REMOVED` | `workspaceId`, `connectionId`, `eraseAfter`, `providerResourceCleanupOwed` | `connection.removed` |
+| `CONNECTION_KEPT` | `workspaceId`, `connectionId` | the journal event |
 | `CONNECTION_ERASED` | `workspaceId`, `connectionId` | `connection.erased` |
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
@@ -107,7 +109,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
 | `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserIds`, `scope`, `decidedAt` | the journal event |
-| `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId` | the journal event |
+| `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId`, `connectionId` | the journal event |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
 | `SLACK_REPLIES_SETTLED` | `identities`, `replyDigests`, and optionally `accountId` | the fact's object in the journal bucket: the event does not carry `replyDigests` |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
@@ -127,7 +129,17 @@ The log events never carry the words of a message, a goal or a document.
 
 Rules for these kinds:
 
-- `CONNECTION_ERASED`: include each disconnect that a provider caused, such as a Slack app uninstall.
+- `CONNECTION_REMOVED`: a connection ended, by a disconnect or by a removal of the Slack app. `eraseAfter` is the erasure date as an instant in UTC.
+  For a disconnect, it is the time of the disconnect. For a removal, it is 7 days after the notice.
+  The event carries it as `connection.erase_after`.
+  `providerResourceCleanupOwed` says whether recovery must also remove what the connection installed at the provider.
+  It is `true` for a disconnect, and `false` for a removal of the Slack app.
+  The event carries it as `connection.provider_resource_cleanup_owed`.
+- `CONNECTION_KEPT`: an admin connected the same Slack workspace again before the erasure date, so the data stays.
+  Give `recordedAt` for this fact and for each `CONNECTION_REMOVED` of its connection.
+  Recovery does not repeat a removal that a later `CONNECTION_KEPT` of the connection undid.
+  If the backup holds the connection as ended, recovery keeps its data for 7 more days. An admin must connect it again in that time.
+- `CONNECTION_ERASED`: include each erasure that followed the end of a connection.
 - `CONVERSATION_DELETED`: for a fact without `entryIds`, recovery erases messages by time, up to `through`.
   A fact that you build from the log events has no `entryIds`.
   A replay by time can leave two kinds of message in place:
@@ -210,7 +222,7 @@ Rules for these kinds:
   A fact from an earlier release has no `endedBy`.
   It replays as the departure only, and the membership stays. End it by hand if the person must stay out.
 - `SLACK_PARTICIPANT_WITHDRAWN`: participants who opted out of channel ingestion. `scope` is `MONITORED_CHANNELS`.
-  `slackUserIds` lists the Slack users of one team that one decision withdrew.
+  `slackUserIds` lists the Slack users of one Slack workspace that one decision withdrew.
   A fact from an earlier release has `slackUserId` instead, with one Slack user.
   Recovery withdraws each listed Slack user again.
   A later opt-in that the restored database holds stays.
@@ -221,7 +233,12 @@ Rules for these kinds:
   `nativeId` is the GitLab ID of the stopped project.
   Recovery writes the stop again from it, even when the backup lacks the repository.
   The next group sync then skips the project.
-  A fact from an earlier release has no `nativeId`.
+  `connectionId` is the GitLab connection that the project was stopped on.
+  It gives recovery the GitLab server of the project, also after a later disconnect.
+  A fact from an earlier release has no `connectionId`.
+  Recovery then uses the server of the active GitLab connection.
+  If the workspace has none, recovery cannot stop the project and counts it.
+  A fact from an earlier release can also have no `nativeId`.
   Recovery then reads the project from the restored repository.
   If the backup lacks that repository too, recovery cannot stop the project and counts it.
   See step 6 of [Check that it worked](#check-that-it-worked).
@@ -256,13 +273,15 @@ Rules for these kinds:
 For a native identity in `identities`:
 
 1. For GitHub and GitLab, use the numeric user ID.
-   For Slack, use the user ID and the team ID.
+   For Slack, use the user ID and the Slack workspace ID.
    For Outline, use the user UUID.
    Never use a login, a display name or an email address in place of these IDs.
 2. Give the exact provider type and server URL from the restored provider inventory.
 3. Set `administratorAccountId` in the manifest to an administrator who is active and has instance-admin rights in the restored database.
    A `PERSON_ERASED` fact needs the administrator if it has no `accountId`, or if it resolves the external copies.
    It also needs one for a listed identity that the restored account does not link.
+   For an Outline identity with a team, this includes data of the person at another address of the team.
+   Without such data, an identity at an address that the restored database does not have needs no administrator.
    A finished erasure that already holds that identity makes the administrator unnecessary.
    A listed identity that another restored account links stops startup with `IDENTITY_INVALID`. Correct the fact.
    Another administrator must authorize the erasure of that administrator.
@@ -354,7 +373,12 @@ The manifest has this structure:
 
 What each fact does:
 
-- A disconnect erases the local data of the connection and releases its credential.
+- The end of a connection happens again, with the same erasure date.
+  If the original end had to remove what the connection installed at the provider, the server removes that again.
+  It keeps the restored credential only for this removal, for about 24 hours. In all other cases, recovery deletes the credential at once.
+  The local data stays until that date. If the date is past, the first pass after recovery, within ten minutes, erases the data.
+  If the manifest also has the `CONNECTION_ERASED` fact of the connection, recovery erases the data at once.
+- An erasure of a connection erases its local data and releases its credential.
   It also records the removal of what the connection installed at the provider.
   The server tries that removal at once. It fails while provider egress is closed, and the server tries it again after egress opens.
   The erasure does not wait for it.
@@ -437,6 +461,17 @@ What each fact does:
 - A settled-replies fact changes no data. It is the evidence that each reply that it names is deleted or resolved.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.
+- An Outline identity with a team is different, because the restored database can have the team at an earlier address.
+  Recovery erases the person at each Outline address that the restored database has.
+  At an address without data of the person, it only restricts the identity. That needs no administrator.
+  It leaves out these addresses:
+  - The identity already has a restriction there, and no open erasure holds it.
+    The address can have that restriction from another address of the team. Then its data can still be there.
+    [Request an erasure](./person-data-requests#erase-the-data) for the identity at that address.
+  - The account that the fact names links the identity there. The erasure of that account covers it.
+  - Somebody signed in to another account that links the identity there.
+
+  If no address remains, the identity counts as skipped.
 - An erasure that stopped with `STORE_ERASURE_FAILED`, `SELECTION_INCOMPLETE` or `OPEN_WRITES_NOT_ENDED` first finds the person's data again, as Resume does.
   Data that matched the person after the erasure started is then erased too.
   That search can find a copy outside Hephaestus that the erasure did not list.
@@ -741,7 +776,8 @@ Use this keep-until in step 3 of [Replay the default project end changes](#repla
    No available version ends after the smallest `keepUntilDay` of its workspace's facts and its team project's facts.
 6. Read `person_data.recovery.repository_stops.skipped` in the `person_data.recovery.completed` record.
    A value above `0` counts the stopped GitLab projects that recovery could not stop again.
-   Each is a fact from an earlier release for a project that the backup lacks.
+   Some are facts from an earlier release for a project that the backup lacks.
+   The others are projects of a GitLab connection that ended or that the restore does not hold.
    A group sync can add such a project again. Find it in the incident record.
    If a sync added it, select **Stop monitoring** on it again under **Manage repositories**.
    Then select **Remove synced work** under **Stopped projects**.
@@ -798,7 +834,6 @@ It does not quote the manifest or the identities.
    - For `ID_SEQUENCES`, give the runtime role `UPDATE` on each ID sequence that [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) names, as `database-roles.sql` does. The recovery replayed no fact.
    - For `BACKGROUND_WORK`, remove the setting that turns background work on beside the profile, such as `HEPHAESTUS_BACKGROUND_WORK_ENABLED`.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
-   - For `ERASURE_INCOMPLETE` on a disconnect, turn on the integration of that connection for the recovery run. Without it, nothing can erase its data.
    - For `ERASURE_INCOMPLETE` on a message deletion, check that the entry ID names a message that a developer wrote. A manifest that names another entry stops the recovery.
      For a fact with `beforeRevision`, check that the entry is a question from a Slack direct message.
    - For `ERASURE_INCOMPLETE` after `person_data.restricted_sweep.deferred` records, the sweep could not repair the store that `person_data.store` names.

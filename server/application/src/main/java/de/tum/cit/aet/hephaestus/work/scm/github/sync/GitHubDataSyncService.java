@@ -4,15 +4,16 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
@@ -125,8 +126,8 @@ public class GitHubDataSyncService {
     private final CommitAuthorEnrichmentService commitAuthorEnrichmentService;
     private final CommitMetadataEnrichmentService commitMetadataEnrichmentService;
     private final GitHubExceptionClassifier exceptionClassifier;
-    private final InstallationTokenProvider tokenProvider;
-    private final GitHubAppTokenService gitHubAppTokenService;
+    private final SourceConnections sources;
+    private final InstallationSuspensionTracker suspensions;
     private final RateLimitTracker rateLimitTracker;
 
     public GitHubDataSyncService(
@@ -150,8 +151,8 @@ public class GitHubDataSyncService {
             CommitAuthorEnrichmentService commitAuthorEnrichmentService,
             CommitMetadataEnrichmentService commitMetadataEnrichmentService,
             GitHubExceptionClassifier exceptionClassifier,
-            InstallationTokenProvider tokenProvider,
-            GitHubAppTokenService gitHubAppTokenService,
+            SourceConnections sources,
+            InstallationSuspensionTracker suspensions,
             RateLimitTracker rateLimitTracker,
             ActivityLedgerRepair activityLedgerRepair,
             GitHubIssueCommentSyncService commentSyncService) {
@@ -175,8 +176,8 @@ public class GitHubDataSyncService {
         this.commitAuthorEnrichmentService = commitAuthorEnrichmentService;
         this.commitMetadataEnrichmentService = commitMetadataEnrichmentService;
         this.exceptionClassifier = exceptionClassifier;
-        this.tokenProvider = tokenProvider;
-        this.gitHubAppTokenService = gitHubAppTokenService;
+        this.sources = sources;
+        this.suspensions = suspensions;
         this.rateLimitTracker = rateLimitTracker;
         this.activityLedgerRepair = activityLedgerRepair;
         this.commentSyncService = commentSyncService;
@@ -252,6 +253,8 @@ public class GitHubDataSyncService {
                 syncedRepository = fetchRepositoryMetadata(syncTarget, providerId, readersRead);
             } catch (StaleRepositoryMetadataException e) {
                 return false;
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (RepositoryNotFoundOnGitProviderException e) {
                 syncTargetProvider.recordRepositoryLoss(readersRead);
                 return false;
@@ -314,6 +317,8 @@ public class GitHubDataSyncService {
             String commitBackfillError = null;
             try {
                 commitsBackfilled = commitBackfillService.backfillCommits(syncTarget, repository, scopeId);
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (RuntimeException e) {
                 commitBackfillError = "Commit backfill failed (" + e.getClass().getSimpleName() + ")";
                 log.warn("Commit backfill failed: scopeId={}, repoId={}", scopeId, repositoryId, e);
@@ -433,6 +438,9 @@ public class GitHubDataSyncService {
             return error == null;
         } catch (StaleRepositoryMetadataException e) {
             return false;
+        } catch (ConnectionEndedException e) {
+            // The answer was not stored, so it says nothing about the repository.
+            throw e;
         } catch (InstallationNotFoundException e) {
             syncTargetProvider.recordRepositoryLoss(readersRead);
             throw e;
@@ -536,9 +544,10 @@ public class GitHubDataSyncService {
      */
     public void syncAllRepositories(Long scopeId, @Nullable SyncExecutionHandle handle) {
         // Fail fast for a suspended installation so no threads are spawned for it at all.
-        Long installationId =
-                tokenProvider.connection(scopeId, IntegrationKind.GITHUB).installationId();
-        if (installationId != null && gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
+        Long installationId = sources.findActive(scopeId)
+                .map(SourceConnection::installationId)
+                .orElse(null);
+        if (installationId != null && suspensions.isInstallationMarkedSuspended(installationId)) {
             log.info(
                     "Skipped all repository syncs: reason=installationSuspended, scopeId={}, installationId={}",
                     scopeId,
@@ -594,7 +603,7 @@ public class GitHubDataSyncService {
                     break;
                 }
                 // Check if installation became suspended mid-sync - abort remaining syncs
-                if (installationId != null && gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
+                if (installationId != null && suspensions.isInstallationMarkedSuspended(installationId)) {
                     log.info("Aborting remaining syncs: reason=installationSuspended, scopeId={}", scopeId);
                     break;
                 }
@@ -670,6 +679,9 @@ public class GitHubDataSyncService {
                     "Aborting scope sync: reason=installationDeleted, scopeId={}, installationId={}",
                     scopeId,
                     e.getInstallationId());
+        } catch (ConnectionEndedException e) {
+            log.info("Stopped scope sync: reason=connectionEnded, scopeId={}", scopeId);
+            if (handle != null) handle.reportCancelled();
         }
     }
 
@@ -706,7 +718,7 @@ public class GitHubDataSyncService {
                         new OrganizationSyncedEvent(organization.getId(), organizationLogin, false));
                 syncTargetProvider.updateUsersSyncTimestamp(scopeId, Instant.now());
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -749,7 +761,7 @@ public class GitHubDataSyncService {
             } else {
                 log.debug("Skipped issue types sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -791,7 +803,7 @@ public class GitHubDataSyncService {
                     "team sync for scopeId=" + scopeId);
             log.debug("Synced teams: scopeId={}, teamCount={}", scopeId, teamsCount);
             syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -841,7 +853,7 @@ public class GitHubDataSyncService {
             } else {
                 log.debug("Skipped issue dependencies sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -860,7 +872,7 @@ public class GitHubDataSyncService {
             } else {
                 log.debug("Skipped sub-issues sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -1027,6 +1039,8 @@ public class GitHubDataSyncService {
         try {
             return commitAuthorEnrichmentService.enrichCommitAuthors(
                     repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId(), providerId, repository);
+        } catch (ConnectionEndedException e) {
+            throw e;
         } catch (Exception e) {
             log.warn(
                     "Commit author enrichment failed: repoId={}, error={}",
@@ -1051,6 +1065,8 @@ public class GitHubDataSyncService {
         try {
             return commitMetadataEnrichmentService.enrichCommitMetadata(
                     repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId());
+        } catch (ConnectionEndedException e) {
+            throw e;
         } catch (Exception e) {
             log.warn(
                     "Commit metadata enrichment failed: repoId={}, error={}",
@@ -1088,7 +1104,7 @@ public class GitHubDataSyncService {
         for (int attempt = 0; attempt < TRANSIENT_RETRY_MAX_ATTEMPTS; attempt++) {
             try {
                 return operation.get();
-            } catch (InstallationNotFoundException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException e) {
                 // Never retry auth/installation errors
                 throw e;
             } catch (Exception e) {

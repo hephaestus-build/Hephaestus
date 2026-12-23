@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issue;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabNoteSyncService;
@@ -134,8 +133,6 @@ public class GitLabIssueSyncService {
                     break;
                 }
 
-                graphQlClientProvider.acquirePermission();
-
                 // Wait if rate limited
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
@@ -165,12 +162,9 @@ public class GitLabIssueSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     errorAborted = true;
                     break;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 // Extract reported total count on first page for post-sync verification
                 if (page == 0) {
@@ -254,13 +248,12 @@ public class GitLabIssueSyncService {
             log.atWarn()
                     .addKeyValue("event.name", "integration.mirror.write.conflict")
                     .addKeyValue("error.type", conflict.getClass().getName())
-                    .addKeyValue("integration.scope.id", scopeId)
+                    .addKeyValue("workspace.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             errorAborted = true;
         } catch (ProviderReply.ThrottleException throttle) {
             rateLimitAborted = true;
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error("Issue sync failed: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
             errorAborted = true;
         }
@@ -344,7 +337,6 @@ public class GitLabIssueSyncService {
 
             while (remaining > 0 && pagesRead < GitLabSyncConstants.BACKFILL_MAX_PAGES_PER_BATCH) {
                 pagesRead++;
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
                 int rateLimitRemaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
@@ -366,11 +358,8 @@ public class GitLabIssueSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(
-                            new GitLabSyncException("Invalid response for historical issues"));
                     return BackfillBatchResult.abortedWithError();
                 }
-                graphQlClientProvider.recordSuccess();
 
                 var page = Objects.requireNonNull(response);
                 if (!responseHandler.isWholePage(page, "project.issues")) {
@@ -457,7 +446,7 @@ public class GitLabIssueSyncService {
             log.atWarn()
                     .addKeyValue("event.name", "integration.mirror.write.conflict")
                     .addKeyValue("error.type", conflict.getClass().getName())
-                    .addKeyValue("integration.scope.id", scopeId)
+                    .addKeyValue("workspace.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             return BackfillBatchResult.abortedWithError();
         } catch (Exception e) {
@@ -713,7 +702,6 @@ public class GitLabIssueSyncService {
 
         try {
             while (cursor != null && followUpPages < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
@@ -731,11 +719,8 @@ public class GitLabIssueSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     break;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 // Navigate: project.issues.nodes[0].labels
                 @SuppressWarnings("rawtypes")
@@ -818,7 +803,6 @@ public class GitLabIssueSyncService {
 
         try {
             while (cursor != null && followUpPages < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
@@ -836,11 +820,8 @@ public class GitLabIssueSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     break;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 // Navigate: project.issues.nodes[0].assignees
                 @SuppressWarnings("rawtypes")

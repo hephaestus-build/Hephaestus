@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -59,7 +60,9 @@ class WorkspaceSummaryQueryAdapter implements WorkspaceSummaryQuery {
     @Override
     @Transactional(readOnly = true)
     public Optional<WorkspaceState> findState(long workspaceId) {
-        return workspaceRepository.findById(workspaceId).map(WorkspaceSummaryQueryAdapter::state);
+        return workspaceRepository.findListDataByIds(List.of(workspaceId)).stream()
+                .findFirst()
+                .map(row -> stateOf(row.id(), row.workspaceSlug(), row.status()));
     }
 
     @Override
@@ -75,11 +78,11 @@ class WorkspaceSummaryQueryAdapter implements WorkspaceSummaryQuery {
     }
 
     private static WorkspaceState state(Workspace workspace) {
-        return new WorkspaceState(
-                workspace.getId(),
-                workspace.getWorkspaceSlug(),
-                workspace.getStatus().name(),
-                workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
+        return stateOf(workspace.getId(), workspace.getWorkspaceSlug(), workspace.getStatus());
+    }
+
+    private static WorkspaceState stateOf(long id, String slug, Workspace.WorkspaceStatus status) {
+        return new WorkspaceState(id, slug, status.name(), status == Workspace.WorkspaceStatus.ACTIVE);
     }
 
     private static WorkspaceSummary summary(Workspace workspace) {

@@ -5,10 +5,14 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -58,6 +62,9 @@ class SlackUserPreferencesUserController extends SlackUserPreferencesController 
 
     @GetMapping
     @Operation(summary = "Get current user's Slack preferences", operationId = "getSlackUserPreferences")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The preferences for each workspace where the account has a Slack link")
     ResponseEntity<SlackUserPreferencesDTO> get(JwtAuthenticationToken auth) {
         return ResponseEntity.ok(service.listForAccount(accountId(auth)));
     }
@@ -70,9 +77,9 @@ class SlackUserPreferencesUserController extends SlackUserPreferencesController 
 @RequestMapping("/slack/me/preferences")
 @PreAuthorize("@workspaceSecure.isMember()")
 @Tag(name = "Slack User Preferences", description = "Current user's Slack privacy preferences")
-class SlackWorkspaceUserPreferencesController extends SlackUserPreferencesController {
+class WorkspaceSlackPreferencesController extends SlackUserPreferencesController {
 
-    SlackWorkspaceUserPreferencesController(SlackUserPreferencesService service) {
+    WorkspaceSlackPreferencesController(SlackUserPreferencesService service) {
         super(service);
     }
 
@@ -80,11 +87,27 @@ class SlackWorkspaceUserPreferencesController extends SlackUserPreferencesContro
     @Operation(
             summary = "Update current user's Slack workspace preferences",
             operationId = "updateSlackUserPreferences")
-    ResponseEntity<SlackUserWorkspacePreferencesDTO> update(
+    @ApiResponse(responseCode = "200", description = "The preferences for this workspace")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The choice is absent",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "Slack is not connected for this workspace, or the account has no Slack link for its team",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "Slack must be connected again before the messages can be allowed",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    ResponseEntity<WorkspaceSlackPreferencesDTO> update(
             WorkspaceContext workspace,
             JwtAuthenticationToken auth,
             @Valid @RequestBody UpdateSlackUserPreferencesRequestDTO request) {
         return ResponseEntity.ok(service.updateChannelMessagesAllowed(
-                workspace.id(), accountId(auth), Boolean.TRUE.equals(request.channelMessagesAllowed())));
+                workspace.id(),
+                accountId(auth),
+                Boolean.TRUE.equals(request.channelMessagesAllowed()),
+                request.bindingRevision()));
     }
 }

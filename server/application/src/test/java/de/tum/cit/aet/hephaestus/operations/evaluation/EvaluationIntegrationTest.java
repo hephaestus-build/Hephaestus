@@ -16,11 +16,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -207,9 +208,9 @@ class EvaluationIntegrationTest {
         long workspace = newWorkspace();
         long item = newItem(workspace);
         String delivery = UUID.randomUUID().toString();
-        assertThat(events.store(List.of(new ProviderEventStore.Arrival(
+        assertThat(events.store(List.of(new EventIntake.Arrival(
                         workspace,
-                        "github",
+                        IntegrationKind.GITHUB,
                         "github.evaluation.repo.scenario",
                         delivery,
                         Map.of("workspace", Long.toString(workspace), "item", Long.toString(item)),
@@ -291,8 +292,13 @@ class EvaluationIntegrationTest {
     @Test
     void shouldReportAProviderEventWithoutAWorkspace() {
         String delivery = UUID.randomUUID().toString();
-        assertThat(events.store(List.of(new ProviderEventStore.Arrival(
-                        null, "github", "github.evaluation.installation.scenario", delivery, Map.of(), new byte[0]))))
+        assertThat(events.store(List.of(new EventIntake.Arrival(
+                        null,
+                        IntegrationKind.GITHUB,
+                        "github.evaluation.installation.scenario",
+                        delivery,
+                        Map.of(),
+                        new byte[0]))))
                 .isEqualTo(1);
         long id = jdbc.sql("SELECT id FROM provider_event WHERE delivery_key = :delivery")
                 .param("delivery", delivery)
@@ -482,8 +488,8 @@ class EvaluationIntegrationTest {
     static class EventHandlerConfiguration {
 
         @Bean
-        IntegrationMessageHandler evaluationEventHandler(ItemEventService events, ControlledClock clock) {
-            return new IntegrationMessageHandler() {
+        ProviderEventHandler evaluationEventHandler(ItemEventService events, ControlledClock clock) {
+            return new ProviderEventHandler() {
                 @Override
                 public EventTypeKey key() {
                     return new EventTypeKey(IntegrationKind.GITHUB, "repository.scenario");

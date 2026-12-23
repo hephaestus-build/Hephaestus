@@ -7,17 +7,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierQuery;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
@@ -57,7 +56,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     private AgentActions actions;
 
     @Autowired
-    private RestoreBarrierQuery barrier;
+    private RestoreBarrier barrier;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -66,7 +65,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private SlackBindings bindings;
+    private SlackConnections slackConnections;
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
@@ -91,12 +90,8 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         workspace = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-join-restore-" + System.nanoTime()))
                 .getId());
-        var connection = new Connection(
-                workspaces.findById(workspace).orElseThrow(),
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "Slack", null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(team, "Slack", null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspace);
@@ -228,7 +223,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 beans.getBeanProvider(SlackMessageService.class),
                 channels,
                 events,
-                bindings,
+                slackConnections,
                 context.getBean(ObjectMapper.class));
     }
 }

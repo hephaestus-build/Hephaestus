@@ -13,14 +13,14 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Clock;
 import java.util.Objects;
-import java.util.Set;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -77,7 +76,7 @@ final class ConversationTurnFixtures {
                 // Created through the factory, so its transaction proxy applies as on a worker.
                 beans.getAutowireCapableBeanFactory().createBean(TurnSituation.class),
                 beans.getBean(ConversationTurnContextStore.class),
-                beans.getBean(ConversationEntryService.class),
+                beans.getBean(ConversationSearch.class),
                 beans.getBean(ConversationService.class),
                 beans.getBean(WorkspaceContextBuilder.class),
                 results,
@@ -91,11 +90,8 @@ final class ConversationTurnFixtures {
     /** Connects Slack to the workspace and links the developer's Slack account, as a verified direct message needs. */
     static void connectSlack(ApplicationContext beans, Workspace workspace, long account, String team) {
         var slack = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null, Set.of()));
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         beans.getBean(ConnectionRepository.class).saveAndFlush(slack);
         var providers = beans.getBean(IdentityProviderRepository.class);
         var provider = providers
@@ -106,7 +102,7 @@ final class ConversationTurnFixtures {
         identity.setAccount(
                 beans.getBean(AccountRepository.class).findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setProviderUserKey("UDEVELOPER");
         beans.getBean(IdentityRepository.class).saveAndFlush(identity);
         var conversations = beans.getBean(ConversationService.class);

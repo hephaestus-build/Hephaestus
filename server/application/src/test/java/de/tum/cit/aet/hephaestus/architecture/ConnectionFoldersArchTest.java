@@ -1,0 +1,311 @@
+package de.tum.cit.aet.hephaestus.architecture;
+
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tngtech.archunit.core.domain.JavaAccess;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaFieldAccess.AccessType;
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaModifier;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.springframework.modulith.NamedInterface;
+
+/**
+ * What each folder of Connections is for: one folder for each component. Other modules use {@code provider}, and in
+ * {@code connection} and {@code inbox} only the types with a {@link NamedInterface} mark. The mark {@code spi} says that
+ * another module implements the type. {@code provider.<name>} is for the code of one provider. A list holds what does not
+ * fit yet, and it only gets shorter.
+ */
+class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
+    private static final String CONNECTIONS = BASE_PACKAGE + ".connections";
+    private static final String PROVIDER = CONNECTIONS + ".provider";
+    private static final String SPI = "spi";
+
+    private static final Set<String> FOLDERS = Set.of(
+            "connection",
+            "connection.audit",
+            "connection.encryption",
+            "connection.oauth",
+            "inbox",
+            "provider",
+            "cleanup",
+            "webhook");
+
+    /** The published types outside {@code provider} that carry a credential. */
+    private static final Set<Class<?>> WITH_CREDENTIALS = Set.of(SourceAccess.class, SourceCredentials.class);
+
+    private static final Pattern PROVIDER_NAME = Pattern.compile(
+            Arrays.stream(IntegrationKind.values()).map(Enum::name).collect(Collectors.joining("|")),
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern PROVIDER_BEFORE_WORKSPACE =
+            Pattern.compile("(?:GitHub|GitLab|Slack|Outline|Figma)Workspace");
+
+    @Test
+    void shouldGiveEachComponentOneFolder() {
+        assertThat(connections().stream()
+                        .filter(type -> !type.getSimpleName().equals("package-info"))
+                        .filter(type -> providerFolder(type).isEmpty())
+                        .map(ConnectionFoldersArchTest::folder)
+                        .collect(Collectors.toSet()))
+                .as(
+                        "a type lies in the folder of the component that gives it its meaning, and none in the base package")
+                .isEqualTo(FOLDERS);
+    }
+
+    @Test
+    void shouldMarkExactlyTheTypesThatAnotherModuleImplements() {
+        var found = new TreeSet<String>();
+        for (JavaClass type : connections()) {
+            if (!isPublished(type)) continue;
+            Set<String> marks = marks(type);
+            if (!Set.of(folder(type), SPI).containsAll(marks)) {
+                found.add(type.getName() + " has the mark " + marks + " and is in " + folder(type));
+            }
+            boolean implemented =
+                    type.getAllSubclasses().stream().anyMatch(implementation -> !inConnections(implementation));
+            boolean marked = marks(outermost(type)).contains(SPI);
+            if (implemented && !marked) {
+                found.add(type.getName() + " has an implementation outside Connections and no mark spi");
+            } else if (!implemented && marked && type.getEnclosingClass().isEmpty()) {
+                found.add(type.getName() + " has the mark spi and no implementation outside Connections");
+            }
+        }
+        LegacyBoundaryBaseline.assertMatches(
+                "connection-ports",
+                found,
+                "Another module implements each type with the mark spi, and no other type of Connections");
+    }
+
+    @Test
+    void shouldShowOnlyPublishedTypesInAPublishedType() {
+        var found = new TreeSet<String>();
+        for (JavaClass type : connections()) {
+            if (!isPublished(type)) continue;
+            for (JavaClass used : used(type)) {
+                boolean lower =
+                        folder(used).equals(folder(type)) || folder(used).equals("provider");
+                boolean credential = outermost(used).isEquivalentTo(CredentialBundle.class)
+                        && !folder(type).equals("provider")
+                        && WITH_CREDENTIALS.stream().noneMatch(outermost(type)::isEquivalentTo);
+                boolean hidden = !isPublished(used) && !outermost(used).equals(outermost(type));
+                if (!lower || credential || hidden) {
+                    found.add(LegacyBoundaryBaseline.counted(type, used));
+                }
+            }
+        }
+        LegacyBoundaryBaseline.assertMatches(
+                "connection-published-uses",
+                found,
+                "A published type of Connections uses published types of its own folder and of connections.provider."
+                        + " It shows no credential, except where the test names it");
+    }
+
+    @Test
+    void shouldNameNoProviderInAPublishedTypeOfTheCore() {
+        var found = new TreeSet<String>();
+        for (JavaClass type : connections()) {
+            if (!isPublished(type)) continue;
+            Stream.concat(
+                            Stream.of(type.getSimpleName()),
+                            type.getMembers().stream()
+                                    .filter(member -> !member.getModifiers().contains(JavaModifier.PRIVATE))
+                                    .filter(member -> !member.getModifiers().contains(JavaModifier.SYNTHETIC))
+                                    .map(member -> member.getName()))
+                    .filter(name -> PROVIDER_NAME.matcher(name).find())
+                    .forEach(name -> found.add(type.getName() + " names " + name));
+        }
+        LegacyBoundaryBaseline.assertMatches(
+                "connection-published-providers",
+                found,
+                "Only connections.provider.<name> names a provider. Ask its adapter, or let the adapter declare it");
+    }
+
+    @Test
+    void shouldLetNoProviderUseAnother() {
+        slices().matching(PROVIDER + ".(*)..").should().notDependOnEachOther().check(classes);
+    }
+
+    @Test
+    void shouldOpenTheFolderOfAProviderOnlyToTheCodeOfThatProvider() {
+        var found = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            for (JavaClass used : used(type)) {
+                String name = providerFolder(used);
+                if (!name.isEmpty() && !(type.getPackageName() + ".").contains("." + name + ".")) {
+                    found.add(LegacyBoundaryBaseline.counted(type, used));
+                }
+            }
+        }
+        LegacyBoundaryBaseline.assertMatches(
+                "connection-provider-uses",
+                found,
+                "Only a package with the name of a provider uses its folder in Connections. Shared code asks an interface"
+                        + " that every provider answers");
+    }
+
+    @Test
+    void shouldGiveEachProviderOneFolder() {
+        assertThat(classes.stream()
+                        .map(ConnectionFoldersArchTest::providerFolder)
+                        .filter(name -> !name.isEmpty())
+                        .distinct())
+                .containsExactlyInAnyOrderElementsOf(Arrays.stream(IntegrationKind.values())
+                        .map(kind -> kind.name().toLowerCase(Locale.ROOT))
+                        .toList());
+    }
+
+    @Test
+    void shouldAddNoCycleBetweenTheFoldersOfTheCore() {
+        var uses = new TreeMap<String, Set<String>>();
+        for (JavaClass type : connections()) {
+            if (!providerFolder(type).isEmpty()) continue;
+            for (JavaClass used : used(type)) {
+                if (providerFolder(used).isEmpty() && !folder(used).equals(folder(type))) {
+                    uses.computeIfAbsent(folder(type), folder -> new TreeSet<>())
+                            .add(folder(used));
+                }
+            }
+        }
+        assertThat(uses).as("the folders that use another one").containsKey("connection");
+        var found = new TreeSet<String>();
+        uses.forEach((folder, targets) -> targets.stream()
+                .filter(target -> reaches(uses, target, folder))
+                .forEach(target -> found.add(folder + " -> " + target)));
+        LegacyBoundaryBaseline.assertMatches(
+                "connection-folder-cycles",
+                found,
+                "Two folders of Connections use each other. Pass a value, or let the lower folder publish an interface");
+    }
+
+    /** The exact package: {@code provider.slack.connection} is not {@code connection}. */
+    @Test
+    void shouldWriteAConnectionOnlyInItsOwnFolder() {
+        var writers = classes.get(Connection.class).getMethods().stream()
+                .filter(method ->
+                        method.getFieldAccesses().stream().anyMatch(access -> access.getAccessType() != AccessType.GET))
+                .collect(Collectors.toSet());
+        assertThat(writers).as("the methods that change a connection").isNotEmpty();
+        var found = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            if (type.getPackageName().equals(CONNECTIONS + ".connection")) continue;
+            if (used(type).stream().anyMatch(used -> used.isEquivalentTo(ConnectionRepository.class))) {
+                found.add(type.getName() + " uses the repository");
+            }
+            type.getMethodCallsFromSelf().stream()
+                    .filter(call -> writes(call, writers))
+                    .forEach(call -> found.add(type.getName() + " calls " + call.getName()));
+        }
+        LegacyBoundaryBaseline.assertMatches(
+                "connection-writers",
+                found,
+                "Only connections.connection reads the rows and changes a connection. Ask a service of that folder");
+    }
+
+    /** "Workspace" alone is a workspace of Hephaestus. A provider's name before it means the provider's own. */
+    @Test
+    void shouldNotPutTheNameOfAProviderBeforeWorkspace() {
+        assertThat(classes.stream()
+                        .filter(type -> !type.getPackageName().contains(".graphql."))
+                        .map(JavaClass::getName)
+                        .filter(name -> PROVIDER_BEFORE_WORKSPACE.matcher(name).find()))
+                .as("name what the class does for the provider, not the workspace")
+                .isEmpty();
+    }
+
+    private static boolean writes(JavaAccess<?> call, Set<JavaMethod> writers) {
+        return call.getTarget().resolveMember().filter(writers::contains).isPresent();
+    }
+
+    private static boolean reaches(Map<String, Set<String>> uses, String from, String to) {
+        var seen = new HashSet<String>();
+        var open = new ArrayDeque<>(List.of(from));
+        while (!open.isEmpty()) {
+            String folder = open.pop();
+            if (folder.equals(to)) return true;
+            if (seen.add(folder)) open.addAll(uses.getOrDefault(folder, Set.of()));
+        }
+        return false;
+    }
+
+    private static List<JavaClass> connections() {
+        return classes.stream().filter(ConnectionFoldersArchTest::inConnections).toList();
+    }
+
+    private static boolean inConnections(JavaClass type) {
+        return (type.getPackageName() + ".").startsWith(CONNECTIONS + ".");
+    }
+
+    /** A type of the core that other modules may use: all of {@code provider}, and elsewhere what carries a mark. */
+    private static boolean isPublished(JavaClass type) {
+        return !type.getSimpleName().equals("package-info")
+                && providerFolder(type).isEmpty()
+                && ((type.getPackageName().equals(PROVIDER)
+                                && type.getModifiers().contains(JavaModifier.PUBLIC))
+                        || !marks(type).isEmpty());
+    }
+
+    private static Set<String> marks(JavaClass type) {
+        return type.tryGetAnnotationOfType(NamedInterface.class)
+                .map(mark -> Set.of(mark.name()))
+                .orElse(Set.of());
+    }
+
+    private static JavaClass outermost(JavaClass type) {
+        return type.getEnclosingClass()
+                .map(ConnectionFoldersArchTest::outermost)
+                .orElse(type);
+    }
+
+    private static Set<JavaClass> used(JavaClass type) {
+        return type.getDirectDependenciesFromSelf().stream()
+                .map(dependency -> dependency.getTargetClass().getBaseComponentType())
+                .filter(ConnectionFoldersArchTest::inConnections)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * The first package below Connections. A folder of {@code connection} or of a provider counts as its own, so that
+     * nesting hides no dependency.
+     */
+    private static String folder(JavaClass type) {
+        String name = type.getPackageName();
+        if (name.equals(CONNECTIONS)) return "";
+        String provider = providerFolder(type);
+        if (!provider.isEmpty()) return "provider." + provider;
+        String path = name.substring(CONNECTIONS.length() + 1);
+        return path.startsWith("connection.")
+                ? "connection." + firstOf(path.substring("connection.".length()))
+                : firstOf(path);
+    }
+
+    private static String providerFolder(JavaClass type) {
+        String name = type.getPackageName();
+        return name.startsWith(PROVIDER + ".") ? firstOf(name.substring(PROVIDER.length() + 1)) : "";
+    }
+
+    private static String firstOf(String path) {
+        int end = path.indexOf('.');
+        return end < 0 ? path : path.substring(0, end);
+    }
+}

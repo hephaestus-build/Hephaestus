@@ -5,9 +5,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.BoundBot;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots.SlackBotCredential;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.Absent;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.Complete;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.WorkItem;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
@@ -35,10 +38,10 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
     private static final String POST = "1700000000.000002";
     private static final String NEWER = "1700000000.000003";
     private static final SlackConversation TARGET = new SlackConversation("T1", "D1", SOURCE, SOURCE, NEWER);
-    private static final BoundBot BOT = new BoundBot("U1", new BearerToken("test-token", null));
+    private static final SlackBotCredential BOT = new SlackBotCredential("U1", new BearerToken("test-token", null));
 
     @Mock
-    private CredentialReader credentials;
+    private SlackBots bots;
 
     @Mock
     private SlackMessageService slack;
@@ -47,14 +50,14 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        markers = new SlackDeliveryMarkers(credentials, slack);
+        markers = new SlackDeliveryMarkers(bots, slack);
     }
 
     @Test
     void shouldReadOnlySlackConversations() {
         assertThat(markers.reads(SlackConversation.class)).isTrue();
         assertThat(markers.reads(WorkItem.class)).isFalse();
-        verifyNoInteractions(credentials, slack);
+        verifyNoInteractions(bots, slack);
     }
 
     @Test
@@ -159,6 +162,17 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepReadbackUnknownWhenTheCredentialCannotBeRead() {
+        when(bots.findForRestore(7L, "T1"))
+                .thenThrow(new CredentialUnreadableException(42L, IntegrationKind.SLACK, new IllegalStateException()))
+                .thenThrow(new MissingCredentialKeyException("no key"));
+
+        assertThat(markers.find(7L, TARGET, KEY)).isEqualTo(new Unknown("credential-unavailable"));
+        assertThat(markers.find(7L, TARGET, KEY)).isEqualTo(new Unknown("credential-unavailable"));
+        verifyNoInteractions(slack);
+    }
+
+    @Test
     void shouldReportAbsenceWhenSlackHasNoDmForTheRecipient() {
         bound();
         when(slack.findDeliveryDm(7L, "T1", "U2", BOT)).thenReturn(Optional.empty());
@@ -180,7 +194,7 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
     }
 
     private void bound() {
-        when(credentials.findActiveSlackBot(7L, "T1")).thenReturn(Optional.of(BOT));
+        when(bots.findForRestore(7L, "T1")).thenReturn(Optional.of(BOT));
     }
 
     private static Message anchor() {

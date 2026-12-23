@@ -9,13 +9,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -30,7 +30,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -73,7 +72,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
     private SlackRetentionSweeper slackRetention;
 
     @Autowired
-    private SlackWorkspaceContentEraser slackContent;
+    private SlackDataEraser slackContent;
 
     @Autowired
     private ConnectionRepository connections;
@@ -137,19 +136,8 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private void connectSlack(Workspace connected) {
         Connection connection = connections.saveAndFlush(new Connection(
-                connected,
-                IntegrationKind.SLACK,
-                "T-" + connected.getId(),
-                new ConnectionConfig.SlackConfig("T-" + connected.getId(), null, null, Set.of())));
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        "T-" + connected.getId(),
-                        UUID.randomUUID().toString(),
-                        "Slack connected"));
+                connected.getId(), IntegrationKind.SLACK, new SlackConfig("T-" + connected.getId(), null, null)));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 
     /** A summary of the conversation over its entries so far, written now. */

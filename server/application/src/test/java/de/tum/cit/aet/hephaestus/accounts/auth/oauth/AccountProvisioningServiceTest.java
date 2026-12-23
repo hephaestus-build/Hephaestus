@@ -186,7 +186,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void outlineLink_withFlatTeamId_bindsToCurrentAccountWithTeamKey() {
+    void outlineLink_withFlatTeamId_bindsToCurrentAccountWithProviderTeamId() {
         useOutlineProvider();
         afterVerifiedClaim("0aa1bb2c-user", "9ff8ee7d-team");
         OAuth2User outlinePrincipal = new DefaultOAuth2User(
@@ -202,7 +202,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         ArgumentCaptor<Identity> saved = ArgumentCaptor.forClass(Identity.class);
         verify(identityRepository).save(saved.capture());
         assertThat(saved.getValue().getProviderUserKey()).isEqualTo("0aa1bb2c-user");
-        assertThat(saved.getValue().getTeamKey()).isEqualTo("9ff8ee7d-team");
+        assertThat(saved.getValue().getProviderTeamId()).isEqualTo("9ff8ee7d-team");
         assertThat(saved.getValue().getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL);
     }
 
@@ -279,7 +279,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         var identity = linkOn(accountWithId(42L));
         identity.setId(17L);
         identity.setProviderUserKey(subject);
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         when(people.ensureHuman(any(), any())).thenReturn(new HumanAccount.Ensured(52L));
         when(accountRepository.findById(42L)).thenReturn(Optional.of(identity.getAccount()));
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq(subject), any()))

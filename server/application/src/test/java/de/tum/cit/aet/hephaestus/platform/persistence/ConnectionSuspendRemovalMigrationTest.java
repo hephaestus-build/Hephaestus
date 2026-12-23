@@ -31,15 +31,22 @@ class ConnectionSuspendRemovalMigrationTest {
 
     private static final String REMOVED_LISTENER =
             "de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
-                    + "de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent$Deactivated)";
+                    + "de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent$Deactivated)";
 
     private static final String KEPT_LISTENER =
-            "de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher.on("
-                    + "de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent)";
+            "de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher.on("
+                    + "de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent)";
+
+    /** The listener under the name that it had when this changelog ran. A later one gives today's name. */
+    private static String beforeFinalNames(String listener) {
+        return listener.replace("connections.connection.Connection", "connections.api.Connection")
+                .replace("connections.cleanup.ProviderResourceCleanup", "connections.repair.ProviderResourceRepair");
+    }
 
     /** The listener under the name that the previous release stored. */
     private static String beforeRename(String listener) {
-        return listener.replace("connections.api.", "connections.events.")
+        return beforeFinalNames(listener)
+                .replace("connections.api.", "connections.events.")
                 .replace("connections.repair.", "connections.connection.repair.");
     }
 
@@ -57,11 +64,11 @@ class ConnectionSuspendRemovalMigrationTest {
                   (979901,'suspend-a','A','suspend-a','ORG','ACTIVE'),
                   (979902,'suspend-b','B','suspend-b','ORG','ACTIVE');
                 INSERT INTO connection(id,workspace_id,kind,instance_key,state,config) VALUES
-                  (979911,979901,'GITHUB','a','ACTIVE','{}'),
-                  (979912,979901,'SLACK','b','SUSPENDED','{}'),
-                  (979913,979902,'OUTLINE','c','SUSPENDED','{}'),
-                  (979914,979902,'GITHUB','d','PENDING','{}'),
-                  (979915,979902,'SLACK','e','UNINSTALLED','{}');
+                  (979911,979901,'GITHUB','a','ACTIVE','{"type":"GITHUB_PAT"}'),
+                  (979912,979901,'SLACK','b','SUSPENDED','{"type":"SLACK","teamId":"b"}'),
+                  (979913,979902,'OUTLINE','c','SUSPENDED','{"type":"OUTLINE"}'),
+                  (979914,979902,'GITHUB','d','PENDING','{"type":"GITHUB_PAT"}'),
+                  (979915,979902,'SLACK','e','UNINSTALLED','{"type":"SLACK","teamId":"e"}');
                 INSERT INTO connection_audit(connection_id,workspace_id,event_type,from_state,to_state,actor_kind)
                   VALUES (979912,979901,'SUSPEND','ACTIVE','SUSPENDED','ADMIN');
                 INSERT INTO event_publication(id,listener_id,event_type,serialized_event,publication_date) VALUES
@@ -101,7 +108,7 @@ class ConnectionSuspendRemovalMigrationTest {
                     .as("the history keeps the old state")
                     .containsExactly("SUSPENDED");
             assertThat(PracticeMigrationFixture.column(owner, "SELECT listener_id FROM event_publication"))
-                    .containsExactly(KEPT_LISTENER);
+                    .containsExactly(beforeFinalNames(KEPT_LISTENER));
             if (run == 1) {
                 PracticeMigrationFixture.execute(
                         owner, "DELETE FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG + "'");

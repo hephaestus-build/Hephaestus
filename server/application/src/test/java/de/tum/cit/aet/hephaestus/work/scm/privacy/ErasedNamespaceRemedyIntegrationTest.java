@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -15,7 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,26 +74,16 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
         workspace.setAccountLogin("legacy-login");
         workspace.setAccountType(type);
         workspace = workspaces.saveAndFlush(workspace);
-        long named = connection(new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                slug + "-named",
-                new ConnectionConfig.GitHubAppConfig(1L, "legacy-login", null, Set.of())));
-        long unnamed = connection(new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                slug + "-unnamed",
-                new ConnectionConfig.GitHubAppConfig(2L, "legacy-login", null, Set.of())));
+        long named =
+                connection(new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(1L, null)));
+        long unnamed =
+                connection(new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(2L, null)));
         long slack = connection(new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                slug + "-slack",
-                new ConnectionConfig.SlackConfig("T1", null, null, "Team", null, Set.of())));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", null, null, "Team", null)));
         long outline = connection(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
-                slug + "-outline",
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of())));
+                new OutlineConfig("https://docs.example.test", slug + "-outline")));
         long id = Objects.requireNonNull(workspace.getId());
         if (purged) jdbc.update("UPDATE workspace SET status='PURGED' WHERE id=?", id);
         return new Mixed(id, named, unnamed, slack, outline);
@@ -216,10 +208,7 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldRefuseAWorkspaceWithAGitLabGroupConnection() {
         var mixed = mixedWorkspace("remedy-gitlab", true);
         var gitlab = new Connection(
-                workspaces.findById(mixed.workspace()).orElseThrow(),
-                IntegrationKind.GITLAB,
-                "remedy-gitlab-group",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null, Set.of(), null));
+                mixed.workspace(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", 42L, null));
         long group = connection(gitlab);
 
         assertThatThrownBy(() -> namespaces.eraseConfirmed(adminId, mixed.workspace(), List.of(group)))

@@ -1,0 +1,2 @@
+# The answer lists GitLab projects, so it has GitLab's name `pathWithNamespace` for the path. A browser tab of the previous release shows a stopped project without its path until it reloads. The API is internal, and the extension and the plugins do not call it. .changeset/connections-final-names.md tells API clients.
+in API GET /workspaces/{workspaceSlug}/repositories/stopped removed the required property `items/nameWithOwner` from the response with the `200` status

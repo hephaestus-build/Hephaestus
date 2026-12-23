@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797936000208-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="connection_audit" indexName="uq_connection_audit_idempotency"/>
+        </preConditions>
+        <comment>The history of a connection decides nothing any more, so it may hold the same event twice. The state and the generation of the connection refuse a repeated event. ix_connection_audit_lookup still serves the reads and the foreign key.</comment>
+        <dropIndex tableName="connection_audit" indexName="uq_connection_audit_idempotency"/>
+        <!-- The previous release needs each event once. The rollback gives a repeated event its own correlation ID. -->
+        <rollback>
+            <sql>
+UPDATE connection_audit later SET correlation_id = 'event-' || later.id
+WHERE EXISTS (
+    SELECT 1 FROM connection_audit earlier
+    WHERE earlier.connection_id = later.connection_id AND earlier.event_type = later.event_type
+      AND earlier.correlation_id IS NOT DISTINCT FROM later.correlation_id AND earlier.id &lt; later.id);
+CREATE UNIQUE INDEX uq_connection_audit_idempotency
+    ON connection_audit (connection_id, event_type, correlation_id) NULLS NOT DISTINCT;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

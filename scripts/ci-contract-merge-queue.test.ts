@@ -256,6 +256,7 @@ void describe("ci-contract: merge-queue", () => {
 				`server change, ${JSON.stringify(filter)}`,
 			);
 		}
+		assert.match(changed, / \|\| steps\.unnamed_paths\.outputs\.found == 'true' \}\}$/u);
 		// A same-repository pull request leaves the numbered shards to its merge group, which runs them on
 		// the merged result. `ci:full`, a failed read or a release candidate selects them. A ready fork pull
 		// request runs them, because its author cannot add `ci:full`. A layer of a stack runs neither.
@@ -1267,8 +1268,23 @@ void describe("ci-contract: merge-queue", () => {
 		);
 		assert.match(
 			String(workflow.getIn(["jobs", "detect-changes", "outputs", "unfiltered"])),
-			/^\$\{\{ github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch' \}\}$/u,
+			/^\$\{\{ github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch' \|\| steps\.unnamed_paths\.outputs\.found == 'true' \}\}$/u,
 		);
+		const detectSteps = workflow.getIn(["jobs", "detect-changes", "steps"]);
+		assert.ok(isSeq(detectSteps));
+		const unnamed = detectSteps.items.find(
+			(item) => isMap(item) && item.get("id") === "unnamed_paths",
+		);
+		assert.ok(isMap(unnamed));
+		assert.deepEqual(unnamed.toJSON(), {
+			name: "Find changed paths that no quality leg names",
+			id: "unnamed_paths",
+			if: "github.event_name == 'pull_request' || github.event_name == 'merge_group'",
+			env: {
+				BASE_SHA: `\${{ github.event.pull_request.base.sha || steps.group_base.outputs.sha }}`,
+			},
+			run: 'node scripts/find-unnamed-paths.ts --from "$BASE_SHA"',
+		});
 
 		// Asserted on the condition, not the whole job: a `with:` input the condition never reads
 		// must not satisfy it.
@@ -1286,7 +1302,7 @@ void describe("ci-contract: merge-queue", () => {
 		);
 		assert.ok(
 			String(workflow.getIn(["jobs", "detect-changes", "outputs", "server-tests"])).includes(
-				"github.event_name == 'push' || github.event_name == 'workflow_dispatch'",
+				"github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.unnamed_paths.outputs.found == 'true'",
 			),
 			"server-tests runs the suites for every unfiltered event",
 		);

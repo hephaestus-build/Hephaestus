@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.List;
@@ -140,7 +139,7 @@ public class GitLabMergeRequestReadinessReader {
     /**
      * What GitLab says about a merged merge request's merge: who merged it, when, and the commit it left. Each is
      * {@code null} where GitLab named none or failed to give it — a fast-forward merge can leave no merge commit, and a
-     * missing merger is never someone else, such as the author or whoever sent the hook.
+     * missing merger is never someone else, such as the author or whoever sent the webhook.
      *
      * @see <a href="https://docs.gitlab.com/api/merge_requests/#retrieve-a-merge-request">GitLab merge request
      *     fields</a>
@@ -172,7 +171,6 @@ public class GitLabMergeRequestReadinessReader {
         String context = sanitizeForLog(projectPath) + "!" + iid;
         HttpGraphQlClient client;
         try {
-            graphQlClientProvider.acquirePermission();
             client = graphQlClientProvider.forScope(scopeId);
         } catch (RuntimeException e) {
             log.warn(
@@ -193,10 +191,8 @@ public class GitLabMergeRequestReadinessReader {
                     continue;
                 }
                 if (handled.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     return null;
                 }
-                graphQlClientProvider.recordSuccess();
                 Facts facts = decode(Objects.requireNonNull(response));
                 if (facts == null) {
                     log.warn("GitLab did not describe the merge request whole: context={}", context);
@@ -212,7 +208,6 @@ public class GitLabMergeRequestReadinessReader {
             }
             return null;
         } catch (RuntimeException e) {
-            graphQlClientProvider.recordFailure(e);
             log.warn(
                     "Could not read merge request readiness: context={}, reason={}",
                     context,

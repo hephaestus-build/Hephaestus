@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -17,7 +17,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -56,20 +55,20 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User owner = persistUser("reader-owner-" + System.nanoTime());
         Workspace workspace =
                 createWorkspace("reader-ws-" + System.nanoTime(), "Reader Test", "reader-org", AccountType.ORG, owner);
-        Connection connection = writtenUnderAnotherKey(workspace, "unreadable");
+        Connection connection = writtenUnderAnotherKey(workspace);
         long version = connection.getVersion();
 
         assertThatThrownBy(() -> credentialReader.credentialsOf(connection))
                 .isInstanceOf(CredentialUnreadableException.class);
 
         Connection marked = awaitMark(connection.getId());
-        assertThat(marked.getCredentialsRotationFailedAt()).isNotNull();
+        assertThat(marked.getCredentialsReencryptionFailedAt()).isNotNull();
         assertThat(marked.getVersion()).isEqualTo(version + 1);
 
         Integer cleared = transactionTemplate.execute(__ -> connectionRepository.markCredentialsReadable(
                 marked.getId(), workspace.getId(), Objects.requireNonNull(marked.getCredentialsEncrypted())));
         assertThat(cleared).isEqualTo(1);
-        assertThat(connectionRepository.findById(marked.getId()).orElseThrow().getCredentialsRotationFailedAt())
+        assertThat(connectionRepository.findById(marked.getId()).orElseThrow().getCredentialsReencryptionFailedAt())
                 .isNull();
     }
 
@@ -78,7 +77,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User owner = persistUser("reader-owner-" + System.nanoTime());
         Workspace workspace =
                 createWorkspace("reader-ws-" + System.nanoTime(), "Reader Test", "reader-org", AccountType.ORG, owner);
-        Connection connection = writtenUnderAnotherKey(workspace, "locked");
+        Connection connection = writtenUnderAnotherKey(workspace);
         long id = connection.getId();
         long workspaceId = workspace.getId();
         CountDownLatch locked = new CountDownLatch(1);
@@ -105,7 +104,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
             release.countDown();
             holder.join(10_000);
         }
-        assertThat(connectionRepository.findById(id).orElseThrow().getCredentialsRotationFailedAt())
+        assertThat(connectionRepository.findById(id).orElseThrow().getCredentialsReencryptionFailedAt())
                 .isNull();
     }
 
@@ -177,7 +176,8 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Instant deadline = Instant.now().plusSeconds(5);
         while (true) {
             Connection row = connectionRepository.findById(id).orElseThrow();
-            if (row.getCredentialsRotationFailedAt() != null || Instant.now().isAfter(deadline)) {
+            if (row.getCredentialsReencryptionFailedAt() != null
+                    || Instant.now().isAfter(deadline)) {
                 return row;
             }
             try {
@@ -189,23 +189,18 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    private Connection writtenUnderAnotherKey(Workspace workspace, String instanceKey) {
-        Connection connection = connectionRepository.save(new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                instanceKey,
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of())));
+    private Connection writtenUnderAnotherKey(Workspace workspace) {
+        Connection connection = connectionRepository.save(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null)));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(TOKEN, new CredentialBundleConverter(OTHER_KEY));
         return connectionRepository.saveAndFlush(connection);
     }
 
     private void activeGitLabConnection(Workspace workspace, BearerToken token, CredentialBundleConverter converter) {
         Connection connection = new Connection(
-                workspace,
-                IntegrationKind.GITLAB,
-                "gitlab-" + System.nanoTime(),
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 42L, null, Set.of(), null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.com", 42L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(token, converter);
         connectionRepository.saveAndFlush(connection);
     }

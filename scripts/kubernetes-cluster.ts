@@ -88,6 +88,7 @@ import {
 	receivedCalls,
 	awaitSlackReply,
 	slackSignature,
+	slackTs,
 	slackTurnState,
 	type SlackTurnState,
 } from "./lib/slack-turn.ts";
@@ -2271,19 +2272,21 @@ async function installSlack(
 		},
 	]);
 	await psql(
-		`INSERT INTO identity (account_id, provider_id, provider_user_key, team_key, linked_via, linked_at, last_login_at) SELECT a.id, p.id, '${FAKE_MEMBER}', '${FAKE_TEAM.id}', 'MANUAL', now(), now() FROM account a JOIN identity_provider p ON p.type = 'SLACK' AND p.server_url = 'https://slack.com' WHERE a.display_name = '${ROLL_ADMIN}' ON CONFLICT DO NOTHING`,
+		`INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via, linked_at, last_login_at) SELECT a.id, p.id, '${FAKE_MEMBER}', '${FAKE_TEAM.id}', 'MANUAL', now(), now() FROM account a JOIN identity_provider p ON p.type = 'SLACK' AND p.server_url = 'https://slack.com' WHERE a.display_name = '${ROLL_ADMIN}' ON CONFLICT DO NOTHING`,
 	);
 }
 
 /** Sends the member's direct message as a signed Events API request, which the server stores for its workspace. */
 async function sendSlackMessage(base: string, signingSecret: string): Promise<string> {
-	const sent = Math.floor(Date.now() / 1000);
+	const now = Date.now();
+	const sent = Math.floor(now / 1000);
+	const ts = slackTs(now);
 	const event = directMessageEvent({
 		team: FAKE_TEAM.id,
 		user: FAKE_MEMBER,
 		channel: SLACK_DM,
 		text: "Which commands did you run?",
-		ts: `${sent}.000100`,
+		ts,
 		eventId: `Ev${randomUUID().replaceAll("-", "").slice(0, 16)}`,
 	});
 	// Provider webhooks stay at the server root, outside `/api`.
@@ -2306,7 +2309,7 @@ async function sendSlackMessage(base: string, signingSecret: string): Promise<st
 					: `the webhook answered ${String(delivery.status)} ${deliveryBody.slice(0, 200)}`,
 		},
 	]);
-	return `${sent}.000100`;
+	return ts;
 }
 
 /** The whole wait for the Slack reply, after the event was stored. */

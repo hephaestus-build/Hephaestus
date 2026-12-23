@@ -11,8 +11,10 @@ public record ThreadChange(
         DONE,
         /** The thread or its note no longer exists. */
         GONE,
-        /** The thread no longer starts with the owned note, or its author is not the writing account. */
+        /** The thread no longer starts with the owned note. */
         NOT_OWNED,
+        /** The thread starts with the owned note, and another account than the current one wrote it. */
+        WRITTEN_BY_ANOTHER_ACCOUNT,
         /** A person replied after the owned note. Hephaestus does not resolve a conversation that a person continues. */
         REPLIED,
         /** Another account resolved the thread: a person owns its state now. */

@@ -4,9 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -82,21 +81,18 @@ public class ConnectionController {
             + "\"expiresAt\":\"2026-12-01T09:10:00Z\"}}";
 
     private final ConnectionAdminService admin;
-    private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionStrategies strategies;
     private final OAuthBrowserBinding browserBinding;
     private final PublicApiUrls publicApiUrls;
 
     public ConnectionController(
             ConnectionAdminService admin,
-            ConnectionLifecycle connectionLifecycle,
             ConnectionStrategies strategies,
             OAuthBrowserBinding browserBinding,
             PublicApiUrls publicApiUrls) {
         this.admin = admin;
         this.browserBinding = browserBinding;
         this.publicApiUrls = publicApiUrls;
-        this.connectionLifecycle = connectionLifecycle;
         this.strategies = strategies;
     }
 
@@ -118,7 +114,7 @@ public class ConnectionController {
             description = "The workspace does not exist, or the account cannot open it",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<IntegrationCatalogEntryDTO>> getIntegrationCatalog(WorkspaceContext workspace) {
-        return ResponseEntity.ok(admin.catalog(workspace.id(), strategies.connectable()));
+        return ResponseEntity.ok(admin.catalog(workspace.id()));
     }
 
     @GetMapping("/{id}")
@@ -169,7 +165,7 @@ public class ConnectionController {
     @ApiResponse(
             responseCode = "409",
             description =
-                    "An earlier connection to the same place is not cleaned up yet, or the workspace already has an Outline connection",
+                    "This workspace already has a connection of this kind, or an earlier connection is not cleaned up yet",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",
@@ -184,10 +180,9 @@ public class ConnectionController {
             WorkspaceContext workspace,
             @Valid @RequestBody CreateConnectionRequest body,
             HttpServletResponse response) {
-        ConnectionStrategy strategy = strategies.forKind(body.integration());
-        if (strategy == null) {
-            throw new InvalidInputException("This instance cannot connect that integration.");
-        }
+        ConnectionStrategy strategy = strategies
+                .find(body.integration())
+                .orElseThrow(() -> new InvalidInputException("This instance cannot connect that integration."));
 
         long accountId = CurrentAccount.requireId();
         ConnectInitiation initiation = strategy.initiate(new ConnectionStrategy.InitiateRequest(
@@ -213,15 +208,16 @@ public class ConnectionController {
         };
     }
 
-    /** The row stays, as UNINSTALLED: the provider cleanup and a later reconnect need it. */
+    /** The row stays, as DISCONNECTED: the provider cleanup and a later reconnect need it. */
     @DeleteMapping("/{id}")
     @Operation(
             operationId = "disconnectConnection",
             summary = "Disconnect an integration",
-            description =
-                    "Erases the work that Hephaestus copied from the integration. If the erasure fails, the connection "
-                            + "does not change. Hephaestus then asks the provider to remove what it installed there, and tries again "
-                            + "later if the provider does not confirm. A later read shows the connection in the state `UNINSTALLED`.")
+            description = "Ends the access of the integration first. Hephaestus then erases what it copied from the "
+                    + "integration and asks the provider to remove what it installed there. It tries each of the two "
+                    + "again later if it fails. A later read shows the connection in the state `DISCONNECTED`, with "
+                    + "`eraseAfter` for as long as its data is stored. If the app was removed at the "
+                    + "provider, this erases the data now.")
     @ApiResponse(responseCode = "204", description = "The integration is disconnected")
     @ApiResponse(
             responseCode = "400",
@@ -233,7 +229,7 @@ public class ConnectionController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "A sync is running and was asked to stop, or the integration is off on this server",
+            description = "The integration is off on this server, or another change holds the connection",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "412",
@@ -243,15 +239,11 @@ public class ConnectionController {
             responseCode = "428",
             description = "If-Match is required",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "500",
-            description = "The copied work could not be erased. The connection did not change.",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
     @RecentSignInExempt(
             reason =
-                    "grants no access, but erases for good: the synced work, and for Slack the messages and the channel"
-                            + " consent")
+                    "grants no access, but erases for good what the connection brought: the synced work, or the messages"
+                            + " and the channel consent")
     public ResponseEntity<Void> disconnectConnection(
             WorkspaceContext workspace,
             @PathVariable Long id,
@@ -261,16 +253,15 @@ public class ConnectionController {
                     String ifMatch) {
         Connection connection = admin.findInWorkspaceOrThrow(workspace.id(), id);
         EntityTagPrecondition precondition = ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch);
-        connectionLifecycle.disconnect(
+        admin.disconnect(
                 connection,
-                TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
+                Cause.byAccount(
                         "DISCONNECT",
                         "ADMIN",
                         CurrentAccount.requireId(),
                         "disconnect-" + connection.getId() + "-" + UUID.randomUUID(),
                         null),
-                strategies.forKind(connection.getKind()),
+                strategies.find(connection.getKind()).orElse(null),
                 locked -> EntityTagPrecondition.requireExact(
                         precondition, Long.toString(locked.getLifecycleGeneration())));
         return ResponseEntity.noContent().build();
@@ -292,15 +283,6 @@ public class ConnectionController {
         ProblemDetail problem =
                 ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "We could not find this connection.");
         problem.setTitle("Resource not found");
-        return problem;
-    }
-
-    @ExceptionHandler(ConnectionBusyException.class)
-    ProblemDetail handleBusyConnection(ConnectionBusyException e) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
-        problem.setTitle("Connection has an active sync job");
-        problem.setProperty("connectionId", e.connectionId());
-        problem.setProperty("jobId", e.jobId());
         return problem;
     }
 }

@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.NullMarked;
 
@@ -17,11 +16,10 @@ public final class OutlineTestFixtures {
 
     public static Connection connection(ConnectionRepository connections, Workspace workspace) {
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
-                UUID.randomUUID().toString(),
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                new OutlineConfig("https://wiki.example.com", UUID.randomUUID().toString()));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
 }

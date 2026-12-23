@@ -353,10 +353,12 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("copyId") UUID copyId,
             @Param("reason") String reason);
 
+    /** Another account's copy keeps its error only until the next request, which can find the earlier account back. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy SET stop_reason=NULL
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state='RETRACTED'
+        UPDATE feedback_copy SET stop_reason=NULL,
+          last_error=CASE WHEN stop_reason='WRITTEN_BY_ANOTHER_ACCOUNT' THEN NULL ELSE last_error END
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state IN ('POSTED','RETRACTED')
           AND kind <> 'CHAT_TURN' AND stop_reason IS NOT NULL
         """, nativeQuery = true)
     void requestRestore(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);

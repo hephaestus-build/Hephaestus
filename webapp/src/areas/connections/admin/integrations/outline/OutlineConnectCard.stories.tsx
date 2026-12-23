@@ -10,14 +10,16 @@ import {
 import { expectDismissed } from "@/stories/overlay";
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
+import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
+
 import { OutlineConnectCard } from "./OutlineConnectCard";
 
 /**
- * Outline's token-paste lifecycle card — the one piece with no SCM/Slack analogue. When disconnected
- * it is the connect form (server URL + API token); when connected it names the linked instance and
- * shows the stored token's health plus a guarded disconnect. The connection plane (health, freshness,
+ * Outline's key-paste lifecycle card — the one piece with no SCM/Slack analogue. When disconnected
+ * it is the connect form (server URL + API key); when connected it names the linked instance and
+ * shows the stored key's health plus a guarded disconnect. The connection plane (health, freshness,
  * diagnostics, Sync/Cancel) lives in the shared `WorkspaceSyncStatusHeader` above this card on the real page, so
- * every story here is one immutable snapshot of connect / token / disconnect only.
+ * every story here is one immutable snapshot of connect / key / disconnect only.
  */
 const meta = preview.meta({
 	component: OutlineConnectCard,
@@ -25,7 +27,9 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		connected: false,
+		nextAction: "CONNECT",
 		onConnect: fn(),
+		disconnectEffects: DISCONNECT_EFFECTS.OUTLINE,
 		onDisconnect: fn(),
 		onReplaceToken: fn(async () => true),
 	},
@@ -33,7 +37,7 @@ const meta = preview.meta({
 
 const target = { connectionId: 7, etag: '"3"' };
 
-/** A token Outline accepts, whose key metadata it also lets us read. */
+/** A key Outline accepts, whose key metadata it also lets us read. */
 const healthyToken = {
 	accepted: true,
 	name: "Hephaestus mirror",
@@ -42,7 +46,7 @@ const healthyToken = {
 	expiresAt: daysAfter(120),
 };
 
-/** Cold start — no prefilled server URL (a prefill would ship a self-host token to Outline Cloud). */
+/** Cold start — no prefilled server URL (a prefill would ship a self-host key to Outline Cloud). */
 export const Disconnected = meta.story({
 	args: { connected: false },
 	play: async ({ canvas }) => {
@@ -51,15 +55,21 @@ export const Disconnected = meta.story({
 	},
 });
 
-/** Both fields have to be filled — the token alone leaves connect disabled. */
+/** Both fields have to be filled — the key alone leaves connect disabled. Enter then connects. */
 export const DisconnectedReadyToConnect = meta.story({
 	args: { connected: false },
-	play: async ({ canvas }) => {
-		await userEvent.type(canvas.getByLabelText(/api token/iu), "ol_api_secret");
+	play: async ({ args, canvas }) => {
+		await userEvent.type(canvas.getByLabelText("API key"), "ol_api_secret{Enter}");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
+		await expect(args.onConnect).not.toHaveBeenCalled();
 
 		await userEvent.type(canvas.getByLabelText(/server url/iu), "https://wiki.acme.dev");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeEnabled();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onConnect).toHaveBeenCalledWith({
+			serverUrl: "https://wiki.acme.dev",
+			apiKey: "ol_api_secret",
+		});
 	},
 });
 
@@ -77,10 +87,10 @@ export const InvalidServerUrl = meta.story({
 export const ConnectError = meta.story({
 	args: {
 		connected: false,
-		errorMessage: "The Outline API rejected the token (401).",
+		errorMessage: "The Outline API rejected the key (401).",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/rejected the token/iu)).toBeVisible();
+		await expect(canvas.getByText(/rejected the key/iu)).toBeVisible();
 	},
 });
 
@@ -89,7 +99,7 @@ export const ConnectError = meta.story({
  * it names the guide an operator follows to enable it.
  */
 export const NotEnabled = meta.story({
-	args: { connected: false, notEnabled: true },
+	args: { connected: false, nextAction: "NONE", noActionReason: "NOT_ENABLED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Outline is not enabled on this instance")).toBeVisible();
 		await expect(canvas.queryByRole("textbox", { name: "Server URL" })).not.toBeInTheDocument();
@@ -100,8 +110,33 @@ export const NotEnabled = meta.story({
 	},
 });
 
+/** The operator turned Outline off while it was connected: the card offers no action, because the server refuses each. */
+export const ConnectedButNotEnabled = meta.story({
+	args: {
+		connected: true,
+		disconnectTarget: target,
+		connectionState: "ACTIVE",
+		connectionLabel: "Acme Wiki",
+		nextAction: "NONE",
+		noActionReason: "NOT_ENABLED",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Outline is not enabled on this instance")).toBeVisible();
+		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
+	},
+});
+
+/** The data of the last connection is not erased yet, so the card offers no connect form. */
+export const StillErasing = meta.story({
+	args: { connected: false, nextAction: "NONE", noActionReason: "ERASING" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Hephaestus is still erasing the data")).toBeVisible();
+		await expect(canvas.queryByRole("textbox", { name: "Server URL" })).not.toBeInTheDocument();
+	},
+});
+
 /**
- * Connected and healthy — the linked instance is named and the stored token is accepted, with its
+ * Connected and healthy — the linked instance is named and the stored key is accepted, with its
  * metadata and expiry. Health/freshness/webhook and the Sync controls are not here: they live in the
  * shared `WorkspaceSyncStatusHeader` above this card on the page.
  */
@@ -111,7 +146,7 @@ export const Connected = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline connected · acme wiki/iu);
@@ -132,7 +167,7 @@ export const TokenNeverExpires = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: { accepted: true, name: "Hephaestus mirror", last4: "9f2c" },
+		apiKeyStatus: { accepted: true, name: "Hephaestus mirror", last4: "9f2c" },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/never expires/iu);
@@ -150,24 +185,24 @@ export const TokenExpiringSoon = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: { ...healthyToken, expiresAt: daysAfter(5) },
+		apiKeyStatus: { ...healthyToken, expiresAt: daysAfter(5) },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/this api key expires in [45] days/iu)).toBeVisible();
 		const instructions = canvas.getByText(/cannot be rotated through the api/iu);
 		await expect(instructions).toBeVisible();
-		await expect(within(instructions).getByText("Settings → API Keys")).toBeVisible();
+		await expect(within(instructions).getByText("Settings → API keys")).toBeVisible();
 	},
 });
 
-/** Outline rejects the stored token: the mirror waits until an admin enters a new key, which keeps it. */
+/** Outline rejects the stored key: the mirror waits until an admin enters a new key, which keeps it. */
 export const TokenRejected = meta.story({
 	args: {
 		connected: true,
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: { accepted: false },
+		apiKeyStatus: { accepted: false },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline no longer accepts this key/iu);
@@ -183,7 +218,7 @@ export const ReplaceKey = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 	},
 	play: async ({ args, canvas }) => {
 		const replace = canvas.getByRole("button", { name: "Replace key" });
@@ -202,7 +237,7 @@ export const ReplacingKey = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 		replaceTokenPending: true,
 	},
 	play: async ({ canvas }) => {
@@ -221,11 +256,12 @@ export const ReplaceKeyRefused = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
-		replaceTokenError: "This key belongs to another Outline team. Use a key of the connected team.",
+		apiKeyStatus: healthyToken,
+		replaceTokenError:
+			"This key belongs to another Outline workspace. Use a key of the connected Outline workspace.",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/belongs to another outline team/iu)).toBeVisible();
+		await expect(canvas.getByText(/belongs to another outline workspace/iu)).toBeVisible();
 		await expect(canvas.getByLabelText("Replace API key")).toHaveAttribute("aria-invalid", "true");
 	},
 });
@@ -240,7 +276,7 @@ export const TokenMetadataUnavailable = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: { accepted: true },
+		apiKeyStatus: { accepted: true },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline accepts this key/iu);
@@ -257,13 +293,13 @@ export const ConnectedDisconnectDialog = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /disconnect outline/iu }));
 		// AlertDialog renders in a portal — query the whole document.
 		const dialog = await screen.findByRole("alertdialog", { name: /disconnect outline\?/iu });
-		within(dialog).getByText(/erases every mirrored document/iu);
+		within(dialog).getByText("The list of mirrored collections");
 		within(dialog).getByRole("button", { name: /^disconnect outline$/iu });
 	},
 });
@@ -282,10 +318,11 @@ function DisconnectThatEnds({ onDisconnect }: { onDisconnect: () => void }) {
 			disconnectTarget={connected ? target : undefined}
 			connectionState={connected ? "ACTIVE" : undefined}
 			connectionLabel={connected ? "Acme Wiki" : undefined}
-			tokenStatus={connected ? healthyToken : undefined}
+			apiKeyStatus={connected ? healthyToken : undefined}
 			disconnectPending={state === "disconnecting"}
 			onConnect={fn()}
 			onReplaceToken={fn(async () => true)}
+			disconnectEffects={DISCONNECT_EFFECTS.OUTLINE}
 			onDisconnect={() => {
 				onDisconnect();
 				setState("disconnecting");
@@ -324,25 +361,16 @@ export const DisconnectByKeyboard = meta.story({
 	},
 });
 
-/**
- * Setup hasn't finished — the identity line states PENDING plainly, since it resolves on its own. It
- * reads the wire enum through `CONNECTION_STATE_LABEL` and drops the green check (spent only on ACTIVE).
- */
-export const ConnectedButPending = meta.story({
+/** A newer server can name an action that this build does not know: the card offers no connect form. */
+export const UnrecognizedNextAction = meta.story({
 	args: {
-		connected: true,
-		disconnectTarget: target,
-		connectionState: "PENDING",
-		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		connected: false,
+		// @ts-expect-error A value that a newer server could send.
+		nextAction: "MIGRATE",
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/outline finishing setup · acme wiki/iu);
-		// The token panel still reports the stored key.
-		canvas.getByText(/outline accepts this key/iu);
-		// The server stores a key only on an active connection, so the card says what comes first.
-		canvas.getByText("You can replace the API key only while the Outline connection is active.");
-		await expect(canvas.queryByLabelText("Replace API key")).toBeNull();
+		await expect(canvas.getByText("Connect Outline")).toBeVisible();
+		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
 	},
 });
 
@@ -353,7 +381,7 @@ export const ConnectedWithUnknownState = meta.story({
 		disconnectTarget: target,
 		connectionState: "ARCHIVED",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline status unknown · acme wiki/iu);

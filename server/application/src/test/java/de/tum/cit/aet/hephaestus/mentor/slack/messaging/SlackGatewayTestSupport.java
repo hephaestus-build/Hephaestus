@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
 import com.slack.api.Slack;
 import com.slack.api.util.http.SlackHttpClient;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import okhttp3.EventListener;
@@ -25,8 +25,9 @@ public final class SlackGatewayTestSupport {
         return new SlackMessageService(
                 Slack.getInstance(config, new SlackHttpClient(http)),
                 credentials,
+                (_, _, _) -> {},
                 new SlackRateLimitTracker(metrics),
-                new OutboundEgressGuard(() -> false, () -> false),
+                EgressGuards.open(),
                 new SlackMetrics(metrics),
                 SlackTime.SYSTEM);
     }

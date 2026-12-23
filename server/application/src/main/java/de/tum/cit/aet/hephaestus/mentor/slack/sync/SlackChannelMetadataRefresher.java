@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelReposi
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.ConversationLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -87,6 +88,8 @@ public class SlackChannelMetadataRefresher {
 
     private void refreshChannel(long workspaceId, SlackMonitoredChannel channel, BooleanSupplier cancelled) {
         String channelId = channel.getSlackChannelId();
+        // An admin can ask for the channel again while Slack answers, and the answer does not describe that later time.
+        Instant askedAt = Instant.now();
         ConversationLookup lookup = slackMessageService.lookupConversationDetailed(workspaceId, channelId);
         if (cancelled.getAsBoolean()) return;
         switch (lookup) {
@@ -99,16 +102,19 @@ public class SlackChannelMetadataRefresher {
                 }
                 if (info.archived()) {
                     consentService.pauseForPlatformEvent(
-                            workspaceId, channelId, "The sync found that the channel is archived.");
+                            workspaceId, channelId, askedAt, "The sync found that the channel is archived.");
                 } else if (!info.member()) {
                     consentService.pauseForPlatformEvent(
-                            workspaceId, channelId, "The sync found that the bot was removed from the channel.");
+                            workspaceId,
+                            channelId,
+                            askedAt,
+                            "The sync found that the bot was removed from the channel.");
                 }
             }
             case ConversationLookup.NotFound(var ignored) -> {
                 if (channel.getConsentState() == ConsentState.ACTIVE) {
                     consentService.pauseForPlatformEvent(
-                            workspaceId, channelId, "The sync found that the channel no longer exists.");
+                            workspaceId, channelId, askedAt, "The sync found that the channel no longer exists.");
                 }
             }
             case ConversationLookup.Unavailable(var error) ->

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -169,7 +170,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 classifier,
                 schedulerProperties,
                 processor,
-                transactionManager,
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                 coordinator,
                 mock(ApplicationEventPublisher.class));
 
@@ -266,7 +267,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 classifier,
                 schedulerProperties,
                 processor,
-                transactionManager,
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                 coordinator,
                 publisher);
 

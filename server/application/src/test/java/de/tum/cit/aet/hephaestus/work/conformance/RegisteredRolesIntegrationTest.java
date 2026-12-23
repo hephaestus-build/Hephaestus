@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import java.util.ArrayList;
@@ -30,6 +30,10 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                 discoverSuites(InboundDeliveryContract.class, getClass().getPackageName());
         var listings = discoverSuites(ListingContract.class, "de.tum.cit.aet.hephaestus");
         assertThat(registry.registeredKinds()).containsExactlyInAnyOrder(IntegrationKind.values());
+        assertThat(registry.connectableKinds())
+                .as("a workspace can connect these tools, also when this instance turns one off")
+                .containsExactlyInAnyOrder(
+                        IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK, IntegrationKind.OUTLINE);
         for (var kind : registry.registeredKinds()) {
             var registered = registry.manifestFor(kind).orElseThrow();
             var matches = suites.stream()

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialReadabilityConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.platform.async.CredentialReadabilityExecutor;
 import de.tum.cit.aet.hephaestus.platform.async.FeedbackLaneExecutor;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -86,7 +86,7 @@ public class TestAsyncConfiguration implements AsyncConfigurer {
         return syncExecutor;
     }
 
-    @Bean(name = CredentialReadabilityExecutor.BEAN_NAME)
+    @Bean(name = CredentialReadabilityConfiguration.EXECUTOR)
     public AsyncTaskExecutor credentialReadabilityExecutor() {
         return syncExecutor;
     }

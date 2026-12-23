@@ -81,9 +81,10 @@ public class CatalogCustomizationService {
         ItemKind kind = requested.kind();
         if (current.isPresent() && !current.get().effective().kind().equals(kind))
             throw new InvalidInputException("A catalog practice keeps its item kind.");
-        // An edit moves a predecessor contract pin; an unchanged bundled definition keeps it.
-        var document = new CatalogPracticeDocument(kind, requested.groupSlug(), pins.forEdit(requested.definition()));
-        pins.validate(kind, document.definition());
+        var definition = current.map(entry -> pins.forEdit(entry.effective().definition(), requested.definition()))
+                .orElseGet(() -> pins.forNew(requested.definition()));
+        var document = new CatalogPracticeDocument(kind, requested.groupSlug(), definition);
+        pins.validateKeepingPin(kind, definition);
         if (document.groupSlug() != null) group(catalog, document.groupSlug());
         var entry = authoredEntry(catalog, CatalogEntryType.PRACTICE, slug, position, document.groupSlug());
         entry.setKind(kind);
@@ -268,12 +269,15 @@ public class CatalogCustomizationService {
         var shipped = current.shipped();
         if (shipped == null) throw new EntityNotFoundException("Catalog practice release", slug);
         var definition = PracticeDefinitionMerge.apply(
-                current.base() == null ? null : current.base().definition(),
+                pins.changes(
+                        current.base() == null ? null : current.base().definition(),
+                        current.effective().definition(),
+                        shipped.definition()),
                 current.effective().definition(),
                 shipped.definition(),
                 choices);
-        definition = pins.forEdit(definition);
-        pins.validate(current.effective().kind(), definition);
+        definition = pins.forCatalog(current.effective().definition(), definition);
+        pins.validateKeepingPin(current.effective().kind(), definition);
         var before = snapshot(current);
         var entry = row(CatalogEntryType.PRACTICE, slug);
         entry.setKind(current.effective().kind());

@@ -7,7 +7,6 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.awaitility.Awaitility;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -33,32 +32,34 @@ public final class HeldTransaction {
     }
 
     /** Runs {@code work} in a transaction on another thread and returns once it holds its locks. */
-    public static HeldTransaction holdIn(TransactionTemplate transactions, JdbcTemplate jdbc, Runnable work)
-            throws InterruptedException {
+    public static HeldTransaction holdIn(TransactionTemplate transactions, JdbcTemplate jdbc, Runnable work) {
         return holdIn(transactions, jdbc, work, () -> {});
     }
 
     /** As {@link #holdIn}; {@code last} runs in the held transaction once it is released, before it commits. */
     public static HeldTransaction holdIn(
-            TransactionTemplate transactions, JdbcTemplate jdbc, Runnable work, Runnable last)
-            throws InterruptedException {
-        CountDownLatch holding = new CountDownLatch(1);
+            TransactionTemplate transactions, JdbcTemplate jdbc, Runnable work, Runnable last) {
         CountDownLatch release = new CountDownLatch(1);
-        AtomicInteger pid = new AtomicInteger();
+        CompletableFuture<Integer> holding = new CompletableFuture<>();
         CompletableFuture<Void> done = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            work.run();
-            pid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            holding.countDown();
-            try {
-                assertThat(release.await(PATIENCE_SECONDS, TimeUnit.SECONDS)).isTrue();
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(interrupted);
-            }
-            last.run();
-        }));
-        assertThat(holding.await(PATIENCE_SECONDS, TimeUnit.SECONDS)).isTrue();
-        return new HeldTransaction(pid.get(), release, done, jdbc);
+                    work.run();
+                    holding.complete(
+                            Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    try {
+                        assertThat(release.await(PATIENCE_SECONDS, TimeUnit.SECONDS))
+                                .isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                    last.run();
+                }))
+                .whenComplete((ignored, failure) -> {
+                    // Work that failed holds no locks. Its failure is the answer, not a wait that ends without one.
+                    if (failure != null) holding.completeExceptionally(failure);
+                });
+        int pid = holding.orTimeout(PATIENCE_SECONDS, TimeUnit.SECONDS).join();
+        return new HeldTransaction(pid, release, done, jdbc);
     }
 
     /**

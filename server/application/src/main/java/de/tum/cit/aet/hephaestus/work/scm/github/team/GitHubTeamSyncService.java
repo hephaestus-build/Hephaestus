@@ -10,10 +10,13 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -61,7 +64,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -94,7 +96,7 @@ public class GitHubTeamSyncService {
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
     public GitHubTeamSyncService(
@@ -109,7 +111,7 @@ public class GitHubTeamSyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            TransactionTemplate transactionTemplate) {
+            SourceWrites sourceWrites) {
         this.teamRepository = teamRepository;
         this.teamMembershipRepository = teamMembershipRepository;
         this.repositoryRepository = repositoryRepository;
@@ -121,7 +123,7 @@ public class GitHubTeamSyncService {
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -147,6 +149,7 @@ public class GitHubTeamSyncService {
             return 0;
         }
 
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
         List<FetchedTeam> fetched = new ArrayList<>();
@@ -288,17 +291,22 @@ public class GitHubTeamSyncService {
                     logScopeId,
                     pagesProcessed);
         }
-        // GitHub has answered for every team. A database failure propagates, so the caller's transient-failure retry
-        // gets a fresh transaction.
-        TeamWrite written = Objects.requireNonNull(transactionTemplate.execute(
-                status -> store(organizationId, organizationLogin, scopeId, fetched, complete, logScopeId)));
+        // GitHub has answered for every team. Each team's members and repositories take their own transaction: a
+        // disconnect waits for the write that holds the connection, and one write of a large organization outlasts
+        // its lock bound. A database failure propagates, so the caller's retry gets a fresh transaction.
+        List<StoredTeam> stored = sourceWrites.write(
+                grant, () -> storeTeams(organizationId, organizationLogin, scopeId, fetched, complete, logScopeId));
+        int permissions = 0;
+        for (StoredTeam team : stored) {
+            permissions += sourceWrites.write(grant, () -> storeAccess(team));
+        }
         log.info(
                 "Completed team sync: scopeId={}, teamCount={}, permissionCount={}, complete={}",
                 logScopeId,
-                written.teams(),
-                written.permissions(),
+                stored.size(),
+                permissions,
                 complete);
-        return written.teams();
+        return stored.size();
     }
 
     /** One team as GitHub listed it, with its member and repository edges; null where GitHub sent none. */
@@ -321,13 +329,11 @@ public class GitHubTeamSyncService {
         TEAM_CHANGED
     }
 
-    private record TeamWrite(int teams, int permissions) {}
+    /** A stored team, with the members and repositories that GitHub listed for it. */
+    private record StoredTeam(long teamId, FetchedTeam fetched) {}
 
-    /**
-     * Stores the teams that GitHub listed with their memberships and repository permissions, resolves parent teams, and
-     * removes deleted teams if the listing is complete.
-     */
-    private TeamWrite store(
+    /** Stores the teams that GitHub listed, resolves parent teams, and removes deleted teams if the listing is complete. */
+    private List<StoredTeam> storeTeams(
             Long organizationId,
             String organizationLogin,
             Long scopeId,
@@ -337,7 +343,7 @@ public class GitHubTeamSyncService {
         Organization organization =
                 organizationRepository.findById(organizationId).orElse(null);
         if (organization == null) {
-            return new TeamWrite(0, 0);
+            return List.of();
         }
         // No repository for org-level teams.
         ProcessingContext context =
@@ -347,8 +353,7 @@ public class GitHubTeamSyncService {
         Map<Long, Team> syncedTeamsByNativeId = new HashMap<>();
         // Child team's native ID -> parent team's native ID, from GraphQL.
         Map<Long, Long> parentNativeIdByChildNativeId = new HashMap<>();
-        int teams = 0;
-        int permissions = 0;
+        List<StoredTeam> stored = new ArrayList<>();
         for (FetchedTeam entry : fetched) {
             GHTeam graphQlTeam = entry.team();
             Team team = processTeam(graphQlTeam, organizationLogin, context);
@@ -363,13 +368,7 @@ public class GitHubTeamSyncService {
                         team.getNativeId(),
                         graphQlTeam.getParentTeam().getDatabaseId().longValue());
             }
-            if (entry.members() != null) {
-                syncTeamMemberships(team, entry.members());
-            }
-            if (entry.repositories() != null) {
-                permissions += syncTeamRepoPermissions(team, entry.repositories());
-            }
-            teams++;
+            stored.add(new StoredTeam(Objects.requireNonNull(team.getId()), entry));
         }
 
         // Parents resolve after every team is persisted, so a child listed before its parent still finds it.
@@ -380,7 +379,20 @@ public class GitHubTeamSyncService {
         if (complete) {
             removeDeletedTeams(organizationLogin, syncedTeamIds, context);
         }
-        return new TeamWrite(teams, permissions);
+        return stored;
+    }
+
+    /** Stores one team's memberships and repository permissions, unless the team was deleted meanwhile. */
+    private int storeAccess(StoredTeam stored) {
+        Team team = teamRepository.findById(stored.teamId()).orElse(null);
+        if (team == null) {
+            return 0;
+        }
+        FetchedTeam fetched = stored.fetched();
+        if (fetched.members() != null) {
+            syncTeamMemberships(team, fetched.members());
+        }
+        return fetched.repositories() == null ? 0 : syncTeamRepoPermissions(team, fetched.repositories());
     }
 
     /**

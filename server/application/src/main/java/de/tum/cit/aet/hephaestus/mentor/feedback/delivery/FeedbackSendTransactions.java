@@ -340,6 +340,30 @@ public class FeedbackSendTransactions {
         copies.recordPlannedError(workspaceId, feedbackId, copyIds, detail);
     }
 
+    /** Withholds a started edit that the provider refused, because another account wrote the comment. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void writtenByAnotherAccount(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+        store.lock(workspaceId, feedbackId);
+        if (!owns(owner)) return;
+        var reason = FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT;
+        copies.withholdAbsent(workspaceId, feedbackId, copyId, reason.name());
+        if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, reason));
+    }
+
+    /**
+     * Withholds a started edit that was stopped before it left the server, so the comment keeps its earlier words. The
+     * gate names the reason. A started edit is never sent again, and a read cannot tell that it never left.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void editHeld(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+        var row = store.lock(workspaceId, feedbackId);
+        if (!owns(owner)) return;
+        var refusal = store.check(row).reason();
+        var reason = refusal == null ? FeedbackStopReason.DELIVERY_UNCONFIRMED : refusal;
+        copies.withholdAbsent(workspaceId, feedbackId, copyId, reason.name());
+        if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, reason));
+    }
+
     /**
      * Ends a started write that readback cannot confirm: the copy keeps its write evidence, and it is neither posted
      * nor absent. {@code error} says why.
@@ -440,7 +464,10 @@ public class FeedbackSendTransactions {
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         boolean unresolved = children.stream()
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
-                        || (retract && c.getReadback() == FeedbackCopyReadback.TRANSIENT));
+                        // Another attempt meets the same account, so only a new request tries that copy again.
+                        || (retract
+                                && c.getReadback() == FeedbackCopyReadback.TRANSIENT
+                                && c.getStopReason() != FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT));
         if (!unresolved) unresolved = !PriorWrites.resolve(actions, workspaceId, owner.payload(), children);
         project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);

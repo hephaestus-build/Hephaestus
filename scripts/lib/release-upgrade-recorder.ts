@@ -1,13 +1,16 @@
 /**
  * TEST ONLY. The provider APIs of the upgrade drill: it answers every call to the hosts in `PROVIDER_HOSTS` over TLS,
  * and lists the calls at `GET /calls?after=<sequence>` on its control port. It sends nothing on. The answers are empty
- * successes, so a release continues after its write and the drill sees the next one.
+ * successes, so a release continues after its write and the drill sees the next one. One read has a real answer:
+ * GitHub names the account, because the candidate creates a GitHub workspace only for an account that GitHub
+ * confirmed.
  *
  * Run: `node release-upgrade-recorder.ts serve <directory>` with the files of `writeProviderCertificates`: provider
  * calls on 443, the control port on 8080. `node release-upgrade-recorder.ts plant <directory>` posts the planted write
  * once to the recorder on this host.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer, IncomingMessage, type Server } from "node:http";
@@ -44,11 +47,25 @@ function addressOf(request: IncomingMessage): string {
 	return (request.socket.remoteAddress ?? "").replace(/^::ffff:/u, "");
 }
 
-function answerOf(host: string, path: string): string {
+/** GitHub's answer to `GET /users/{login}`. Each login has its own ID, as on GitHub. */
+function gitHubAccount(login: string): { id: number; login: string; type: string } {
+	const id = createHash("sha256").update(login).digest().readUInt32BE(0) + 1;
+	return { id, login, type: "Organization" };
+}
+
+export function answerOf(host: string, path: string): string {
 	if (host === "slack.com" || host === "hooks.slack.com") {
 		return JSON.stringify({ ok: true });
 	}
-	return path.split("?", 1)[0]?.endsWith("/graphql") === true ? JSON.stringify({ data: {} }) : "{}";
+	const resource = path.split("?", 1)[0] ?? "";
+	const login =
+		host === "api.github.com"
+			? /^\/users\/(?<login>[\w-]+)$/u.exec(resource)?.groups?.login
+			: undefined;
+	if (login !== undefined) {
+		return JSON.stringify(gitHubAccount(login));
+	}
+	return resource.endsWith("/graphql") ? JSON.stringify({ data: {} }) : "{}";
 }
 
 function openssl(directory: string, ...args: string[]): void {

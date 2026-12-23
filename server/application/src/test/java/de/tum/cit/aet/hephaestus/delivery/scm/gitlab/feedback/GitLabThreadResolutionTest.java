@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
+import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection.pair;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -9,9 +10,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -20,6 +21,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,7 +36,7 @@ import org.springframework.http.HttpMethod;
 /** The GitLab side of the thread resolution contract: read the discussion, change it only when needed, confirm it. */
 class GitLabThreadResolutionTest extends BaseUnitTest {
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
-            new IntegrationRef(IntegrationKind.GITLAB, 1L, null),
+            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L),
             "group/project!42",
             "3f2b9c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c");
     private static final String DISCUSSION = "6a9c1750b37d513a43987b574953fceb50b03ce7";
@@ -55,13 +58,14 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         writer = new GitLabThreadResolutionWriter(
-                new GitLabNotesApi(gitLabProvider, () -> rest.builder(), tokenService, egressGuard),
+                new GitLabNotesApi(gitLabProvider, () -> rest.builder(), egressGuard),
                 gitLabProvider,
                 tokenService,
                 egressGuard,
                 ScmFeedbackFixtures.resolver());
-        lenient().when(tokenService.resolveServerUrl(1L)).thenReturn("https://gitlab.example.com");
-        lenient().when(tokenService.getAccessToken(1L)).thenReturn("glpat-test");
+        lenient()
+                .when(tokenService.access(1L))
+                .thenReturn(new ServerAccess("https://gitlab.example.com", "glpat-test"));
         lenient().when(egressGuard.deliveryAllowed(anyString())).thenReturn(true);
     }
 
@@ -80,6 +84,36 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         assertThat(writer.readResolved(TARGET, copy())).isNull();
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
         verify(egressGuard, never()).deliveryAllowed(anyString());
+    }
+
+    @Test
+    void shouldSendAllRequestsOfOneChangeWithOneConnection() {
+        var connection = new ReplacedGitLabConnection(1L);
+        var replaced = new GitLabThreadResolutionWriter(
+                new GitLabNotesApi(gitLabProvider, () -> connection.recorded(rest.builder()), egressGuard),
+                gitLabProvider,
+                connection.tokens(),
+                egressGuard,
+                ScmFeedbackFixtures.resolver());
+        rest.answer(200, Map.of("id", BOT));
+        rest.answer(200, discussion(false, BOT));
+        assertThat(replaced.readResolved(TARGET, copy())).isFalse();
+
+        rest.answer(200, discussion(false, BOT));
+        rest.answer(200, discussion(true, BOT));
+        assertThat(replaced.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.DONE);
+
+        assertThat(connection.requests()).containsExactly(pair(1), pair(1), pair(2), pair(2));
+    }
+
+    @Test
+    void shouldSendNothingWithoutAnActiveGitLabConnection() {
+        when(tokenService.access(1L)).thenThrow(new IllegalStateException("Scope 1 has no active GitLab connection."));
+
+        assertThat(writer.actor(TARGET)).isNull();
+        assertThat(writer.readResolved(TARGET, copy())).isNull();
+        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
+        assertThat(rest.calls()).isEmpty();
     }
 
     @Test
@@ -132,7 +166,8 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     void shouldNotChangeADiscussionThatAnotherAuthorStarted() {
         rest.answer(200, discussion(false, 2));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.NOT_OWNED);
+        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome())
+                .isEqualTo(ThreadChange.Outcome.WRITTEN_BY_ANOTHER_ACCOUNT);
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
     }
 

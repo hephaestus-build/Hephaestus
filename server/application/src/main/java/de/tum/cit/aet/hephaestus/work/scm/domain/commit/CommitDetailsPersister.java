@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
@@ -17,7 +20,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -33,12 +38,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class CommitDetailsPersister {
     private final CommitRepository commitRepository;
     private final TransactionTemplate transactions;
+    private final SourceWrites sourceWrites;
     private final ApplicationEventPublisher eventPublisher;
 
     /**
      * What only the provider adapter knows about the commits it hands over: the web URL scheme, how an
      * email resolves to a user, and {@code enrichment} — rows only this provider writes, run inside the
-     * commit's transaction once its row exists.
+     * commit's transaction once its row exists. With a {@code grant}, a commit is stored only while the connection that
+     * supplied the clone's credential is still the workspace's connection. A caller without one checks that itself, in
+     * its own transaction.
      */
     public record Origin(
             Long scopeId,
@@ -46,14 +54,26 @@ public class CommitDetailsPersister {
             IdentityProviderType provider,
             UnaryOperator<String> commitUrl,
             Function<String, @Nullable Long> userIdByEmail,
-            Enrichment enrichment) {
+            Enrichment enrichment,
+            @Nullable SourceGrant grant) {
         public Origin(
                 Long scopeId,
                 DataSource dataSource,
                 IdentityProviderType provider,
                 UnaryOperator<String> commitUrl,
                 Function<String, @Nullable Long> userIdByEmail) {
-            this(scopeId, dataSource, provider, commitUrl, userIdByEmail, (commit, details, author, committer) -> {});
+            this(
+                    scopeId,
+                    dataSource,
+                    provider,
+                    commitUrl,
+                    userIdByEmail,
+                    (commit, details, author, committer) -> {},
+                    null);
+        }
+
+        public Origin authorizedBy(SourceGrant used) {
+            return new Origin(scopeId, dataSource, provider, commitUrl, userIdByEmail, enrichment, used);
         }
     }
 
@@ -68,11 +88,15 @@ public class CommitDetailsPersister {
         FAILED
     }
 
+    /** @throws ConnectionEndedException when the origin's connection ended, so no commit of the walk is stored any more */
     public Outcome persist(CommitDetails details, Repository repository, Origin origin) {
+        SourceGrant grant = origin.grant();
         try {
-            return Objects.requireNonNull(transactions.execute(status -> capture(details, repository, origin)));
-        } catch (RuntimeException e) {
-            DeliveryInbox.rethrowRejectedWrite();
+            return Objects.requireNonNull(
+                    grant == null
+                            ? transactions.execute(status -> capture(details, repository, origin))
+                            : sourceWrites.write(grant, () -> capture(details, repository, origin)));
+        } catch (DataAccessException | TransactionException | IllegalStateException e) {
             log.warn(
                     "Commit capture failed: sha={}, repoId={}, cause={}",
                     details.sha(),
@@ -84,7 +108,7 @@ public class CommitDetailsPersister {
 
     private Outcome capture(CommitDetails details, Repository repository, Origin origin) {
         Long repositoryId = repository.getId();
-        if (!DeliveryInbox.claim("commit.details." + repositoryId + "." + details.sha()))
+        if (!DeliveryInbox.current().claim("commit.details." + repositoryId + "." + details.sha()))
             return Outcome.ALREADY_CAPTURED;
         Commit existing = commitRepository
                 .findByShaAndRepositoryId(details.sha(), repositoryId)

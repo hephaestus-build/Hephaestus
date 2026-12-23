@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -91,12 +90,9 @@ class SyncProgressControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     private SyncJob activeJob(Workspace target) {
         long nativeId = System.nanoTime();
-        Connection connection = connectionRepository.save(new Connection(
-                target,
-                IntegrationKind.GITHUB,
-                String.valueOf(nativeId),
-                new ConnectionConfig.GitHubAppConfig(nativeId, "progress-org", null, Set.of())));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection = connectionRepository.save(
+                new Connection(target.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(nativeId, null)));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.save(connection);
         return syncJobRepository.save(new SyncJob(
                 target.getId(),

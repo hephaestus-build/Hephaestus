@@ -1,95 +1,46 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService.InstallationToken;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ProviderWriteGuard;
 import java.time.Instant;
-import java.util.concurrent.TimeUnit;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
 
-/** Creates authenticated GitHub GraphQL clients from the guarded base client. */
+/** Creates authenticated GitHub GraphQL clients. Only {@link #forWrites} gives one that may send a mutation. */
 @Component
-@Slf4j
 public class GitHubGraphQlClientProvider {
 
     private final HttpGraphQlClient baseClient;
-    private final InstallationTokenProvider tokenProvider;
-    private final GitHubAppTokenService appTokens;
-    private final CircuitBreaker circuitBreaker;
+    private final SourceCredentials credentials;
+    private final GitHubInstallationTokens installationTokens;
     private final RateLimitTracker rateLimitTracker;
     private final GitHubRestRateLimitSeeder rateLimitSeeder;
-    private final SilentModeGraphQlClientFactory clientFactory;
+    private final ProviderGraphQlClientFactory clientFactory;
 
     public GitHubGraphQlClientProvider(
             HttpGraphQlClient gitHubGraphQlClient,
-            InstallationTokenProvider tokenProvider,
-            GitHubAppTokenService appTokens,
-            @Qualifier("githubGraphQlCircuitBreaker") CircuitBreaker circuitBreaker,
+            SourceCredentials credentials,
+            GitHubInstallationTokens installationTokens,
             RateLimitTracker rateLimitTracker,
             GitHubRestRateLimitSeeder rateLimitSeeder,
-            SilentModeGraphQlClientFactory clientFactory) {
+            ProviderGraphQlClientFactory clientFactory) {
         this.baseClient = gitHubGraphQlClient;
-        this.tokenProvider = tokenProvider;
-        this.appTokens = appTokens;
-        this.circuitBreaker = circuitBreaker;
+        this.credentials = credentials;
+        this.installationTokens = installationTokens;
         this.rateLimitTracker = rateLimitTracker;
         this.rateLimitSeeder = rateLimitSeeder;
         this.clientFactory = clientFactory;
-    }
-
-    /**
-     * Checks if the circuit breaker allows calls to GitHub.
-     * <p>
-     * Use this to preemptively check if sync operations should be attempted.
-     *
-     * @return true if circuit is closed or half-open, false if open
-     */
-    public boolean isCircuitClosed() {
-        return circuitBreaker.getState() != CircuitBreaker.State.OPEN;
-    }
-
-    public CircuitBreaker.State getCircuitState() {
-        return circuitBreaker.getState();
-    }
-
-    /** Call after a successful GraphQL operation completes. */
-    public void recordSuccess() {
-        circuitBreaker.onSuccess(0, TimeUnit.MILLISECONDS);
-    }
-
-    /** Call when a GraphQL operation fails with a retryable error. */
-    public void recordFailure(Throwable throwable) {
-        circuitBreaker.onError(0, TimeUnit.MILLISECONDS, throwable);
-    }
-
-    /**
-     * Call before making a GraphQL request to fail fast when the circuit is open.
-     *
-     * @throws CircuitBreakerOpenException if the circuit is open
-     */
-    public void acquirePermission() {
-        try {
-            circuitBreaker.acquirePermission();
-        } catch (CallNotPermittedException e) {
-            log.warn("Rejected GraphQL call: reason=circuitBreakerOpen, state={}", circuitBreaker.getState());
-            throw new CircuitBreakerOpenException("GitHub GraphQL API circuit breaker is open", e);
-        }
     }
 
     /**
@@ -109,46 +60,38 @@ public class GitHubGraphQlClientProvider {
      *                                  config
      */
     public HttpGraphQlClient forScope(Long scopeId) {
-        var access = tokenProvider.access(scopeId, IntegrationKind.GITHUB);
-        String token = getToken(scopeId, access);
+        var access = access(scopeId);
+        String token = tokenOf(access);
         // Learn this scope's real GraphQL ceiling from REST GET /rate_limit while it has nothing observed.
         // Fire-and-forget and self-throttled, so it costs the sync neither latency nor quota (GitHub
         // documents that endpoint as not counting against the limit) — see GitHubRestRateLimitSeeder.
         rateLimitSeeder.seedIfUnobserved(scopeId, token);
         var client = clientFactory.withBearerTokenAndAttribute(
                 baseClient, token, GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, scopeId);
-        Long installationId = access.connection().installationId();
-        return access.connection().authMode() == AuthMode.INSTALLATION_APP && installationId != null
+        Long installationId = access.source().installationId();
+        return installationId != null
                 ? clientFactory.withAttribute(client, ProviderGraphQlThrottle.INSTALLATION_ATTRIBUTE, installationId)
                 : client;
+    }
+
+    /** As {@link #forScope(Long)}, for a caller that writes: every attempt of a mutation asks {@code guard} first. */
+    public HttpGraphQlClient forWrites(Long scopeId, ProviderWriteGuard guard) {
+        return clientFactory.withWriteGuard(forScope(scopeId), guard);
     }
 
     /** The request attribute that names a {@link ProviderReply.Exchange} for the response's status and headers. */
     public static final String EXCHANGE_ATTRIBUTE = GitHubGraphQlClientProvider.class.getName() + ".exchange";
 
     /** Uses the same credential snapshot that admitted the commit identity read. */
-    public HttpGraphQlClient forCredential(long scopeId, ActiveScm credential, ProviderReply.Exchange exchange) {
+    public HttpGraphQlClient forCredential(long scopeId, SourceAccess credential, ProviderReply.Exchange exchange) {
         var client = clientFactory.withBearerTokenAndAttribute(
-                baseClient, credentialToken(credential), GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, scopeId);
+                baseClient, tokenOf(credential), GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, scopeId);
         return clientFactory.withAttribute(client, EXCHANGE_ATTRIBUTE, exchange);
     }
 
     /** A restore read must not record a credential refusal. */
-    public HttpGraphQlClient forRestoreRead(ActiveScm credential) {
-        return withToken(credentialToken(credential));
-    }
-
-    private String credentialToken(ActiveScm credential) {
-        if (credential.kind() != IntegrationKind.GITHUB)
-            throw new IllegalStateException("Expected a GitHub connection");
-        var connection = credential.connection();
-        if (connection.authMode() == AuthMode.INSTALLATION_APP && connection.installationId() != null) {
-            return appTokens
-                    .getInstallationTokenDetails(connection.installationId())
-                    .token();
-        }
-        if (credential.bearer() != null) return credential.bearer().token();
-        throw new IllegalStateException("GitHub connection has no credential");
+    public HttpGraphQlClient forRestoreRead(SourceAccess credential) {
+        return withToken(tokenOf(credential));
     }
 
     /**
@@ -205,30 +148,31 @@ public class GitHubGraphQlClientProvider {
     }
 
     public String getToken(Long scopeId) {
-        return getToken(scopeId, tokenProvider.access(scopeId, IntegrationKind.GITHUB));
+        return tokenOf(access(scopeId));
     }
 
-    private String getToken(Long scopeId, InstallationTokenProvider.ScmAccess access) {
+    private SourceAccess access(Long scopeId) {
         // Fail fast for suspended/inactive scopes - don't waste API calls
-        if (!access.active()) {
-            throw new IllegalStateException(
-                    "Scope " + scopeId + " is not active (suspended or purged). Refusing to mint token.");
-        }
+        return credentials
+                .withToken(scopeId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Scope " + scopeId + " is not active or has no active GitHub connection."));
+    }
 
-        if (access.connection().authMode() == AuthMode.INSTALLATION_APP) {
-            Long installationId = access.connection().installationId();
+    private String tokenOf(SourceAccess access) {
+        var source = access.source();
+        if (source.kind() != IntegrationKind.GITHUB) throw new IllegalStateException("Expected a GitHub connection");
+        if (source.authMode() == AuthMode.INSTALLATION_APP) {
+            Long installationId = source.installationId();
             if (installationId == null) {
-                throw new IllegalStateException("Scope " + scopeId + " has no installation id.");
+                throw new IllegalStateException("Connection " + source.connectionId() + " has no installation ID.");
             }
-            InstallationToken token = appTokens.getInstallationTokenDetails(installationId);
-            return token.token();
+            return installationTokens.installationToken(installationId);
         }
-
-        String token = access.personalAccessToken();
-        if (token == null || token.isBlank()) {
+        if (access.bearer() == null || access.bearer().token().isBlank()) {
             throw new IllegalStateException(
-                    "Scope " + scopeId + " is configured for PAT access but no token is stored.");
+                    "Connection " + source.connectionId() + " uses a personal access token but none is stored.");
         }
-        return token;
+        return access.bearer().token();
     }
 }

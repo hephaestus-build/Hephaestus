@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * DTO for creating a new workspace.
  *
  * <p>Supports PAT-backed GitHub and GitLab workspaces. {@code kind} discriminates;
- * {@code personalAccessToken} carries the PAT (encrypted at rest by the registry);
+ * {@code accessToken} carries the PAT (encrypted at rest by the registry);
  * {@code serverUrl} is optional for self-hosted instances. GitHub App workspaces are
  * provisioned automatically from their GitHub App installation, not via this endpoint. A GitLab workspace
  * monitors every project of its group unless {@code repositorySelection} is {@code SELECTED}.
@@ -51,7 +51,8 @@ public record CreateWorkspaceRequestDTO(
         @Nullable
         String accountLogin,
 
-        @NotNull(message = "Account type is required") @Schema(description = "Type of account (USER or ORG)")
+        @NotNull(message = "Account type is required")
+        @Schema(description = "Type of account (USER or ORG). The workspace stores the type that the provider reports.")
         AccountType accountType,
 
         @NotNull(message = "Integration kind is required")
@@ -61,17 +62,17 @@ public record CreateWorkspaceRequestDTO(
                 example = "GITLAB")
         IntegrationKind kind,
 
-        @Size(max = 512, message = "Personal access token must not exceed 512 characters")
+        @Size(max = 512, message = "Access token must not exceed 512 characters")
         @Schema(
                 description =
-                        "Personal Access Token. Required for both kinds (GitLab API or GitHub PAT). Stored encrypted at rest.",
+                        "Access token. Required for both kinds: a GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
                 example = "glpat-...")
         @Nullable
-        String personalAccessToken,
+        String accessToken,
 
         @Schema(
                 description =
-                        "For GitLab, the default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.",
+                        "The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.",
                 example = "https://gitlab.example.com")
         @Nullable
         @ScmServerUrl
@@ -90,10 +91,10 @@ public record CreateWorkspaceRequestDTO(
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @Nullable
         List<@NotNull @Positive Long> selectedProjectIds) {
-    @AssertTrue(message = "Personal access token is required")
+    @AssertTrue(message = "Access token is required")
     @Schema(hidden = true)
     private boolean isTokenProvided() {
-        return personalAccessToken != null && !personalAccessToken.isBlank();
+        return accessToken != null && !accessToken.isBlank();
     }
 
     @AssertTrue(message = "kind must be GITHUB or GITLAB. Use OAuth to create a SLACK workspace.")

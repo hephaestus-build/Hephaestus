@@ -80,6 +80,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the Hephaestus in numbers setting"
+						retrySubject="Hephaestus in numbers setting"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -87,7 +88,11 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 				{state.status === "ready" && (
 					<div className="flex flex-col gap-3">
 						{state.refreshFailure !== undefined && (
-							<QueryErrorAlert title="This setting may be out of date" {...state.refreshFailure} />
+							<QueryErrorAlert
+								title="This setting may be out of date"
+								retrySubject="Hephaestus in numbers setting"
+								{...state.refreshFailure}
+							/>
 						)}
 						<AlertRegion>
 							{state.withdrawalsUnreadable && (

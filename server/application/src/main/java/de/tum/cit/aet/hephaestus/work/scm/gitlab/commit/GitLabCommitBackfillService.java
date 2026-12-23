@@ -112,22 +112,22 @@ public class GitLabCommitBackfillService {
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
         String repoName = sanitizeForLog(repository.getNameWithOwner());
         try {
-            String serverUrl = tokenService.resolveServerUrl(scopeId);
-            String token = tokenService.getAccessToken(scopeId);
-            String cloneUrl = GitCloneUrl.require(serverUrl, repository.getNameWithOwner());
-            gitRepositoryManager.ensureRepository(key, cloneUrl, token);
+            var access = tokenService.access(scopeId);
+            String cloneUrl = GitCloneUrl.require(access.serverUrl(), repository.getNameWithOwner());
+            gitRepositoryManager.ensureRepository(key, cloneUrl, access.token());
 
             Long providerId = repository.getProviderId();
             var origin = new CommitDetailsPersister.Origin(
                     scopeId,
                     DataSource.GRAPHQL_SYNC,
                     IdentityProviderType.GITLAB,
-                    sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, repository.getNameWithOwner(), sha),
+                    sha -> CommitUtils.buildGitLabCommitUrl(access.serverUrl(), repository.getNameWithOwner(), sha),
                     email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB),
                     (commit, details, authorId, committerId) -> {
                         persistParents(repoId, details);
                         upsertContributors(commit.getId(), details, authorId, committerId, providerId);
-                    });
+                    },
+                    null);
             Map<Outcome, Integer> outcomes = new EnumMap<>(Outcome.class);
             gitRepositoryManager.forEachMissingCommit(
                     key,

@@ -12,15 +12,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -112,6 +114,9 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
+    private ActiveGitLabStops stops;
+
+    @Autowired
     private IdentityProviderRepository providers;
 
     @Autowired
@@ -155,15 +160,14 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(project -> {
                     assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(root));
-                    assertThat(project.nameWithOwner()).isEqualTo(repository.getNameWithOwner());
+                    assertThat(project.pathWithNamespace()).isEqualTo(repository.getNameWithOwner());
                 });
         confirmTo(own, repository);
         monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), repository.getNameWithOwner());
 
         assertThat(stoppedProjects.getStoppedProjects(own.getId())).isEmpty();
-        var exclusions = gitLabConfig(own).projectExclusions();
-        assertThat(exclusions.excludes(repository.getNativeId())).isFalse();
-        assertThat(exclusions.stopReceipt(repository.getNativeId())).isEmpty();
+        assertThat(stops.find(own.getId()).orElseThrow().excludes(repository.getNativeId()))
+                .isFalse();
         assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), repository.getNameWithOwner()))
                 .isPresent();
         assertThat(active(own, root)).isTrue();
@@ -194,9 +198,13 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(active(own, root)).isFalse();
         assertThat(repositories.findById(repository.getId())).isEmpty();
-        assertThat(gitLabConfig(own).projectExclusions().excludes(repository.getNativeId()))
+        assertThat(stops.find(own.getId()).orElseThrow().excludes(repository.getNativeId()))
                 .isTrue();
         assertThat(stoppedProjects.getStoppedProjects(own.getId())).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT refs->>'connectionId' FROM privacy_journal WHERE entry_id = ?", Long.class, second))
+                .as("a recovery finds the project's server through it, also after a disconnect")
+                .isEqualTo(stops.find(own.getId()).orElseThrow().connectionId());
     }
 
     /**
@@ -236,8 +244,8 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
             if (replaced) {
                 var replacement = new BearerToken(tokenOf(own) + "-replaced", null);
-                assertThat(tokenReplacement.replace(own.getId(), IntegrationKind.GITLAB, replacement, null))
-                        .isPresent();
+                ConnectionFixtures.storeToken(
+                        tokenReplacement, connections, own.getId(), IntegrationKind.GITLAB, replacement.token());
                 assertThat(connectionService.findActiveBearerToken(own.getId(), IntegrationKind.GITLAB))
                         .contains(replacement);
                 answered.complete(project(repository));
@@ -262,9 +270,8 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), repository.getNameWithOwner()))
                 .isEmpty();
-        var exclusions = gitLabConfig(own).projectExclusions();
-        assertThat(exclusions.excludes(repository.getNativeId())).isTrue();
-        assertThat(exclusions.stopReceipt(repository.getNativeId())).contains(stopReceipt);
+        assertThat(stops.find(own.getId()).orElseThrow().receipt(repository.getNativeId()))
+                .contains(stopReceipt);
         assertThat(receipt(own, root)).isEqualTo(stopReceipt);
         assertThat(active(own, root)).isTrue();
         assertThat(member(own, pullId, root)).isEqualTo(pullItem);
@@ -330,6 +337,82 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         eraser.eraseWorkspaceScmMirror(keeping.getId());
         assertThat(active(keeping, kept)).isFalse();
         assertThat(repositories.findById(repository.getId())).isEmpty();
+    }
+
+    /** Neither workspace monitors the project any more, so only the kept items of the two hold the shared source. */
+    @Test
+    void shouldEraseTheSharedSourceWhenTheLastTwoWorkspacesRemoveTheirKeptWorkAtTheSameTime() throws Exception {
+        var first = gitLabWorkspace();
+        var second = gitLabWorkspace();
+        var repository = repository(first.getAccountLogin() + "/shared");
+        long pullId = pull(repository);
+        long firstRoot = monitorAndIndex(first, repository);
+        long secondRoot = monitorAndIndex(second, repository);
+        stop(first, repository);
+        stop(second, repository);
+        UUID firstReceipt = receipt(first, firstRoot);
+        UUID secondReceipt = receipt(second, secondRoot);
+        long actor = actor();
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var held = HeldTransaction.holdIn(
+                    transactions,
+                    jdbc,
+                    () -> stoppedProjects.removeStoppedProject(first.getId(), firstRoot, firstReceipt, actor));
+            var following = CompletableFuture.runAsync(
+                    () -> stoppedProjects.removeStoppedProject(second.getId(), secondRoot, secondReceipt, actor),
+                    executor);
+            held.commitAfter(following);
+            following.get(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        }
+
+        assertThat(active(first, firstRoot)).isFalse();
+        assertThat(active(second, secondRoot)).isFalse();
+        assertThat(repositories.findById(repository.getId())).isEmpty();
+        assertThat(pulls.findById(pullId)).isEmpty();
+    }
+
+    /**
+     * A Stop that commits while GitLab answers an Add is the later choice: the Add changes nothing, and the new receipt
+     * stays. No row of the connection changes on a Stop, so the version that the Add compares does not show it.
+     */
+    @Test
+    void shouldKeepALaterStopWhenItCommitsWhileGitLabAnswersTheAdd() throws Exception {
+        var own = gitLabWorkspace();
+        var repository = repository(own.getAccountLogin() + "/stopped-again");
+        long root = monitorAndIndex(own, repository);
+        stop(own, repository);
+        UUID first = receipt(own, root);
+        UUID second = UUID.randomUUID();
+        var asked = new CountDownLatch(1);
+        var answered = new CompletableFuture<String>();
+        when(gitLabClients.forScope(own.getId(), tokenOf(own), GITLAB_URL)).thenReturn(client(request -> {
+            asked.countDown();
+            return Mono.fromFuture(answered).map(GitLabStoppedProjectServiceIntegrationTest::ok);
+        }));
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            var add = CompletableFuture.runAsync(
+                    () -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), repository.getNameWithOwner()),
+                    executor);
+            assertThat(asked.await(TIMEOUT.toSeconds(), TimeUnit.SECONDS))
+                    .as("the Add's lookup reached GitLab")
+                    .isTrue();
+            assertThat(stops.stop(own.getId(), repository.getNativeId(), second))
+                    .isTrue();
+            answered.complete(project(repository));
+            await().atMost(TIMEOUT).until(add::isDone);
+            assertThat(assertThrows(CompletionException.class, add::join).getCause())
+                    .isInstanceOf(RepositorySelectionChangedException.class);
+        } finally {
+            answered.complete(project(repository));
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(TIMEOUT.toSeconds(), TimeUnit.SECONDS))
+                    .isTrue();
+        }
+        assertThat(receipt(own, root)).isEqualTo(second).isNotEqualTo(first);
+        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), repository.getNameWithOwner()))
+                .isEmpty();
     }
 
     /**
@@ -687,14 +770,5 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     private long actor() {
         return Objects.requireNonNull(accounts.save(new Account("stopped-project-admin-" + UUID.randomUUID()))
                 .getId());
-    }
-
-    private ConnectionConfig.GitLabConfig gitLabConfig(Workspace workspace) {
-        var config = connections
-                .findActive(workspace.getId(), IntegrationKind.GITLAB)
-                .orElseThrow()
-                .getConfig();
-        if (config instanceof ConnectionConfig.GitLabConfig gitLab) return gitLab;
-        throw new IllegalStateException("Test workspace has no GitLab connection");
     }
 }

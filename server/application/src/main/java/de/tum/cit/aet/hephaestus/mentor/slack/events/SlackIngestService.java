@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -11,7 +11,9 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -32,7 +34,8 @@ public class SlackIngestService {
 
     private static final Logger log = LoggerFactory.getLogger(SlackIngestService.class);
 
-    private final SlackBindings workspaceResolver;
+    private final SlackStoredConnections workspaceResolver;
+    private final WorkspaceLocks workspaceLocks;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackChannelConsentGate consentGate;
     private final SlackParticipantConsentGate participantConsentGate;
@@ -54,7 +57,8 @@ public class SlackIngestService {
     private final PrivacyJournal journal;
 
     public SlackIngestService(
-            SlackBindings workspaceResolver,
+            SlackStoredConnections workspaceResolver,
+            WorkspaceLocks workspaceLocks,
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelConsentGate consentGate,
             SlackParticipantConsentGate participantConsentGate,
@@ -68,6 +72,7 @@ public class SlackIngestService {
             PrivacyJournal journal) {
         this.journal = journal;
         this.workspaceResolver = workspaceResolver;
+        this.workspaceLocks = workspaceLocks;
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.consentGate = consentGate;
         this.participantConsentGate = participantConsentGate;
@@ -81,8 +86,8 @@ public class SlackIngestService {
 
     /**
      * Stores a channel message in three steps: the consent gates, then the author's name from Slack with no transaction
-     * open, then one short write that checks the gates again, because consent can change while Slack answers. Slack
-     * is asked only for a message that passes the gates.
+     * open, then one short write that checks the gates again and holds the channel, because consent can change
+     * while Slack answers. Slack is asked only for a message that passes the gates.
      */
     public void ingestChannelMessage(
             String teamId,
@@ -117,7 +122,7 @@ public class SlackIngestService {
     }
 
     private void store(
-            long expectedWorkspaceId,
+            long workspaceId,
             String teamId,
             String channelId,
             String ts,
@@ -125,15 +130,7 @@ public class SlackIngestService {
             @Nullable String authorSlackUserId,
             @Nullable String authorName,
             @Nullable String text) {
-        Long workspaceId = admittedWorkspace(teamId, channelId, ts, authorSlackUserId);
-        if (workspaceId == null) {
-            return;
-        }
-        // Slack answered for the workspace that owned the team before. The inbox retries under the current owner.
-        if (workspaceId != expectedWorkspaceId) {
-            throw new IllegalStateException("Slack team changed workspace during ingest");
-        }
-        if (!DeliveryInbox.claim("slack.message.ingest")) return;
+        if (!stillAdmitted(workspaceId, teamId, channelId, ts, authorSlackUserId)) return;
         Long authorAccountId = null;
         if (authorSlackUserId != null && !authorSlackUserId.isBlank()) {
             if (!participantConsentGate.admitIngestionWrite(workspaceId, authorSlackUserId, ts)) return;
@@ -144,6 +141,15 @@ public class SlackIngestService {
                 return;
             }
         }
+        // The channel comes after the person and the workspace, and before the stored event: a disconnect and a purge
+        // lock the workspace before its channels, and a channel erasure locks its channel before it deletes its events.
+        // Each can commit while this write waits, so the gates decide again under the lock.
+        if (!workspaceLocks.holdActive(workspaceId)
+                || monitoredChannelRepository
+                        .holdForWrite(workspaceId, channelId)
+                        .isEmpty()
+                || !stillAdmitted(workspaceId, teamId, channelId, ts, authorSlackUserId)) return;
+        if (!DeliveryInbox.current().claim("slack.message.ingest")) return;
 
         int inserted = messageRepository.insertIfAbsent(
                 workspaceId, teamId, channelId, ts, threadTs, authorSlackUserId, authorAccountId, text);
@@ -153,6 +159,17 @@ public class SlackIngestService {
             threadRepository.upsertOnMessage(workspaceId, channelId, aggregateThreadTs, ts, authorAccountId);
             log.debug("Ingested Slack message workspace={} channel={} ts={}", workspaceId, channelId, ts);
         }
+    }
+
+    /** Whether every consent gate still lets the message into the workspace that Slack answered for. */
+    private boolean stillAdmitted(
+            long workspaceId, String teamId, String channelId, String ts, @Nullable String authorSlackUserId) {
+        Long current = admittedWorkspace(teamId, channelId, ts, authorSlackUserId);
+        // Another workspace owns the team now. The inbox retries under the current owner.
+        if (current != null && current != workspaceId) {
+            throw new IllegalStateException("Another Hephaestus workspace owns the Slack workspace now");
+        }
+        return current != null;
     }
 
     /** The workspace the message belongs to, if every consent gate lets it in; null otherwise. */
@@ -190,6 +207,16 @@ public class SlackIngestService {
     }
 
     /**
+     * The workspace whose stored messages a change applies to. The data of a removed app stays until its erasure date and
+     * a reconnect keeps it, so a change that Slack sent before the removal still applies.
+     */
+    private Optional<Long> storedWorkspace(String teamId) {
+        return workspaceResolver
+                .resolveWorkspaceId(teamId)
+                .or(() -> workspaceResolver.resolveRemovedWorkspaceId(teamId));
+    }
+
+    /**
      * Slack {@code message_deleted}: tombstone the stored message (stamp {@code deleted_at}, null its text). Keyed
      * on the deleted message's {@code ts} (the caller passes {@code deleted_ts}, falling back to
      * {@code previous_message.ts}) — NOT the tombstone event's own {@code ts}.
@@ -199,7 +226,7 @@ public class SlackIngestService {
         if (!conversationIngestEnabled || channelId.isEmpty() || deletedTs.isEmpty()) {
             return;
         }
-        Optional<Long> workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
+        Optional<Long> workspaceOpt = storedWorkspace(teamId);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -209,12 +236,16 @@ public class SlackIngestService {
         // announced holds no message. No age bound: history reaches back before the announcement. The durable upsert
         // both tombstones an ingested row AND blocks a later insert from resurrecting the content.
         // No participant-firewall check: a tombstone is contentless (text NULL).
-        if (monitoredChannelRepository
-                .findConsentAnnouncedAt(workspaceId, channelId)
-                .isEmpty()) {
+        // The locks keep a disconnect from erasing the channel between this check and the tombstone. The workspace
+        // comes first, as in a purge, and in any state: a deletion also applies while the workspace is suspended.
+        workspaceLocks.holdForErasure(List.of(workspaceId));
+        if (monitoredChannelRepository.holdForWrite(workspaceId, channelId).isEmpty()
+                || monitoredChannelRepository
+                        .findConsentAnnouncedAt(workspaceId, channelId)
+                        .isEmpty()) {
             return;
         }
-        if (DeliveryInbox.claim("slack.message.delete")) {
+        if (DeliveryInbox.current().claim("slack.message.delete")) {
             messageRepository.tombstone(workspaceId, teamId, channelId, deletedTs, Instant.now());
             logChange(workspaceId, channelId, deletedTs, MessageChange.DELETED);
         }
@@ -272,7 +303,7 @@ public class SlackIngestService {
         if (!conversationIngestEnabled || channelId.isEmpty() || ts.isEmpty() || editedAt == null) {
             return;
         }
-        Optional<Long> workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
+        Optional<Long> workspaceOpt = storedWorkspace(teamId);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -287,7 +318,7 @@ public class SlackIngestService {
             boolean present =
                     messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channelId, ts);
             if (present
-                    && DeliveryInbox.claim(step)
+                    && DeliveryInbox.current().claim(step)
                     && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0) {
                 logChange(workspaceId, channelId, ts, MessageChange.EDITED);
             }
@@ -303,7 +334,7 @@ public class SlackIngestService {
         // so the projector's `edited` flag reads true. Idempotent second write on the now-present row.
         transactionTemplate.executeWithoutResult(status -> {
             // A base insert that won the race stored the old words, which this edit replaces.
-            if (DeliveryInbox.claim(step)
+            if (DeliveryInbox.current().claim(step)
                     && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0)
                 logChange(workspaceId, channelId, ts, MessageChange.EDITED);
         });
@@ -318,7 +349,7 @@ public class SlackIngestService {
         Instant editedAt = instantOf(editedTs);
         if (conversationIngestEnabled
                 && editedAt != null
-                && DeliveryInbox.claim("slack.message.refresh")
+                && DeliveryInbox.current().claim("slack.message.refresh")
                 && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0) {
             logChange(workspaceId, channelId, ts, MessageChange.EDITED);
         }
@@ -335,7 +366,7 @@ public class SlackIngestService {
      */
     @Transactional
     public void eraseChannel(long workspaceId, String channelId, Instant erasedAt) {
-        if (!DeliveryInbox.claim("slack.channel.erase")) return;
+        if (!DeliveryInbox.current().claim("slack.channel.erase")) return;
         channelErasure.erase(workspaceId, channelId, erasedAt);
     }
 }

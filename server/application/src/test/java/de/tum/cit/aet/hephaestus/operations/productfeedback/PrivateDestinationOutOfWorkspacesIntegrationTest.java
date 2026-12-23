@@ -14,13 +14,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator.InstallationRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
@@ -28,6 +31,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
@@ -37,11 +41,10 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositorySyncService;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -55,7 +58,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -414,7 +416,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void shouldRemoveWhatAWorkspaceKeptWhenItStoppedMonitoringBeforeTheSetting() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
-        monitors.removeRepositoryMonitorForInstallation(INSTALLATION, PRIVATE, PRIVATE_ID);
+        monitors.removeRepositoryMonitorsForInstallation(
+                INSTALLATION, List.of(new RepositoryRemoval(PRIVATE_ID, PRIVATE)));
         // Stopping keeps the history; only the repository item goes.
         assertThat(number(
                         "SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ? AND native_id = ?",
@@ -458,7 +461,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 below);
         jdbc.update("UPDATE item SET removed_at = now() WHERE id = ?", item);
         jdbc.update("DELETE FROM activity_event WHERE workspace_id = ?", workspace.getId());
-        monitors.removeRepositoryMonitorForInstallation(INSTALLATION, PRIVATE, PRIVATE_ID);
+        monitors.removeRepositoryMonitorsForInstallation(
+                INSTALLATION, List.of(new RepositoryRemoval(PRIVATE_ID, PRIVATE)));
 
         save(PRIVATE);
 
@@ -603,7 +607,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 new GitHubExceptionClassifier(new SimpleMeterRegistry()),
                 mock(GitHubGraphQlSyncCoordinator.class),
                 webClient,
-                transactions,
+                SourceWritesFixture.over(transactions),
                 List.of(scopeFilter),
                 List.of(syncTargets));
         var provider = providers
@@ -651,12 +655,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void shouldRefuseAManualAddWhenTheDestinationChangesDuringItsLookup() {
         Workspace manual = workspaces.save(WorkspaceTestFixtures.activeWorkspace("manual-private"));
         long manualId = Objects.requireNonNull(manual.getId());
-        var connection = new Connection(
-                manual,
-                IntegrationKind.GITHUB,
-                "manual-private",
-                new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+        var connection = new Connection(manual.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.save(connection);
         doAnswer(call -> {
                     save(PRIVATE);
@@ -719,11 +719,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void anUninstalledGitLabConnectionDoesNotKeepAGitHubMonitor() {
         var leftover = new Connection(
-                workspace,
-                IntegrationKind.GITLAB,
-                "https://gitlab.example.org",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.org", 42L, null, Set.of(), null));
-        ReflectionTestUtils.setField(leftover, "state", IntegrationState.UNINSTALLED);
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.org", 42L, null));
+        ReflectionTestUtils.setField(leftover, "state", ConnectionState.DISCONNECTED);
         connections.save(leftover);
 
         save(PRIVATE);

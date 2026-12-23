@@ -4,6 +4,8 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ACCOUNT_SUSPENDED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.COLLECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONNECTION_ERASED;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONNECTION_KEPT;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONNECTION_REMOVED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONSENT_WITHDRAWN;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONVERSATION_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
@@ -46,10 +48,14 @@ import org.jspecify.annotations.Nullable;
 final class RecoveryOrder {
 
     /**
-     * A membership end replays as a departure, which withdraws the team work that the person submitted there, and, when
+     * A connection's removal replays before its erasure, so a connection that was erased later keeps no date. A
+     * membership end replays as a departure, which withdraws the team work that the person submitted there, and, when
      * the fact names who ended it, as the end itself.
      */
     static final List<PrivacyJournalKind> STEPS = List.of(
+            CONNECTION_REMOVED,
+            // Cancels the removal before it, and moves the date of a connection that the restore holds as ended.
+            CONNECTION_KEPT,
             CONNECTION_ERASED,
             WORKSPACE_PURGED,
             COLLECTION_ERASED,
@@ -90,6 +96,37 @@ final class RecoveryOrder {
 
     static List<Replay> of(List<Replay> replays, PrivacyJournalKind kind) {
         return replays.stream().filter(replay -> replay.kind() == kind).toList();
+    }
+
+    /**
+     * The ends of connections, without those that a later reconnect undid: the data of these is in use again, and its
+     * date must not erase it. The restored connection then has the credential that ended, and the provider's next answer
+     * ends it with a new date. A fact without a time cannot undo an end.
+     */
+    static List<Replay> connectionEnds(List<Replay> replays) {
+        List<Replay> kept = of(replays, CONNECTION_KEPT);
+        return of(replays, CONNECTION_REMOVED).stream()
+                .filter(end -> kept.stream().noneMatch(reconnect -> undoes(reconnect, end)))
+                .toList();
+    }
+
+    /** The reconnects that were the last change of their connection: a connection that ended again keeps that end. */
+    static List<Replay> connectionsKept(List<Replay> replays) {
+        List<Replay> ends = connectionEnds(replays);
+        return of(replays, CONNECTION_KEPT).stream()
+                .filter(reconnect -> ends.stream().noneMatch(end -> sameConnection(reconnect, end)))
+                .toList();
+    }
+
+    private static boolean undoes(Replay reconnect, Replay end) {
+        Instant ended = end.recordedAt();
+        Instant returned = reconnect.recordedAt();
+        return ended != null && returned != null && returned.isAfter(ended) && sameConnection(reconnect, end);
+    }
+
+    private static boolean sameConnection(Replay one, Replay other) {
+        return id(one, "workspaceId") == id(other, "workspaceId")
+                && id(one, "connectionId") == id(other, "connectionId");
     }
 
     static long id(Replay fact, String name) {

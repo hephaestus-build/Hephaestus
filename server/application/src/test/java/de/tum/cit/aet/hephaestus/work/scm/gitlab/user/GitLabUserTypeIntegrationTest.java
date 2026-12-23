@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -19,13 +20,14 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHan
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -110,10 +112,10 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
         store(canonicalUsers(List.of(node(SERVICE_ACCOUNT, login, bot))).get(SERVICE_ACCOUNT));
         assertThat(type(SERVICE_ACCOUNT)).isEqualTo(stated);
 
-        // A hook's user, and a read that did not carry the flag.
+        // A webhook's user, and a read that did not carry the flag.
         storeHookUser(new GitLabWebhookUser(SERVICE_ACCOUNT, login, "Account", null, null));
         store(canonicalUsers(List.of(node(SERVICE_ACCOUNT, login, null))).get(SERVICE_ACCOUNT));
-        // A member hook or listing without the flag, whose login-based guess applies only to a new user.
+        // A member webhook or listing without the flag, whose login-based guess applies only to a new user.
         transactionTemplate.executeWithoutResult(status -> userRepository.upsertUser(
                 SERVICE_ACCOUNT,
                 providerId,
@@ -185,10 +187,11 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
                         .toList());
     }
 
-    /** A hook's user on an admitted route, which GitLab reports with the hook's profile and no bot flag. */
+    /** A webhook's user on an admitted route, which GitLab reports with the webhook's profile and no bot flag. */
     private void storeHookUser(GitLabWebhookUser user) {
         long id = Objects.requireNonNull(user.id());
-        var route = new GitLabRouteAdmission.AdmittedRoute(1L, 1L, providerId, 1L, "group");
+        var route = new GitLabEventInterceptor.AdmittedRoute(
+                1L, 1L, providerId, 1L, "group", new Proof(UUID.randomUUID(), 0));
         var reported = new GitLabUserLookup(gid(id), user.username(), user.name(), null, null, null, null);
         transactionTemplate.executeWithoutResult(status -> GitLabRouteTestFixtures.handle(
                 route, Map.of(id, reported), null, () -> gitLabUserService.findOrCreateUser(user, providerId)));

@@ -234,7 +234,7 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertUnchanged("ISSUE", before);
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM issue_label WHERE issue_id = ?", Long.class, before.id()))
-                    .as("the hook's labels stay off the stored issue")
+                    .as("the webhook's labels stay off the stored issue")
                     .isZero();
             assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, repository.getId()))
                     .isEmpty();
@@ -494,10 +494,10 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertThat(result).isNull();
             assertUnchanged("PULL_REQUEST", before);
             assertThat(jdbc.queryForObject("SELECT head_ref_oid FROM issue WHERE id = ?", String.class, before.id()))
-                    .as("the hook's head stays off the stored merge request")
+                    .as("the webhook's head stays off the stored merge request")
                     .isEqualTo("a".repeat(40));
             assertThat(mergeRequests.storedVersion(repository, IID, ITEM_B))
-                    .as("nothing read after the hook may be written to the stored merge request")
+                    .as("nothing read after the webhook may be written to the stored merge request")
                     .isEmpty();
             assertThat(events.inRepository(ScmDomainEvent.PullRequestEvent.class, repository.getId()))
                     .isEmpty();
@@ -757,7 +757,7 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                 null); // approvalRows
     }
 
-    /** The recorded hook of {@code action}, rewritten to name item {@code nativeId} at {@link #IID}. */
+    /** The recorded webhook of {@code action}, rewritten to name item {@code nativeId} at {@link #IID}. */
     private GitLabIssueEventDTO issueHook(String action, long nativeId, Instant updatedAt) throws IOException {
         return objectMapper.treeToValue(hook("issue." + action, nativeId, updatedAt), GitLabIssueEventDTO.class);
     }

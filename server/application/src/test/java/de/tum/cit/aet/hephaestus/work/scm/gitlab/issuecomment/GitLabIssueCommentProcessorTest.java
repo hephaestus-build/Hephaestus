@@ -370,7 +370,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     }
 
     /**
-     * Note ids are instance-wide, so a hook that names an erased author and the note of another issue or merge request
+     * Note ids are instance-wide, so a webhook that names an erased author and the note of another issue or merge request
      * blanks nothing: the parent guard runs before any write.
      */
     @ParameterizedTest
@@ -414,7 +414,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         verifyNoInteractions(eventPublisher);
     }
 
-    /** An erased author's hook must not blank a stored note with no parent. */
+    /** An erased author's webhook must not blank a stored note with no parent. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldTreatAStoredNoteWithNoParentAsAnotherParentsNote(boolean mergeRequest) {

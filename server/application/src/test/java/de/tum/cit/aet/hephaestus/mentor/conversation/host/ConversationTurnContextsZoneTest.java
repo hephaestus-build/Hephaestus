@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
@@ -46,7 +46,7 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
     private ConversationTurnContextStore turns;
 
     @Mock
-    private ConversationEntryService entries;
+    private ConversationSearch searches;
 
     @Mock
     private ConversationService conversations;
@@ -59,7 +59,7 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
                 mock(ConversationContextPathBuilder.class),
                 situations,
                 turns,
-                entries,
+                searches,
                 conversations,
                 mock(WorkspaceContextBuilder.class),
                 mock(AssessmentPort.class),
@@ -71,10 +71,9 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
         var conversation = mock(Conversation.class);
         when(conversation.rootId()).thenReturn(TURN.conversationId());
         when(conversations.require(TURN.workspaceId(), TURN.conversationId())).thenReturn(conversation);
-        var query = new ConversationEntryService.SearchQuery(
-                "review", ConversationEntryService.SearchScope.THIS, null, null, 5);
-        when(entries.searchForTurn(TURN.workspaceId(), TURN.turnId(), query))
-                .thenReturn(List.of(new ConversationEntryService.SearchHit(
+        var query = new ConversationSearch.SearchQuery("review", ConversationSearch.SearchScope.THIS, null, null, 5);
+        when(searches.searchForTurn(TURN.workspaceId(), TURN.turnId(), query))
+                .thenReturn(List.of(new ConversationSearch.SearchHit(
                         UUID.randomUUID(),
                         TURN.conversationId(),
                         WRITTEN,
@@ -84,8 +83,7 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
     }
 
     private String searchedTime() {
-        var query = new ConversationEntryService.SearchQuery(
-                "review", ConversationEntryService.SearchScope.THIS, null, null, 5);
+        var query = new ConversationSearch.SearchQuery("review", ConversationSearch.SearchScope.THIS, null, null, 5);
         return contexts.search(TURN, query).getFirst().createdAt();
     }
 

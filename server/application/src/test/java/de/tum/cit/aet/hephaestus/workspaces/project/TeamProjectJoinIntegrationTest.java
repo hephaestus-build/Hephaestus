@@ -790,10 +790,10 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         identity.setAccount(accountRepository.findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("U" + account);
-        identity.setTeamKey("");
+        identity.setProviderTeamId("");
         identities.save(identity);
         jdbc.update(
-                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind)"
                         + " VALUES (gen_random_uuid(), ?, ?, '', 'ERASED')",
                 provider.getId(),
                 "U" + account);

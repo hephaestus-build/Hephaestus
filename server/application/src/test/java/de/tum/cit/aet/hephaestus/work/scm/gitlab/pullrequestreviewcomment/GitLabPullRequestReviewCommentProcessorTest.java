@@ -491,7 +491,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
     }
 
     /**
-     * Instance-wide note ids cannot make a hook or sync of this merge request change the note of another one: the guard
+     * Instance-wide note ids cannot make a webhook or sync of this merge request change the note of another one: the guard
      * runs before any write, also for an erased author.
      */
     @Test
@@ -563,7 +563,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
                         event instanceof ScmDomainEvent.ReviewDeleted deleted && deleted.reviewId() == 600L));
     }
 
-    /** The hook-level withhold reaches only a note of the hook's merge request. */
+    /** The hook-level withhold reaches only a note of the webhook's merge request. */
     @Test
     void shouldWithholdOnlyANoteOfTheHooksMergeRequest() {
         PullRequest other = new PullRequest();

@@ -1,16 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
-
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -18,10 +15,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubAuthenticatedUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabTokenUserResponse;
 import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -29,17 +24,15 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Duration;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -73,16 +66,13 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final PersonDataCopyFence copies;
     private final WorkspaceMemberships memberships;
     private final MembershipService workspaceMembershipService;
-    private final ConnectWorkspace connect;
-    private final ConnectionSources sources;
+    private final List<FirstSource> firstSources;
+    private final SourceConnections sources;
     private final WebClient webClient;
-    private final List<SelectedRepositoryVerifier> repositoryVerifiers;
     private final List<BootstrapRepositoryLookup> identityLookups;
     private final ScmServerEndpointPolicy endpoints;
     private final TransactionTemplate writes;
     private final List<WorkspaceRepositoryExclusion> exclusions;
-
-    private final Map<IntegrationKind, WorkspaceProviderAvailability> providerAvailability;
 
     public WorkspaceProvisioningService(
             WorkspaceProperties workspaceProperties,
@@ -98,18 +88,15 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             PersonDataCopyFence copies,
             WorkspaceMemberships memberships,
             MembershipService workspaceMembershipService,
-            ConnectWorkspace connect,
-            ConnectionSources sources,
-            List<WorkspaceProviderAvailability> providerAvailabilityList,
+            List<FirstSource> firstSources,
+            SourceConnections sources,
             ScmServerEndpointPolicy endpoints,
             WebClient.Builder webClients,
-            List<SelectedRepositoryVerifier> repositoryVerifiers,
             List<BootstrapRepositoryLookup> identityLookups,
             PlatformTransactionManager transactions,
             List<WorkspaceRepositoryExclusion> exclusions) {
         this.writes = new TransactionTemplate(transactions);
         this.exclusions = List.copyOf(exclusions);
-        this.repositoryVerifiers = repositoryVerifiers;
         this.identityLookups = identityLookups;
         this.endpoints = endpoints;
         this.workspaceProperties = workspaceProperties;
@@ -125,18 +112,13 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.copies = copies;
         this.memberships = memberships;
         this.workspaceMembershipService = workspaceMembershipService;
-        this.connect = connect;
+        this.firstSources = firstSources;
         this.sources = sources;
-        Map<IntegrationKind, WorkspaceProviderAvailability> map = new EnumMap<>(IntegrationKind.class);
-        for (WorkspaceProviderAvailability a : providerAvailabilityList) {
-            map.put(a.kind(), a);
-        }
-        this.providerAvailability = map;
         this.webClient = webClients
                 .clientConnector(WebClientConnectors.systemDns())
-                .baseUrl(GITHUB_API_BASE_URL)
+                .baseUrl(GitHubRestApi.BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(ScmApiVersion::applyToGitHub)
+                .defaultHeaders(GitHubRestApi::setVersion)
                 .build();
     }
 
@@ -169,6 +151,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         }
         String token = Objects.requireNonNull(config.token());
 
+        FirstSource source = firstSource(IntegrationKind.GITHUB);
+        FirstSource.Confirmed confirmed = source.confirm(new FirstSource.Request(accountLogin, null, token, null));
         Supplier<Long> owner = prepareGitHubUserForPAT(token, accountLogin);
         List<RepositoryIdentity> repositories = config.repositoriesToMonitor().stream()
                 .map(repo -> repo == null ? null : repo.trim())
@@ -196,13 +180,13 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             String slug = workspaceSlugs.allocate(accountLogin, "github-pat-" + accountLogin);
             String displayName = accountLogin;
 
-            Workspace workspace =
-                    workspaceService.createWorkspace(slug, displayName, accountLogin, AccountType.ORG, ownerUserId);
+            Workspace workspace = workspaceService.createWorkspace(
+                    slug, displayName, accountLogin, confirmed.accountType(), ownerUserId);
 
             long workspaceId = workspace.getId();
             workspaces.selectRepositories(workspaceId, RepositorySelection.SELECTED);
 
-            connect.withGitHubToken(workspaceId, accountLogin, null, token, "bootstrap-pat-workspace-" + workspaceId);
+            source.attach(workspaceId, confirmed, token);
 
             log.info("Created default PAT workspace: workspaceId={}", workspaceId);
 
@@ -247,8 +231,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         List<Workspace> existing = workspaceLookup.findByAccountLogin(groupPath);
         if (!existing.isEmpty()) {
             Optional<Workspace> existingGitLab = existing.stream()
-                    .filter(workspace ->
-                            sources.findActiveGitLab(workspace.getId()).isPresent())
+                    .filter(workspace -> sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
+                            .isPresent())
                     .findFirst();
             if (existingGitLab.isPresent()) {
                 log.debug(
@@ -266,13 +250,10 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             return;
         }
 
-        String serverUrl = resolveGitLabServerUrl(config.serverUrl());
-        long groupId = repositoryVerifiers.stream()
-                .filter(verifier -> verifier.kind() == IntegrationKind.GITLAB)
-                .findFirst()
-                .orElseThrow(
-                        () -> new IllegalStateException("GitLab group verification is not available on this server"))
-                .resolveAccountId(token, serverUrl, groupPath);
+        FirstSource source = firstSource(IntegrationKind.GITLAB);
+        FirstSource.Confirmed confirmed =
+                source.confirm(new FirstSource.Request(groupPath, config.serverUrl(), token, null));
+        String serverUrl = confirmed.serverUrl();
         Supplier<Long> owner = prepareGitLabUserForPAT(token, serverUrl, groupPath);
         writes.executeWithoutResult(status -> {
             holdCopiesBeforeOwner();
@@ -283,14 +264,13 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             String displayName =
                     groupPath.contains("/") ? groupPath.substring(groupPath.lastIndexOf('/') + 1) : groupPath;
 
-            Workspace workspace =
-                    workspaceService.createWorkspace(slug, displayName, groupPath, AccountType.ORG, ownerUserId);
+            Workspace workspace = workspaceService.createWorkspace(
+                    slug, displayName, groupPath, confirmed.accountType(), ownerUserId);
 
             long workspaceId = workspace.getId();
             workspaces.selectRepositories(workspaceId, RepositorySelection.ALL);
 
-            connect.withGitLabToken(
-                    workspaceId, groupPath, serverUrl, groupId, token, "bootstrap-gitlab-pat-workspace-" + workspaceId);
+            source.attach(workspaceId, confirmed, token);
 
             log.info("Created default GitLab PAT workspace: workspaceId={}", workspaceId);
 
@@ -307,23 +287,11 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         copies.holdForCapture();
     }
 
-    private String resolveGitLabServerUrl(@Nullable String configServerUrl) {
-        if (!isBlank(configServerUrl)) {
-            String url = Objects.requireNonNull(configServerUrl).trim();
-            url = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
-            endpoints.validate(url);
-            return url;
-        }
-        WorkspaceProviderAvailability gitLabAvailability = providerAvailability.get(IntegrationKind.GITLAB);
-        if (gitLabAvailability == null) {
-            throw new IllegalStateException(
-                    "The GitLab provider availability port is not configured. The default GitLab"
-                            + " server URL cannot be resolved.");
-        }
-        return gitLabAvailability
-                .hintUrl()
-                .orElseThrow(() -> new IllegalStateException("The GitLab provider availability has no connection hint."
-                        + " The default server URL is not available."));
+    private FirstSource firstSource(IntegrationKind kind) {
+        return firstSources.stream()
+                .filter(source -> source.kind() == kind)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException(kind + " cannot start a workspace"));
     }
 
     private Supplier<Long> prepareGitLabUserForPAT(String patToken, String serverUrl, String groupPath) {

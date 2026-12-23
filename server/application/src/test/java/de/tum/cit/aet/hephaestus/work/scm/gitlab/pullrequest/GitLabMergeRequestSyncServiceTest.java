@@ -12,7 +12,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,14 +20,12 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -252,7 +249,6 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .noneMatch(
                         event -> event.getFormattedMessage().equals("Mirror write conflicts with another transaction"));
@@ -629,7 +625,6 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
     }
 
     private void assertConcurrentWriteStayedLocal() {
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .filteredOn(
                         event -> event.getFormattedMessage().equals("Mirror write conflicts with another transaction"))
@@ -644,7 +639,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                                     "integration.mirror.write.conflict",
                                     "error.type",
                                     PessimisticLockingFailureException.class.getName(),
-                                    "integration.scope.id",
+                                    "workspace.id",
                                     SCOPE_ID));
                     assertThat(event.getArgumentArray()).isNullOrEmpty();
                 });
@@ -850,13 +845,10 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 Clock.systemUTC());
         // The application's builder carries the credential health filter through its customizer.
         var health = new GitLabCredentialHealthFilter(
-                new StaticListableBeanFactory().getBeanProvider(IntegrationAttention.class));
+                new StaticListableBeanFactory().getBeanProvider(ConnectionProblemRecorder.class));
         var webClient =
                 config.gitLabGraphQlWebClient(omittingNulls, WebClient.builder().filter(health.filter()));
-        return config.gitLabGraphQlClient(
-                        webClient,
-                        new SilentModeGraphQlClientFactory(
-                                new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class))))
+        return config.gitLabGraphQlClient(webClient, new ProviderGraphQlClientFactory())
                 .mutate()
                 .url("https://gitlab.example.test/api/graphql")
                 .webClient(builder -> builder.filter((request, next) -> Mono.just(ClientResponse.create(HttpStatus.OK)
@@ -906,7 +898,6 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::iid)
                 .containsExactly("3", "3", "4", "5");
         assertThat(scriptedResponses).as("the pass reads the list to its end").isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .filteredOn(event -> event.getLevel().isGreaterOrEqual(Level.WARN))
                 .singleElement()
@@ -918,7 +909,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                                     "integration.mirror.write.refused",
                                     "error.type",
                                     "erased_reviewer",
-                                    "integration.scope.id",
+                                    "workspace.id",
                                     SCOPE_ID,
                                     "repository.id",
                                     7L,

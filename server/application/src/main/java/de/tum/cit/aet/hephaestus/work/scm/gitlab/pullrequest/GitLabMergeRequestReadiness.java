@@ -85,7 +85,7 @@ public class GitLabMergeRequestReadiness {
      * open or both merged, at the head stored now, and not at an older version: a push stored meanwhile is
      * read again after its own event, and the answer never moves the head. The head pipeline is recorded as observed
      * ({@link GitLabHeadPipeline}) under its own clock. The reviewers, approvals, review decision, mergeability and
-     * merge status — which follow the approvals — are recorded together, only when no hook or read received after
+     * merge status — which follow the approvals — are recorded together, only when no webhook or read received after
      * {@code requestedAt} is stored ({@link PullRequest#takesReviewSnapshotAt}); mergeability and approvals stay unknown
      * while GitLab is still settling them ({@link #isSettling}), and the approvals come only from a whole list.
      * An older GraphQL version can date already-standing merged approvals only through
@@ -305,7 +305,7 @@ public class GitLabMergeRequestReadiness {
      * No version is compared. A merged merge request's title or description can still change, but who merged it, when
      * and into which commit are facts of the completed merge that do not; so they hold whatever version GitLab dated
      * its report with. GitLab's GraphQL dates to the second what its webhooks date to the millisecond, so the report
-     * of a merge is dated before the merge hook it follows.
+     * of a merge is dated before the merge webhook it follows.
      */
     static @Nullable String mergeMismatch(
             PullRequest pr,
@@ -378,8 +378,8 @@ public class GitLabMergeRequestReadiness {
     }
 
     /**
-     * Records who merged merge request {@code iid}, when, and the merge commit, read from GitLab after its merge hook
-     * where the hook named none of them. Runs after the read, in its own transaction, with the merge request's row
+     * Records who merged merge request {@code iid}, when, and the merge commit, read from GitLab after its merge webhook
+     * where the webhook named none of them. Runs after the read, in its own transaction, with the merge request's row
      * locked; the caller checks first that the delivery may still write.
      *
      * <p>Nothing is recorded unless GitLab's answer is about this repository's project and the stored merge
@@ -701,7 +701,7 @@ public class GitLabMergeRequestReadiness {
 
     /**
      * Where GitLab says {@code user}'s review stands. Where it sent no state, the stored one stands: see
-     * {@link GitLabMergeRequestReviewerDTO} for when a hook sends none, and a reviewer who lost access to the merge
+     * {@link GitLabMergeRequestReviewerDTO} for when a webhook sends none, and a reviewer who lost access to the merge
      * request has none in GraphQL. A state Hephaestus does not know clears the stored one.
      */
     static RequestedReviewer.@Nullable ReviewState reviewState(@Nullable String sent, PullRequest pr, User user) {

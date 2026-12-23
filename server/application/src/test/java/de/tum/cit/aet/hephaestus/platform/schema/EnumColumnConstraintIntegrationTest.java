@@ -40,7 +40,10 @@ class EnumColumnConstraintIntegrationTest extends BaseIntegrationTest {
      * these rows to entities. Do not add a column that the server reads through its entity.
      */
     private static final Map<String, Set<String>> HISTORY = Map.of(
-            "connection_audit.from_state", Set.of("SUSPENDED"), "connection_audit.to_state", Set.of("SUSPENDED"));
+            "connection_audit.from_state",
+            Set.of("PENDING", "SUSPENDED"),
+            "connection_audit.to_state",
+            Set.of("PENDING", "SUSPENDED"));
 
     @Autowired
     private EntityManagerFactory entities;

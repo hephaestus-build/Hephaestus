@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -48,12 +48,13 @@ export const Default = meta.story({
 	},
 });
 
-/** Opened from a citation: the page scrolls to the cited element, which says that it is the linked place. */
+/** Opened from a citation: the page scrolls and moves focus to the cited element, which says that it is the linked place. */
 export const Cited = meta.story({
 	args: { citedElement: "s1:10:2/2/1" },
 	play: async ({ canvas }) => {
 		const cited = canvas.getByText("Linked place").closest("[role=listitem]");
 		await expect(cited).toHaveTextContent("Wider impact × Use: (empty)");
+		await waitFor(async () => expect(cited).toHaveFocus());
 	},
 });
 

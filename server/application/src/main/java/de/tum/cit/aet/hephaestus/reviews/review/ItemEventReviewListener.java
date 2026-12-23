@@ -247,6 +247,9 @@ public class ItemEventReviewListener {
         if (moved.isEmpty()) return;
         transactions.run(() -> {
             lockWorkspace(workspaceId);
+            // An erasure locks the reviews of its work before the workspace row, so nobody waits for it here. It ends
+            // those reviews itself. One of other work is replaced at its claim, or when the event is offered again.
+            if (!transactions.tryShareContext(workspaceId)) return;
             for (var reviewId : moved) {
                 var stop = starts.replaceByNewerOccasion(workspaceId, reviewId);
                 if (stop != null) publisher.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, stop));
@@ -295,7 +298,7 @@ public class ItemEventReviewListener {
                 Objects.requireNonNullElse(refusal.eventReason(), ReviewRequestReason.NO_ACTIVE_PRACTICE);
             case REQUEST_CONFLICT -> ReviewRequestReason.VERSION_SUPERSEDED;
             // Nothing is decided: the event's publication fails, and the event is offered again.
-            case PRACTICES_CHANGED -> throw refusal;
+            case PRACTICES_CHANGED, ERASURE_RUNNING -> throw refusal;
             case SCAN_ACTIVE, REF_UNSUPPORTED, VERSION_CHANGED ->
                 throw new IllegalStateException("An item review cannot compete with a scan", refusal);
             case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);

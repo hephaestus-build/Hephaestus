@@ -565,12 +565,13 @@ To use a secret of your own, replace the value in the file.
 `vp run dev:kubernetes` generates it in the release Secret.
 
 The value must match the secret configured on your GitHub webhooks, which `X-Hub-Signature-256` validates.
-GitLab group hooks use `WEBHOOK_ROUTING_SECRET` instead — see [Routing secret](../admin/secret-custody#routing-secret).
+GitLab group webhooks use `WEBHOOK_ROUTING_SECRET` instead — see [Routing secret](../admin/secret-custody#routing-secret).
 
 Before enabling GitLab or Outline registration with a routing secret, set `HEPHAESTUS_AUTH_ISSUER` to your public HTTPS tunnel's root origin.
 Forward `/webhooks/` to the local receiver.
 Registration uses the issuer even outside production.
 The default loopback issuer cannot receive provider deliveries through that tunnel.
+If this origin or `SERVER_PORT` changes and you keep the database, [confirm the new address](../admin/new-public-address#move-the-instance) before you register webhooks.
 
 For Slack app setup, use [Connect Slack](../admin/connect-slack) and the manifest template in
 [`docs/admin/slack-app-manifest-template.yml`](../admin/slack-app-manifest-template.yml).

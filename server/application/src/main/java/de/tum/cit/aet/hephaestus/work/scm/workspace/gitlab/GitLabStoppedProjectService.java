@@ -3,14 +3,14 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionChangeLog;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops.StoppedProjects;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLog;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops.StoppedProjects;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import java.util.List;
 import java.util.Map;
@@ -38,11 +38,11 @@ public class GitLabStoppedProjectService {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabStoppedProjectService.class);
 
-    private final ConnectionGrants grants;
-    private final GitLabProjectStops stops;
+    private final ConnectionLocks locks;
+    private final ActiveGitLabStops stops;
     private final ConnectionChangeLog changes;
     private final ScmItemQueryRepository items;
-    private final WorkspaceRepositoryMonitorService repositoryMonitorService;
+    private final UnusedRepositories unusedRepositories;
     private final ApplicationEventPublisher eventPublisher;
     private final PrivacyJournal journal;
 
@@ -59,7 +59,7 @@ public class GitLabStoppedProjectService {
     @Transactional
     public void removeStoppedProject(long workspaceId, long repositoryItemId, UUID stopReceipt, long actorAccountId) {
         // Taking the lock first: Stop rotates and Add clears the receipt while they hold it.
-        var current = grants.holdActive(workspaceId, IntegrationKind.GITLAB).flatMap(held -> stops.find(workspaceId));
+        var current = locks.holdActive(workspaceId, IntegrationKind.GITLAB).flatMap(held -> stops.find(workspaceId));
         if (journal.confirmIfRecorded(
                 stopReceipt,
                 PrivacyJournalKind.REPOSITORY_REMOVED,
@@ -78,15 +78,17 @@ public class GitLabStoppedProjectService {
                     HttpStatus.CONFLICT,
                     "This project was added or stopped again after the list was loaded. Reload and try again.");
         }
+        unusedRepositories.lockForRemoval(List.of(project.repositoryId()));
         // The project stays stopped, and the receipt is spent.
         stops.stop(workspaceId, project.nativeId(), null);
         // The workspace no longer monitors the source, so this unindexes its repository item.
         eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, List.of(project.repositoryId())));
-        repositoryMonitorService.deleteRepositoryIfOrphaned(project.repositoryId());
+        unusedRepositories.deleteIfUnused(project.repositoryId());
         journal.record(
                 stopReceipt,
                 PrivacyJournalKind.REPOSITORY_REMOVED,
-                // The native ID lets a recovery stop the project again when its backup lacks the repository row.
+                // The native ID and the connection let a recovery stop the project again when its backup lacks the
+                // repository row or when the connection ended later.
                 Map.of(
                         "workspaceId",
                         workspaceId,
@@ -95,7 +97,9 @@ public class GitLabStoppedProjectService {
                         "itemId",
                         repositoryItemId,
                         "nativeId",
-                        project.nativeId()));
+                        project.nativeId(),
+                        "connectionId",
+                        stopped.connectionId()));
         changes.recordAdministrativeChange(
                 workspaceId,
                 stopped.connectionId(),

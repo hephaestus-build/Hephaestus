@@ -12,11 +12,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -27,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProje
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
 import de.tum.cit.aet.hephaestus.work.outline.manifest.OutlineManifest;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.util.List;
@@ -59,7 +60,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.OutlineConfig(origin(), "sub", null, Set.of());
+        return new OutlineConfig(origin(), "T1");
     }
 
     @Override
@@ -74,16 +75,15 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                 new OutlineDocumentAccess(WORKSPACE, SOURCE, connection.getId(), "author", null, List.of(), null);
         // Simulate a stale row from the wrong workspace. Only the permission check can reject it.
         when(documents.findAccess(anyLong(), eq(SOURCE))).thenReturn(Optional.of(document));
-        var connections = mock(ConnectionSources.class);
-        when(connections.findOutline(anyLong(), eq(connection.getId())))
+        var connections = mock(OutlineSources.class);
+        when(connections.find(anyLong(), eq(connection.getId())))
                 .thenAnswer(ignored -> Optional.of(new OutlineSource(
                         connection.getId(),
                         WORKSPACE,
-                        connection.getState() == IntegrationState.ACTIVE,
+                        connection.getState() == ConnectionState.ACTIVE,
                         origin(),
                         origin(),
-                        connection.getInstanceKey(),
-                        true)));
+                        connection.getProviderAccountId())));
         var providers = mock(GitProviderRegistry.class);
         when(providers.findProviderId("OUTLINE", origin())).thenReturn(Optional.of(19L));
         var suppression = mock(PersonProcessingSuppression.class);
@@ -112,9 +112,9 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                         case FOREIGN_INSTANCE -> {
                             var other = "https://other.example";
                             when(providers.findProviderId("OUTLINE", other)).thenReturn(Optional.of(20L));
-                            when(connections.findOutline(anyLong(), eq(connection.getId())))
+                            when(connections.find(anyLong(), eq(connection.getId())))
                                     .thenReturn(Optional.of(new OutlineSource(
-                                            connection.getId(), WORKSPACE, true, other, other, "T1", true)));
+                                            connection.getId(), WORKSPACE, true, other, other, "T1")));
                         }
                         case DISCONNECTED, OTHER_WORKSPACE -> {
                             /* The same stored row must now fail permission. */

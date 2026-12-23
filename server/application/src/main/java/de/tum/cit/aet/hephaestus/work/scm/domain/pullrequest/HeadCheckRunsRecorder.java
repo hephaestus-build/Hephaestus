@@ -31,7 +31,7 @@ public class HeadCheckRunsRecorder {
     /** Locks each pull request on the runs' commit, then stores the runs on it. */
     @Transactional
     public void observe(long repositoryId, HeadCheckRuns runs, ProcessingContext context) {
-        if (!DeliveryInbox.claim("checks.runs." + repositoryId + "." + runs.sha())) return;
+        if (!DeliveryInbox.current().claim("checks.runs." + repositoryId + "." + runs.sha())) return;
         store(
                 pullRequestRepository.findAllForUpdateByRepositoryIdAndHeadRefOid(repositoryId, runs.sha()),
                 runs,

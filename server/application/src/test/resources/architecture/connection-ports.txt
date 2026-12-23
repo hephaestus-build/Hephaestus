@@ -1,0 +1,3 @@
+# debt: shrink-only
+# Types of Connections whose mark spi does not say who implements them (ConnectionFoldersArchTest).
+# Remove a line when it no longer holds.

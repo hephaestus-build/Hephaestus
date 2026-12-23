@@ -7,9 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -34,10 +36,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManage
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabConnectionStrategy;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.ScmWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -60,6 +61,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
@@ -103,10 +105,10 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private ScmWorkspacePurgeAdapter scmWorkspacePurgeAdapter;
 
     @Autowired
-    private GitHubConnectionStrategy githubConnectionStrategy;
+    private ConnectionErasures connectionErasures;
 
     @Autowired
-    private GitLabConnectionStrategy gitlabConnectionStrategy;
+    private TransactionTemplate transactions;
 
     @Autowired
     private OrganizationRepository organizationRepository;
@@ -124,7 +126,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
-    private GitHubWorkspaceProvisioningAdapter provisioningAdapter;
+    private GitHubProvisioningAdapter provisioningAdapter;
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycleService;
@@ -162,9 +164,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 departingWorkspace);
         if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
-        else
-            provisioningAdapter.onRepositoriesRemoved(
-                    5001L, List.of(new ProvisioningListener.RepositoryRemoval(9001L, SHARED_REPO)));
+        else provisioningAdapter.onRepositoriesRemoved(5001L, List.of(new RepositoryRemoval(9001L, SHARED_REPO)));
 
         if (!purge) {
             assertThat(jdbcTemplate.queryForList(
@@ -176,17 +176,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         for (Path root : roots) {
-            var properties = new GitRepositoryProperties(true, 1, 1024, 1L << 40);
-            var locks = new GitRepositoryLockManager();
-            var layout = new FabricLayout(root.toString());
-            var retention = new GitMirrorRetention(
-                    new GitRepositoryManager(
-                            properties, locks, layout, GitTransportFixtures.guarded(), new SimpleMeterRegistry()),
-                    locks,
-                    layout,
-                    repositoryRepository,
-                    properties,
-                    new SimpleMeterRegistry());
+            var retention = retention(root);
             assertThat(retention.removeUnretainedMirrors()).isEqualTo(1);
             assertThat(retention.removeUnretainedMirrors())
                     .as("a retry finds nothing left")
@@ -213,17 +203,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 workspaceId,
                 repositoryId);
         repositoryToMonitorRepository.deleteAllByWorkspaceId(workspaceId);
-        var properties = new GitRepositoryProperties(true, 1, 1024, 1L << 40);
-        var locks = new GitRepositoryLockManager();
-        var layout = new FabricLayout(mirrorRoot.toString());
-        var retention = new GitMirrorRetention(
-                new GitRepositoryManager(
-                        properties, locks, layout, GitTransportFixtures.guarded(), new SimpleMeterRegistry()),
-                locks,
-                layout,
-                repositoryRepository,
-                properties,
-                new SimpleMeterRegistry());
+        var retention = retention(mirrorRoot);
 
         assertThat(retention.removeUnretainedMirrors()).isZero();
         assertThat(mirror).isDirectory();
@@ -231,6 +211,43 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         jdbcTemplate.update("UPDATE item SET removed_at=now() WHERE id=?", item);
         assertThat(retention.removeUnretainedMirrors()).isEqualTo(1);
         assertThat(mirror).doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("a clone that a late fetch creates after a disconnect goes with the next retention pass")
+    void shouldRemoveACloneThatIsCreatedAfterTheDisconnect(boolean stopped) throws Exception {
+        long repositoryId = repositoryRepository
+                .findByNameWithOwner(EXCLUSIVE_REPO)
+                .orElseThrow()
+                .getId();
+        long workspaceId = Objects.requireNonNull(tenantA.getId());
+        jdbcTemplate.update(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.repository',?,now())",
+                workspaceId,
+                repositoryId);
+        if (stopped) repositoryToMonitorRepository.deleteAllByWorkspaceId(workspaceId);
+
+        disconnect(tenantA);
+        Path late = mirrorRoot.resolve(localMirror(workspaceId, repositoryId));
+        Files.createDirectories(late);
+
+        assertThat(retention(mirrorRoot).removeUnretainedMirrors()).isEqualTo(1);
+        assertThat(late).doesNotExist();
+    }
+
+    private GitMirrorRetention retention(Path root) {
+        var properties = new GitRepositoryProperties(true, 1, 1024, 1L << 40);
+        var locks = new GitRepositoryLockManager();
+        var layout = new FabricLayout(root.toString());
+        return new GitMirrorRetention(
+                new GitRepositoryManager(
+                        properties, locks, layout, GitTransportFixtures.guarded(), new SimpleMeterRegistry()),
+                locks,
+                layout,
+                repositoryRepository,
+                properties,
+                new SimpleMeterRegistry());
     }
 
     private static Path localMirror(long workspaceId, long repositoryId) {
@@ -363,7 +380,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO)).isPresent();
 
         // Trigger A — the GitHub disconnect's local erase.
-        githubConnectionStrategy.eraseLocalData(new IntegrationRef(IntegrationKind.GITHUB, tenantB.getId(), "5002"));
+        disconnect(tenantB);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
                 .isEmpty();
@@ -376,7 +393,20 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("GitLab disconnect erases the mirror too — its only erase trigger")
     void gitlabDisconnect_erasesTheMirror() {
-        gitlabConnectionStrategy.eraseLocalData(new IntegrationRef(IntegrationKind.GITLAB, tenantA.getId(), "group-1"));
+        String server = "https://gitlab.example.com";
+        IdentityProvider gitLab = gitProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, server)
+                .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, server)));
+        jdbcTemplate.update(
+                "UPDATE repository SET provider_id = ? WHERE name_with_owner IN (?, ?)",
+                gitLab.getId(),
+                EXCLUSIVE_REPO,
+                SHARED_REPO);
+        connectionRepository.deleteAll();
+        WorkspaceTestFixtures.connectGitLab(connectionRepository, tenantA, server);
+        WorkspaceTestFixtures.connectGitLab(connectionRepository, tenantB, server);
+
+        disconnect(tenantA);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
                 .isEmpty();
@@ -477,6 +507,27 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(teamsFor(organization)).isNotEmpty();
         assertThat(workspaceRepository.findById(tenantB.getId()).orElseThrow().getStatus())
                 .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("the purge after a GitHub uninstall erases a monitored repository that no item names")
+    void shouldEraseWhatAnUninstalledConnectionMonitoredWhenTheWorkspaceIsPurged() {
+        provisioningAdapter.onInstallationDeleted(5001L);
+        assertThat(connectionRepository.findByWorkspaceId(tenantA.getId()))
+                .singleElement()
+                .satisfies(ended -> {
+                    assertThat(ended.getState()).isEqualTo(ConnectionState.DISCONNECTED);
+                    assertThat(ended.getEraseAfter()).isNull();
+                });
+        assertThat(repositoryRepository.findIndexedRepositoryIds(tenantA.getId()))
+                .isEmpty();
+
+        workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
+
+        assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
+        assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO))
+                .as("tenant B still monitors it")
+                .isPresent();
     }
 
     @Test
@@ -594,5 +645,13 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;
+    }
+
+    /** What the end of the workspace's connection erases, in its transaction. */
+    private void disconnect(Workspace tenant) {
+        Connection connection =
+                connectionRepository.findByWorkspaceId(tenant.getId()).getFirst();
+        transactions.executeWithoutResult(status -> connectionErasures.erase(new WorkspaceConnectionRef(
+                connection.getKind(), tenant.getId(), connection.getProviderAccountId(), connection.getId())));
     }
 }

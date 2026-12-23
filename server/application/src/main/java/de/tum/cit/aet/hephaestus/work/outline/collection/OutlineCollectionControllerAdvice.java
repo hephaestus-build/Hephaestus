@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitedException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import java.time.Duration;
@@ -27,7 +27,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * URI so clients can branch on the failure class instead of parsing titles.
  */
 @RestControllerAdvice(
-        basePackages = {"de.tum.cit.aet.hephaestus.connections.outline", "de.tum.cit.aet.hephaestus.work.outline"})
+        basePackages = {
+            "de.tum.cit.aet.hephaestus.connections.provider.outline",
+            "de.tum.cit.aet.hephaestus.work.outline"
+        })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class OutlineCollectionControllerAdvice {
 

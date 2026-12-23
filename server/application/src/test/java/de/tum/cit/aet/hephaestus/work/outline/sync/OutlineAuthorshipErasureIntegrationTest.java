@@ -9,12 +9,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.adapter.IntegrationOutlinePersonDataCatalog;
@@ -28,7 +28,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -96,12 +95,9 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "outline-erased-" + UUID.randomUUID().toString().substring(0, 8)));
-        var outline = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                TEAM,
-                new ConnectionConfig.OutlineConfig(SERVER, null, null, Set.of()));
-        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+        var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER, TEAM));
+
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(outline);
         var collection = new OutlineCollection();
         collection.setWorkspaceId(workspace.getId());
@@ -240,7 +236,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
 
     private void restrict(String subject) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind) VALUES (?,?,?,?,'ERASED')",
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind) VALUES (?,?,?,?,'ERASED')",
                 UUID.randomUUID(),
                 providerId,
                 subject,

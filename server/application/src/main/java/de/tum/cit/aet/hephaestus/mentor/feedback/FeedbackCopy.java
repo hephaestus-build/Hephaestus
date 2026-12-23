@@ -151,4 +151,25 @@ public class FeedbackCopy {
 
     @Column(name = "posted_at", nullable = true)
     private @Nullable Instant postedAt;
+
+    /**
+     * Whether another try can still remove this copy from the work: the provider did not confirm the removal, or it
+     * kept a copy of another account from the current one, which ends when the workspace uses that account again. A
+     * retracted copy needs another try only after a restore that the provider did not confirm.
+     */
+    boolean removalRetryable() {
+        if (externalRef == null) return false;
+        return state == FeedbackCopyState.POSTED ? correctionRetryable() : restoreUnconfirmed();
+    }
+
+    /** Whether the provider did not confirm a restore of this retracted copy, so its words can be back on the work. */
+    public boolean restoreUnconfirmed() {
+        return state == FeedbackCopyState.RETRACTED && readback == FeedbackCopyReadback.TRANSIENT;
+    }
+
+    /** Whether the last correction of this copy ended without an answer that is final. */
+    boolean correctionRetryable() {
+        return readback == FeedbackCopyReadback.TRANSIENT
+                || stopReason == FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT;
+    }
 }

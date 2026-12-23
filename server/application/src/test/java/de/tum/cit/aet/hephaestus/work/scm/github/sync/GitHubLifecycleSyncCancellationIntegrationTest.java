@@ -10,19 +10,21 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
@@ -41,7 +43,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubC
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceDataSyncTrigger;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -81,10 +83,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private RepositoryObservationStore observations;
 
     @Autowired
-    private ConnectionSources sources;
-
-    @Autowired
-    private ConnectionQueries.ActiveSources activeSources;
+    private SourceConnections sources;
 
     @Autowired
     private IdentityProviderLookup identityProviders;
@@ -100,9 +99,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private SyncTargetProvider syncTargets;
-
-    @Autowired
-    private InstallationTokenProvider tokenProvider;
 
     @Autowired
     private SyncJobService jobs;
@@ -309,11 +305,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private Run connect(boolean app) {
-        ConnectionConfig config = app
-                ? new ConnectionConfig.GitHubAppConfig(123L, workspace.getAccountLogin(), null, Set.of())
-                : new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of());
-        Connection connection = new Connection(workspace, IntegrationKind.GITHUB, "initial-group", config);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionConfig config = app ? new GitHubAppConfig(123L, null) : new GitHubPatConfig(null);
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
         assertThat(syncTargets.getSyncTargetsForScope(workspace.getId())).hasSize(2);
         jobs.run(
@@ -356,20 +350,18 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(CommitAuthorEnrichmentService.class),
                 mock(CommitMetadataEnrichmentService.class),
                 exceptionClassifier,
-                tokenProvider,
-                mock(GitHubAppTokenService.class),
+                sources,
+                mock(InstallationSuspensionTracker.class),
                 rateLimit,
                 mock(ActivityLedgerRepair.class),
                 mock(GitHubIssueCommentSyncService.class));
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("service", service);
         beans.addBean("targets", syncTargets);
-        beans.addBean("connections", activeSources);
         beans.addBean("jobs", jobs);
-        GitHubWorkspaceDataSyncTrigger trigger = new GitHubWorkspaceDataSyncTrigger(
+        GitHubDataSyncTrigger trigger = new GitHubDataSyncTrigger(
                 beans.getBeanProvider(GitHubDataSyncService.class),
                 beans.getBeanProvider(SyncTargetProvider.class),
-                beans.getBeanProvider(ConnectionQueries.ActiveSources.class),
                 sources,
                 beans.getBeanProvider(SyncJobService.class),
                 beans.getBeanProvider(WorkspaceRepositoryMonitorService.class),
@@ -377,7 +369,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         return new Run(connection, trigger, previousSuccessfulAt);
     }
 
-    private record Run(Connection connection, GitHubWorkspaceDataSyncTrigger trigger, Instant previousSuccessfulAt) {}
+    private record Run(Connection connection, GitHubDataSyncTrigger trigger, Instant previousSuccessfulAt) {}
 
     private void stubIssueOutcome(Repository repository, SyncResult result) {
         doAnswer(invocation -> {
@@ -547,7 +539,12 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private static GitHubCollaboratorSyncService collaboratorsThatListNoOne() {
         GitHubCollaboratorSyncService collaborators = mock(GitHubCollaboratorSyncService.class);
         when(collaborators.listCollaborators(any(), any(), anyLong()))
-                .thenReturn(new CollaboratorListing(CollaboratorListing.Outcome.COMPLETE, List.of(), Instant.now(), 0));
+                .thenReturn(new CollaboratorListing(
+                        new SourceGrant(1L, new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, 0L)),
+                        CollaboratorListing.Outcome.COMPLETE,
+                        List.of(),
+                        Instant.now(),
+                        0));
         return collaborators;
     }
 }

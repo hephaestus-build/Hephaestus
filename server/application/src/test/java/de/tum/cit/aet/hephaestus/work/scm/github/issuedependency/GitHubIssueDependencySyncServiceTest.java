@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
@@ -27,6 +28,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("unit")
 class GitHubIssueDependencySyncServiceTest {
@@ -53,7 +55,7 @@ class GitHubIssueDependencySyncServiceTest {
                 mock(GitHubExceptionClassifier.class),
                 mock(SyncSchedulerProperties.class),
                 mock(GitHubIssueProcessor.class),
-                mock(PlatformTransactionManager.class),
+                SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 mock(GitHubGraphQlSyncCoordinator.class));
 
         assertThatIllegalStateException()

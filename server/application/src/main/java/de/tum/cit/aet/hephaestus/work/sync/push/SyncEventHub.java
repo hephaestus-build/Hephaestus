@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.sync.push;
 
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -89,17 +89,14 @@ public class SyncEventHub implements SmartLifecycle {
         this.objectMapper = objectMapper;
         this.coalesceWindow = coalesceWindow;
         this.emitterFactory = emitterFactory;
-        this.subscriptionsAccepted =
-                counter(meterRegistry, IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_SUBSCRIPTIONS, "accepted");
-        this.subscriptionsRejected =
-                counter(meterRegistry, IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_SUBSCRIPTIONS, "rejected");
-        this.subscriptionsFailed =
-                counter(meterRegistry, IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_SUBSCRIPTIONS, "failed");
-        this.eventsDelivered = counter(meterRegistry, IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_EVENTS, "delivered");
-        this.eventsDropped = counter(meterRegistry, IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_EVENTS, "dropped");
-        this.eventsFailed = counter(meterRegistry, IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_EVENTS, "error");
+        this.subscriptionsAccepted = counter(meterRegistry, SyncMetrics.INTEGRATION_SYNC_SSE_SUBSCRIPTIONS, "accepted");
+        this.subscriptionsRejected = counter(meterRegistry, SyncMetrics.INTEGRATION_SYNC_SSE_SUBSCRIPTIONS, "rejected");
+        this.subscriptionsFailed = counter(meterRegistry, SyncMetrics.INTEGRATION_SYNC_SSE_SUBSCRIPTIONS, "failed");
+        this.eventsDelivered = counter(meterRegistry, SyncMetrics.INTEGRATION_SYNC_SSE_EVENTS, "delivered");
+        this.eventsDropped = counter(meterRegistry, SyncMetrics.INTEGRATION_SYNC_SSE_EVENTS, "dropped");
+        this.eventsFailed = counter(meterRegistry, SyncMetrics.INTEGRATION_SYNC_SSE_EVENTS, "error");
         Gauge.builder(
-                        IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_SUBSCRIBERS,
+                        SyncMetrics.INTEGRATION_SYNC_SSE_SUBSCRIBERS,
                         subscribersByWorkspace,
                         subscribers -> subscribers.values().stream()
                                 .mapToInt(Set::size)

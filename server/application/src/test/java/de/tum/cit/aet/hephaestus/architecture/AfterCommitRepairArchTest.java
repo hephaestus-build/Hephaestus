@@ -103,7 +103,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "work.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "work.sync.push.SyncPushService.onConnectionResourcesChanged",
+                    "work.sync.push.SyncPushService.onStoppedRepositoriesChanged",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches status, resources and jobs through syncPollInterval when push is unavailable or a job is active.",
@@ -148,7 +148,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     "work.outline.lifecycle.OutlineConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,
-                            "OutlineDocumentSyncScheduler.syncAll repeats document sync; OutlineDocumentSyncService calls ensureSubscription on a full reconcile.",
+                            "OutlineDocumentSyncScheduler.syncAll repeats document sync; OutlineDocumentSyncService calls OutlineWebhookSubscriptions.ensureSubscription on a full reconcile.",
                             "work.outline.sync.OutlineDocumentSyncScheduler.syncAll",
                             true)),
             Map.entry(

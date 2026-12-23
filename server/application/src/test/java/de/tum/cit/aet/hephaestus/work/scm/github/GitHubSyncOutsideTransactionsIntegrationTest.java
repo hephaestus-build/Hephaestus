@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleService;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -73,6 +74,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -145,6 +147,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private long repositoryId;
     private long repositoryNativeId;
 
+    /** Counts up, because the tests share one database and a random base can repeat an earlier test's IDs. */
+    private static final AtomicLong GITHUB_IDS = new AtomicLong(2_000L);
+
     /**
      * The test's base for GitHub's own IDs. GitHub's {@code databaseId} is a 32-bit Int, and the repository sequence
      * can be far above that range when other tests moved it, so no GitHub ID derives from {@link #repositoryId}.
@@ -166,7 +171,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
                 .getId());
-        gitHubId = 2_000L + (unique.hashCode() & 0xfffffL);
+        gitHubId = GITHUB_IDS.incrementAndGet();
         long nativeId = gitHubId * 1_000L;
         repositoryNativeId = nativeId;
         repositoryId =
@@ -432,7 +437,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String slug = "paged-team-" + repositoryId;
         long teamId = 7_500_000L + gitHubId;
         boolean sameTeam = "neither".equals(changedPage);
-        long replacementId = teamId + 1;
+        long replacementId = 7_550_000L + gitHubId;
         String existing = "existing-" + repositoryId;
         if (!sameTeam) {
             // The mirror has already recorded the new holder of the slug with its own grants.
@@ -1066,7 +1071,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "UPDATE \"user\" SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
                 erasedUserId);
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 providerId,
@@ -1182,7 +1187,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "SELECT id FROM \"user\" WHERE native_id=? AND provider_id=?", Long.class, erasedNativeId, providerId));
         assertThat(memberships(organizationId)).contains(erasedUserId);
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 providerId,
@@ -1301,7 +1306,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
                         context.getBean("gitHubGraphQlWebClient", WebClient.class),
-                        context.getBean(TransactionTemplate.class),
+                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class)),
                         List.of(),
                         List.of(context.getBean(SyncTargetProvider.class))));
     }
@@ -1321,7 +1326,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        context.getBean(TransactionTemplate.class)));
+                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
     }
 
     private GitHubMilestoneSyncService milestones() {
@@ -1335,7 +1340,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        context.getBean(TransactionTemplate.class)));
+                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
     }
 
     private GitHubLabelSyncService labels() {
@@ -1345,6 +1350,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(RepositoryRepository.class),
                         clients,
                         context.getBean(GitHubLabelProcessor.class),
+                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class)),
                         context.getBean(LabelRepository.class),
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
@@ -1364,7 +1370,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        context.getBean(TransactionTemplate.class)));
+                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
     }
 
     private GitHubOrganizationSyncService organizationSync(ErasedScmPeople erasure) {
@@ -1380,7 +1386,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
                         context.getBean(IdentityProviderLookup.class),
-                        context.getBean(TransactionTemplate.class)));
+                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
     }
 
     private GitHubIssueTypeSyncService issueTypes(Organization organization) {
@@ -1399,7 +1405,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(SyncSchedulerProperties.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        context.getBean(TransactionTemplate.class)));
+                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
     }
 
     /** The service as Spring proxies it, so its own transaction annotations apply. */

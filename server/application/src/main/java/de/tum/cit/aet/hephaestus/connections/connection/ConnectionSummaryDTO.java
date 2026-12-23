@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,12 +14,20 @@ public record ConnectionSummaryDTO(
         @NonNull Long id,
         @NonNull IntegrationKind kind,
         @NonNull IntegrationFamily family,
-        @NonNull IntegrationState state,
+        @NonNull ConnectionState state,
         @Nullable String displayName,
         @NonNull Instant createdAt,
         @NonNull Instant updatedAt,
-        @Nullable Instant credentialsUnreadableSince,
-        @Nullable Problem attentionProblem,
+
+        @Schema(description = "The problem that an admin acts on first; absent when nothing is wrong") @Nullable
+        ConnectionProblemDTO problem,
+
+        @Schema(
+                description =
+                        "When Hephaestus erases the stored data of a connection that ended. In the past while an erasure "
+                                + "must be tried again. Absent for a live connection and after the erasure")
+        @Nullable
+        Instant eraseAfter,
 
         @NonNull
         @Schema(description = "Names the state of the connection. Send it in `If-Match` to disconnect the connection")
@@ -35,8 +41,8 @@ public record ConnectionSummaryDTO(
                 row.displayName(),
                 row.createdAt(),
                 row.updatedAt(),
-                row.appInstallation() ? null : row.rotationFailedAt(),
-                row.attentionProblem(),
+                ConnectionProblemDTO.from(row.problem()),
+                row.eraseAfter(),
                 EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
     }
 
@@ -49,8 +55,8 @@ public record ConnectionSummaryDTO(
                 c.getDisplayName(),
                 c.getCreatedAt(),
                 c.getUpdatedAt(),
-                c.credentialsUnreadableSince(),
-                c.getAttentionProblem(),
+                ConnectionProblemDTO.from(c.problem()),
+                c.getEraseAfter(),
                 EntityTagPrecondition.format(Long.toString(c.getLifecycleGeneration())));
     }
 }

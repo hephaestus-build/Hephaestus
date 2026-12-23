@@ -47,15 +47,26 @@ Spring: "self-invocation (in effect, a method within the target object calling a
   A disconnect followed by a reconnect still invalidates the earlier answer.
   Every repository add or removal event advances the connection version, even if no monitor row changes.
   The earlier answer cannot restore a repository whose removal committed during the call.
-- `ConnectionGrant` names the connection, its lifecycle generation and its credential generation at the time of the read.
+- `ConnectionFencingToken` names the connection, its lifecycle generation and its credential generation at the time of the read.
   Take it with `Connection#grant` from the row that supplies the credential.
-  A disconnect or a reconnect raises the lifecycle generation. A disconnect or a new credential raises the credential generation.
-  In the write transaction, `ConnectionGrants#hold` locks the connection until that transaction ends and returns the connection version.
+  A disconnect or a reconnect raises the lifecycle generation. A new or a deleted credential raises the credential generation.
+  In the write transaction, `ConnectionLocks#hold` shares the workspace row and then locks the connection, until that transaction ends.
+  It returns the connection version.
   It returns nothing if the connection is not active or if a generation changed. Then discard the answer of the provider.
-  It does not lock the workspace, so a caller that also locks the workspace locks it first.
+  A caller that changes the workspace row locks it for the change before it calls `hold`.
+  `ConnectionLocks#share` makes the same comparison for a transaction that only writes data of the connection.
+  Transactions that share a connection do not wait for each other. A disconnect and a new credential wait for them.
+  A transaction that shares the connection must not hold or update it later, because two of them would then deadlock.
   A grant does not change with the configuration or with a repository event.
   A write that depends on one of them also compares the version or the configuration.
-- Provider removal uses the separate capture, dispatch and settle transactions in [ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md).
+- `SourceWrites` applies this to a source read. `SourceWrites#begin` takes the grant before the read takes its credential.
+  `SourceWrites#write` shares the workspace and then the connection, and runs the write in the same transaction.
+  If the grant ended, it writes nothing and throws `ConnectionEndedException`. The synchronization then stops, as it does for a removed installation.
+- `GitLabProjectAdmission#hold` shares the connection of a GitLab read in the same way.
+  A webhook handler that also takes the connection alone takes it alone first (`GitLabRouteWrites#holdActive`).
+  If a new token ended the read, the handler fails, and the inbox delivers the event again. After a disconnect, the handler skips the event.
+- A GitHub organization member event also changes the members of the workspace, so `GitHubMemberHold` takes the workspace and the connection alone.
+- Provider resource cleanup uses the separate capture, dispatch and settle transactions in [ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md).
 - `LlmCallPermits` refuses a model call that starts in a transaction.
 - `JobEvidenceFiles#ensureAttemptFolder` refuses a call that starts in a transaction, because an evidence folder rebuild can fetch from the provider.
   Result admission rebuilds the folder before it takes its locks, or after a seal rolls back.
@@ -133,6 +144,12 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
 - A read-modify-write of a row that has more than one writer locks the row (`…ForUpdate`, `PESSIMISTIC_WRITE`).
   If a person edits the row over HTTP, use `@Version` and an ETag that answers 409 or 412.
 - Lock in one order: workspace, then connection, then item, then the item's children.
+  A removal deletes a mirrored repository when no workspace uses it.
+  It takes the removal lock of each of its repositories in ID order, after the connection and before the context fence (`UnusedRepositories.lockForRemoval`).
+  A workspace purge can hold its own context fence by then, because it holds the workspace row first.
+  The recovery of a repository removal takes no removal lock, because it runs with background work off.
+  A transaction that indexes a repository claims the repository row and its monitors without a wait (`ScmItemSourceQuery#claimMonitoringWorkspaces`).
+  A removal that starts later waits for it, and then removes what it indexed. If a removal runs already, the claim fails and the caller tries again.
   An outbox action locks before its domain row: its end moves that row in the same transaction ([The outbox](./outbox.mdx)).
   One exception: a domain write that holds its row may cancel the pending actions of the row's lane.
   It never touches an action that runs, and an end only locks an action that runs, so the two never wait on each other.
@@ -172,6 +189,9 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Each lock names only the lease epoch and token, and the time is read after the last lock.
   A control pass reads its overdue requests without a lock, and then reads each request's rule again after it holds the request.
   PostgreSQL: "The best defense against deadlocks is generally to avoid them by being certain that all applications using a database acquire locks on multiple objects in a consistent order."
+- The lock of the practice catalog (`CatalogLock`) comes before the row of an existing workspace.
+  The creation of a workspace takes it last, before the commit and after its own new workspace row.
+  No other holder of the catalog lock can wait for that row, because it is not committed yet.
 - Every mentor eraser locks its mentor rows before its first delete, each table in one pass by id: sources, requests, events, effects, messages, then places.
   A member's erasure step locks the account's rows, and a workspace purge or a Slack disconnect locks the workspace's rows (`mentor_lock_workspace_rows`).
   The workspace's rows include those that no source holds, such as a sealed review's request.
@@ -204,9 +224,15 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The copy fence also comes before the connection row.
   A connection activation waits for it first, because it registers a namespace.
   An admin connect or reconnect, an OAuth completion, a GitHub installation and the bootstrap of a default workspace take it before their first row.
+  The creation of a workspace with a token does too.
   A GitHub installation and its OAuth completion then lock the installation ID, before any workspace or connection row.
-  The OAuth completion of a first connection then locks the workspace row, so two first connections take turns.
-  A disconnect that erases local data locks the workspace row first, then the connection row.
+  Each OAuth completion then locks the workspace row, so two first connections take turns.
+  Next it share-locks the account row of the person who connects, and reads that person's role again.
+  A role change locks the workspace row first, and a block or an erasure changes the account row, so each waits.
+  It locks only an active account, because the steps of an erasure hold the account row while they wait for others.
+  The connection row comes after both.
+  Each way to end a connection locks the workspace row first, then the connection row.
+  The erasure after it uses the same order.
   The sync admits only the people whose keys it holds.
   A departure writes without a key, but a member-removed event still holds its person's key first.
   To end the membership of a person that it does not hold, it share-locks the account row with `SKIP LOCKED`.
@@ -249,6 +275,15 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
 
   An eraser that only needs the order takes the fence without a revocation.
   `DerivedResultEraser` refuses to run without it, except for a retention.
+  It locks every review of the erased work in id order and cancels the open ones before it selects the results.
+  So a result that commits first is selected, and an attempt that comes later finds its review cancelled.
+  It also stops the resumed composition of a review that has ended.
+  A new review tries to share the fence in the transaction that records it, after its workspace row (`ReviewServiceImpl.request`).
+  It never waits there, because two erasures use that row in the opposite order.
+  A code host disconnect writes the workspace row under the fence.
+  A person erasure holds the row while it waits for the fence.
+  If the fence is held, the request rolls back and tries again a few times without a lock.
+  Under the shared fence it reads its source again, because the first read ran without a lock.
   An eraser of several workspaces takes the fence of all of them before its first practices row.
   The result step of a person erasure is the one exception.
   After it locks the results, it can find copied feedback in one more workspace, and it then takes that fence too.
@@ -301,6 +336,22 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   So a turn there that shares the context fence is refused at its sandbox before it inserts a row.
   A late writer waits on the row and then fails, and the erasure can delete the row.
   A Slack workspace erasure therefore locks all channel rows of the workspace before the fence, as a channel erasure locks its one row.
+  The storage of a new channel message shares its channel row after the person and the workspace, and then checks the consent again.
+  A deletion that Slack reports shares the workspace and the channel row too.
+  Both claim their inbox step after that, because a channel erasure deletes the channel's stored events under the channel row.
+
+  The end of a connection erases the rows of several modules in one transaction (`ConnectionErasures`).
+  Each module implements `ConnectionDataErasure` for its own rows, and Connections calls all of them in this order:
+  1. `hold` of each owner. Slack takes its outbox actions and its channels. Outline takes its collections, then its documents.
+     GitHub and GitLab take the removal locks of the repositories.
+  2. The context fence.
+  3. `erase` of the derived rows: the results and their feedback.
+  4. `erase` of the source rows: the mirrored work, documents or messages.
+
+  `hold` is its own step because a collection removal and a channel erasure hold their source rows while they wait for the fence.
+  The results go before the source rows because review admission locks a review before its item.
+  Each `erase` refuses to run without the fence.
+
   A change that selects nothing, such as a paused channel, publishes its context change without the fence.
 
   To admit a Slack reply, the outbox locks the action in step 5.

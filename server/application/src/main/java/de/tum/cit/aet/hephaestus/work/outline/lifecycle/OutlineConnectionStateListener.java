@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
@@ -20,7 +21,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Reacts to a Connection crossing the ACTIVE boundary (published in the transaction of the change):
- * activation registers the change-notification subscription and kicks an initial recency sync the moment
+ * activation registers the webhook subscription and kicks an initial recency sync the moment
  * an admin connects — instead of waiting for the next scheduler tick — and deactivation tears the
  * upstream subscription down.
  *
@@ -38,15 +39,15 @@ public class OutlineConnectionStateListener {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionStateListener.class);
 
-    private final OutlineWebhookRegistrar webhookRegistrar;
+    private final OutlineWebhookSubscriptions webhookSubscriptions;
     private final OutlineDocumentSyncScheduler syncScheduler;
     private final SyncJobService syncJobService;
 
     public OutlineConnectionStateListener(
-            OutlineWebhookRegistrar webhookRegistrar,
+            OutlineWebhookSubscriptions webhookSubscriptions,
             OutlineDocumentSyncScheduler syncScheduler,
             SyncJobService syncJobService) {
-        this.webhookRegistrar = webhookRegistrar;
+        this.webhookSubscriptions = webhookSubscriptions;
         this.syncScheduler = syncScheduler;
         this.syncJobService = syncJobService;
     }
@@ -58,7 +59,7 @@ public class OutlineConnectionStateListener {
             return;
         }
         try {
-            webhookRegistrar.ensureSubscription(event.workspaceId());
+            webhookSubscriptions.ensureSubscription(event.workspaceId());
             // Initial recency sync — a harmless no-op while no collections are registered yet.
             runInitialSyncJob(event);
         } catch (RuntimeException e) {
@@ -84,7 +85,8 @@ public class OutlineConnectionStateListener {
                         // INITIAL, threaded through: a mirror being populated for the first time must not infer
                         // upstream deletions from its own half-filled state (parity with the SCM initial syncs).
                         syncScheduler.syncWorkspaceNow(
-                                new IntegrationRef(event.kind(), event.workspaceId(), null, event.connectionId()),
+                                new WorkspaceConnectionRef(
+                                        event.kind(), event.workspaceId(), null, event.connectionId()),
                                 handle,
                                 SyncJobType.INITIAL);
                         // Cancelling the initial connect-time sync must record CANCELLED, not SUCCEEDED — mirror the

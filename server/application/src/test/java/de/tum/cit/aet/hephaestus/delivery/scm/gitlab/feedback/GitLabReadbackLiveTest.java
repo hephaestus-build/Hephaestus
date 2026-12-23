@@ -4,12 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assumptions.assumeThat;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import io.netty.handler.ssl.SslContextBuilder;
 import java.io.File;
 import java.net.URI;
@@ -86,16 +88,15 @@ class GitLabReadbackLiveTest {
                 .block(TIMEOUT));
         Map<?, ?> refs = (Map<?, ?>) Objects.requireNonNull(details.get("diff_refs"));
         FeedbackTarget target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITLAB, 1L, null),
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L),
                 mergeRequest,
                 String.valueOf(refs.get("base_sha")),
                 String.valueOf(refs.get("head_sha")));
 
         var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(anyLong())).thenReturn(graphQl(connector, server, token));
+        when(provider.forScope(anyLong(), anyString(), anyString())).thenReturn(graphQl(connector, server, token));
         var tokens = mock(GitLabTokenService.class);
-        when(tokens.resolveServerUrl(anyLong())).thenReturn(server);
-        when(tokens.getAccessToken(anyLong())).thenReturn(token);
+        when(tokens.access(anyLong())).thenReturn(new ServerAccess(server, token));
         var builder = WebClient.builder().clientConnector(connector);
         var current = writer(provider, builder, tokens, ScmFeedbackFixtures.formatter("readback"));
         var posted = new ArrayList<CopyReceipt>();
@@ -169,7 +170,7 @@ class GitLabReadbackLiveTest {
         var guard = mock(OutboundEgressGuard.class);
         return new GitLabLineNoteWriter(
                 provider,
-                new GitLabNotesApi(provider, () -> rest, tokens, guard),
+                new GitLabNotesApi(provider, () -> rest, guard),
                 tokens,
                 guard,
                 ScmFeedbackFixtures.resolver(),

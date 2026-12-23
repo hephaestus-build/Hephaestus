@@ -9,6 +9,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -52,11 +54,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -623,6 +625,114 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * A fact that names a team's later address still finds the person at the address that the restore has. An account that
+     * someone signed in to there is another person's decision, so it stays.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEraseThePersonAtTheAddressThatTheRestoreHasWhenTheFactNamesALaterOne(boolean signedIn) throws Exception {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        String name = "Listed at the former address";
+        long person =
+                Objects.requireNonNull(accounts.saveAndFlush(signedIn ? new Account(name) : Account.unclaimed(name))
+                        .getId());
+        String host = UUID.randomUUID() + ".example.test";
+        long former = Objects.requireNonNull(beans.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host))
+                .getId());
+        String subject = UUID.randomUUID().toString();
+        var link = new Identity();
+        link.setAccount(accounts.findById(person).orElseThrow());
+        link.setProviderId(former);
+        link.setProviderUserKey(subject);
+        link.setProviderTeamId("team-moved");
+        beans.getBean(IdentityRepository.class).saveAndFlush(link);
+        // The same address in a second spelling is a second row, which has no link.
+        beans.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host + "/"));
+
+        Path manifest = factsManifest(administratorId, """
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[{"providerType":"OUTLINE",
+                 "serverUrl":"https://present-%s","subject":"%s","teamId":"team-moved"}],
+                 "externalCopiesRemoved":false}}""".formatted(absentAccount(), host, subject));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(accounts.findById(person).orElseThrow().getStatus())
+                .isEqualTo(signedIn ? Account.Status.ACTIVE : Account.Status.DELETED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
+                                + " AND provider_team_id = 'team-moved' AND kind = 'ERASED' AND active_request_id IS NULL",
+                        Long.class,
+                        former,
+                        subject))
+                .isEqualTo(signedIn ? 0L : 1L);
+    }
+
+    /** The erasure of the account covers its link at the earlier address, so no administrator has to authorize that one. */
+    @Test
+    void shouldNeedNoAdministratorWhenTheAccountOfTheFactLinksTheEarlierAddress() throws Exception {
+        String host = UUID.randomUUID() + ".example.test";
+        long person = Objects.requireNonNull(accounts.saveAndFlush(Account.unclaimed("Listed at the former address"))
+                .getId());
+        String subject = UUID.randomUUID().toString();
+        var link = new Identity();
+        link.setAccount(accounts.findById(person).orElseThrow());
+        link.setProviderId(Objects.requireNonNull(beans.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host))
+                .getId()));
+        link.setProviderUserKey(subject);
+        link.setProviderTeamId("team-moved");
+        beans.getBean(IdentityRepository.class).saveAndFlush(link);
+
+        Path manifest = factsManifest(-1, """
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[{"providerType":"OUTLINE",
+                 "serverUrl":"https://present-%s","subject":"%s","teamId":"team-moved"}],
+                 "externalCopiesRemoved":false}}""".formatted(person, host, subject));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+    }
+
+    /** Nothing of the person is there, so no administrator has to authorize anything, and a later sync stores nothing. */
+    @Test
+    void shouldOnlyRestrictThePersonAtAnAddressThatHasNothingOfThem() throws Exception {
+        String host = UUID.randomUUID() + ".example.test";
+        long former = Objects.requireNonNull(beans.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host))
+                .getId());
+        String subject = UUID.randomUUID().toString();
+
+        Path manifest = factsManifest(-1, """
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[{"providerType":"OUTLINE",
+                 "serverUrl":"https://present-%s","subject":"%s","teamId":"team-moved"}],
+                 "externalCopiesRemoved":false}}""".formatted(absentAccount(), host, subject));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(jdbc.queryForList(
+                        "SELECT provider_team_id FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
+                                + " AND kind = 'ERASED' AND active_request_id IS NULL",
+                        String.class,
+                        former,
+                        subject))
+                .containsExactly("team-moved");
+    }
+
+    /**
      * The admission hold restricts a person's processing, not every read of their data. So an erasure that the restored
      * database left unfinished finishes before the first read, also when no replayed fact names the person.
      */
@@ -823,7 +933,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long provider = githubProvider();
         String subject = Long.toString(7_000_000 + person % 1_000_000);
         jdbc.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 person,
                 provider,
@@ -1147,7 +1257,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .containsOnly(tuple("FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR));
         var holders = jdbc.queryForList("""
                 SELECT provider_user_key, active_request_id FROM identity_restriction
-                WHERE provider_id = ? AND provider_user_key IN (?, ?) AND team_key = '' AND kind = 'ERASED'
+                WHERE provider_id = ? AND provider_user_key IN (?, ?) AND provider_team_id = '' AND kind = 'ERASED'
                 ORDER BY provider_user_key
                 """, provider, first, added);
         assertThat(holders)
@@ -1214,7 +1324,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         UUID holder = jdbc.queryForObject("""
                 SELECT active_request_id FROM identity_restriction
-                WHERE provider_id = ? AND provider_user_key = ? AND team_key = '' AND kind = 'ERASED'
+                WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
                 """, UUID.class, provider, added);
         assertThat(holder)
                 .as("the added identity stays held by its waiting request")
@@ -1439,7 +1549,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String subject = Long.toString(5_000_000 + person % 1_000_000);
         if (restricted)
             jdbc.update(
-                    "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                    "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind)"
                             + " VALUES (gen_random_uuid(), ?, ?, '', 'ERASED')",
                     provider,
                     subject);
@@ -1573,7 +1683,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         service.requestErasure(foreign, administratorId, false, false);
         String subject = Long.toString(6_000_000 + person % 1_000_000);
         jdbc.update(
-                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind, active_request_id)"
+                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind, active_request_id)"
                         + " VALUES (gen_random_uuid(), ?, ?, '', ?, ?)",
                 provider,
                 subject,
@@ -1614,7 +1724,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String subject = Long.toString(7_000_000 + person % 1_000_000);
         jdbc.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 other,
                 provider,
@@ -3012,12 +3122,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, server)
                 .isEmpty()) inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, server));
         Workspace workspace = workspace("recovery-team-wiki");
-        var outline = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                team,
-                new ConnectionConfig.OutlineConfig(server, null, null, Set.of()));
-        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+        var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(server, team));
+
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         long connectionId = Objects.requireNonNull(
                 beans.getBean(ConnectionRepository.class).saveAndFlush(outline).getId());
         var documents = beans.getBean(OutlineDocumentRepository.class);
@@ -3298,7 +3405,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long provider = githubProvider();
         String subject = Long.toString(8_000_000 + person % 1_000_000);
         jdbc.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 person,
                 provider,
@@ -3350,7 +3457,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(request.get("failure_code")).isEqualTo(failureCode);
         var holder = jdbc.queryForList("""
                 SELECT active_request_id FROM identity_restriction
-                WHERE provider_id = ? AND provider_user_key = ? AND team_key = '' AND kind = 'ERASED'
+                WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
                 """, UUID.class, stopped.provider(), stopped.subject());
         assertThat(holder).hasSize(1);
         if (holdsIdentity) assertThat(holder.getFirst()).isEqualTo(stopped.request());
@@ -3465,7 +3572,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(PersonDataRequestRepository.class),
                                 jdbc,
                                 beans.getBean(AccountDeletion.class),
-                                new TransactionTemplate(beans.getBean(PlatformTransactionManager.class))) {
+                                new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),
+                                beans.getBean(PersonDataScopeResolver.class),
+                                beans.getBean(PersonDataRegistry.class)) {
                             // The shared test database holds other tests' unfinished requests; a restore would not.
                             @Override
                             List<UUID> unfinished(Instant restorePoint) {

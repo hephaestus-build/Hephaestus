@@ -9,6 +9,8 @@ import java.util.List;
  * moved to another row or column does not open.
  *
  * @param column the {@code table.column} that stores the value
+ *     when the first value was stored. Never change this text, also if the table or the column gets another name: no
+ *     stored value could be opened
  * @param rowKey the immutable natural key of the row, one part for each key column
  */
 public record SecretBinding(String column, List<String> rowKey) {

@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventIntake;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Arrival;
-import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxWriter;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackDeliveryRoute;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,16 +46,15 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class SlackMentorHandoff implements VerifiedWebhookHandoff {
+class SlackMentorHandoff implements InboxWriter {
     /**
      * The receiver holds the connection here, and a workspace purge holds the workspace before it takes the connection.
      * So intake gives up a lock quickly, and Slack's retry admits the event.
      */
     private static final Duration LOCK_WAIT = Duration.ofMillis(100);
 
-    private final ProviderEventStore queue;
-    private final ProviderEventIntake intake;
-    private final ConnectionMetadataQuery connections;
+    private final EventIntake intake;
+    private final ConnectionActivationQuery connections;
     private final SlackConversationIdentityResolver identities;
     private final MentorIngress mentor;
     private final ObjectMapper mapper;
@@ -69,11 +67,11 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int store(LockedBinding connection, Arrival arrival) {
-        var event = connection.config() instanceof ConnectionConfig.SlackConfig config
+        var event = connection.config() instanceof SlackConfig config
                 ? SlackMentorEvent.from(mapper.readTree(arrival.payload()), config)
                         .orElse(null)
                 : null;
-        if (event == null) return queue.store(List.of(arrival));
+        if (event == null) return intake.store(arrival);
         var binding = new Binding(Objects.requireNonNull(arrival.workspaceId()), connection.id(), event.teamId());
         var audience = new Audience(Transport.SLACK, connection.id(), event.channelId(), event.threadRoot());
         return event.kind() == IngressKind.MESSAGE
@@ -82,7 +80,7 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
     }
 
     private int message(Binding binding, Audience audience, SlackMentorEvent event, Arrival arrival) {
-        if (mentor.route(binding, audience) != Producer.MENTOR) return queue.store(List.of(arrival));
+        if (mentor.route(binding, audience) != Producer.MENTOR) return intake.store(arrival);
         // Hephaestus and other apps post in the DM too, and none of them asks the mentor.
         if (event.fromApp()) return 0;
         intake.boundLocks(LOCK_WAIT);
@@ -126,9 +124,9 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
                         Map.of(
                                 ProviderEvent.PRODUCER,
                                 Producer.MENTOR.name(),
-                                ProviderEvent.SLACK_SOURCE,
+                                SlackDeliveryRoute.SOURCE,
                                 source(event)),
-                        ProviderEvent.SLACK_SOURCE_AUTHOR)
+                        SlackDeliveryRoute.SOURCE_AUTHOR)
                 .orElse(null);
     }
 
@@ -144,7 +142,7 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
             Audience audience,
             SlackMentorEvent event,
             VerifiedActor actor,
-            ProviderEventIntake.Receipt receipt) {
+            EventIntake.Receipt receipt) {
         return mentor.admit(new IngressEnvelope(
                 event.kind(),
                 new ProviderEventKey(binding.connectionId(), event.eventId()),
@@ -169,8 +167,8 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
         var headers = new LinkedHashMap<>(arrival.headers());
         headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
         if (linked) {
-            headers.put(ProviderEvent.SLACK_SOURCE, source(event));
-            headers.put(ProviderEvent.SLACK_SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
+            headers.put(SlackDeliveryRoute.SOURCE, source(event));
+            headers.put(SlackDeliveryRoute.SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
         }
         return new Arrival(
                 arrival.workspaceId(),

@@ -1,9 +1,18 @@
-import { expect, fn } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import {
+	endStandInRequests,
+	expectPendingKeepsFocus,
+	openConfirmByKeyboard,
+	standInRequest,
+} from "@/stories/confirm-by-keyboard";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { TeamProjectJoinLink } from "./TeamProjectJoinLink";
+import { RevokeTeamProjectJoinLinkDialog } from "./RevokeTeamProjectJoinLinkDialog";
+import type { TeamProjectRow } from "./team-projects";
+import { TeamProjectJoinLink, type TeamProjectJoinLinkState } from "./TeamProjectJoinLink";
 
 const URL = "https://hephaestus.example.org/join/acme#made-up-token-for-the-story-0123456789abcdef";
 
@@ -101,6 +110,80 @@ export const LoadError = meta.story({
 		await expect(canvas.getByText("The join link could not load")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
+	},
+});
+
+const TEAM: TeamProjectRow = { id: "wayfinding", name: "Wayfinding", members: [] };
+
+/** The page's part: after a create and after a revoke, the section reads the link again. */
+function JoinLinkThatChanges({
+	link,
+	onCopy,
+}: {
+	link: TeamProjectJoinLinkState;
+	onCopy: (url: string) => void;
+}) {
+	const [state, setState] = useState<TeamProjectJoinLinkState>({ status: "none" });
+	const [pending, setPending] = useState(false);
+	const [revoking, setRevoking] = useState<TeamProjectRow | null>(null);
+	const change = async (next: TeamProjectJoinLinkState) => {
+		setPending(true);
+		await standInRequest();
+		setPending(false);
+		setState({ status: "loading" });
+		await standInRequest();
+		setState(next);
+	};
+	return (
+		<>
+			<TeamProjectJoinLink
+				teamName={TEAM.name}
+				state={state}
+				pending={pending}
+				onCreate={() => {
+					void change(link);
+				}}
+				onCopy={onCopy}
+				onRevoke={() => setRevoking(TEAM)}
+			/>
+			<RevokeTeamProjectJoinLinkDialog
+				team={revoking}
+				onConfirm={() => {
+					void change({ status: "none" });
+				}}
+				onClose={() => setRevoking(null)}
+			/>
+		</>
+	);
+}
+
+/**
+ * Creating and revoking a link from the keyboard. The button keeps focus while its request runs. Then it leaves the
+ * page, and focus goes to the section's heading, not to the page.
+ */
+export const CreateAndRevokeByKeyboard = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: ({ state, onCopy }) => <JoinLinkThatChanges link={state} onCopy={onCopy} />,
+	play: async ({ canvas, canvasElement, userEvent }) => {
+		const heading = canvas.getByRole("heading", { name: "Join link" });
+
+		canvas.getByRole("button", { name: "Create join link for Team Wayfinding" }).focus();
+		await userEvent.keyboard("{Enter}");
+		await expectPendingKeepsFocus(canvasElement, "Create join link for Team Wayfinding");
+		await waitFor(async () => expect(heading).toHaveFocus());
+		endStandInRequests();
+		const revoke = await canvas.findByRole("button", { name: "Revoke link of Team Wayfinding" });
+		await expect(heading).toHaveFocus();
+
+		await openConfirmByKeyboard(revoke, "Revoke the join link for Team Wayfinding?");
+		await userEvent.tab();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(async () => expect(revoke).toHaveFocus());
+		await expectPendingKeepsFocus(canvasElement, "Revoke link of Team Wayfinding");
+		await waitFor(async () => expect(heading).toHaveFocus());
+		endStandInRequests();
+		await canvas.findByRole("button", { name: "Create join link for Team Wayfinding" });
+		await expect(heading).toHaveFocus();
 	},
 });
 

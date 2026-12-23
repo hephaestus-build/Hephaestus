@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRows;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -18,7 +20,6 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -81,6 +82,34 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
                     .contains("\"rotatedAt\":");
             assertThat(row.newValue()).doesNotContain("ghp_");
         });
+        assertThat(ConnectionAuditRows.of(
+                        jdbc, workspace.getId(), scmConnection(workspace).getId(), "CREDENTIAL_REPLACED"))
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.actorAccountId()).isNotNull();
+                    assertThat(entry.detail()).isNotNull().doesNotContain("ghp_");
+                });
+    }
+
+    /** A new token is the way out when the server can no longer read the stored one. */
+    @Test
+    @WithAdminUser
+    void shouldStoreTheNewTokenWhenTheStoredOneIsUnreadable() {
+        Workspace workspace = patWorkspace("pat-token-unreadable", "ghp_original_token");
+        jdbc.update(
+                "UPDATE connection SET credentials_encrypted = ? WHERE workspace_id = ?",
+                new byte[] {1, 2, 3},
+                workspace.getId());
+        assertThatThrownBy(() -> credentialReader.credentialsOf(scmConnection(workspace)))
+                .isInstanceOf(CredentialUnreadableException.class);
+
+        replaceToken(workspace, "ghp_replacement_token")
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        assertThat(credentialReader.credentialsOf(scmConnection(workspace)))
+                .contains(new BearerToken("ghp_replacement_token", null));
     }
 
     /** The stored token is lost once it is replaced, so a token that GitHub refuses must never take its place. */
@@ -208,13 +237,9 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
         User owner = persistUser("pat-token-app-owner");
         Workspace workspace = createWorkspace("pat-token-app", "App", "pat-token-app", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        Connection app = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "200",
-                new ConnectionConfig.GitHubAppConfig(200L, "pat-token-app", null, Set.of()));
+        Connection app = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null));
         app.setDisplayName("pat-token-app");
-        ConnectionFixtures.reachState(app, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(app, ConnectionState.ACTIVE);
         connectionRepository.save(app);
 
         replaceToken(workspace, "ghp_replacement_token")
@@ -227,8 +252,8 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
                 .isEqualTo("This connection gets its access from the provider. It has no token that you can replace.");
 
         Connection stored = scmConnection(workspace);
-        assertThat(stored.getConfig()).isInstanceOf(ConnectionConfig.GitHubAppConfig.class);
-        assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(stored.getConfig()).isInstanceOf(GitHubAppConfig.class);
+        assertThat(stored.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(credentialReader.credentialsOf(stored)).isEmpty();
         assertThat(tokenAudits(workspace)).isEmpty();
     }

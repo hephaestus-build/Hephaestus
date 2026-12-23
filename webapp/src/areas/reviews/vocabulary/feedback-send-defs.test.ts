@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FeedbackCopy, FeedbackSend, ReviewFeedbackDetail } from "@/api/types.gen";
 import { uncertainWriteFeedbackDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
 
-import { deliveryCheck } from "./feedback-send-defs";
+import { deliveryCheck, withdrawalCorrection } from "./feedback-send-defs";
 
 type Checked = Pick<ReviewFeedbackDetail, "destination" | "sends" | "copies">;
 
@@ -107,5 +107,46 @@ describe("deliveryCheck", () => {
 		["a posted copy", unknownWrite({ copy: { state: "POSTED", externalRef: "2481933" } })],
 	])("offers nothing with %s", (_case, feedback) => {
 		expect(deliveryCheck(feedback)).toBeUndefined();
+	});
+});
+
+/** Withdrawn feedback whose copy is still on the work after its removal ended. */
+function removalEnded(copy: Partial<FeedbackCopy>): ReviewFeedbackDetail {
+	return {
+		...uncertainWriteFeedbackDetail,
+		...unknownWrite({
+			send: { action: "RETRACT" },
+			copy: { state: "POSTED", externalRef: "2481933", readback: null, ...copy },
+		}),
+		withdrawn: true,
+	};
+}
+
+describe("withdrawalCorrection", () => {
+	it.each<[string, Partial<FeedbackCopy>]>([
+		["the provider did not confirm the removal", { readback: "TRANSIENT" }],
+		["another account wrote the copy", { stopReason: "WRITTEN_BY_ANOTHER_ACCOUNT" }],
+		["an earlier restore lost its answer", { state: "RETRACTED", readback: "TRANSIENT" }],
+	])("offers another try when %s", (_case, copy) => {
+		expect(withdrawalCorrection(removalEnded(copy))).toBe("retryable");
+		// The outbox deletes an ended send. The server then decides from the copies alone.
+		expect(withdrawalCorrection({ ...removalEnded(copy), sends: [] })).toBe("retryable");
+	});
+
+	it("is complete when a retracted copy has no unconfirmed restore", () => {
+		expect(
+			withdrawalCorrection(
+				removalEnded({ state: "RETRACTED", stopReason: "WRITTEN_BY_ANOTHER_ACCOUNT" }),
+			),
+		).toBe("complete");
+	});
+
+	it("offers no other try when the provider cannot remove the copy or it has no reference", () => {
+		expect(withdrawalCorrection(removalEnded({ stopReason: null }))).toBe("needsAttention");
+		expect(
+			withdrawalCorrection(
+				removalEnded({ stopReason: "WRITTEN_BY_ANOTHER_ACCOUNT", externalRef: null }),
+			),
+		).toBe("needsAttention");
 	});
 });

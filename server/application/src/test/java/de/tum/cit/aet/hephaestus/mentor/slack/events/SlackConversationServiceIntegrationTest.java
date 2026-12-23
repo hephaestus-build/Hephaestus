@@ -9,22 +9,25 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationPoisonHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventErrorHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
@@ -42,15 +45,15 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackConversationDmMessageHandler;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -65,12 +68,13 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -113,7 +117,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationService conversations;
 
     @Autowired
-    private SlackBindings workspaceResolver;
+    private SlackStoredConnections workspaceResolver;
 
     @Autowired
     private ConversationRepository conversationRepository;
@@ -143,7 +147,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private SlackWorkspaceContentEraser eraser;
+    private SlackDataEraser eraser;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -155,10 +159,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ProviderEventStore providerEvents;
 
     @Autowired
-    private DeliveryInbox inbox;
+    private ProviderEventHandlerResolver resolver;
 
     @Autowired
-    private IntegrationPoisonHandler inboxFailures;
+    private ProviderEventDispatch inbox;
+
+    @Autowired
+    private ProviderEventErrorHandler inboxFailures;
 
     @Autowired
     private ProviderEventConsumerProperties consumerProperties;
@@ -223,8 +230,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         var credentials = mock(SlackCredentialProvider.class);
         slack = new SlackMessageService(
                 credentials,
+                (_, _, _) -> {},
                 new SlackRateLimitTracker(slackMeters),
-                new OutboundEgressGuard(() -> false, () -> false),
+                EgressGuards.open(),
                 new SlackMetrics(slackMeters),
                 new SlackProperties(slackApi.url("/").toString()));
 
@@ -235,11 +243,11 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 createWorkspace("slack-ask-2", "Slack Hephaestus 2", "slack-ask-2", AccountType.ORG, developer);
         for (Workspace each : List.of(workspace, otherWorkspace)) {
             String team = each.getId().equals(workspace.getId()) ? TEAM : OTHER_TEAM;
-            Connection slackConnection = new Connection(
-                    each, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, "Slack", null, Set.of()));
-            ConnectionFixtures.reachState(slackConnection, IntegrationState.ACTIVE);
+            Connection slackConnection =
+                    new Connection(each.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Slack", null));
+            ConnectionFixtures.reachState(slackConnection, ConnectionState.ACTIVE);
             connectionRepository.save(slackConnection);
-            when(credentials.resolve(new IntegrationRef(IntegrationKind.SLACK, each.getId(), null)))
+            when(credentials.resolveActive(each.getId()))
                     .thenReturn(Optional.of(new BearerToken("xoxb-test-" + team, null)));
             when(identities.resolveActiveAccountId(each.getId(), team, SLACK_USER))
                     .thenReturn(Optional.of(developerId));
@@ -382,15 +390,16 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
-        var arrival = new ProviderEventStore.Arrival(
+        var arrival = new EventIntake.Arrival(
                 workspace.getId(),
-                "slack",
-                "slack.T1.message_im",
+                IntegrationKind.SLACK,
+                "slack.T1.D9.message_im",
                 "slack-notice-" + UUID.randomUUID(),
                 Map.of(),
                 payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
-        return providerEvents.claim(Duration.ofMinutes(2)).orElseThrow();
+        return StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2))
+                .orElseThrow();
     }
 
     private void dispatchDm(ProviderEventStore.Claimed claimed) {
@@ -417,7 +426,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ProviderEventStore.Claimed claimRetry(long eventId) {
         assertThat(jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE id = ?", eventId))
                 .isOne();
-        var retry = providerEvents.claim(Duration.ofMinutes(2)).orElseThrow();
+        var retry = StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2))
+                .orElseThrow();
         assertThat(retry.id()).isEqualTo(eventId);
         return retry;
     }
@@ -697,12 +707,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
-        var arrival = new ProviderEventStore.Arrival(
-                workspace.getId(), "slack", "slack.T1.message_im", delivery, Map.of(), payload);
+        var arrival = new EventIntake.Arrival(
+                workspace.getId(), IntegrationKind.SLACK, "slack.T1.D9.message_im", delivery, Map.of(), payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         assertThat(providerEvents.store(List.of(arrival))).isZero();
 
-        var claimed = providerEvents.claim(Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2))
+                .orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(workspace.getId());
         assertThat(claimed.event().payload()).isEqualTo(payload);
         assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id=?", String.class, claimed.id()))
@@ -968,9 +979,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .extracting(Conversation::getSlackTeamId, Conversation::getSlackUserId, Conversation::getSlackChannelId)
                 .containsOnlyNulls();
         Connection connection = connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspace.getId(), IntegrationKind.SLACK, TEAM)
+                .findByProviderAccount(workspace.getId(), IntegrationKind.SLACK, TEAM)
                 .orElseThrow();
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
 
         // Slack opens another DM channel for the new installation, and a reply there names a message from before it.
@@ -989,13 +1000,59 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEmpty();
     }
 
+    @ParameterizedTest
+    @CsvSource({"-60, false", "60, true"})
+    void shouldAnswerOnlyWhatTheDeveloperWroteAfterTheConnectionBecameActive(long secondsAfter, boolean answered) {
+        Instant activated = Instant.now().minusSeconds(600);
+        recordActivation(activated);
+        String ts = SlackTs.ofInstant(activated.plusSeconds(secondsAfter));
+
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", ts, ts);
+        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, ts, "I want to die");
+
+        assertThat(maybeQuestion(ts).isPresent()).isEqualTo(answered);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'",
+                        Integer.class,
+                        workspace.getId()))
+                .isEqualTo(answered ? 1 : 0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldApplyAnOldDeletionOrEditWhileTheDataOfTheRemovedAppWaits(boolean deleted) {
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practise?", "100.1", "100.1");
+        var removed = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.SLACK)
+                .orElseThrow();
+        ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
+        connectionRepository.saveAndFlush(removed);
+
+        if (deleted) service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.1");
+        else service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "How is my review practice?");
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "And now?", "100.2", "100.2");
+
+        assertThat(question("100.1").isRedacted()).isEqualTo(deleted);
+        if (!deleted) assertThat(question("100.1").getText()).isEqualTo("How is my review practice?");
+        assertThat(maybeQuestion("100.2"))
+                .as("a removed app takes no new question")
+                .isEmpty();
+    }
+
+    /** The transition row that an activation writes. */
+    private void recordActivation(Instant at) {
+        assertThat(jdbc.update("""
+                        UPDATE connection SET activated_at = ? WHERE workspace_id = ? AND kind = 'SLACK'
+                        """, Timestamp.from(at), workspace.getId())).isOne();
+    }
+
     /** What a Slack disconnect does in its transaction: the lifecycle lock, the state, then the erasure. */
     private void disconnect() {
         Connection connection = connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.SLACK)
                 .orElseThrow();
         connectionRepository.acquireLifecycleLock(connection.getId(), workspace.getId());
-        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connectionRepository.saveAndFlush(connection);
         eraser.eraseWorkspace(workspace.getId());
     }

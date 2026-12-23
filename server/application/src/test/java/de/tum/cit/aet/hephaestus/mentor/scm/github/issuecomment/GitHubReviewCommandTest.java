@@ -50,7 +50,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final ScmPullRequestItems items = mock(ScmPullRequestItems.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final GitHubIssueCommentMessageHandler handler = new GitHubIssueCommentMessageHandler(
+    private final GitHubIssueCommentEventHandler handler = new GitHubIssueCommentEventHandler(
             contexts,
             mock(GitHubIssueProcessor.class),
             comments,

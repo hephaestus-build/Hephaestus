@@ -105,12 +105,12 @@ public class TurnSituation {
         Map<GitProviderRegistry.IdentityKey, GitProviderRegistry.IdentityProfile> known =
                 profiles.profiles(links.stream()
                         .map(link -> new GitProviderRegistry.IdentityKey(
-                                link.providerId(), link.providerUserKey(), link.teamKey()))
+                                link.providerId(), link.providerUserKey(), link.providerTeamId()))
                         .toList());
         Set<String> handles = new LinkedHashSet<>();
         for (AccountIdentityQuery.IdentityView link : links) {
-            GitProviderRegistry.IdentityProfile profile = known.get(
-                    new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.teamKey()));
+            GitProviderRegistry.IdentityProfile profile = known.get(new GitProviderRegistry.IdentityKey(
+                    link.providerId(), link.providerUserKey(), link.providerTeamId()));
             String handle = profile == null ? null : profile.login() != null ? profile.login() : profile.displayName();
             if (handle != null && !handle.isBlank()) {
                 providers

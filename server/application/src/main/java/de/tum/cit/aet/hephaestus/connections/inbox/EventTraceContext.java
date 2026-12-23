@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.propagation.Propagator;
@@ -58,7 +57,7 @@ public class EventTraceContext {
         }
         Span span = propagator
                 .extract(event.headers(), Map::get)
-                .name("process " + IntegrationPoisonHandler.kindTag(event.subject()))
+                .name("process " + ProviderEventErrorHandler.kindTag(event.subject()))
                 .kind(Span.Kind.CONSUMER)
                 .tag("messaging.system", "postgresql")
                 .tag("messaging.operation.type", "process")
@@ -80,6 +79,6 @@ public class EventTraceContext {
      */
     static String destination(String subject) {
         int event = subject.lastIndexOf('.');
-        return IntegrationPoisonHandler.kindTag(subject) + (event < 0 ? "" : subject.substring(event));
+        return ProviderEventErrorHandler.kindTag(subject) + (event < 0 ? "" : subject.substring(event));
     }
 }

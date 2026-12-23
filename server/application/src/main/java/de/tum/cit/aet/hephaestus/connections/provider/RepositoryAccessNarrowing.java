@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import java.util.Collection;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Records what a provider event removed from who can see a monitored repository. Each answer only narrows, so it applies
  * whatever the order of answers, and it moves every affected monitor's proof generation on: a listing that began before
  * the event cannot apply.
  */
+@NamedInterface(name = "spi", propagate = false)
 public interface RepositoryAccessNarrowing {
 
     /**

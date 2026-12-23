@@ -252,7 +252,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         anyBoolean());
     }
 
-    /** A hook sent by someone else stores the author that GitLab names, never the user who acted (#6206). */
+    /** A webhook sent by someone else stores the author that GitLab names, never the user who acted (#6206). */
     @Test
     void shouldStoreTheAuthorThatGitLabNamesWhenSomeoneElseActs() {
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
@@ -388,7 +388,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         @Test
         void shouldAnnounceAPushThatASyncStoredFirstUnderTheIdentityTheSyncGaveIt() {
             PullRequest pr = createPullRequestEntity();
-            // The startup sync stored the push at the hook's own second.
+            // The startup sync stored the push at the webhook's own second.
             pr.setHeadRefOid("b".repeat(40));
             pr.setUpdatedAt(Instant.parse("2024-01-16T10:00:00Z"));
             when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
@@ -619,7 +619,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     createApprovalEvent("approved", "opened", APPROVAL_HEAD), createContext());
 
             assertThat(result).isNotNull();
-            // GitLab fires the hook from the reloaded merge request: the approver may have
+            // GitLab fires the webhook from the reloaded merge request: the approver may have
             // withdrawn since, so the
             // approver list the readiness read takes next is what records the approval.
             assertThat(pr.getReviews()).isEmpty();
@@ -2596,7 +2596,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         return createApprovalEvent(action, state, null);
     }
 
-    /** An approval hook of MR !5 naming {@code head} as its last commit, or none. */
+    /** An approval webhook of MR !5 naming {@code head} as its last commit, or none. */
     private GitLabMergeRequestEventDTO createApprovalEvent(String action, String state, @Nullable String head) {
         var attrs = new GitLabMergeRequestEventDTO.ObjectAttributes(
                 RAW_MR_ID,

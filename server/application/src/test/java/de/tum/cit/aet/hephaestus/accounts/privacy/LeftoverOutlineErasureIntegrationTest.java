@@ -12,11 +12,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
@@ -28,7 +28,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +56,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     private static final String DETECTION = """
             SELECT r.provider_id, r.provider_user_key
             FROM identity_restriction r JOIN identity_provider p ON p.id=r.provider_id
-            WHERE r.kind='ERASED' AND p.type='OUTLINE' AND r.team_key='' AND r.active_request_id IS NULL
+            WHERE r.kind='ERASED' AND p.type='OUTLINE' AND r.provider_team_id='' AND r.active_request_id IS NULL
             """;
 
     /** The stores that hold the leftover rows. */
@@ -145,7 +144,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                                 + "\"administratorAccountId\":" + admin + "}}")
                 .update();
         UUID restrictionId = UUID.randomUUID();
-        jdbc.sql("INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+        jdbc.sql("INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES(:id,:provider,:subject,'','ERASED')")
                 .param("id", restrictionId)
                 .param("provider", provider)
@@ -354,11 +353,10 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
         // An Outline document of the person in another team than the copy's.
         var connection = new Connection(
-                scenario.owner().workspace(),
+                scenario.owner().workspace().getId(),
                 IntegrationKind.OUTLINE,
-                DOCUMENT_TEAM,
-                new ConnectionConfig.OutlineConfig(origin, null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                new OutlineConfig(origin, DOCUMENT_TEAM));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var document = new OutlineDocument();
         document.setWorkspaceId(workspaceId);
@@ -405,7 +403,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
     private Restriction restriction(long provider, String subject) {
         return jdbc.sql("SELECT id,kind,active_request_id FROM identity_restriction"
-                        + " WHERE provider_id=:provider AND provider_user_key=:subject AND team_key=''")
+                        + " WHERE provider_id=:provider AND provider_user_key=:subject AND provider_team_id=''")
                 .param("provider", provider)
                 .param("subject", subject)
                 .query((rs, row) -> new Restriction(
@@ -416,7 +414,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void restrict(long provider, String subject, String team, String kind) {
-        jdbc.sql("INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+        jdbc.sql("INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES(:id,:provider,:subject,:team,:kind)")
                 .param("id", UUID.randomUUID())
                 .param("provider", provider)

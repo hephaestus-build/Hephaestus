@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLoginErasure;
 import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -20,13 +19,9 @@ class WorkspaceConnectionLoginErasure implements ConnectionLoginErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean allScm(long workspaceId, Collection<Long> connectionIds) {
-        return connections.countScmConnections(workspaceId, connectionIds.toArray(Long[]::new)) == connectionIds.size();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean belongsToGitLabGroup(long workspaceId) {
-        return connections.hasGitLabGroupConnection(workspaceId);
+        return connections.countByWorkspaceIdAndIdInAndKindIn(
+                        workspaceId, connectionIds, SourceConnectionReader.SOURCE_KINDS)
+                == connectionIds.size();
     }
 
     @Override

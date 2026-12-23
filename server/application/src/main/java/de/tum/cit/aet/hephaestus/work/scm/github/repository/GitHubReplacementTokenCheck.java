@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.api.ReplacementTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ReplacementCredentialCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -31,12 +31,12 @@ import org.springframework.web.server.ResponseStatusException;
  * monitors. One is enough: a repository that was deleted or made private to others would otherwise block every
  * replacement, and sync reports each repository that it cannot read.
  *
- * <p>The requests take no permit of the circuit breaker, since a permit whose result nobody reports blocks sync, and
- * the result of a token that nobody checked yet says nothing about GitHub.
+ * <p>The requests do not use the circuit breaker. The stored token may have opened it, and a replacement is the way out
+ * of that. A permit whose result nobody reports would block sync.
  */
 @Component
 @RequiredArgsConstructor
-public class GitHubReplacementTokenCheck implements ReplacementTokenCheck {
+public class GitHubReplacementTokenCheck implements ReplacementCredentialCheck {
     /** Repositories in one request. GitHub limits the nodes of a query, and a workspace can monitor hundreds. */
     static final int BATCH = 50;
 
@@ -55,7 +55,7 @@ public class GitHubReplacementTokenCheck implements ReplacementTokenCheck {
 
     @Override
     public void requireAccess(
-            IntegrationRef connection, @Nullable String serverUrl, @Nullable Long groupId, String token) {
+            WorkspaceConnectionRef connection, @Nullable String serverUrl, @Nullable Long groupId, String token) {
         if (ScmOrigin.of(serverUrl)
                 .filter(GitHubRepositoryIdentityLookup.CLIENT_ORIGIN::equals)
                 .isEmpty()) {
@@ -64,7 +64,6 @@ public class GitHubReplacementTokenCheck implements ReplacementTokenCheck {
                     "This workspace uses a GitHub server other than github.com. Hephaestus cannot check a token for it.",
                     null);
         }
-        if (!clients.isCircuitClosed()) throw unavailable(null);
         List<Monitored> monitored = monitors.available(connection.workspaceId()).stream()
                 .flatMap(repository -> GitHubRepositoryNameParser.parse(repository.nameWithOwner()).stream()
                         .map(name -> new Monitored(name, repository.nativeId())))

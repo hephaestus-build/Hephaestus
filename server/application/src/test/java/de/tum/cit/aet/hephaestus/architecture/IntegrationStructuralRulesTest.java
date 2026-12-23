@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaCall.Predicates.target;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
+import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
@@ -16,6 +20,8 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
@@ -47,8 +53,21 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .resideInAPackage("..scm.domain..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..scm.github..", "..scm.gitlab..")
+                .resideInAnyPackage("..hephaestus..github..", "..hephaestus..gitlab..")
                 .because("SCM shared kernel must remain vendor-neutral.");
+        rule.check(classes);
+    }
+
+    /** A first source confirms the token with its provider. Another caller could activate one that nobody checked. */
+    @Test
+    void onlyAFirstSourceConnectsAWorkspaceByToken() {
+        ArchRule rule = noClasses()
+                .that()
+                .areNotAssignableTo(FirstSource.class)
+                .should()
+                .callMethodWhere(target(owner(assignableTo(ConnectionProvisioning.class)))
+                        .and(target(name("withToken"))))
+                .because("every way in confirms the token before the connection becomes active.");
         rule.check(classes);
     }
 

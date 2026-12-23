@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
-import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.time.Duration;
 import java.util.List;
@@ -92,6 +92,11 @@ class GitLabMrResolver {
                     "Invalid GitLab MR subjectExternalId. The iid must be an integer: " + subjectExternalId, e);
         }
         return new MrCoordinates(projectPath, iid);
+    }
+
+    // Copies already posted on an issue are still read, edited, retracted and erased (ADR 0160 d5).
+    static boolean isIssueSubject(String subjectExternalId) {
+        return subjectExternalId.lastIndexOf('#') > subjectExternalId.lastIndexOf('!');
     }
 
     /** Splits {@code "project/full/path#42"} (GitLab issue external-id convention) into path + iid. */

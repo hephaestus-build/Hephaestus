@@ -46,7 +46,7 @@ const meta = preview.meta({
 		withWizardState({
 			step: 3,
 			selectedGroup: defaultGroup,
-			preflightResult: { valid: true, username: "admin-user" },
+			tokenValidationResult: { valid: true, username: "admin-user" },
 		}),
 		(Story) => (
 			<div className="w-96">
@@ -98,7 +98,7 @@ export const SelectedProjects = meta.story({
 		withWizardState({
 			step: 3,
 			selectedGroup: defaultGroup,
-			preflightResult: { valid: true, username: "admin-user" },
+			tokenValidationResult: { valid: true, username: "admin-user" },
 			projectScope: "SELECTED",
 			selectedProjectIds: [11, 13],
 		}),
@@ -120,7 +120,7 @@ export const PreFilled = meta.story({
 			displayName: "My Custom Workspace",
 			workspaceSlug: "my-custom-workspace",
 			slugManuallyEdited: true,
-			preflightResult: { valid: true, username: "admin-user" },
+			tokenValidationResult: { valid: true, username: "admin-user" },
 		}),
 	],
 });
@@ -137,7 +137,7 @@ export const TypingInsideTheSlug = meta.story({
 			displayName: "My Custom Workspace",
 			workspaceSlug: "my-custom-workspace",
 			slugManuallyEdited: true,
-			preflightResult: { valid: true, username: "admin-user" },
+			tokenValidationResult: { valid: true, username: "admin-user" },
 		}),
 	],
 	play: async ({ canvas }) => {
@@ -165,7 +165,7 @@ export const SelfHosted = meta.story({
 			step: 3,
 			selectedGroup: defaultGroup,
 			serverUrl: "https://gitlab.example.com",
-			preflightResult: { valid: true, username: "devops-lead" },
+			tokenValidationResult: { valid: true, username: "devops-lead" },
 		}),
 	],
 });
@@ -182,7 +182,7 @@ export const LongGroupName = meta.story({
 				name: "Very Long Department Name That Should Truncate",
 				fullPath: "org/department/sub-team/very-long-group-path-name",
 			},
-			preflightResult: { valid: true, username: "admin-user" },
+			tokenValidationResult: { valid: true, username: "admin-user" },
 		}),
 	],
 });
@@ -196,7 +196,7 @@ const shortName = withWizardState({
 	selectedGroup: makeGroup(2, "QA", "ls1intum/qa"),
 	displayName: "QA",
 	workspaceSlug: "qa",
-	preflightResult: { valid: true, username: "admin-user" },
+	tokenValidationResult: { valid: true, username: "admin-user" },
 });
 
 /**
@@ -242,7 +242,7 @@ export const SlugEmptyFromNonLatinNameAfterCreate = meta.story({
 			selectedGroup: makeGroup(3, "Команда", "ls1intum/komanda"),
 			displayName: "Команда",
 			workspaceSlug: "",
-			preflightResult: { valid: true, username: "admin-user" },
+			tokenValidationResult: { valid: true, username: "admin-user" },
 		}),
 	],
 	play: async ({ canvas }) => {
@@ -264,7 +264,7 @@ export const SlugEnteredNotYetLeft = meta.story({
 			displayName: "Hephaestus",
 			workspaceSlug: "he",
 			slugManuallyEdited: true,
-			preflightResult: { valid: true, username: "admin-user" },
+			tokenValidationResult: { valid: true, username: "admin-user" },
 		}),
 	],
 	play: async ({ canvas }) => {

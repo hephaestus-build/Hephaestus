@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -16,13 +17,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -32,6 +35,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
@@ -63,10 +68,10 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabP
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -104,6 +109,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -177,13 +183,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionGrants connectionGrants;
+    private ConnectionLocks connectionLocks;
 
     @Autowired
-    private ConnectionSources connectionSources;
-
-    @Autowired
-    private ConnectionQueries connectionQueries;
+    private SourceConnections sources;
 
     @Autowired
     private MembershipRepository memberships;
@@ -231,7 +234,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private ErasedScmPeople erased;
 
     @Autowired
-    private GitLabWorkspaceLinkService workspaceLinkService;
+    private GitLabOrganizationLinkService organizationLinkService;
 
     @Autowired
     private OrganizationMembershipListener organizationMembershipListener;
@@ -243,7 +246,13 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private TransactionTemplate transactionTemplate;
 
     @Autowired
-    private GitLabMemberMessageHandler memberHandler;
+    private SourceWrites sourceWrites;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
+    private GitLabMemberEventHandler memberHandler;
 
     @Autowired
     private PracticeReviewCoverageService coverage;
@@ -338,10 +347,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 responseHandler,
                 teamProcessor,
                 gitLabUserService,
-                workspaceLinkService,
+                organizationLinkService,
                 gitLabProperties,
                 collaborators,
-                transactionTemplate,
+                sourceWrites,
                 teamMembershipListener);
         collaboratorSync = new GitLabCollaboratorSyncService(
                 collaborators,
@@ -351,17 +360,11 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 gitLabUserService,
                 gitLabProperties,
                 transactionTemplate,
-                workspaceLinkService,
+                organizationLinkService,
                 projectAdmission,
                 mock(GitLabProjectUsersClient.class));
         snapshots = new GitLabSelectionSnapshots(
-                workspaceLookup,
-                providerAccounts,
-                monitorPort,
-                connectionGrants,
-                connectionQueries,
-                connectionSources,
-                actorSelector);
+                workspaceLookup, providerAccounts, monitorPort, connectionLocks, sources, actorSelector);
         // Its persistence context, as the container injects it.
         beanFactory.autowireBean(snapshots);
         projection = new GitLabSelectedMembershipProjection(
@@ -1086,7 +1089,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         disable(STUDENT);
         // The person signs in with a second GitLab account, which the group also lists.
         assertThat(jdbc.update(
-                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND team_key=''",
+                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND provider_team_id=''",
                         personAccount,
                         gitLab.getId(),
                         Long.toString(TA)))
@@ -1117,7 +1120,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         // The person's other GitLab account is disconnected, and GitLab now reports it as a bot. It stays listed.
         disable(STUDENT);
         assertThat(jdbc.update(
-                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND team_key=''",
+                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND provider_team_id=''",
                         personAccount,
                         gitLab.getId(),
                         Long.toString(STUDENT)))
@@ -1225,17 +1228,58 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 roster,
                 users,
                 erasure,
-                workspaceLinkService,
+                organizationLinkService,
                 actorSelector,
                 gitLabProperties,
                 organizationMembershipListener,
-                transactionTemplate);
+                sourceWrites);
+    }
+
+    @Test
+    void shouldStoreNoGroupMemberOfAReadThatBeganBeforeTheTokenWasReplaced() {
+        String request = "GetGroupMembers " + COURSE;
+        answer(request, page(false, member(STUDENT, "student", 30)));
+        whileAnswering.put(request, this::replaceToken);
+
+        assertThat(memberSync.syncGroupMemberships(workspace.getId(), COURSE, course))
+                .isEqualTo(-1);
+
+        assertThat(roster.findByOrganizationId(course.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldStoreNoTeamMemberOfAReadThatBeganBeforeTheTokenWasReplaced() {
+        long providerId = Objects.requireNonNull(gitLab.getId());
+        answerTeamSync(page(false), page(false, member(STUDENT, "student", 30)));
+        whileAnswering.put("GetGroupMembers " + COURSE + "/team-1", this::replaceToken);
+
+        assertThatThrownBy(() -> teamSync.syncTeamsForGroup(workspace.getId(), COURSE))
+                .isInstanceOf(ConnectionEndedException.class);
+
+        assertThat(teams.findByNativeIdAndProviderId(TEAM_1, providerId))
+                .as("stored before the token was replaced")
+                .isPresent();
+        assertThat(users.findByNativeIdAndProviderId(STUDENT, providerId)).isEmpty();
+    }
+
+    /** The connection stays active and keeps its row; only its credential is another one. */
+    private void replaceToken() {
+        Connection connection = connections
+                .findActive(workspace.getId(), IntegrationKind.GITLAB)
+                .orElseThrow();
+        connection.setCredentials(new BearerToken("replaced", null), credentials);
+        connections.saveAndFlush(connection);
     }
 
     /** A provider-verified membership lookup that lists the user with {@code accessLevel} in {@code groupId}. */
     private void reportAccess(long nativeUserId, long groupId, String level, int accessLevel) {
-        var route = new GitLabRouteAdmission.AdmittedRoute(
-                0L, workspace.getId(), Objects.requireNonNull(gitLab.getId()), COURSE_ID, COURSE);
+        var route = new GitLabEventInterceptor.AdmittedRoute(
+                0L,
+                workspace.getId(),
+                Objects.requireNonNull(gitLab.getId()),
+                COURSE_ID,
+                COURSE,
+                new Proof(UUID.randomUUID(), 0));
         var reported = new GitLabGroupMemberResponse(
                 new GitLabGroupMemberResponse.GitLabMemberUser(
                         "gid://gitlab/User/" + nativeUserId,
@@ -1246,7 +1290,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         null),
                 new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel));
         transactionTemplate.executeWithoutResult(status -> memberHandler.applyReportedMembership(
-                nativeUserId, route, new GitLabRouteAdmission.ReportedMembership(groupId, List.of(reported))));
+                nativeUserId, route, new GitLabEventInterceptor.ReportedMembership(groupId, List.of(reported))));
     }
 
     /** The permanent control an admitted erasure installs, without the erasure's own steps. */
@@ -1257,7 +1301,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     /** The person's identity link is disabled; their account and its grants stay. */
     private void disable(long nativeUserId) {
         assertThat(jdbc.update(
-                        "UPDATE identity SET disabled_at=now() WHERE provider_id=? AND provider_user_key=? AND team_key=''",
+                        "UPDATE identity SET disabled_at=now() WHERE provider_id=? AND provider_user_key=? AND provider_team_id=''",
                         gitLab.getId(),
                         Long.toString(nativeUserId)))
                 .isEqualTo(1);
@@ -1265,7 +1309,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private long identityRows(long nativeUserId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM identity WHERE provider_id=? AND provider_user_key=? AND team_key=''",
+                "SELECT count(*) FROM identity WHERE provider_id=? AND provider_user_key=? AND provider_team_id=''",
                 Long.class,
                 gitLab.getId(),
                 Long.toString(nativeUserId)));
@@ -1673,10 +1717,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             answer("GetProjectMembers " + project, projectPage(7101L, false, member(STUDENT, "student", 30)));
         }
         long workspaceId = workspace.getId();
-        long connectionId = Objects.requireNonNull(connections
-                .findActive(workspaceId, IntegrationKind.GITLAB)
-                .orElseThrow()
-                .getId());
+        var connection =
+                connections.findActive(workspaceId, IntegrationKind.GITLAB).orElseThrow();
+        long connectionId = Objects.requireNonNull(connection.getId());
+        long generation = connection.getLifecycleGeneration();
         long ownerAccountId = ensureAccount(owner);
         var release = new CountDownLatch(1);
         var holder = new CompletableFuture<Integer>();
@@ -1699,8 +1743,13 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                 RepositorySelection.SELECTED,
                                 ownerAccountId);
                     } else if (writer == ProviderWriter.WEBHOOK) {
-                        var route = new GitLabRouteAdmission.AdmittedRoute(
-                                connectionId, workspaceId, Objects.requireNonNull(gitLab.getId()), COURSE_ID, COURSE);
+                        var route = new GitLabEventInterceptor.AdmittedRoute(
+                                connectionId,
+                                workspaceId,
+                                Objects.requireNonNull(gitLab.getId()),
+                                COURSE_ID,
+                                COURSE,
+                                new Proof(UUID.randomUUID(), generation));
                         var profile = new GitLabUserLookup(
                                 "gid://gitlab/User/" + STUDENT,
                                 "student",
@@ -1709,7 +1758,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                 GITLAB_URL + "/student",
                                 null,
                                 null);
-                        var reported = new GitLabRouteAdmission.ReportedMembership(
+                        var reported = new GitLabEventInterceptor.ReportedMembership(
                                 COURSE_ID,
                                 List.of(new GitLabGroupMemberResponse(
                                         new GitLabGroupMemberResponse.GitLabMemberUser(
@@ -1722,6 +1771,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                         new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40))));
                         GitLabRouteTestFixtures.handleMembership(
                                 route,
+                                projectAdmission
+                                        .captureConnection(workspaceId, route.providerId())
+                                        .orElseThrow(),
                                 Map.of(STUDENT, profile),
                                 reported,
                                 () -> transactionTemplate.executeWithoutResult(
@@ -1824,7 +1876,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(connectionSettings.update(
                         workspace.getId(),
                         IntegrationKind.GITLAB,
-                        config -> config instanceof ConnectionConfig.GitLabConfig gitLabConfig
+                        config -> config instanceof GitLabConfig gitLabConfig
                                 ? gitLabConfig.withGitlabGroupId(groupId)
                                 : config))
                 .isPresent();
@@ -1868,11 +1920,11 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         Workspace relinked = workspaces.findById(workspaceId).orElseThrow();
                         relinked.setOrganizationId(null);
                         workspaces.saveAndFlush(relinked);
-                        workspaceLinkService.link(relinked);
+                        organizationLinkService.link(relinked);
                         assertThat(connectionSettings.update(
                                         workspaceId,
                                         IntegrationKind.GITLAB,
-                                        config -> config instanceof ConnectionConfig.GitLabConfig gitLabConfig
+                                        config -> config instanceof GitLabConfig gitLabConfig
                                                 ? gitLabConfig.withGitlabGroupId(replacementNativeId)
                                                 : config))
                                 .isPresent();
@@ -1975,10 +2027,15 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     /** A provider-verified membership lookup that lists no access for the user. */
     private void reportNoAccess(long nativeUserId, long groupId) {
-        var route = new GitLabRouteAdmission.AdmittedRoute(
-                0L, workspace.getId(), Objects.requireNonNull(gitLab.getId()), COURSE_ID, COURSE);
+        var route = new GitLabEventInterceptor.AdmittedRoute(
+                0L,
+                workspace.getId(),
+                Objects.requireNonNull(gitLab.getId()),
+                COURSE_ID,
+                COURSE,
+                new Proof(UUID.randomUUID(), 0));
         transactionTemplate.executeWithoutResult(status -> memberHandler.applyReportedMembership(
-                nativeUserId, route, new GitLabRouteAdmission.ReportedMembership(groupId, List.of())));
+                nativeUserId, route, new GitLabEventInterceptor.ReportedMembership(groupId, List.of())));
     }
 
     private Optional<OrganizationMemberRole> groupRoleOf(long nativeId) {

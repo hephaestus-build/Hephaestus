@@ -5,8 +5,8 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -138,7 +138,6 @@ public class GitLabProjectSyncService {
         } catch (GitLabSyncException e) {
             return Optional.empty();
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error(
                     "Failed to sync project: scopeId={}, projectPath={}", scopeId, sanitizeForLog(projectFullPath), e);
             return Optional.empty();
@@ -289,7 +288,6 @@ public class GitLabProjectSyncService {
             Object value,
             String context,
             boolean complete) {
-        graphQlClientProvider.acquirePermission();
         ClientGraphQlResponse response;
         try {
             response = ScmGraphQlRead.execute(
@@ -332,11 +330,8 @@ public class GitLabProjectSyncService {
         }
         if (handled.action() != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE
                 || (complete && !Objects.requireNonNull(response).getErrors().isEmpty())) {
-            GitLabSyncException failure = new GitLabSyncException("Invalid GraphQL response");
-            graphQlClientProvider.recordFailure(failure);
-            throw failure;
+            throw new GitLabSyncException("Invalid GraphQL response");
         }
-        graphQlClientProvider.recordSuccess();
         return Objects.requireNonNull(response);
     }
 }

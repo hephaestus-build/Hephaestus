@@ -1,4 +1,6 @@
 {
+	"invalid-scoped-met-missing.json": "met_coverage_incomplete",
+	"invalid-scoped-met-gap.json": "coverage_inconsistent",
 	"invalid-met-with-problems.json": "outcome_problem_mismatch",
 	"invalid-met-incomplete-coverage.json": "met_coverage_incomplete",
 	"invalid-undetermined-without-open-question.json": "warrant_outcome_mismatch",

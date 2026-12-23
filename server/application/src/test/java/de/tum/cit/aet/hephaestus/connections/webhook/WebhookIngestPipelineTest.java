@@ -2,34 +2,39 @@ package de.tum.cit.aet.hephaestus.connections.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.inbox.WebhookEventFilter;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookPublishGate;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectParser;
-import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackSubjectParser;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
+import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineSubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineSubjectParser;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,6 +44,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -46,9 +52,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
@@ -56,6 +62,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -100,7 +107,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
             assertThat(refused.getHeaders().getFirst("Retry-After")).isEqualTo("30");
         }
         verify(publisher, never()).receive(any(), any(), any(), any(), any());
-        assertThat(meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
                         .tag("reason", "busy")
                         .counter()
                         .count())
@@ -153,8 +160,9 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                         eq("github-DEADBEEF"),
                         stored.capture(),
                         eq("{\"action\":\"opened\"}".getBytes(StandardCharsets.UTF_8)));
-        assertThat(stored.getValue()).containsEntry("X-GitHub-Event", "push");
-        assertThat(stored.getValue()).containsEntry("X-GitHub-Delivery", "DEADBEEF");
+        assertThat(stored.getValue())
+                .as("what the adapter read from the signed payload, and no header of the request")
+                .isEqualTo(Map.of("From-Payload", "opened"));
     }
 
     @Test
@@ -229,20 +237,31 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     }
 
     private static double unverified(MeterRegistry meters) {
-        return meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        return meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
                 .tags("provider", "github", "reason", "unverified")
                 .counter()
                 .count();
     }
 
-    @Test
-    void missingVerifier() {
-        WebhookIngestPipeline pipeline = pipeline(List.of(), List.of(), List.of());
+    /** Figma sends no events today. No shared code names it here, so its adapter alone opens the address. */
+    @ParameterizedTest
+    @ValueSource(strings = {"figma", "FIGMA", "Figma"})
+    void shouldServeTheSharedAddressOfAnyProviderWhenItsAdapterVerifiesDeliveries(String path) {
+        var pipeline = pipeline(
+                List.of(stubVerifier(IntegrationKind.FIGMA, new VerificationResult.Verified())), List.of(), List.of());
 
-        ResponseEntity<?> resp =
-                pipeline.handle(IntegrationKind.SLACK, "{}".getBytes(StandardCharsets.UTF_8), headers());
+        assertThat(pipeline.servedAt(path)).contains(IntegrationKind.FIGMA);
+    }
 
-        assertProblem(resp, HttpStatus.NOT_IMPLEMENTED, "no verifier wired for SLACK");
+    @ParameterizedTest
+    @ValueSource(strings = {"slack", "gitlab", "bitbucket", "../../etc/passwd", "GITHUB; DROP TABLE", ""})
+    void shouldAnswer404WhenNoAdapterVerifiesDeliveriesAtTheSharedAddress(String path) throws IOException {
+        var pipeline = pipeline(
+                List.of(stubVerifier(IntegrationKind.GITHUB, new VerificationResult.Verified())), List.of(), List.of());
+
+        var response = new WebhookController(pipeline).ingest(path, mock(HttpServletRequest.class));
+
+        assertProblem(response, HttpStatus.NOT_FOUND, "unknown integration kind: " + path);
         verify(publisher, never()).receive(any(), any(), any(), any(), any());
     }
 
@@ -292,14 +311,22 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("payloadsThatCannotBeStoredAsUtf8Text")
     void shouldRejectPayloadsThatCannotBeReadAsPostgresUtf8Text(byte[] body) {
+        MeterRegistry meters = new SimpleMeterRegistry();
         WebhookIngestPipeline pipeline = pipeline(
                 List.of(stubVerifier(IntegrationKind.GITHUB, new VerificationResult.Verified())),
                 List.of(stubDeriver(IntegrationKind.GITHUB, "github.foo.bar.push", "github-uuid")),
-                List.of());
+                List.of(),
+                WebhookInFlightBudget.forHeap(Runtime.getRuntime().maxMemory()),
+                meters);
 
         var response = pipeline.handle(IntegrationKind.GITHUB, body, headers());
 
         assertProblem(response, HttpStatus.BAD_REQUEST, "invalid-json");
+        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
+                        .tags("provider", "github", "reason", "invalid-json")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
         verify(publisher, never()).receive(any(), any(), any(), any(), any());
     }
 
@@ -335,7 +362,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
 
     @Test
     void shouldAnswer503AndPublishNothingWhenAPublishGateCannotRead() {
-        WebhookPublishGate gate = new WebhookPublishGate() {
+        WebhookEventFilter filter = new WebhookEventFilter() {
             @Override
             public IntegrationKind kind() {
                 return IntegrationKind.SLACK;
@@ -349,7 +376,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         WebhookIngestPipeline pipeline = pipeline(
                 List.of(stubVerifier(IntegrationKind.SLACK, new VerificationResult.Verified())),
                 List.of(stubDeriver(IntegrationKind.SLACK, "slack.T.C.message", "slack-Ev1")),
-                List.of(gate));
+                List.of(filter));
 
         ResponseEntity<?> resp = pipeline.handle(
                 IntegrationKind.SLACK,
@@ -362,7 +389,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
 
     @Test
     void publishGateCanDropVerifiedWebhookBeforeDurablePublish() {
-        WebhookPublishGate gate = new WebhookPublishGate() {
+        WebhookEventFilter filter = new WebhookEventFilter() {
             @Override
             public IntegrationKind kind() {
                 return IntegrationKind.SLACK;
@@ -376,7 +403,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         WebhookIngestPipeline pipeline = pipeline(
                 List.of(stubVerifier(IntegrationKind.SLACK, new VerificationResult.Verified())),
                 List.of(stubDeriver(IntegrationKind.SLACK, "slack.T.C.message", "slack-Ev1")),
-                List.of(gate));
+                List.of(filter));
 
         ResponseEntity<?> resp = pipeline.handle(
                 IntegrationKind.SLACK,
@@ -426,9 +453,11 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         verify(publisher, never()).receive(any(), any(), any(), any(), any());
     }
 
-    @Test
-    void shouldLogOnlyTheFailureTypeWhenAVerifierThrowsOnAnUnauthenticatedBody() {
-        WebhookSignatureVerifier throwing = new WebhookSignatureVerifier() {
+    @ParameterizedTest
+    @MethodSource("verifierFaults")
+    void shouldAnswer500WithoutTheBodyWhenAVerifierFails(
+            Function<String, RuntimeException> fault, CapturedOutput output) throws Exception {
+        WebhookSignatureVerifier failing = new WebhookSignatureVerifier() {
             @Override
             public IntegrationKind kind() {
                 return IntegrationKind.SLACK;
@@ -436,34 +465,44 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
 
             @Override
             public VerificationResult verify(WebhookRequest request) {
-                throw new IllegalArgumentException(
-                        "Unexpected token in " + new String(request.body(), StandardCharsets.UTF_8));
+                throw fault.apply("Unexpected token in " + new String(request.body(), StandardCharsets.UTF_8));
             }
         };
-        WebhookIngestPipeline pipeline = pipeline(List.of(throwing), List.of(), List.of());
-        Logger logger = (Logger) LoggerFactory.getLogger(WebhookIngestPipeline.class);
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        logger.addAppender(appender);
-        ResponseEntity<?> response;
-        try {
-            response = pipeline.handle(
-                    IntegrationKind.SLACK,
-                    "{\"text\":\"private-message-canary\"}".getBytes(StandardCharsets.UTF_8),
-                    headers());
-        } finally {
-            logger.detachAppender(appender);
-            appender.stop();
-        }
+        MeterRegistry meters = new SimpleMeterRegistry();
+        WebhookIngestPipeline pipeline = pipeline(
+                List.of(failing),
+                List.of(stubDeriver(IntegrationKind.SLACK, "slack.T1.C1.message", "slack-Ev1")),
+                List.of(),
+                WebhookInFlightBudget.forHeap(Runtime.getRuntime().maxMemory()),
+                meters);
+        // Both advices that name generic types, in the order that the server gives them.
+        var mvc = MockMvcBuilders.standaloneSetup(new WebhookController(pipeline))
+                .setControllerAdvice(new WorkspaceControllerAdvice(), new GlobalControllerAdvice())
+                .build();
 
-        assertProblem(response, HttpStatus.UNAUTHORIZED, "invalid");
-        assertThat(appender.list).singleElement().satisfies(event -> {
-            assertThat(event.getFormattedMessage())
-                    .contains(IllegalArgumentException.class.getName())
-                    .doesNotContain("canary");
-            assertThat(event.getThrowableProxy()).isNull();
-        });
+        mvc.perform(post("/webhooks/slack").content("{\"text\":\"private-message-canary\"}"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().string(not(containsString("canary"))));
+
+        assertThat(output.getAll())
+                .contains("Signature check failed for kind=SLACK: "
+                        + fault.apply("").getClass().getName())
+                .doesNotContain("canary");
+        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
+                        .tags("provider", "slack", "reason", "unverified")
+                        .counter()
+                        .count())
+                .as("a fault of the server is not a refused signature")
+                .isZero();
         verify(publisher, never()).receive(any(), any(), any(), any(), any());
+    }
+
+    private static Stream<Function<String, RuntimeException>> verifierFaults() {
+        return Stream.of(
+                IllegalArgumentException::new,
+                IllegalStateException::new,
+                NullPointerException::new,
+                body -> new IllegalStateException("HmacSHA256 unavailable", new IOException(body)));
     }
 
     @Test
@@ -481,8 +520,9 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
 
     @Test
     void shouldReturnSafeDetailWhenRequestBodyCannotBeRead() throws IOException {
-        WebhookIngestPipeline pipeline = pipeline(List.of(), List.of(), List.of());
-        WebhookController controller = new WebhookController(pipeline, new IntegrationKindRouting());
+        WebhookIngestPipeline pipeline = pipeline(
+                List.of(stubVerifier(IntegrationKind.GITHUB, new VerificationResult.Verified())), List.of(), List.of());
+        WebhookController controller = new WebhookController(pipeline);
         HttpServletRequest request = mock(HttpServletRequest.class);
         doThrow(new IOException("private request data")).when(request).getInputStream();
 
@@ -519,11 +559,11 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     private WebhookIngestPipeline pipeline(
             List<WebhookSignatureVerifier> verifiers,
             List<SubjectKeyDeriver> derivers,
-            List<WebhookPublishGate> gates) {
+            List<WebhookEventFilter> filters) {
         return pipeline(
                 verifiers,
                 derivers,
-                gates,
+                filters,
                 WebhookInFlightBudget.forHeap(Runtime.getRuntime().maxMemory()),
                 new SimpleMeterRegistry());
     }
@@ -531,15 +571,15 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     private WebhookIngestPipeline pipeline(
             List<WebhookSignatureVerifier> verifiers,
             List<SubjectKeyDeriver> derivers,
-            List<WebhookPublishGate> gates,
+            List<WebhookEventFilter> filters,
             WebhookInFlightBudget budget,
             MeterRegistry meters) {
-        var registry = new IntegrationMessageHandlerRegistry(List.of(
+        var registry = new ProviderEventHandlerRegistry(List.of(
                 handler(IntegrationKind.GITHUB, "repository.push"),
                 handler(IntegrationKind.GITLAB, "push"),
                 handler(IntegrationKind.SLACK, "message"),
                 handler(IntegrationKind.OUTLINE, "document")));
-        var dispatcher = new IntegrationMessageDispatcher(
+        var dispatcher = StoredEventHandling.dispatcher(
                 registry,
                 List.of(
                         new GitHubSubjectParser(),
@@ -547,11 +587,11 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                         new SlackSubjectParser(),
                         new OutlineSubjectParser()));
         return new WebhookIngestPipeline(
-                verifiers, derivers, publisher, dispatcher, objectMapper, gates, budget, meters);
+                verifiers, derivers, publisher, dispatcher, objectMapper, filters, budget, meters);
     }
 
-    private static IntegrationMessageHandler handler(IntegrationKind kind, String eventType) {
-        return new IntegrationMessageHandler() {
+    private static ProviderEventHandler handler(IntegrationKind kind, String eventType) {
+        return new ProviderEventHandler() {
             @Override
             public EventTypeKey key() {
                 return new EventTypeKey(kind, eventType);
@@ -603,6 +643,11 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
             @Override
             public String deriveDedupKey(byte[] body, Map<String, String> headers) {
                 return dedupId;
+            }
+
+            @Override
+            public Map<String, String> storedHeaders(JsonNode payload) {
+                return Map.of("From-Payload", payload.path("action").asString(""));
             }
         };
     }

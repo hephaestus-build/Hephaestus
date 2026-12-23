@@ -183,7 +183,9 @@ public class PostedCopyCorrector {
                         copy.getId(),
                         null,
                         "The provider copy no longer exists, so it stays retracted.");
-        } else if (receipt.kind() == CopyUpdateKind.UNSUPPORTED) unsupported(copy, owner);
+        } else if (receipt.kind() == CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT)
+            transactions.writtenByAnotherAccount(copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId());
+        else if (receipt.kind() == CopyUpdateKind.UNSUPPORTED) unsupported(copy, owner);
         else
             transactions.correctionError(
                     copy.getWorkspaceId(),

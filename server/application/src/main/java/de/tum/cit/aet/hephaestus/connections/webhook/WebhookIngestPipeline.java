@@ -3,14 +3,14 @@ package de.tum.cit.aet.hephaestus.connections.webhook;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.inbox.WebhookEventFilter;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookPublishGate;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -37,7 +38,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
 import tools.jackson.databind.JsonNode;
@@ -51,7 +51,7 @@ import tools.jackson.databind.ObjectMapper;
  * pipeline derives the subject and delivery key via the per-kind {@link SubjectKeyDeriver}
  * and checks whether a handler reads it. For a delivery with a handler, it answers 202 after
  * {@link ProviderEventReceiver} returns, and 503 when PostgreSQL cannot store it. A delivery with no handler
- * gets 202 without an inbox write.
+ * gets 202 without an inbox write. A verifier that throws ends the request with 500 and stores nothing.
  *
  * <p>Error responses carry only a coarse category ({@code "invalid"} / {@code "missing-signature"} /
  * {@code "stale-timestamp"}). The verifier's {@code Invalid.reason} — which distinguishes a missing secret from a
@@ -60,7 +60,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnServerRole
-@NamedInterface(name = "api", propagate = false)
 public class WebhookIngestPipeline {
 
     private static final Logger log = LoggerFactory.getLogger(WebhookIngestPipeline.class);
@@ -73,10 +72,10 @@ public class WebhookIngestPipeline {
 
     private final Map<IntegrationKind, WebhookSignatureVerifier> verifiersByKind;
     private final Map<IntegrationKind, SubjectKeyDeriver> deriversByKind;
-    private final Map<IntegrationKind, WebhookPublishGate> publishGatesByKind;
+    private final Map<IntegrationKind, WebhookEventFilter> publishGatesByKind;
 
     private final ProviderEventReceiver receiver;
-    private final IntegrationMessageDispatcher dispatcher;
+    private final ProviderEventHandlerResolver resolver;
 
     private final ObjectMapper objectMapper;
     private final WebhookInFlightBudget budget;
@@ -86,9 +85,9 @@ public class WebhookIngestPipeline {
             List<WebhookSignatureVerifier> verifiers,
             List<SubjectKeyDeriver> derivers,
             ProviderEventReceiver receiver,
-            IntegrationMessageDispatcher dispatcher,
+            ProviderEventHandlerResolver resolver,
             ObjectMapper objectMapper,
-            List<WebhookPublishGate> publishGates,
+            List<WebhookEventFilter> eventFilters,
             WebhookInFlightBudget budget,
             MeterRegistry meterRegistry) {
         this.budget = budget;
@@ -101,12 +100,12 @@ public class WebhookIngestPipeline {
                 .collect(Collectors.toUnmodifiableMap(SubjectKeyDeriver::kind, Function.identity(), (a, b) -> {
                     throw new IllegalStateException("Duplicate SubjectKeyDeriver for kind=" + a.kind());
                 }));
-        this.publishGatesByKind = publishGates.stream()
-                .collect(Collectors.toUnmodifiableMap(WebhookPublishGate::kind, Function.identity(), (a, b) -> {
-                    throw new IllegalStateException("Duplicate WebhookPublishGate for kind=" + a.kind());
+        this.publishGatesByKind = eventFilters.stream()
+                .collect(Collectors.toUnmodifiableMap(WebhookEventFilter::kind, Function.identity(), (a, b) -> {
+                    throw new IllegalStateException("Duplicate WebhookEventFilter for kind=" + a.kind());
                 }));
         this.receiver = receiver;
-        this.dispatcher = dispatcher;
+        this.resolver = resolver;
         this.objectMapper = objectMapper;
         // Exists from the start, so that the alert on it also counts the first refusal.
         verifiersByKind.keySet().forEach(this::unverified);
@@ -114,11 +113,18 @@ public class WebhookIngestPipeline {
 
     private Counter unverified(IntegrationKind kind) {
         return meterRegistry.counter(
-                IntegrationCoreMetrics.WEBHOOK_REJECTED,
-                "provider",
-                kind.name().toLowerCase(Locale.ROOT),
-                "reason",
-                UNVERIFIED_REASON);
+                ConnectionMetricNames.WEBHOOK_REJECTED, "provider", kind.path(), "reason", UNVERIFIED_REASON);
+    }
+
+    /**
+     * The provider that the shared address {@code /webhooks/{path}} serves. The sender writes the path, so it is only
+     * compared with the names of the adapters that verify a delivery there.
+     */
+    public Optional<IntegrationKind> servedAt(String path) {
+        String name = path.toLowerCase(Locale.ROOT);
+        return verifiersByKind.keySet().stream()
+                .filter(kind -> kind.path().equals(name))
+                .findFirst();
     }
 
     public ResponseEntity<?> handle(IntegrationKind kind, HttpServletRequest req) throws IOException {
@@ -130,24 +136,14 @@ public class WebhookIngestPipeline {
     /** Pre-read overload for tests and call sites that already consumed the servlet body. */
     public ResponseEntity<?> handle(IntegrationKind kind, byte[] body, Map<String, String> headers) {
         WebhookSignatureVerifier verifier = verifiersByKind.get(kind);
-        if (verifier == null) {
-            // No verifier wired — kind is allow-listed but not yet implemented.
-            log.warn("No WebhookSignatureVerifier registered for kind={}; rejecting", kind);
-            return problem(HttpStatus.NOT_IMPLEMENTED, "no verifier wired for " + kind);
-        }
+        if (verifier == null) throw new IllegalArgumentException(kind + " has no shared webhook address");
 
         WebhookRequest request = new WebhookRequest(body, headers);
         VerificationResult result;
         try {
             result = verifier.verify(request);
         } catch (RuntimeException e) {
-            // The type only: a verifier that fails while reading the body can quote that unauthenticated body.
-            log.warn(
-                    "Verifier {} threw for kind={}: {}",
-                    verifier.getClass().getSimpleName(),
-                    kind,
-                    e.getClass().getName());
-            return problem(HttpStatus.UNAUTHORIZED, "invalid");
+            throw verifierFault(kind, e);
         }
 
         return switch (result) {
@@ -164,6 +160,21 @@ public class WebhookIngestPipeline {
             }
             case VerificationResult.MissingSignature() -> problem(HttpStatus.UNAUTHORIZED, "missing-signature");
         };
+    }
+
+    /**
+     * A verifier returns a result for every request, so an exception is a fault of the server. The error advice answers
+     * some types, such as {@link IllegalArgumentException}, with a client error, after which Hephaestus does not ask
+     * GitHub to redeliver the event. It answers this type with 500. It also logs the exception, so this one shows
+     * where the fault occurred and not its message, which can quote the unauthenticated body. The server log omits the
+     * message of every exception, so the type of the fault has a line of its own.
+     */
+    private static IllegalStateException verifierFault(IntegrationKind kind, RuntimeException fault) {
+        log.error(
+                "Signature check failed for kind={}: {}", kind, fault.getClass().getName());
+        var reported = new IllegalStateException("Signature check failed for kind=" + kind);
+        reported.setStackTrace(fault.getStackTrace());
+        return reported;
     }
 
     /**
@@ -190,9 +201,9 @@ public class WebhookIngestPipeline {
         }
         try (WebhookInFlightBudget.Holding holding = budget.forPublishing()) {
             if (!holding.add(body.length * WebhookInFlightBudget.PUBLISH_HEAP_PER_BODY_BYTE)) {
-                String provider = kind.name().toLowerCase(Locale.ROOT);
+                String provider = kind.path();
                 meterRegistry
-                        .counter(IntegrationCoreMetrics.WEBHOOK_REJECTED, "provider", provider, "reason", BUSY_REASON)
+                        .counter(ConnectionMetricNames.WEBHOOK_REJECTED, "provider", provider, "reason", BUSY_REASON)
                         .increment();
                 return busy();
             }
@@ -219,11 +230,11 @@ public class WebhookIngestPipeline {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(body))
                     .toString();
-            if (json.indexOf('\0') >= 0) return problem(HttpStatus.BAD_REQUEST, "invalid-json");
+            if (json.indexOf('\0') >= 0) return invalidJson(kind);
             payload = objectMapper.readTree(json);
-            if (!postgresJsonText(payload)) return problem(HttpStatus.BAD_REQUEST, "invalid-json");
+            if (!postgresJsonText(payload)) return invalidJson(kind);
         } catch (Exception e) {
-            return problem(HttpStatus.BAD_REQUEST, "invalid-json");
+            return invalidJson(kind);
         }
 
         String subject;
@@ -238,9 +249,9 @@ public class WebhookIngestPipeline {
         } catch (IllegalArgumentException invalid) {
             meterRegistry
                     .counter(
-                            IntegrationCoreMetrics.WEBHOOK_REJECTED,
+                            ConnectionMetricNames.WEBHOOK_REJECTED,
                             "provider",
-                            kind.name().toLowerCase(Locale.ROOT),
+                            kind.path(),
                             "reason",
                             "invalid-event-route")
                     .increment();
@@ -248,24 +259,24 @@ public class WebhookIngestPipeline {
             return problem(HttpStatus.BAD_REQUEST, "invalid-event-route");
         }
 
-        String provider = kind.name().toLowerCase(Locale.ROOT);
-        if (dispatcher.dispatch(subject).isEmpty()) {
+        String provider = kind.path();
+        if (resolver.dispatch(subject).isEmpty()) {
             meterRegistry
                     .counter(
-                            IntegrationCoreMetrics.WEBHOOK_UNHANDLED,
+                            ConnectionMetricNames.WEBHOOK_UNHANDLED,
                             "provider",
                             provider,
                             "event_type",
-                            dispatcher.unhandledEventLabel(kind, subject))
+                            resolver.unhandledEventLabel(kind, subject))
                     .increment();
             return ResponseEntity.accepted().body(Map.of("status", "dropped"));
         }
 
-        WebhookPublishGate gate = publishGatesByKind.get(kind);
-        if (gate != null) {
-            WebhookPublishGate.Decision decision;
+        WebhookEventFilter filter = publishGatesByKind.get(kind);
+        if (filter != null) {
+            WebhookEventFilter.Decision decision;
             try {
-                decision = gate.evaluate(payload, headers);
+                decision = filter.evaluate(payload, headers);
             } catch (DataAccessException e) {
                 // The gate cannot read what it decides on: nothing is stored, and the provider retries.
                 log.warn(
@@ -280,27 +291,16 @@ public class WebhookIngestPipeline {
             }
         }
 
-        Map<String, String> storedHeaders = new LinkedHashMap<>();
-        if (kind == IntegrationKind.GITHUB) {
-            JsonNode installation = payload.path("installation").path("id");
-            if (installation.isIntegralNumber() && installation.canConvertToLong() && installation.asLong(0L) > 0) {
-                storedHeaders.put(ProviderEvent.GITHUB_INSTALLATION_ID, Long.toString(installation.asLong()));
-            }
-        }
-        passthroughHeader(storedHeaders, headers, "X-GitHub-Event");
-        passthroughHeader(storedHeaders, headers, "X-GitHub-Delivery");
-        passthroughHeader(storedHeaders, headers, "X-Gitlab-Event");
-        passthroughHeader(storedHeaders, headers, "X-Gitlab-Webhook-UUID");
-        if (route != null) {
-            storedHeaders.putAll(route.headers());
-        }
+        Map<String, String> storedHeaders = route != null
+                ? route.headers()
+                : Objects.requireNonNull(deriver).storedHeaders(payload);
 
         int stored;
         try {
             stored = receiver.receive(kind, subject, dedupId, storedHeaders, body);
         } catch (DataAccessException | TransactionException e) {
             meterRegistry
-                    .counter(IntegrationCoreMetrics.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
+                    .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
                     .increment();
             log.atError()
                     .addKeyValue("event.name", "webhook.publish.failed")
@@ -312,7 +312,7 @@ public class WebhookIngestPipeline {
             return problem(HttpStatus.SERVICE_UNAVAILABLE, "store-failed");
         }
         meterRegistry
-                .counter(IntegrationCoreMetrics.WEBHOOK_PUBLISH, "stream", provider, "outcome", "success")
+                .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "success")
                 .increment();
         log.info(
                 "Stored {} webhook: subject={} dedupId={} events={}",
@@ -321,6 +321,19 @@ public class WebhookIngestPipeline {
                 sanitizeForLog(dedupId),
                 stored);
         return ResponseEntity.accepted().body(Map.of("status", "ok"));
+    }
+
+    private ResponseEntity<?> invalidJson(IntegrationKind kind) {
+        meterRegistry
+                .counter(
+                        ConnectionMetricNames.WEBHOOK_REJECTED,
+                        "provider",
+                        kind.name().toLowerCase(Locale.ROOT),
+                        "reason",
+                        "invalid-json")
+                .increment();
+        log.info("Refused webhook body: kind={}, reason=invalid-json", kind);
+        return problem(HttpStatus.BAD_REQUEST, "invalid-json");
     }
 
     private static boolean postgresJsonText(JsonNode node) {
@@ -345,25 +358,6 @@ public class WebhookIngestPipeline {
 
     public static ResponseEntity<ProblemDetail> problem(HttpStatus status, String detail) {
         return ResponseEntity.status(status).body(ProblemDetail.forStatusAndDetail(status, detail));
-    }
-
-    private static void passthroughHeader(Map<String, String> out, Map<String, String> in, String name) {
-        String value = headerCaseInsensitive(in, name);
-        if (value != null && !value.isBlank()) {
-            out.put(name, value);
-        }
-    }
-
-    @Nullable
-    private static String headerCaseInsensitive(Map<String, String> headers, String name) {
-        String direct = headers.get(name);
-        if (direct != null) return direct;
-        for (var entry : headers.entrySet()) {
-            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(name)) {
-                return entry.getValue();
-            }
-        }
-        return null;
     }
 
     private ResponseEntity<?> respondImmediately(VerificationResult.RespondImmediately r) {

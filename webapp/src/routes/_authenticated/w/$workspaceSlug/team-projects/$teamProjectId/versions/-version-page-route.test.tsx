@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,12 +6,14 @@ import type { TeamVersionContent } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { deferred, nextFrame } from "@/test/async";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
 
 const TEAM = "7a000000-0000-4000-8000-000000000001";
 const VERSION = "3b000000-0000-4000-8000-000000000001";
 const SNAPSHOT = "5a000000-0000-4000-8000-000000000001";
 const OTHER_SNAPSHOT = "5a000000-0000-4000-8000-000000000002";
+const CITED_PLACE = `?element=${encodeURIComponent(`${OTHER_SNAPSHOT}:12:40`)}`;
 const PAGE = `/w/acme/team-projects/${TEAM}/versions/${VERSION}`;
 const READ = `*/workspaces/acme/team-projects/${TEAM}/versions/${VERSION}`;
 
@@ -73,18 +75,40 @@ describe("one submitted version", () => {
 			scrolledTo.push(this.textContent);
 		});
 		onTestFinished(() => scroll.mockRestore());
-		renderRouteAtWithRouter(`${PAGE}?element=${encodeURIComponent(`${OTHER_SNAPSHOT}:12:40`)}`);
+		renderRouteAtWithRouter(`${PAGE}${CITED_PLACE}`);
 
 		await screen.findByRole(
 			"heading",
 			{ level: 1, name: "\u2068Journey map\u2069, version 1" },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(screen.getByText("Linked place").closest("[role=listitem]")?.textContent).toContain(
-			"Ask the depot",
-		);
+		const cited = screen.getByText("Linked place").closest("[role=listitem]");
+		expect(cited?.textContent).toContain("Ask the depot");
+		await waitFor(() => expect(document.activeElement).toBe(cited));
 		expect(scrolledTo).toStrictEqual(["Linked placeAsk the depot"]);
 		screen.getByText("Ask the kiosk");
+	});
+
+	it("leaves focus where the reader put it while the version loaded", async () => {
+		const loaded = deferred();
+		server.use(
+			http.get(READ, async () => {
+				await loaded.promise;
+				return HttpResponse.json(content);
+			}),
+		);
+		renderRouteAtWithRouter(`${PAGE}${CITED_PLACE}`);
+		const teamLink = await screen.findByRole(
+			"link",
+			{ name: "Back to the team" },
+			ROUTE_RENDER_WAIT,
+		);
+		teamLink.focus();
+		loaded.resolve();
+
+		await screen.findByText("Linked place", {}, ROUTE_RENDER_WAIT);
+		await nextFrame();
+		expect(document.activeElement).toBe(teamLink);
 	});
 
 	it("says what the capture left out, over both snapshots", async () => {

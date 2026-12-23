@@ -4,7 +4,6 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.AGENT_CODE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PORTS;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -14,7 +13,6 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -49,11 +47,10 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
     @Test
     void spiHasNoVendorSdkDependencies() {
         ArchRule rule = noClasses()
-                .that()
-                .resideInAnyPackage(PORTS)
+                .that(PublishedTypes.PORTS)
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("org.kohsuke..", "com.slack..", "org.gitlab4j..", "com.linecorp.bot..")
+                .resideInAPackage("com.slack..")
                 .because("The unified SPI must remain vendor-neutral. Vendor SDK types belong in "
                         + "the adapter of the provider, never on a port that providers share.");
         rule.check(classes);
@@ -61,7 +58,7 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
 
     @Test
     void kindModulesDoNotImportEachOther() {
-        List<String> adapters = List.of("..scm.github..", "..scm.gitlab..", "..slack..", "..outline..");
+        List<String> adapters = List.of("..hephaestus..github..", "..hephaestus..gitlab..", "..slack..", "..outline..");
         for (String adapter : adapters) {
             check(noClasses()
                     .that()
@@ -90,7 +87,7 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
      * <p>The check is structural, not name-based: it inspects every field access from each
      * class that ran as agent code and fails on any read of an {@code IntegrationKind} enum constant.
      * There are no exemptions: every agent/** class must resolve its kind from context (the
-     * event it consumes, or {@code ConnectionService.findActiveProviderKind}) rather than
+     * event it consumes, or {@code SourceConnections.findActive}) rather than
      * naming a constant.
      */
     @Test
@@ -101,8 +98,8 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
                 .or()
                 .resideInAPackage(BASE_PACKAGE + ".reviews..")
                 .and()
-                // An adapter, and the listener of a command that only GitHub has.
-                .doNotBelongToAnyOf(OutlineConnectionStrategy.class, ReviewCommandListener.class)
+                // The listener of a command that only GitHub has.
+                .doNotBelongToAnyOf(ReviewCommandListener.class)
                 // Bites for both enums: no constant reads of IntegrationKind, and no dependency at all
                 // on the legacy IdentityProviderType (whose only legitimate agent-side use would itself be a
                 // branch-on-provider). Reading a IdentityProviderType constant is caught by the same

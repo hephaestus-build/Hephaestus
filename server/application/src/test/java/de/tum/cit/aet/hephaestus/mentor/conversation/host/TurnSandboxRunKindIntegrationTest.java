@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationPartialUpdates;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationReplica;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
@@ -640,11 +641,11 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var active = ask(consumer, "Search the other fork").turn();
         var activeRun = claim(consumer);
         var idleSourceCopy = sandbox(source);
-        var query = new ConversationEntryService.SearchQuery(
-                null, ConversationEntryService.SearchScope.ALL, null, null, 20);
+        var query = new ConversationSearch.SearchQuery(null, ConversationSearch.SearchScope.ALL, null, null, 20);
+        var searches = beans.getBean(ConversationSearch.class);
         var hits = held.read(
                 activeRun,
-                turn -> entries.search(
+                turn -> searches.search(
                         workspaceId, turn.conversationId(), query, Set.of(ConversationEntry.Surface.values())));
         assertThat(hits).anyMatch(hit -> hit.entryId().equals(removed.getId()));
 
@@ -942,7 +943,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var sandbox = sandbox();
         var fence = beans.getBean(PersonDataWriteFence.class);
         var identities = jdbc.query(
-                "SELECT provider_id,provider_user_key,NULLIF(team_key,'') FROM identity WHERE account_id=?",
+                "SELECT provider_id,provider_user_key,NULLIF(provider_team_id,'') FROM identity WHERE account_id=?",
                 (row, index) ->
                         new PersonIdentity(row.getLong(1), Objects.requireNonNull(row.getString(2)), row.getString(3)),
                 conversation.getAccountId());

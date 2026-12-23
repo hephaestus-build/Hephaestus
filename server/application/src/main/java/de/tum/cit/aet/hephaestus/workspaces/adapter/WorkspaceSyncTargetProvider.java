@@ -101,7 +101,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     /**
      * A credential its provider refused pauses every sync of the scope until it is replaced or accepted
-     * again: each call would only repeat the refusal. {@code IntegrationAttentionService} logs the change.
+     * again: each call would only repeat the refusal. {@code ConnectionProblemService} logs the change.
      */
     private boolean credentialRefused(long workspaceId) {
         return sourceConnection.credentialRefused(workspaceId);
@@ -520,7 +520,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         // persisted again at flush, so it is removed from that set as well.
         repositoryToMonitorRepository.findById(syncTargetId).ifPresent(monitor -> {
             Workspace workspace = monitor.getWorkspace();
-            List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(syncTargetId);
+            List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(syncTargetId);
             if (workspace != null) {
                 workspace.getRepositoriesToMonitor().remove(monitor);
             }

@@ -2,10 +2,15 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +18,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The one way that an integration's erasure removes the practice results derived from its work, and their feedback:
- * the same rows whether a disconnect, an uninstall or a person's erasure asks (ADR 0024). Callers select the results.
+ * the same rows whether a disconnect, an uninstall or a person's erasure asks (ADR 0024). An erasure names the work,
+ * and only this class selects its rows, after it stopped every review of the work that is still queued or running.
  * The advice written from them loses its text in the same transaction (ADR 0160). Unless the results reach their
  * retention, so do the Hephaestus answers that showed the feedback in a conversation, with what derives from them.
  *
@@ -28,10 +34,42 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class DerivedResultEraser {
     private final PracticesPrivacyRepository rows;
+    private final ReviewTermination termination;
+    private final ReviewCopies copies;
     private final FeedbackErasure erasure;
     private final ScanReportService reports;
     private final ResultRepository results;
     private final ConversationContextLocks context;
+
+    /**
+     * Erases everything that Hephaestus derived from {@code work}, in the caller's transaction, and returns the rows
+     * erased. The review locks come before the selection of the results. A result that was stored first is thus
+     * selected, and an attempt that comes later finds its review cancelled and stores nothing. A new review of the work
+     * shares the context fence that the caller holds, so none starts before the caller commits.
+     */
+    int erase(long ws, ErasedWork work) {
+        context.requireExcluded(ws);
+        var reviews = rows.lockReviews(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
+        var ended = new ArrayList<UUID>();
+        for (var review : reviews)
+            if (ReviewStatus.valueOf(review.getStatus()).isTerminal()) ended.add(review.getId());
+            else termination.cancel(ws, review.getId());
+        // Read after the locks: a composition that resumes holds its review's lock.
+        for (var resumed : rows.reviewsWithOpenJob(ws, ended.toArray(UUID[]::new)))
+            termination.stopResumed(ws, resumed);
+        return erase(ws, resultIds(ws, work), AdviceStaleCause.WITHDRAWAL)
+                + copies.clear(
+                        ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());
+    }
+
+    /** Erases the results of work that reached its retention. Its reviews ended long before, so none is stopped. */
+    int expire(long ws, ErasedWork work) {
+        return erase(ws, resultIds(ws, work), AdviceStaleCause.RETENTION);
+    }
+
+    private List<UUID> resultIds(long ws, ErasedWork work) {
+        return rows.resultIds(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
+    }
 
     /**
      * Erases {@code ids} and the feedback based on them, each with its whole quiet-edit lineage, in the caller's

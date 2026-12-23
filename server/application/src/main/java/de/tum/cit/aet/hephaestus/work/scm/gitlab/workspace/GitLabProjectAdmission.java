@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -37,17 +36,21 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class GitLabProjectAdmission {
     public record ConnectionRead(
-            long connectionId,
+            ConnectionFencingToken fencingToken,
             long workspaceId,
             long providerId,
             String serverUrl,
             String groupPath,
-            Map<String, Set<Long>> originalMonitors) {}
+            Map<String, Set<Long>> originalMonitors) {
+        public long connectionId() {
+            return fencingToken.connectionId();
+        }
+    }
 
     public record ProjectRead(ConnectionRead connection, long repositoryId, long nativeId, long monitorId) {}
 
-    private final ConnectionGrants grants;
-    private final GitLabProjectStops stops;
+    private final ConnectionLocks locks;
+    private final ActiveGitLabStops stops;
     private final RepositoryRepository repositories;
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryMonitorSources monitorSources;
@@ -83,7 +86,7 @@ public class GitLabProjectAdmission {
                 .flatMap(connection -> providerAccounts
                         .providerAccount(workspaceId)
                         .map(policy -> new ConnectionRead(
-                                connection.connectionId(),
+                                connection.fencingToken(),
                                 workspaceId,
                                 provider.id(),
                                 provider.serverUrl(),
@@ -132,11 +135,15 @@ public class GitLabProjectAdmission {
     public Optional<ProjectRead> capture(ConnectionRead discovery, Repository repository) {
         Set<Long> expected = originalMonitors(discovery, repository.getNativeId());
         return captureProject(discovery.workspaceId(), repository)
-                .filter(read -> read.connection().connectionId() == discovery.connectionId())
+                .filter(read -> read.connection().fencingToken().equals(discovery.fencingToken()))
                 .filter(read -> expected.isEmpty() || expected.contains(read.monitorId()));
     }
 
-    /** Called inside the transaction which will perform the first project/user/work write. */
+    /**
+     * Called inside the transaction which will perform the first project/user/work write. A disconnect, a new token, Stop
+     * and Add wait for that transaction; other writes of the connection do not. A transaction that also takes the
+     * connection alone, as {@link GitLabRouteWrites#holdActive} does, must do that first.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean hold(ProjectRead read) {
         return holdCurrent(read);
@@ -160,6 +167,11 @@ public class GitLabProjectAdmission {
 
     public <T> Optional<T> write(ProjectRead read, Supplier<@Nullable T> write) {
         return Optional.ofNullable(transactions.execute(status -> holdCurrent(read) ? write.get() : null));
+    }
+
+    /** Runs the write of what the group itself says, not of a project in it, while the connection of the read holds. */
+    public <T> Optional<T> writeGroup(ConnectionRead read, Supplier<@Nullable T> write) {
+        return Optional.ofNullable(transactions.execute(status -> held(read) ? write.get() : null));
     }
 
     public boolean current(ProjectRead read) {
@@ -216,11 +228,9 @@ public class GitLabProjectAdmission {
                 .isPresent();
     }
 
-    /** Holds the row of the connection that was read, so that a disconnect, Stop or Add waits for the write. */
-    private boolean held(ConnectionRead read) {
-        return grants.holdActive(read.workspaceId(), IntegrationKind.GITLAB)
-                .filter(held -> held.grant().connectionId() == read.connectionId())
-                .isPresent();
+    /** Holds the connection for the caller's transaction, unless it or the token of the read ended. */
+    boolean held(ConnectionRead read) {
+        return locks.share(read.workspaceId(), read.fencingToken());
     }
 
     private boolean allowed(ConnectionRead read, long nativeId, String path, String serverUrl) {

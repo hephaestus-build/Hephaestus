@@ -10,16 +10,17 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Member
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -51,7 +52,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
 
         Workspace workspace = createWorkspace("actor-github", "GitHub", "acme", AccountType.ORG, gitlabActor);
         ensureMembership(workspace, githubActor, Membership.WorkspaceRole.MEMBER);
-        connect(workspace, IntegrationKind.GITHUB, new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
+        connect(workspace, IntegrationKind.GITHUB, new GitHubPatConfig(null));
         assertThat(actors.select(
                         workspace.getId(),
                         List.of(
@@ -86,10 +87,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
 
         Workspace workspace = createWorkspace("actor-lrz", "LRZ", "group", AccountType.ORG, saasActor);
         ensureMembership(workspace, selfHostedActor, Membership.WorkspaceRole.MEMBER);
-        connect(
-                workspace,
-                IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("https://gitlab.lrz.de", 42L, null, Set.of(), null));
+        connect(workspace, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.lrz.de", 42L, null));
         assertThat(actors.select(
                         workspace.getId(),
                         List.of(
@@ -128,8 +126,8 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private void connect(Workspace workspace, IntegrationKind kind, ConnectionConfig config) {
-        Connection connection = new Connection(workspace, kind, kind.name(), config);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection = new Connection(workspace.getId(), kind, config);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
 }

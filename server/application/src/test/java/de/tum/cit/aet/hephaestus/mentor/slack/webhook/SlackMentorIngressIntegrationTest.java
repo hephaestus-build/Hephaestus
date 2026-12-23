@@ -17,20 +17,21 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
-import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
@@ -51,7 +52,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -120,10 +123,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionMetadataQuery connectionMetadata;
-
-    @Autowired
-    private ConnectionAuditRepository audit;
+    private ConnectionActivationQuery connectionMetadata;
 
     @Autowired
     private AccountRepository accounts;
@@ -141,10 +141,13 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ProviderEventStore store;
 
     @Autowired
-    private ProviderEventIntake intake;
+    private EventIntake intake;
 
     @Autowired
     private ProviderEventSubscriptions subscriptions;
+
+    @Autowired
+    private List<DeliveryRoute> routes;
 
     @Autowired
     private EventTraceContext traceContext;
@@ -176,11 +179,8 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("signed-mentor-ingress"));
         workspaceId = Objects.requireNonNull(workspace.getId());
         var connection = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                TEAM,
-                new ConnectionConfig.SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionId =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());
 
@@ -198,9 +198,9 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
             heldWhenAdmitted.put(eventId, String.valueOf(payload(eventId)));
             return answers.getOrDefault(eventId, new Admission.Admitted(UUID.randomUUID(), null));
         });
-        var handoff = new SlackMentorHandoff(store, intake, connectionMetadata, identityResolver, mentor, mapper);
+        var handoff = new SlackMentorHandoff(intake, connectionMetadata, identityResolver, mentor, mapper);
         receiver = new ProviderEventReceiver(
-                store, subscriptions, connections, meters, traceContext, transactions, List.of(handoff));
+                store, subscriptions, connections, meters, traceContext, transactions, List.of(handoff), routes);
         ReflectionTestUtils.setField(receiver, "entityManager", entityManager);
     }
 
@@ -217,7 +217,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         var identity = new Identity();
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setTeamKey(TEAM);
+        identity.setProviderTeamId(TEAM);
         identity.setProviderUserKey(slackUserId);
         identities.saveAndFlush(identity);
     }
@@ -345,45 +345,19 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldAdmitNothingWhenTheQuestionIsOlderThanTheLatestActivation() throws Exception {
-        String beforeReconnect = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        audit.saveAndFlush(new ConnectionAudit(
-                connections.findById(connectionId).orElseThrow(),
-                "connection.state",
-                IntegrationState.UNINSTALLED,
-                IntegrationState.ACTIVE,
-                "SYSTEM",
-                null,
-                null,
-                null));
+    void shouldAdmitOnlyAQuestionFromAfterTheLatestActivation() throws Exception {
+        Instant activation = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
+        jdbc.update("UPDATE connection SET activated_at = ? WHERE id = ?", Timestamp.from(activation), connectionId);
 
-        accept(delivery("EvOld", message(beforeReconnect)));
-        accept(delivery("EvNew", message(SlackTs.ofInstant(Instant.now()))));
+        accept(delivery("EvBefore", message(SlackTs.ofInstant(activation.minus(1, ChronoUnit.MICROS)))));
+        accept(delivery("EvAt", message(SlackTs.ofInstant(activation))));
+        accept(delivery("EvAfter", message(SlackTs.ofInstant(activation.plus(1, ChronoUnit.MICROS)))));
 
-        assertThat(payload("EvOld")).isEqualTo("{}");
+        assertThat(payload("EvBefore")).isEqualTo("{}");
+        assertThat(payload("EvAt")).isEqualTo("{}");
         var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
         verify(mentor).admit(admitted.capture());
-        assertThat(admitted.getValue().eventKey().nativeEventId()).isEqualTo("EvNew");
-    }
-
-    @Test
-    void shouldAdmitAQuestionWhenTheConnectionOnlyStayedActive() throws Exception {
-        String beforeTheChange = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        audit.saveAndFlush(new ConnectionAudit(
-                connections.findById(connectionId).orElseThrow(),
-                "connection.state",
-                IntegrationState.ACTIVE,
-                IntegrationState.ACTIVE,
-                "SYSTEM",
-                null,
-                null,
-                null));
-
-        accept(delivery("EvKept", message(beforeTheChange)));
-
-        var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
-        verify(mentor).admit(admitted.capture());
-        assertThat(admitted.getValue().eventKey().nativeEventId()).isEqualTo("EvKept");
+        assertThat(admitted.getValue().eventKey().nativeEventId()).isEqualTo("EvAfter");
     }
 
     @Test
@@ -571,11 +545,10 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         accept(delivery("EvHeaderLinked", message(linked)));
         accept(delivery("EvHeaderUnlinked", message(unlinked).put("user", "UUNLINKED")));
 
-        assertThat(header("EvHeaderLinked", ProviderEvent.SLACK_SOURCE)).isEqualTo(CHANNEL + "/" + linked);
-        assertThat(header("EvHeaderLinked", ProviderEvent.SLACK_SOURCE_AUTHOR)).isEqualTo(ACTOR);
-        assertThat(header("EvHeaderUnlinked", ProviderEvent.SLACK_SOURCE)).isNull();
-        assertThat(header("EvHeaderUnlinked", ProviderEvent.SLACK_SOURCE_AUTHOR))
-                .isNull();
+        assertThat(header("EvHeaderLinked", SlackDeliveryRoute.SOURCE)).isEqualTo(CHANNEL + "/" + linked);
+        assertThat(header("EvHeaderLinked", SlackDeliveryRoute.SOURCE_AUTHOR)).isEqualTo(ACTOR);
+        assertThat(header("EvHeaderUnlinked", SlackDeliveryRoute.SOURCE)).isNull();
+        assertThat(header("EvHeaderUnlinked", SlackDeliveryRoute.SOURCE_AUTHOR)).isNull();
     }
 
     private ObjectNode message(String ts) {
@@ -665,8 +638,8 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private Map<String, String> receiptHeaders(String source, boolean producer) {
         var headers = new LinkedHashMap<String, String>();
         if (producer) headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
-        headers.put(ProviderEvent.SLACK_SOURCE, CHANNEL + "/" + source);
-        headers.put(ProviderEvent.SLACK_SOURCE_AUTHOR, ACTOR);
+        headers.put(SlackDeliveryRoute.SOURCE, CHANNEL + "/" + source);
+        headers.put(SlackDeliveryRoute.SOURCE_AUTHOR, ACTOR);
         return headers;
     }
 

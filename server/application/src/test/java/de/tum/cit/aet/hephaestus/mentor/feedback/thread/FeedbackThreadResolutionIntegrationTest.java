@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -198,7 +198,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         42L,
                         null,
                         null),
-                new IntegrationRef(IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test"),
+                new WorkspaceConnectionRef(
+                        IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test", 1L),
                 new ItemVersion("v1", null));
         when(targets.resolveExisting(any())).thenAnswer(call -> target);
         // A proxy applies the steps' own transaction boundaries, as the bean's proxy does.
@@ -389,6 +390,29 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @Test
+    void shouldResolveAThreadOfAnotherAccountOnceThatAccountIsBack() {
+        var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        provider.otherAccount.add(thread);
+
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Failed.class);
+        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+        assertThat(provider.changes).isEmpty();
+
+        provider.otherAccount.remove(thread);
+        // Two reviews in a row without a problem record no lineage, so the second decides nothing. A new problem does.
+        sealed(
+                "v3",
+                10,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, List.of(problem(0, "problem-2", OTHER))),
+                CapturedTextProbe.NONE);
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.changes).containsExactly(thread);
+    }
+
+    @Test
     void shouldWithdrawAResolveThatNeverStartedWhenTheProblemComesBackWithoutTouchingTheThread() {
         var first = sealed("u1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
@@ -459,7 +483,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     void shouldKeepAGitLabThreadResolvedWhenItsProblemComesBack() {
         target = new FeedbackTarget(
                 target.item(),
-                new IntegrationRef(IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com"),
+                new WorkspaceConnectionRef(
+                        IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
                 target.version());
         provider.kind = IntegrationKind.GITLAB;
         var first = sealed("g1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
@@ -528,7 +553,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     void shouldNotLandADeferredGitLabResolveAfterTheProblemComesBack() {
         target = new FeedbackTarget(
                 target.item(),
-                new IntegrationRef(IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com"),
+                new WorkspaceConnectionRef(
+                        IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
                 target.version());
         provider.kind = IntegrationKind.GITLAB;
         var first = sealed("h1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
@@ -924,6 +950,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         /** Threads that a person resolved, with no event that told Hephaestus. */
         final Set<String> taken = new HashSet<>();
 
+        /** Threads whose note another account than the current one wrote. */
+        final Set<String> otherAccount = new HashSet<>();
+
         @Nullable
         Runnable during;
 
@@ -947,6 +976,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             String thread = Objects.requireNonNull(copy.threadRef());
             if (deferred.remove(thread))
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "Silent Mode holds the change");
+            if (otherAccount.contains(thread))
+                return ThreadChange.of(
+                        copy.copyId(), ThreadChange.Outcome.WRITTEN_BY_ANOTHER_ACCOUNT, "Another account wrote it");
             if (taken.contains(thread))
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.TAKEN, "A person resolved it");
             if (resolved && replied.contains(thread))

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,12 +17,13 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
@@ -34,16 +36,19 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
+import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.web.server.ResponseStatusException;
 
 class SlackUserPreferencesServiceTest extends BaseUnitTest {
 
     private static final long ACCOUNT_ID = 10L;
+    private static final WorkspaceConnectionRef ACTIVE =
+            new WorkspaceConnectionRef(IntegrationKind.SLACK, 1L, null, 17L);
     private static final long SLACK_PROVIDER_ID = 99L;
 
     @Mock
@@ -76,6 +81,9 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     @Mock
     private BindingGenerations bindings;
 
+    @Mock
+    private AccountGenerations accounts;
+
     private SlackUserPreferencesService service;
 
     @BeforeEach
@@ -90,7 +98,8 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 workspaceSummaryQuery,
                 grants,
                 connectionQueries,
-                bindings);
+                bindings,
+                accounts);
         when(gitProviderRegistry.resolveProviderId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL))
                 .thenReturn(SLACK_PROVIDER_ID);
     }
@@ -105,8 +114,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(new AccountMembershipQuery.MembershipView(
                         1L, "acme", "Hephaestus", AccountMembershipQuery.Role.MEMBER)));
         var visible = slackConnection();
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(visible));
+        whenActiveConnectionIsRead().thenReturn(Optional.of(visible));
         when(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(1L, "U1"))
                 .thenReturn(true);
         when(monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(1L, "T1", ConsentState.ACTIVE))
@@ -125,6 +133,36 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldWithholdRevisionWhenAReplacementChangedTheDisplayNameBeforeTheGuard() {
+        givenWorkspaceSummary();
+        when(accounts.holdActive(ACCOUNT_ID)).thenReturn(new Hold.Held<>(1L));
+        when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
+                .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
+        when(membershipQuery.membershipsForAccount(ACCOUNT_ID))
+                .thenReturn(List.of(new AccountMembershipQuery.MembershipView(
+                        1L, "acme", "Hephaestus", AccountMembershipQuery.Role.MEMBER)));
+        var replacement = new ConnectionQueries.ConnectionView(
+                17L,
+                IntegrationKind.SLACK,
+                ConnectionState.ACTIVE,
+                slackConnection().config(),
+                "T1",
+                "new-name");
+        whenActiveConnectionIsRead().thenReturn(Optional.of(slackConnection())).thenReturn(Optional.of(replacement));
+        when(bindings.holdActive(1L, 17L)).thenReturn(new Hold.Held<>(new BindingGenerations.ActiveBinding("T1", 2L)));
+
+        assertThat(service.listForAccount(ACCOUNT_ID).workspaces().getFirst().bindingRevision())
+                .isNull();
+        var order = inOrder(accounts, accountIdentityQuery, connectionQueries, bindings, grants);
+        order.verify(accounts).holdActive(ACCOUNT_ID);
+        order.verify(accountIdentityQuery).activeLinksForAccount(ACCOUNT_ID);
+        order.verify(connectionQueries).findReferenced(ACTIVE);
+        order.verify(bindings).holdActive(1L, 17L);
+        order.verify(connectionQueries).findReferenced(ACTIVE);
+        order.verify(grants).findByWorkspaceIdAndAccountId(1L, ACCOUNT_ID);
+    }
+
+    @Test
     void shouldNotDisplayTheGrantOfAPreviousConnectionToTheSameTeam() {
         givenWorkspaceSummary();
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
@@ -132,8 +170,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
         when(membershipQuery.membershipsForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(new AccountMembershipQuery.MembershipView(
                         1L, "acme", "Hephaestus", AccountMembershipQuery.Role.MEMBER)));
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        whenActiveConnectionIsRead().thenReturn(Optional.of(slackConnection()));
         var old = mock(SlackPersonalContextGrant.class);
         when(old.getTermsVersion()).thenReturn(SlackPersonalContextGrant.TERMS_VERSION);
         when(old.getTeamId()).thenReturn("T1");
@@ -149,13 +186,12 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAChoiceWhenTheBindingChangesBeforeTheWrite() {
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        whenActiveConnectionIsRead().thenReturn(Optional.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
         when(bindings.holdActive(1L, 17L)).thenReturn(Hold.missing());
 
-        assertThatThrownBy(() -> service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, true))
+        assertThatThrownBy(() -> service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, true, "stale"))
                 .isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(participantConsentService);
     }
@@ -163,8 +199,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     @Test
     void updateOptOutRecordsDecisionAndErasesSlackPerson() {
         givenWorkspaceSummary();
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        whenActiveConnectionIsRead().thenReturn(Optional.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
         when(monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(1L, "T1", ConsentState.ACTIVE))
@@ -174,7 +209,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                         eq(1L), eq("T1"), eq(List.of("U1")), eq(ACCOUNT_ID), any(Instant.class)))
                 .thenReturn(List.of("U1"));
 
-        SlackUserWorkspacePreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false);
+        WorkspaceSlackPreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false, null);
 
         verify(participantConsentService)
                 .recordChannelMessageOptOut(eq(1L), eq("T1"), eq(List.of("U1")), eq(ACCOUNT_ID), any(Instant.class));
@@ -183,10 +218,32 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldListAndRecordAnOptOutWhileTheDataOfARemovedConnectionWaits() {
+        givenWorkspaceSummary();
+        when(connectionQueries.findAwaitingErasure(1L, IntegrationKind.SLACK)).thenReturn(List.of(slackConnection()));
+        when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
+                .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
+        when(membershipQuery.membershipsForAccount(ACCOUNT_ID))
+                .thenReturn(List.of(new AccountMembershipQuery.MembershipView(
+                        1L, "acme", "Hephaestus", AccountMembershipQuery.Role.MEMBER)));
+
+        assertThat(service.listForAccount(ACCOUNT_ID).workspaces())
+                .singleElement()
+                .satisfies(workspace -> assertThat(workspace.removed()).isTrue());
+        service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false, null);
+
+        verify(participantConsentService)
+                .recordChannelMessageOptOut(eq(1L), eq("T1"), eq(List.of("U1")), eq(ACCOUNT_ID), any(Instant.class));
+        assertThatThrownBy(() -> service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, true, null))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Slack is not connected");
+        verify(participantConsentService, never()).recordChannelMessageOptIn(anyLong(), any(), any(), any());
+    }
+
+    @Test
     void shouldAnswerWithTheStoredChoiceWhenALaterSlackChoiceKeepsItsPlace() {
         givenWorkspaceSummary();
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        whenActiveConnectionIsRead().thenReturn(Optional.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
         when(participantConsentService.recordChannelMessageOptOut(
@@ -194,7 +251,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .thenReturn(List.of());
         when(participantConsentService.channelMessagesAllowed(1L, "U1")).thenReturn(true);
 
-        SlackUserWorkspacePreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false);
+        WorkspaceSlackPreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false, null);
 
         assertThat(dto.channelMessagesAllowed()).isTrue();
     }
@@ -202,27 +259,52 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     @Test
     void updateOptInDoesNotEraseData() {
         givenWorkspaceSummary();
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        whenActiveConnectionIsRead().thenReturn(Optional.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
 
         when(bindings.holdActive(1L, 17L)).thenReturn(new Hold.Held<>(new BindingGenerations.ActiveBinding("T1", 1L)));
-        service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, true);
+        when(accounts.active(ACCOUNT_ID)).thenReturn(OptionalLong.of(3L));
+        when(accounts.holdLinked(ACCOUNT_ID, SLACK_PROVIDER_ID, "U1", "T1")).thenReturn(new Hold.Held<>(3L));
+        String revision = SlackBindingRevision.of(
+                1L, 17L, new BindingGenerations.ActiveBinding("T1", 1L), ACCOUNT_ID, 3L, "U1", List.of("U1"));
+        service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, true, revision);
 
-        verify(participantConsentService).recordChannelMessageOptIn(eq(1L), eq("T1"), eq("U1"), any(Instant.class));
+        var order = inOrder(participantConsentService, accounts, accountIdentityQuery);
+        order.verify(participantConsentService)
+                .recordChannelMessageOptIn(eq(1L), eq("T1"), eq("U1"), any(Instant.class));
+        order.verify(accounts).holdLinked(ACCOUNT_ID, SLACK_PROVIDER_ID, "U1", "T1");
+        order.verify(accountIdentityQuery).activeLinksForAccount(ACCOUNT_ID);
         verify(participantConsentService, never())
                 .recordChannelMessageOptOut(anyLong(), anyString(), anyList(), any(), any());
     }
 
     @Test
+    void shouldAbortTheDecisionIfAnotherSlackLinkBecamePrimaryWhileWaitingForTheNativeIdentity() {
+        whenActiveConnectionIsRead().thenReturn(Optional.of(slackConnection()));
+        var first = link(SLACK_PROVIDER_ID, "U1", "T1");
+        when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
+                .thenReturn(List.of(first))
+                .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U2", "T1"), first));
+        var active = new BindingGenerations.ActiveBinding("T1", 1L);
+        when(bindings.holdActive(1L, 17L)).thenReturn(new Hold.Held<>(active));
+        when(accounts.active(ACCOUNT_ID)).thenReturn(OptionalLong.of(3L));
+        when(accounts.holdLinked(ACCOUNT_ID, SLACK_PROVIDER_ID, "U1", "T1")).thenReturn(new Hold.Held<>(3L));
+        String revision = SlackBindingRevision.of(1L, 17L, active, ACCOUNT_ID, 3L, "U1", List.of("U1"));
+
+        assertThatThrownBy(() -> service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, true, revision))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
+        verify(participantConsentService, never()).recordChannelMessageOptIn(eq(1L), eq("T1"), eq("U2"), any());
+    }
+
+    @Test
     void updateRejectsWorkspaceWithoutCurrentAccountSlackLink() {
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        whenActiveConnectionIsRead().thenReturn(Optional.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U2", "T2")));
 
-        assertThatThrownBy(() -> service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false))
+        assertThatThrownBy(() -> service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false, null))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Slack account is not linked");
     }
@@ -236,12 +318,19 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, "acme", "Hephaestus")));
     }
 
+    private OngoingStubbing<Optional<ConnectionQueries.ConnectionView>> whenActiveConnectionIsRead() {
+        when(connectionQueries.findActive(1L, IntegrationKind.SLACK))
+                .thenReturn(Optional.of(new ConnectionQueries.ConnectionSnapshot(
+                        ACTIVE.connectionId(), 0L, slackConnection().config())));
+        return when(connectionQueries.findReferenced(ACTIVE));
+    }
+
     private static ConnectionQueries.ConnectionView slackConnection() {
         return new ConnectionQueries.ConnectionView(
                 17L,
                 IntegrationKind.SLACK,
-                IntegrationState.ACTIVE,
-                new ConnectionConfig.SlackConfig("T1", "acme-slack", null, Set.of()),
+                ConnectionState.ACTIVE,
+                new SlackConfig("T1", "acme-slack", null),
                 "T1",
                 "acme-slack");
     }

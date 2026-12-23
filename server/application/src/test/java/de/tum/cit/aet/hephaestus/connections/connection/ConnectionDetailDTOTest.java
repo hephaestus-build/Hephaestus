@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -20,45 +20,36 @@ class ConnectionDetailDTOTest {
 
     @Test
     void shouldKeepTheStoredConfigurationOutOfTheAnswer() {
-        Connection connection = outlineConnection(
-                new ConnectionConfig.OutlineConfig("https://o.test", "sub-1", "key/route", Set.of("documents")));
+        Connection connection = outlineConnection(new OutlineConfig("https://o.test", null));
 
         assertThat(mapper.writeValueAsString(ConnectionDetailDTO.from(connection)))
                 .contains("\"kind\":\"OUTLINE\"")
-                .doesNotContain("https://o.test", "sub-1", "key/route", "documents");
+                .doesNotContain("https://o.test");
     }
 
     @Test
     void shouldExposeGitlabExpiryOnlyThroughTypedSafeFields() {
-        Workspace workspace = new Workspace();
-        workspace.setId(7L);
         LocalDate expiry = LocalDate.of(2026, 12, 5);
         Instant checked = Instant.parse("2026-09-30T03:00:00Z");
         Connection connection = new Connection(
-                workspace,
+                7L,
                 IntegrationKind.GITLAB,
-                "group",
-                new ConnectionConfig.GitLabConfig(
-                                "https://gitlab.com",
-                                42L,
-                                null,
-                                Set.of(),
-                                new ConnectionConfig.GitLabTokenMetadata(expiry, checked))
-                        .withGitlabWebhookId(99L)
-                        .withWebhookFailure(ConnectionConfig.WebhookFailure.CONNECTION_ERROR));
+                new GitLabConfig("https://gitlab.com", 42L, new ConnectionConfig.TokenMetadata(expiry, checked)));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        ConnectionFixtures.report(connection, ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, checked);
         stampPersistenceFields(connection);
         ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection);
         assertThat(dto.tokenExpiresAt()).isEqualTo(expiry);
         assertThat(dto.tokenExpiryCheckedAt()).isEqualTo(checked);
-        assertThat(dto.webhookFailure()).isEqualTo(ConnectionConfig.WebhookFailure.CONNECTION_ERROR);
+        assertThat(dto.problem())
+                .isEqualTo(new ConnectionProblemDTO(
+                        ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemAction.ASK_OPERATOR, checked));
         assertThat(mapper.writeValueAsString(dto)).contains("2026-12-05").doesNotContain("tokenMetadata");
     }
 
     private Connection outlineConnection(ConnectionConfig config) {
-        Workspace workspace = new Workspace();
-        workspace.setId(7L);
-        Connection connection = new Connection(workspace, IntegrationKind.OUTLINE, "https://o.test", config);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection = new Connection(7L, IntegrationKind.OUTLINE, config);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         stampPersistenceFields(connection);
         return connection;
     }

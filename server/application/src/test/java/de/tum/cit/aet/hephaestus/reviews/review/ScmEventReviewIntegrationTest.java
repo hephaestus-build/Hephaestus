@@ -44,7 +44,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -2729,9 +2729,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         static final Fetch FREE = new Fetch(false, false);
     }
 
-    /** Records each source read and occasion pin of the item, which can fetch from the provider. */
+    /** Records each source read and the first occasion pin of the item, which can fetch from the provider. */
     private List<Fetch> observeFetches(ItemRef item) {
         var fetches = new CopyOnWriteArrayList<Fetch>();
+        var pinned = new AtomicBoolean();
         doAnswer(call -> {
                     fetches.add(fetch(item.workspaceId()));
                     return call.callRealMethod();
@@ -2739,7 +2740,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .when(productItems)
                 .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any(), isNull());
         doAnswer(call -> {
-                    fetches.add(fetch(item.workspaceId()));
+                    // The write pins the item once more under the workspace row. That pin reads only stored rows.
+                    if (pinned.compareAndSet(false, true)) fetches.add(fetch(item.workspaceId()));
                     return call.callRealMethod();
                 })
                 .when(productItems)
@@ -3830,6 +3832,35 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .satisfies(review -> assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.EVENT));
     }
 
+    /** A delivery stores a newer head without the workspace lock that the request holds, here after its version check. */
+    @Test
+    void shouldRefuseARequestAsChangedWhenTheWorkMovesAfterItsVersionCheckUnderTheLock() throws Exception {
+        var prepared = preparedForReplacedVersion();
+        var pins = new AtomicInteger();
+        doAnswer(call -> {
+                    if (pins.incrementAndGet() == 2)
+                        CompletableFuture.runAsync(() -> jdbc.update(
+                                        "UPDATE issue SET head_ref_oid=? WHERE id=?",
+                                        "d".repeat(40),
+                                        prepared.item().sourceId()))
+                                .get(20, TimeUnit.SECONDS);
+                    return call.callRealMethod();
+                })
+                .when(productItems)
+                .pin(eq(prepared.item()), eq(prepared.version()));
+
+        assertThatThrownBy(() -> service.request(request(prepared)
+                        .origin(ReviewOrigin.BACKFILL)
+                        .batchId(UUID.randomUUID())
+                        .build()))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        refusal ->
+                                assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.VERSION_CHANGED));
+        assertThat(pins).hasValue(2);
+        assertThat(measuringReviews(prepared)).isEmpty();
+    }
+
     private Prepared preparedForReplacedVersion() {
         return prepare(
                 IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
@@ -4869,12 +4900,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private Prepared prepareForGitLabReadiness() {
         var fixture = fixture(IdentityProviderType.GITLAB, ScriptedGitLabNotes.SERVER);
-        assertThat(tokenReplacement.replace(
-                        fixture.workspace().getId(),
-                        IntegrationKind.GITLAB,
-                        new BearerToken("test-gitlab-readiness", null),
-                        null))
-                .isPresent();
+        ConnectionFixtures.storeToken(
+                tokenReplacement,
+                connections,
+                fixture.workspace().getId(),
+                IntegrationKind.GITLAB,
+                "test-gitlab-readiness");
         var prepared = prepare(fixture, false, Map.of(), false, List.of(), null);
         Instant nativeVersion = clock.instant().truncatedTo(ChronoUnit.SECONDS).plusMillis(450);
         jdbc.update(

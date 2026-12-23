@@ -26,6 +26,8 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         SOURCE_UNAVAILABLE,
         /** A practice came to read another source while the review was requested; the same request can pass now. */
         PRACTICES_CHANGED,
+        /** An erasure of the workspace's data did not end while the request waited; the same request can pass later. */
+        ERASURE_RUNNING,
         /** The workspace already has as many trials queued or running as it may have. */
         TRIAL_ACTIVE,
         /** The review setup is missing, of another workspace, removed or turned off: one answer for each. */
@@ -46,6 +48,7 @@ public final class ReviewRequestRejected extends ErrorResponseException {
                     || this == SOURCE_UNAVAILABLE
                     || this == SCAN_ACTIVE
                     || this == PRACTICES_CHANGED
+                    || this == ERASURE_RUNNING
                     || this == TRIAL_ACTIVE
                     || this == REQUESTER_QUOTA_EXHAUSTED;
         }
@@ -60,7 +63,13 @@ public final class ReviewRequestRejected extends ErrorResponseException {
     }
 
     public ReviewRequestRejected(Reason reason, String message, @Nullable ReviewRequestReason eventReason) {
-        super(status(untyped(reason)), ProblemDetail.forStatusAndDetail(status(reason), message), null);
+        this(reason, message, eventReason, null);
+    }
+
+    /** @param cause the failure this rejection settles; it stays out of the problem detail */
+    ReviewRequestRejected(
+            Reason reason, String message, @Nullable ReviewRequestReason eventReason, @Nullable Throwable cause) {
+        super(status(untyped(reason)), ProblemDetail.forStatusAndDetail(status(reason), message), cause);
         this.eventReason = eventReason;
         this.reason = reason;
     }
@@ -133,8 +142,13 @@ public final class ReviewRequestRejected extends ErrorResponseException {
 
     private static HttpStatus status(Reason reason) {
         return switch (reason) {
-            case REQUEST_CONFLICT, VERSION_CHANGED, WORKSPACE_INACTIVE, SCAN_ACTIVE, PRACTICES_CHANGED, TRIAL_ACTIVE ->
-                HttpStatus.CONFLICT;
+            case REQUEST_CONFLICT,
+                    VERSION_CHANGED,
+                    WORKSPACE_INACTIVE,
+                    SCAN_ACTIVE,
+                    PRACTICES_CHANGED,
+                    ERASURE_RUNNING,
+                    TRIAL_ACTIVE -> HttpStatus.CONFLICT;
             case BUDGET_UNAVAILABLE, REQUESTER_QUOTA_EXHAUSTED -> HttpStatus.TOO_MANY_REQUESTS;
             case ITEM_INELIGIBLE, REF_UNSUPPORTED, SETUP_UNSUPPORTED, MEMBER_AI_DECLINED ->
                 HttpStatus.UNPROCESSABLE_CONTENT;

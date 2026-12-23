@@ -300,10 +300,10 @@ export function commandList({
 			linkOptions({ to: "/admin", search }),
 		);
 		page(
-			"provider-removals",
-			"Provider removals",
+			"provider-resource-cleanup",
+			"Provider resource cleanup",
 			group,
-			linkOptions({ to: "/admin/provider-removals", search }),
+			linkOptions({ to: "/admin/provider-resource-cleanup", search }),
 		);
 		page("users", "Users", group, linkOptions({ to: "/admin/users", search }), ["accounts"]);
 		page("person-data", "Person data", group, linkOptions({ to: "/admin/person-data", search }), [

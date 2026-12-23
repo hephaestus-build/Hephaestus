@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedelivery;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -64,7 +64,7 @@ class WebhookIngestionCannotFailSilentlyTest extends BaseUnitTest {
         // An empty scan would let every assertion below pass on nothing.
         assertThat(CONTRIBUTOR_BEANS)
                 .as("the inbox consumer's contributor, whose failure must not unready a receiver")
-                .containsEntry("integrationConsumerHealthIndicator", "integrationConsumer");
+                .containsEntry("inboxHealthIndicator", "inbox");
     }
 
     @Test

@@ -22,9 +22,11 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceRegistryController;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackController;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationClaimController;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationController;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabConnectionWebhookController;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookController;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
@@ -45,9 +47,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookController;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationClaimController;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
@@ -115,7 +114,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
      * GitHub and GitLab. They work on the identifiers of the provider and reach a workspace through the relationships of
      * the entities, so the domain above them filters by workspace.
      */
-    static final Pattern SOURCE_CONTROL = Pattern.compile(Pattern.quote(BASE_PACKAGE) + "\\.[a-z]+\\.scm(?:\\..*)?");
+    static final Pattern SOURCE_CONTROL = Pattern.compile(
+            Pattern.quote(BASE_PACKAGE) + "\\.(?:[a-z]+\\.scm|connections\\.provider\\.git(?:hub|lab))(?:\\..*)?");
 
     /**
      * The SQL of a {@code @Query} or {@code @NativeQuery} method. ArchUnit exposes only directly declared
@@ -324,8 +324,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             PublicActivityOnboardingController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.
             WorkspaceRegistryController.class,
-            PatWorkspaceRegistryController.class,
-            GitLabPreflightController.class,
+            GitLabTokenValidationController.class,
             // Unauthenticated provider deliveries and redirects. The workspace comes from the verified payload or the
             // signed state, never from the request.
             WebhookController.class,
@@ -333,7 +332,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             OutlineWebhookController.class,
             OAuthCallbackController.class,
             // The Slack request signature: the workspace is the one active connection of the signed team. An unbound
-            // team resolves to none (SlackWorkspaceResolverIntegrationTest), and so do two matches
+            // team resolves to none (SlackConnectionResolverIntegrationTest), and so do two matches
             // (ActiveConnectionGuardTest), which the database refuses to store.
             SlackInteractivityController.class,
             // GitHub's own authorization: the caller's linked GitHub user must reach the installation in the path.
@@ -666,10 +665,10 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "Comment", // Through PR -> repository.organization.workspaceId
                                         "Commit", // Through repository.organization.workspaceId
                                         "BotCommand", // BotCommandReceivedEvent carries workspaceId directly
-                                        "WorkspaceCreatedEvent", // Carries workspaceId + kind
+                                        "WorkspaceCreatedEvent", // Carries workspaceId directly
                                         "ConnectionCredentialsReplacedEvent", // Carries workspaceId and connectionId
                                         // explicitly
-                                        "IntegrationAttentionChangedEvent", // Carries an explicit workspaceId and
+                                        "ConnectionProblemChangedEvent", // Carries an explicit workspaceId and
                                         // connectionId
                                         "ProductFeedbackSubmittedEvent", // Instance-admin fan-out; submission UUID
                                         "ProductFeedbackCleanupNeedsActionEvent", // Instance-admin fan-out; cleanup

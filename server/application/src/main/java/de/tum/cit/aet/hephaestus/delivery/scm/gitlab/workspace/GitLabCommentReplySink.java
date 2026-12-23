@@ -1,11 +1,12 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiscussionNotes;
+import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages;
@@ -102,13 +103,13 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
     public String reply(long workspaceId, long itemId, Target target, String text, String marker) {
         String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
         egressGuard.requireDeliveryAllowed("gitlab.answer-request-comment");
-        var response = gitLab.forScope(workspaceId)
+        var write = new GraphQlWrite(egressGuard);
+        var request = gitLab.forWrites(workspaceId, write)
                 .documentName("CreateMergeRequestDiscussionReply")
                 .variable("noteableId", target.subject())
                 .variable("discussionId", Objects.requireNonNull(target.thread()))
-                .variable("body", body)
-                .execute()
-                .block(GRAPHQL_TIMEOUT);
+                .variable("body", body);
+        var response = write.send(request, GRAPHQL_TIMEOUT);
         if (response == null
                 || !response.isValid()
                 || !response.getErrors().isEmpty()

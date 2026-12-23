@@ -2,10 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
@@ -31,8 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Owns the uninstall, suspension, repository-selection and account-rename mutations of a GitHub App installation's
- * workspace for {@code GitHubWorkspaceProvisioningAdapter} webhook events and {@code GitHubInstallationReconciler}
- * reconciliation. {@link GitHubInstallationProvisioning} creates, links or adopts the workspace.
+ * workspace for {@code GitHubProvisioningAdapter}. {@link GitHubInstallationProvisioning} creates and shapes
+ * the workspace.
  */
 @Component
 @ConditionalOnServerRole
@@ -51,7 +52,7 @@ public class GitHubInstallationLifecycle {
     private final IdentityProviderLookup identityProviders;
 
     private final ProviderUninstalls uninstalls;
-    private final IntegrationAttention attention;
+    private final ConnectionProblemRecorder recorder;
     private final GitHubInstallationUsage usage;
 
     public GitHubInstallationLifecycle(
@@ -63,7 +64,7 @@ public class GitHubInstallationLifecycle {
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
             ProviderUninstalls uninstalls,
-            IntegrationAttention attention,
+            ConnectionProblemRecorder recorder,
             GitHubInstallationUsage usage,
             WorkspaceClosing closing) {
         this.workspaces = workspaces;
@@ -74,7 +75,7 @@ public class GitHubInstallationLifecycle {
         this.observations = observations;
         this.identityProviders = identityProviders;
         this.uninstalls = uninstalls;
-        this.attention = attention;
+        this.recorder = recorder;
         this.usage = usage;
         this.closing = closing;
     }
@@ -126,18 +127,17 @@ public class GitHubInstallationLifecycle {
     /**
      * Disconnects the installation's connection; a connection already disconnected stays.
      *
-     * @return whether the workspace ends with the installation, as the records stand after the disconnect: an admin's
-     *     disconnect that committed first is seen
+     * @return whether this ended the workspace's source control. A workspace has at most one active source control
+     *     connection, so none is left. An admin's disconnect that committed first already ended it
      */
     private boolean recordUninstall(long workspaceId, long installationId) {
-        boolean ends = usage.endsWorkspace(workspaceId, installationId);
-        uninstalls.record(
-                GitHubInstallationUsage.ref(workspaceId, installationId),
-                // Only the uninstall that closed the workspace may close it again on redelivery.
-                ends ? GitHubInstallationUsage.PROVIDER_UNINSTALLED : "UNUSED_INSTALLATION_REMOVED",
-                GitHubInstallationUsage.correlation(installationId),
+        return uninstalls.record(
+                workspaceId,
+                IntegrationKind.GITHUB,
+                Long.toString(installationId),
+                "PROVIDER_UNINSTALLED",
+                "provider-uninstall-github-" + installationId,
                 "GitHub reported the installation was deleted");
-        return usage.endsWorkspace(workspaceId, installationId);
     }
 
     /**
@@ -145,7 +145,6 @@ public class GitHubInstallationLifecycle {
      * {@link #closeWorkspaceForInstallation(long)}.
      *
      * @return the workspace, unchanged if it is purged, or empty if no connection of the installation is active
-     *     or can become active without a person
      */
     @Transactional
     public Optional<Workspace> suspendForInstallation(long installationId) {
@@ -156,7 +155,6 @@ public class GitHubInstallationLifecycle {
      * Releases GitHub's pause of the workspace when GitHub reports the installation as active.
      *
      * @return the workspace, unchanged if it is purged, or empty if no connection of the installation is active
-     *     or can become active without a person
      */
     @Transactional
     public Optional<Workspace> resumeForInstallation(long installationId) {
@@ -184,15 +182,10 @@ public class GitHubInstallationLifecycle {
         if (active && usage.releasesPause(workspaceId, installationId)) workspaces.resume(workspaceId);
         if (!active && usage.appliesTo(workspaceId, installationId)) workspaces.suspend(workspaceId);
         // An installation that waits for a person starts no synchronization.
-        if (!usage.bindsAutomatically(workspaceId, installationId)) return Optional.empty();
-
-        usage.activeConnection(workspaceId)
-                .ifPresent(connectionId -> attention.report(
-                        connectionId,
-                        workspaceId,
-                        IntegrationAttentionChangedEvent.Problem.PROVIDER_SUSPENDED,
-                        active));
-        return Optional.of(workspace);
+        return usage.activeConnection(workspaceId, installationId).map(connectionId -> {
+            recorder.report(connectionId, workspaceId, ConnectionProblemType.PROVIDER_SUSPENDED, active);
+            return workspace;
+        });
     }
 
     /**

@@ -4,12 +4,11 @@ import jakarta.validation.constraints.AssertTrue;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.validation.annotation.Validated;
 
 /**
  * Shared webhook configuration bound to {@code hephaestus.webhook.*}: the receiver's settings, the GitHub webhook
- * secret, and the routing key that GitLab and Outline hook registration use. See ADR 0008 and ADR 0066.
+ * secret, and the routing key that GitLab and Outline webhook registration use. See ADR 0008 and ADR 0066.
  *
  * <p>Incoming request size is capped at the {@code WebhookPayloadSizeFilter} before Spring
  * buffers the body — {@code server.tomcat.max-http-post-size} only enforces on form-encoded
@@ -26,7 +25,6 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.webhook")
-@NamedInterface(name = "api", propagate = false)
 public record WebhookProperties(
         @Nullable String secret,
         @Nullable String previousSecret,
@@ -71,7 +69,7 @@ public record WebhookProperties(
     /**
      * A routing key signs credentials bound to one connection, so it must not be {@link #secret} or
      * {@link #previousSecret}: those values are shared with GitHub and readable by an administrator of the GitHub App
-     * or of any repository hook that holds them.
+     * or of any repository webhook that holds them.
      */
     @AssertTrue(message = "hephaestus.webhook.routing secrets must differ from hephaestus.webhook.secret")
     private boolean isRoutingKeyIndependentOfSharedSecret() {
@@ -110,7 +108,6 @@ public record WebhookProperties(
      *     report the expiring token without rotating it.
      * @param validityDays Lifetime in days of the new token that a GitLab token rotation requests. Must be at least 1.
      */
-    @NamedInterface(name = "api", propagate = false)
     public record TokenRotation(
             @DefaultValue("7") int thresholdDays,
             @DefaultValue("90") int validityDays) {
@@ -139,14 +136,14 @@ public record WebhookProperties(
 
     /**
      * Routing keys for the webhooks Hephaestus registers: the connection-scoped GitLab credential and each Outline
-     * subscription's signing secret. {@code secret} signs new hooks; {@code previousSecret} is still accepted while an
-     * operator rotates, until every hook signed with it has been replaced. Without {@code secret} neither is registered.
+     * subscription's signing secret. {@code secret} signs new webhooks; {@code previousSecret} is still accepted while an
+     * operator rotates, until every webhook signed with it has been replaced. Without {@code secret} neither is registered.
      *
      * @param secret Key that signs the webhook token of each GitLab connection and derives the signing secret of each
      *     Outline subscription. At least 32 characters, and must differ from the webhook secret. GitLab and Outline
      *     webhook registration is skipped when it is unset.
      * @param previousSecret Previous routing key that the receiver still accepts during a rotation. Keep it until every
-     *     hook signed with it is replaced. Requires routing.secret and must differ from it.
+     *     webhook signed with it is replaced. Requires routing.secret and must differ from it.
      */
     public record Routing(@Nullable String secret, @Nullable String previousSecret) {
         public Routing {

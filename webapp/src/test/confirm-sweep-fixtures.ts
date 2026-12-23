@@ -23,7 +23,7 @@ import type {
 	TeamVersion,
 	TeamVersionContent,
 	FeedbackModeRollup,
-	GitHubInstallationRequest,
+	GitHubInstallation,
 	IntegrationCatalogEntry,
 	ModelAssignment,
 	PublicActivityWorkspaceSettings,
@@ -224,11 +224,11 @@ const destinations = {
 
 const installation = {
 	installationId: 11,
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	accountLogin: "acme",
 	receivedAt: CREATED,
 	status: "PENDING",
-} satisfies Wire<GitHubInstallationRequest>;
+} satisfies Wire<GitHubInstallation>;
 
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
@@ -418,7 +418,9 @@ export const accountHandlers = [
 					channelMessagesAllowed: false,
 					activeMonitoredChannelCount: 2,
 					personalContext: { granted: false, termsVersion: 1 },
+					removed: false,
 					slackAccountConnected: true,
+					bindingRevision: "revision-1",
 				},
 			],
 		} satisfies SlackUserPreferences),
@@ -577,30 +579,27 @@ const integrations = [
 	{
 		kind: "GITHUB",
 		displayName: "GitHub",
-		connectable: true,
+		nextAction: "SYNC",
 		appInstallation: true,
 		credentialsStored: false,
-		connected: true,
 		connectionId: 1,
 		connectionState: "ACTIVE",
 	},
 	{
 		kind: "SLACK",
 		displayName: "Slack",
-		connectable: true,
+		nextAction: "SYNC",
 		appInstallation: false,
 		credentialsStored: true,
-		connected: true,
 		connectionId: 2,
 		connectionState: "ACTIVE",
 	},
 	{
 		kind: "OUTLINE",
 		displayName: "Outline",
-		connectable: true,
+		nextAction: "SYNC",
 		appInstallation: false,
 		credentialsStored: true,
-		connected: true,
 		connectionId: 3,
 		connectionState: "ACTIVE",
 	},
@@ -841,6 +840,7 @@ export function workspaceHandlers() {
 					integrations.find(({ connectionId }) => connectionId === Number(params.connectionId))
 						?.kind ?? "GITHUB",
 				backfillSupported: false,
+				freshness: "NEVER",
 				resourceCounts: { errored: 0, pending: 0, stale: 0, total: 2 },
 			} satisfies Wire<ConnectionSyncStatus>),
 		),
@@ -863,7 +863,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/outline/collections/candidates", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/outline/token", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
 			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>

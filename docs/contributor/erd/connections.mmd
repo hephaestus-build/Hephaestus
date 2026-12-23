@@ -13,10 +13,9 @@ erDiagram
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(48) kind UK "NOT NULL"
-        VARCHAR(128) instance_key UK
+        VARCHAR(128) credentials_associated_data "NOT NULL"
         VARCHAR(256) display_name
         VARCHAR(32) state "NOT NULL"
-        VARCHAR(512) state_reason
         JSONB config "NOT NULL"
         BYTEA credentials_encrypted
         VARCHAR(64) credentials_alg
@@ -24,14 +23,22 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
         BIGINT version "NOT NULL"
         INTEGER credentials_key_version
-        TIMESTAMPTZ credentials_rotation_failed_at
-        VARCHAR(32) attention_problem
-        BIGINT attention_revision "NOT NULL"
+        TIMESTAMPTZ credentials_reencryption_failed_at
+        BIGINT problems_revision "NOT NULL"
         BIGINT credentials_generation "NOT NULL"
-        TIMESTAMPTZ provider_teardown_requested_at
+        TIMESTAMPTZ provider_resource_cleanup_requested_at
         BIGINT lifecycle_generation "NOT NULL"
-        BIGINT provider_repair_capture_generation
-        VARCHAR(512) outline_origin
+        BIGINT provider_resource_cleanup_recorded_for_generation
+        VARCHAR(512) origin
+        VARCHAR(512) server_url
+        BIGINT github_app_id
+        BIGINT github_installation_id
+        BIGINT gitlab_group_id
+        VARCHAR(128) provider_team_id UK
+        TIMESTAMPTZ activated_at
+        BIGINT authorization_generation "NOT NULL"
+        TIMESTAMPTZ erase_after
+        JSONB problems "NOT NULL"
     }
 
     ConnectionAudit {
@@ -49,14 +56,39 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
     }
 
-    ConnectionProviderRepair {
+    ConnectionWebhook {
         UUID id PK
+        UUID registration_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(16) target FK,UK "NOT NULL"
+        BIGINT project_id UK
+        VARCHAR(255) native_id "NOT NULL"
+        VARCHAR(64) ownership_hash
+    }
+
+    ConnectionWebhookRegistration {
+        UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         BIGINT connection_id FK,UK "NOT NULL"
-        UUID repair_id FK,UK "NOT NULL"
-        BIGINT credentials_generation "NOT NULL"
-        BIGINT lifecycle_generation "NOT NULL"
-        BIGINT connection_version "NOT NULL"
+        VARCHAR(16) target UK "NOT NULL"
+        VARCHAR(255) route
+    }
+
+    GithubInstallation {
+        BIGINT installation_id PK
+        BIGINT account_id
+        VARCHAR(16) account_type "NOT NULL"
+        VARCHAR(255) account_login
+        TIMESTAMPTZ decided_at
+        BIGINT decided_by_account_id FK
+        TIMESTAMPTZ received_at "NOT NULL"
+        VARCHAR(16) status "NOT NULL"
+        BIGINT workspace_id FK
+    }
+
+    GithubWebhookRedeliveryPosition {
+        BIGINT id PK
+        TIMESTAMPTZ read_from "NOT NULL"
     }
 
     OauthStateNonce {
@@ -91,6 +123,8 @@ erDiagram
         TIMESTAMPTZ replayed_at
         BIGINT replayed_by
         TIMESTAMPTZ transient_since
+        VARCHAR(550) handler_key
+        TIMESTAMPTZ lock_wait_started_at
     }
 
     ProviderEventStep {
@@ -99,7 +133,7 @@ erDiagram
         TIMESTAMPTZ processed_at "NOT NULL"
     }
 
-    ProviderResourceRepair {
+    ProviderResourceOperation {
         UUID id PK
         VARCHAR(64) identity_hash UK "NOT NULL"
         VARCHAR(48) kind "NOT NULL"
@@ -115,17 +149,15 @@ erDiagram
         BIGINT version "NOT NULL"
         BIGINT attempt_epoch "NOT NULL"
         BIGINT removal_attempts "NOT NULL"
-        VARCHAR(256) observed_team_id
-        VARCHAR(256) observed_bot_user_id
-        VARCHAR(64) observed_token_fingerprint
     }
 
-    SlackBindingGuard {
+    ProviderResourceOperationOwner {
+        BIGINT workspace_id PK,FK
         BIGINT connection_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(64) team_id
-        BOOLEAN active "NOT NULL"
-        BIGINT generation "NOT NULL"
+        UUID operation_id PK,FK
+        BIGINT credentials_generation "NOT NULL"
+        BIGINT lifecycle_generation "NOT NULL"
+        BIGINT connection_version "NOT NULL"
     }
 
     Account["Account · Accounts"]
@@ -133,20 +165,23 @@ erDiagram
 
     %% Relationships
     %% One-to-One relationships
-    Connection ||--|| SlackBindingGuard : has
+    Connection ||--|| ConnectionWebhookRegistration : has
 
     %% One-to-Many relationships
     Workspace ||--o{ Connection : has
     Connection ||--o{ ConnectionAudit : connection_id
     Account ||--o{ ConnectionAudit : has
     Connection ||--o{ ConnectionAudit : connection_id
-    ProviderResourceRepair ||--o{ ConnectionProviderRepair : has
-    Connection ||--o{ ConnectionProviderRepair : has
-    Workspace ||--o{ ConnectionProviderRepair : has
+    ConnectionWebhookRegistration ||--o{ ConnectionWebhook : has
+    Account ||--o{ GithubInstallation : has
+    Workspace ||--o{ GithubInstallation : has
     Account ||--o{ OauthStateNonce : has
     Connection ||--o{ OauthStateNonce : has
     Workspace ||--o{ ProviderEvent : has
     ProviderEvent ||--o{ ProviderEventStep : has
+    Connection ||--o{ ProviderResourceOperationOwner : has
+    ProviderResourceOperation ||--o{ ProviderResourceOperationOwner : has
+    Workspace ||--o{ ProviderResourceOperationOwner : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

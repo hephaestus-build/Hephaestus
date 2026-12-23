@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
@@ -16,21 +17,37 @@ public interface CommitIdentityProvider {
      *
      * @return the answers, and why the provider stopped if it left questions unasked
      */
-    Batch answer(String nameWithOwner, long providerId, long scopeId, ActiveScm credential, Set<Question> questions);
+    Batch answer(String nameWithOwner, long providerId, long scopeId, SourceAccess credential, Set<Question> questions);
 
     record Question(String sha, String email) {}
 
     record Batch(Map<Question, Answer> answers, @Nullable Stop stop) {}
 
-    /** The batch ended early for a reason of its credential. A question that it left unanswered spends no attempt. */
+    /** The batch ended early for a reason of its credential. It never uses up the last attempt of a question. */
     sealed interface Stop {}
 
     /** The scope's credential was replaced, removed or became unreadable. Another scope may still answer. */
     record CredentialLost() implements Stop {}
 
-    record Pause(Instant until, CredentialGeneration credential, boolean alreadyStored) implements Stop {
+    record Pause(Instant until, CredentialGeneration credential, Cause cause) implements Stop {
+        public enum Cause {
+            THROTTLE,
+            /** The provider could not be reached. One repository can cause this on every read. */
+            OUTAGE,
+            /** Another read stored this pause before the batch reached its next question. */
+            ALREADY_STORED
+        }
+
         public Pause(Instant until, CredentialGeneration credential) {
-            this(until, credential, false);
+            this(until, credential, Cause.THROTTLE);
+        }
+
+        public static Pause afterOutage(Instant until, CredentialGeneration credential) {
+            return new Pause(until, credential, Cause.OUTAGE);
+        }
+
+        public static Pause alreadyStored(Instant until, CredentialGeneration credential) {
+            return new Pause(until, credential, Cause.ALREADY_STORED);
         }
     }
 
@@ -45,5 +62,9 @@ public interface CommitIdentityProvider {
         record Erased() implements Answer {}
     }
 
-    record CredentialGeneration(long connectionId, long generation) {}
+    record CredentialGeneration(long connectionId, long generation) {
+        public static CredentialGeneration of(ConnectionFencingToken fencingToken) {
+            return new CredentialGeneration(fencingToken.connectionId(), fencingToken.credentialGeneration());
+        }
+    }
 }

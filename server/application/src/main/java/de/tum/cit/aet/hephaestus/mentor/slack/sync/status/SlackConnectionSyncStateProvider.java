@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -46,10 +46,10 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
     }
 
     @Override
-    public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
+    public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         // webhookRegistered is null — "not tracked" — and not a derived TRUE. Every other integration
         // reports an observation: GitHub the App installation (null for a PAT, which has no webhook of
-        // ours), GitLab the stored `gitlabWebhookId`, Outline the stored subscription id. Slack has no
+        // ours), GitLab its stored hooks, Outline its stored subscription. Slack has no
         // equivalent fact to report: Events API subscriptions are declared once in the app manifest at
         // the *app* level, not created per installation, so no per-connection subscription id exists —
         // `SlackConfig` stores none, and there is no per-workspace API to ask. Reading TRUE off the
@@ -78,7 +78,7 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
      * quiet channel the count falling would tell an admin who opted out.
      */
     @Override
-    public List<SyncResourceState> resources(IntegrationRef ref, long connectionId) {
+    public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         return monitoredChannelRepository
                 .findByWorkspaceIdAndConsentStateNot(ref.workspaceId(), ConsentState.REVOKED)
                 .stream()

@@ -14,15 +14,15 @@ public record PersonIdentity(
         }
     }
 
-    public static PersonIdentity of(long providerId, String subject, String teamKey) {
-        return new PersonIdentity(providerId, subject, teamKey.isEmpty() ? null : teamKey);
+    public static PersonIdentity of(long providerId, String subject, String providerTeamId) {
+        return new PersonIdentity(providerId, subject, providerTeamId.isEmpty() ? null : providerTeamId);
     }
 
-    public String teamKey() {
-        return teamKey(teamId);
+    public String providerTeamId() {
+        return providerTeamId(teamId);
     }
 
-    public static String teamKey(@Nullable String teamId) {
+    public static String providerTeamId(@Nullable String teamId) {
         return teamId == null ? "" : teamId;
     }
 }

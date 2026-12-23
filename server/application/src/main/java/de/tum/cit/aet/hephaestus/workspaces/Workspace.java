@@ -140,10 +140,10 @@ public class Workspace {
     private WorkspaceStatus status = WorkspaceStatus.ACTIVE;
 
     @Setter(AccessLevel.NONE)
-    private @Nullable Instant pausedByAdminAt;
+    private @Nullable Instant suspendedByAdminAt;
 
     @Setter(AccessLevel.NONE)
-    private @Nullable Instant pausedByProviderAt;
+    private @Nullable Instant suspendedByProviderAt;
 
     /** When GitHub reported the uninstall of the installation that the workspace used. It holds the workspace paused. */
     @Setter(AccessLevel.NONE)
@@ -281,7 +281,7 @@ public class Workspace {
     /** Records the admin pause even if the provider already paused the workspace. Returns whether status changed. */
     public boolean suspend() {
         boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
-        if (pausedByAdminAt == null) pausedByAdminAt = Instant.now();
+        if (suspendedByAdminAt == null) suspendedByAdminAt = Instant.now();
         return changed;
     }
 
@@ -291,24 +291,24 @@ public class Workspace {
             throw new WorkspaceResumeBlockedException(
                     "The GitHub App was uninstalled. Install it again on the same GitHub organization to reopen this workspace.");
         }
-        if (pausedByProviderAt != null) {
+        if (suspendedByProviderAt != null) {
             throw new WorkspaceResumeBlockedException(
                     "The provider still suspends this workspace. Resume the installation at the provider first.");
         }
-        pausedByAdminAt = null;
+        suspendedByAdminAt = null;
         return moveTo(WorkspaceStatus.ACTIVE, "resume");
     }
 
     /** A provider cannot release an admin pause, or lose its own pause when the admin acts. */
     public boolean suspendByProvider() {
         boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
-        if (pausedByProviderAt == null) pausedByProviderAt = Instant.now();
+        if (suspendedByProviderAt == null) suspendedByProviderAt = Instant.now();
         return changed;
     }
 
     public boolean resumeByProvider() {
-        if (pausedByProviderAt == null) return false;
-        pausedByProviderAt = null;
+        if (suspendedByProviderAt == null) return false;
+        suspendedByProviderAt = null;
         return activateIfUnpaused();
     }
 
@@ -360,16 +360,16 @@ public class Workspace {
     }
 
     private boolean activateIfUnpaused() {
-        return pausedByAdminAt == null
-                && pausedByProviderAt == null
+        return suspendedByAdminAt == null
+                && suspendedByProviderAt == null
                 && closingAt == null
                 && moveTo(WorkspaceStatus.ACTIVE, "resume");
     }
 
     /** Only {@link WorkspaceLifecycleService#purgeWorkspace}, which first runs every purge contributor, purges. */
     boolean markPurged() {
-        pausedByAdminAt = null;
-        pausedByProviderAt = null;
+        suspendedByAdminAt = null;
+        suspendedByProviderAt = null;
         closingAt = null;
         eraseAfter = null;
         return moveTo(WorkspaceStatus.PURGED, "purge");

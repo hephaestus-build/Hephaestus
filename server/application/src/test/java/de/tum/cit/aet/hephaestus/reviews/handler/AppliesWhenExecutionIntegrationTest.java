@@ -15,12 +15,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -414,10 +416,11 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var provider = providers.findById(repository.getProviderId()).orElseThrow();
         var kind = IntegrationKind.valueOf(provider.getType().name());
         ConnectionConfig config = provider.getType() == IdentityProviderType.GITHUB
-                ? new ConnectionConfig.GitHubPatConfig("example", provider.getServerUrl(), Set.of())
-                : new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 1L, null, Set.of(), null);
-        var connection = new Connection(pending.scenario().workspace(), kind, "pat", config);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                ? new GitHubPatConfig(provider.getServerUrl())
+                : new GitLabConfig(provider.getServerUrl(), 1L, null);
+        var connection = new Connection(pending.scenario().workspace().getId(), kind, config);
+
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 pending.scenario().workspace(), repository.getNameWithOwner(), repository.getNativeId()));
@@ -466,14 +469,15 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 .put("body", "Describe the change.");
         var fixture = ScmCaptureFixtures.context(metadata, assignment.item().workspaceId(), false);
         var snapshot = ItemFixtures.snapshot(assignment.item(), Map.of())
-                .integration(new IntegrationRef(
+                .integration(new WorkspaceConnectionRef(
                         IntegrationKind.valueOf(providers
                                 .findById(repository.getProviderId())
                                 .orElseThrow()
                                 .getType()
                                 .name()),
                         assignment.item().workspaceId(),
-                        null))
+                        null,
+                        1L))
                 .version(assignment.version())
                 .build();
         when(source.supports(assignment.item())).thenReturn(true);

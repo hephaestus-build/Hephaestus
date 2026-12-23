@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
  * DTO representing a GitLab group accessible to a given PAT.
  * Used by the group picker in the workspace creation wizard.
  */
-@Schema(description = "GitLab group accessible to the provided PAT")
+@Schema(description = "GitLab group accessible to the provided access token")
 public record GitLabGroupDTO(
         @NonNull @Schema(description = "GitLab group numeric ID")
         Long id,

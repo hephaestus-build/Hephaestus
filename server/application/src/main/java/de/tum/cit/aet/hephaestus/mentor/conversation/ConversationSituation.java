@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.SurfaceRemovals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.time.Clock;
 import java.time.Duration;
@@ -46,6 +47,7 @@ public class ConversationSituation {
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
     private final ConversationBasis basis;
+    private final SurfaceRemovals removals;
     private final Clock clock;
 
     @Transactional
@@ -78,7 +80,7 @@ public class ConversationSituation {
                     .append(WHITESPACE.matcher(page).replaceAll(" ").strip())
                     .append(".\n");
         }
-        Set<ConversationEntry.Surface> readable = turn.getSurface().readable();
+        Set<ConversationEntry.Surface> readable = readable(workspaceId, turn.getSurface());
         // A turn that reads one surface describes only that surface: "here" (ADR 0123 decision 4).
         String here = turn.getSurface().readsEverySurface() ? "" : " here";
         previousMessage(workspaceId, conversation, question, readable)
@@ -136,7 +138,8 @@ public class ConversationSituation {
         if (parentId == null) {
             return;
         }
-        var parents = entries.findModelAnchors(workspaceId, List.of(parentId));
+        var parents = entries.findModelAnchors(
+                workspaceId, List.of(parentId), removals.removedAt(workspaceId).orElse(null));
         if (parents.isEmpty()) {
             text.append("This is a thread on a deleted message.\n");
             return;
@@ -159,7 +162,7 @@ public class ConversationSituation {
         }
         text.append(" You see the main conversation only up to that message.\n");
         ConversationEntryRepository.MessageSpan since =
-                entries.findMessageSpan(workspaceId, thread.rootId(), message.getSeq(), surface.readable());
+                entries.findMessageSpan(workspaceId, thread.rootId(), message.getSeq(), readable(workspaceId, surface));
         Instant newest = since.getNewest();
         if (since.getCount() == 0 || newest == null) {
             text.append("The main conversation has no newer message.\n");
@@ -184,7 +187,7 @@ public class ConversationSituation {
         List<ConversationEntryRepository.ThreadSummary> threads = entries.findThreadSummariesOfMain(
                 workspaceId,
                 main.getId(),
-                surface.readable().stream().map(Enum::name).toList(),
+                readable(workspaceId, surface).stream().map(Enum::name).toList(),
                 surface.readsEverySurface(),
                 MAX_THREADS + 1);
         if (threads.isEmpty()) {
@@ -201,7 +204,8 @@ public class ConversationSituation {
                         workspaceId,
                         listed.stream()
                                 .map(ConversationEntryRepository.ThreadSummary::getParentEntryId)
-                                .toList())
+                                .toList(),
+                        removals.removedAt(workspaceId).orElse(null))
                 .stream()
                 .collect(Collectors.toMap(ConversationEntryRepository.ModelAnchor::getId, Function.identity()));
         text.append("Threads on messages of this conversation, latest activity first")
@@ -229,6 +233,14 @@ public class ConversationSituation {
             }
             text.append(".\n");
         }
+    }
+
+    /** The surfaces that the turn reads now: only Hephaestus while the data of a removed tool waits for its erasure. */
+    private Set<ConversationEntry.Surface> readable(long workspaceId, ConversationTurn.Surface surface) {
+        if (removals.removedAt(workspaceId).isEmpty()) return surface.readable();
+        return surface.readable().stream()
+                .filter(ConversationEntry.Surface::isOwn)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static String at(Instant instant, ZoneId zone) {
