@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -177,8 +178,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         if (owner == null || owner.getId() == null) {
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
-        Workspace workspace =
-                fixtureWorkspaces.saveAndFlush(Workspace.create(slug, displayName, accountLogin, accountType));
+        Workspace workspace = fixtureWorkspaces.saveAndFlush(
+                Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET));
         workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
         return workspace;
     }

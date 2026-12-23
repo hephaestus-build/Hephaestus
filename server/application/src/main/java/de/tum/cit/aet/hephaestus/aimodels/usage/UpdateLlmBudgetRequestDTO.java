@@ -18,12 +18,12 @@ public record UpdateLlmBudgetRequestDTO(
         @DecimalMin(value = "0.00")
         @Digits(integer = 8, fraction = 2)
         @Schema(
-                description =
-                        "Limit in USD; 0 pauses the affected work immediately. Leave it out when unlimited is true. The"
-                                + " purse it governs is the one the path names, and only that one:"
-                                + " /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models,"
-                                + " /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected"
-                                + " provider. The two are never added together.")
+                description = "Limit in USD; 0 pauses the affected work immediately. Leave it out when unlimited is"
+                        + " true. The purse it governs is the one the path names, and only that one:"
+                        + " /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models,"
+                        + " /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected"
+                        + " provider, and /admin/llm/new-workspace-budget sets the shared-model budget that each new"
+                        + " workspace starts with. The two purses are never added together.")
         BigDecimal monthlyBudgetUsd,
 
         @Nullable
