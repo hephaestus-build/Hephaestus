@@ -169,6 +169,22 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         assertThat(current(capture(workspaceId()).orElseThrow(), APP)).isTrue();
     }
 
+    /** The leave of another member raises the workspace generation too, but it ends only that member's requests. */
+    @Test
+    void shouldKeepTheStampOfAMemberCurrentWhenAColleagueLeaves() {
+        long colleague = account(Account.Status.ACTIVE);
+        memberships.createMembership(workspace, colleague, WorkspaceRole.MEMBER);
+        ScopeStamp stamp = capture(workspaceId()).orElseThrow();
+        long before = workspaceGeneration();
+
+        memberships.leave(workspaceId(), colleague);
+
+        assertThat(workspaceGeneration()).isEqualTo(before + 1);
+        assertThat(current(stamp, APP)).isTrue();
+        memberships.leave(workspaceId(), account);
+        assertThat(current(stamp, APP)).isFalse();
+    }
+
     @Test
     void shouldMakeEveryEarlierStampStaleWhenTheAccountIsBlockedAndUnblocked() {
         ScopeStamp personal = capture(null).orElseThrow();

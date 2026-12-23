@@ -49,7 +49,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     boolean existsByReviewIdAndWorkspaceIdAndCancellationReason(
             UUID reviewId, long workspaceId, ReviewJobCancellationReason cancellationReason);
 
-    /** Whether a boundary refused one of the review's jobs because the workspace's access narrowed (ADR 0134). */
+    /** Whether a boundary refused one of the review's jobs because the review's access narrowed (ADR 0134). */
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM review_job WHERE review_id=:reviewId AND workspace_id=:workspaceId
           AND output->>'outcome'='AUTHORITY_CHANGED')
@@ -465,6 +465,29 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         return lockQueuedIdByRun(runId, workspaceId).flatMap(this::findById);
     }
 
+    /**
+     * The accounts that the review of a run serves: who asked for it, who created or started its batch, and
+     * each person whom a practice of it is about. A practice that the review withheld before it bound a job measures
+     * nobody. A row is null when nobody asked, so no row at all means that no job has this run.
+     */
+    @Query(value = """
+        SELECT r.requested_by_id FROM review_job j
+          JOIN review r ON r.id = j.review_id AND r.workspace_id = j.workspace_id
+         WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
+        UNION ALL
+        SELECT asked.account_id FROM review_job j
+          JOIN review r ON r.id = j.review_id AND r.workspace_id = j.workspace_id
+          JOIN review_batch b ON b.id = r.batch_id AND b.workspace_id = r.workspace_id
+         CROSS JOIN LATERAL (VALUES (b.requested_by_account_id), (b.confirmed_by_account_id)) asked(account_id)
+         WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
+        UNION ALL
+        SELECT CAST(i.detail ->> 'developerId' AS bigint) FROM review_job j
+          JOIN review_item i ON i.review_id = j.review_id AND i.workspace_id = j.workspace_id
+         WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
+           AND i.detail ->> 'developerId' IS NOT NULL AND (i.job_id IS NOT NULL OR i.state <> 'WITHHELD')
+        """, nativeQuery = true)
+    List<@Nullable Long> findServedAccountIds(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
+
     /** The job that a run drives, unlocked: a fenced write then takes the job's locks in their order. */
     @Query("SELECT j.id FROM ReviewJob j WHERE j.runId = :runId AND j.workspaceId = :workspaceId")
     Optional<UUID> findIdByRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
@@ -588,7 +611,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("output") JsonNode output);
 
     /**
-     * Ends the job of a run that a boundary refused because the workspace's access narrowed (ADR 0134). Its output tells
+     * Ends the job of a run that a boundary refused because the review's access narrowed (ADR 0134). Its output tells
      * settlement why; admitted results stay. Fenced on the run, which the caller ends in the same transaction.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

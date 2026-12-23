@@ -225,8 +225,8 @@ public class AgentRuns {
      * run while another of the subject leases in a concurrent transaction fails on the unique index of the leased
      * subject, and rolls the caller back.
      *
-     * <p>No run is leased while its stamp names authority that ended: a workspace that left active or narrowed, or an
-     * account that left active or lost a link. The run stays queued for its owner. The check reads the stamp and the
+     * <p>No run is leased while its stamp names authority that ended: a workspace that left active, a
+     * person whom the run serves and whose membership narrowed, or an account that left active or lost a link. The run stays queued for its owner. The check reads the stamp and the
      * generations without a lock, before the claim locks the run, so it takes no lock out of the owner-then-run order.
      * A narrowing that commits after the check meets the run at its next boundary ({@link AgentRunAuthority}).
      */
@@ -243,21 +243,17 @@ public class AgentRuns {
                 .map(this::leased);
     }
 
-    /** Whether the generation that the stamp names is still the current one, as {@link AgentRunAuthority} rechecks it. */
+    /** Whether the authority that the stamp names still holds, as {@link AgentRunAuthority} rechecks it. */
     private boolean authorityHolds(AgentRunRef run, AgentRunRepository.ServerStamp stamped) {
         AuthorizationStamp stamp = stamped.getStamp();
         Long requested = stamp.account();
-        OptionalLong current;
-        if (requested == null) {
-            requested = stamp.workspace();
-            current = generations.workspace(run.workspaceId());
-        } else {
-            OptionalLong account = handler(stamped.getKind()).account(run);
-            current = account.isPresent() && accounts != null
-                    ? accounts.active(account.getAsLong())
-                    : OptionalLong.empty();
-        }
-        return current.isPresent() && requested != null && current.getAsLong() == requested;
+        if (requested == null)
+            return generations.holds(
+                    stamp, run.workspaceId(), () -> handler(stamped.getKind()).people(run));
+        OptionalLong account = handler(stamped.getKind()).account(run);
+        OptionalLong current =
+                account.isPresent() && accounts != null ? accounts.active(account.getAsLong()) : OptionalLong.empty();
+        return current.isPresent() && current.getAsLong() == requested;
     }
 
     /**

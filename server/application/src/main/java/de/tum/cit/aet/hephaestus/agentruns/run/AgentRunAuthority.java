@@ -20,7 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The authorization recheck of a run (ADR 0134): a boundary compares the run's stamp with the current generations.
- * When authority narrowed since the work was requested, the run ends {@link AgentRunStopReason#AUTHORITY_CHANGED}
+ * When the authority of a person whom the run serves ({@link AgentRunHandler#people}) or of the whole workspace narrowed
+ * since the work was requested, the run ends {@link AgentRunStopReason#AUTHORITY_CHANGED}
  * with its domain row, and the boundary refuses with the reason. A false cancellation is safe; work under authority
  * that ended is not.
  */
@@ -39,8 +40,8 @@ public class AgentRunAuthority {
     private final List<AgentRunHandler> handlers;
 
     /**
-     * @param handlers resolved on the first refusal: the handlers' own collaborators, such as the evidence folders of a
-     *     review, recheck through this bean, and only a refusal needs a handler
+     * @param handlers resolved on first use: the handlers' own collaborators, such as the evidence folders of a review,
+     *     recheck through this bean
      */
     AgentRunAuthority(
             AgentRuns runs,
@@ -130,12 +131,18 @@ public class AgentRunAuthority {
     /**
      * The refusal for the run's stamp at {@code boundary}; empty while its authority holds. A report draft is instance
      * work: it belongs to no workspace and no person, and carries no authority to recheck. An account stamp holds while
-     * the account that the run's owner names is active at the stamped generation. Any other stamp names a workspace.
+     * the account that the run's owner names is active at the stamped generation. Any other stamp names a workspace, and the
+     * run's owner names the people whom the run serves.
      */
     private Optional<AuthorityRefusal> refusal(AgentRun run, AgentRunRef ref, AuthorityBoundary boundary) {
         if (run.getKind() == AgentRunKind.DRAFT_REPORT) return Optional.empty();
         Long requested = run.getAuthorizationStamp().account();
-        if (requested == null) return generations.check(run.getAuthorizationStamp(), ref.workspaceId(), boundary);
+        if (requested == null)
+            return generations.check(
+                    run.getAuthorizationStamp(),
+                    ref.workspaceId(),
+                    boundary,
+                    () -> handler(run.getKind()).people(ref));
         OptionalLong account = handler(run.getKind()).account(ref);
         OptionalLong current = account.isPresent() ? accounts.active(account.getAsLong()) : OptionalLong.empty();
         if (current.isPresent() && current.getAsLong() == requested) return Optional.empty();

@@ -88,6 +88,16 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             nativeQuery = true)
     boolean isCurrentMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
+    /** How many of the accounts have a membership row that did not narrow after {@code generation}, as committed now. */
+    @Query(value = """
+        SELECT count(*) FROM membership WHERE workspace_id = :workspaceId AND account_id IN (:accountIds)
+          AND narrowed_generation <= :generation
+        """, nativeQuery = true)
+    long countUnnarrowedSince(
+            @Param("workspaceId") long workspaceId,
+            @Param("generation") long generation,
+            @Param("accountIds") Collection<Long> accountIds);
+
     /** The current, visible membership row, share-locked: a leave or a hide waits for the caller's commit. */
     @Query(value = """
         SELECT m.account_id FROM membership m
@@ -160,9 +170,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO membership(workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            public_activity_seen,joined_at,left_at,never_joined)
+            public_activity_seen,joined_at,left_at,never_joined,narrowed_generation)
         SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,public_activity_seen,
-            joined_at,left_at,never_joined
+            joined_at,left_at,never_joined,narrowed_generation
         FROM membership WHERE account_id=:source
         ON CONFLICT(workspace_id,account_id) DO UPDATE SET
             role=CASE WHEN membership.role='OWNER' OR EXCLUDED.role='OWNER' THEN 'OWNER'
@@ -177,7 +187,8 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             joined_at=LEAST(membership.joined_at,EXCLUDED.joined_at),
             left_at=CASE WHEN membership.left_at IS NULL OR EXCLUDED.left_at IS NULL THEN NULL
                 ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END,
-            never_joined=membership.never_joined AND EXCLUDED.never_joined
+            never_joined=membership.never_joined AND EXCLUDED.never_joined,
+            narrowed_generation=GREATEST(membership.narrowed_generation,EXCLUDED.narrowed_generation)
         """, nativeQuery = true)
     int absorbAccount(@Param("target") long target, @Param("source") long source);
 

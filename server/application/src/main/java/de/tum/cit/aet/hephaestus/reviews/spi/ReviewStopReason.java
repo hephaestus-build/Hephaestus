@@ -57,7 +57,7 @@ public enum ReviewStopReason {
      */
     NOT_RUN,
     /**
-     * The workspace's access narrowed after the review was requested, so a boundary stopped it (ADR 0134). It describes
+     * The review's access narrowed after it was requested, so a boundary stopped it (ADR 0134). It describes
      * the access, never the work. Its unmeasured practices are carried as {@link #NOT_RUN}.
      */
     AUTHORITY_CHANGED,

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
@@ -22,6 +23,7 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -52,10 +54,11 @@ import org.springframework.transaction.annotation.Transactional;
  * names a grant holds it again after every other guard; a grant that no longer holds at that generation ends the grant,
  * not the request ({@link Recheck#GRANT_ENDED}). An app stamp never names a grant.
  *
- * <p>A Slack recheck refuses one person without touching the others on the same connection. It compares that
- * person's account generation, which their unlink and every narrowing of their membership raise, and it requires a
- * current membership in an active workspace under the workspace guard. It never compares the workspace generation,
- * which another member's narrowing raises. The binding generation covers the whole connection, and the workspace
+ * <p>A recheck refuses one person without touching the others of the workspace. It compares that person's account
+ * generation, which their unlink and every narrowing of their membership raise, and it requires a current membership in
+ * an active workspace under the workspace guard. An app stamp also carries the workspace generation. A higher one ends
+ * the request only when the workspace left active since, or when the person's own membership narrowed ({@link
+ * AuthorityGenerations#holds}). A Slack stamp carries no workspace generation. The binding generation covers the whole connection, and the workspace
  * leaving active advances it, so a resume revives no Slack stamp.
  */
 @Slf4j
@@ -176,12 +179,12 @@ class LocalMentorAuthorization implements MentorAuthorization {
                 app
                         ? then(
                                 currentAccount(stamp, onBusy),
-                                () -> matches(
-                                        hold(
+                                () -> then(
+                                        present(hold(
                                                 Guard.WORKSPACE,
                                                 onBusy,
-                                                () -> workspaces.holdMember(workspace, stamp.accountId())),
-                                        generation))
+                                                () -> workspaces.holdMember(workspace, stamp.accountId()))),
+                                        () -> currentWorkspace(stamp, workspace, generation)))
                         : Recheck.STALE;
             case AuthorityScope.Slack slack ->
                 isSlack(audience, slack.bindingId())
@@ -201,6 +204,14 @@ class LocalMentorAuthorization implements MentorAuthorization {
     private Recheck currentAccount(ScopeStamp stamp, OnBusy onBusy) {
         return matches(
                 hold(Guard.ACCOUNT, onBusy, () -> accounts.holdActive(stamp.accountId())), stamp.accountGeneration());
+    }
+
+    /** Read under the workspace guard, which every narrowing in the workspace writes: none commits before the caller. */
+    private Recheck currentWorkspace(ScopeStamp stamp, long workspace, long generation) {
+        return workspaces.holds(
+                        new AuthorizationStamp(generation), workspace, () -> Optional.of(Set.of(stamp.accountId())))
+                ? Recheck.CURRENT
+                : Recheck.STALE;
     }
 
     /** The binding guard, then the grant that the stamp names, if any: the grant is the last authority row. */

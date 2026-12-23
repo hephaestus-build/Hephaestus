@@ -161,7 +161,9 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended);
         jdbc.update("UPDATE account SET authority_generation = authority_generation + 1 WHERE id = ?", account);
 
-        assertThat(claimServer(narrowed)).as("the workspace generation rose").isEmpty();
+        assertThat(claimServer(narrowed))
+                .as("the workspace generation rose, and nobody names the people of the run")
+                .isEmpty();
         assertThat(claimServer(ofSuspended)).as("the workspace left active").isEmpty();
         assertThat(claimServer(ofAccount)).as("the account generation rose").isEmpty();
         for (AgentRunRef run : List.of(narrowed, ofSuspended, ofAccount)) {
@@ -172,6 +174,23 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         AgentRunRef current =
                 enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:current", deadline);
         assertThat(claimServer(current)).as("a run stamped after the narrowing").isPresent();
+    }
+
+    @Test
+    void shouldClaimAServerRunWhenAMemberLeftWhomItDoesNotServe() {
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
+        long served = member();
+        long leaving = member();
+        handler.people = Optional.of(Set.of(served));
+        AgentRunRef first = enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:goes-on", deadline);
+        AgentRunRef second = enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:ends", deadline);
+
+        leaveAndRejoin(leaving);
+        assertThat(claimServer(first)).as("somebody else left").isPresent();
+
+        leaveAndRejoin(served);
+        assertThat(claimServer(second)).as("the person whom it serves left").isEmpty();
+        assertThat(column(second.id(), "state")).as("left to its owner").isEqualTo("QUEUED");
     }
 
     @Test
@@ -483,6 +502,21 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactions.execute(status -> runs.claimServer(run)));
     }
 
+    private long member() {
+        long account = account();
+        jdbc.update(
+                "INSERT INTO membership(workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", workspace, account);
+        return account;
+    }
+
+    private void leaveAndRejoin(long account) {
+        for (String leftAt : List.of("now()", "NULL"))
+            jdbc.update(
+                    "UPDATE membership SET left_at = " + leftAt + " WHERE workspace_id = ? AND account_id = ?",
+                    workspace,
+                    account);
+    }
+
     private long account() {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO account (display_name) VALUES (?) RETURNING id", Long.class, "Server run person"));
@@ -525,6 +559,7 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         private final List<String> events = new ArrayList<>();
         private boolean locked = true;
         private OptionalLong account = OptionalLong.empty();
+        private Optional<Set<Long>> people = Optional.empty();
 
         @Override
         public AgentRunKind kind() {
@@ -545,6 +580,11 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         @Override
         public OptionalLong account(AgentRunRef run) {
             return account;
+        }
+
+        @Override
+        public Optional<Set<Long>> people(AgentRunRef run) {
+            return people;
         }
 
         @Override

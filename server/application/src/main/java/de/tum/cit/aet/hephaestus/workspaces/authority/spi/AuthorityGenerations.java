@@ -6,10 +6,14 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The current authorization generations. Only an authority narrowing raises one (ADR 0134 decision 2): a narrowed
- * membership, or the workspace leaving active. The workspace module owns the workspace's generation.
+ * membership, or the workspace leaving active. The workspace module owns the workspace's generation. It counts the
+ * narrowings of the whole workspace, and each membership keeps the number of its own last one, so {@link #holds} tells
+ * whose authority narrowed.
  */
 public interface AuthorityGenerations {
 
@@ -33,11 +37,23 @@ public interface AuthorityGenerations {
                 .orElseThrow(() -> new IllegalStateException("Work belongs to a workspace that exists")));
     }
 
-    /** The refusal for work that carries {@code stamp} at {@code boundary}; empty while its authority holds. */
-    default Optional<AuthorityRefusal> check(AuthorizationStamp stamp, long workspaceId, AuthorityBoundary boundary) {
-        OptionalLong current = workspace(workspaceId);
-        Long requested = stamp.workspace();
-        if (current.isPresent() && requested != null && current.getAsLong() == requested) return Optional.empty();
+    /**
+     * Whether work that was requested under {@code stamp} may go on. A person who left the workspace or lost a role
+     * there ends only the work that serves them, and a later rejoin does not revive it. The workspace leaving active
+     * ends the work of everybody. It reads without a lock: a narrowing that commits after it meets the next check.
+     *
+     * @param people the accounts that the work serves, read only when something narrowed since the stamp; empty when
+     *     the owner of the work cannot name them, and then every narrowing ends the work
+     */
+    boolean holds(AuthorizationStamp stamp, long workspaceId, Supplier<Optional<Set<Long>>> people);
+
+    /** The refusal for work that {@link #holds} no longer lets go on; empty while it does. */
+    default Optional<AuthorityRefusal> check(
+            AuthorizationStamp stamp,
+            long workspaceId,
+            AuthorityBoundary boundary,
+            Supplier<Optional<Set<Long>>> people) {
+        if (holds(stamp, workspaceId, people)) return Optional.empty();
         return Optional.of(new AuthorityRefusal(boundary, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED));
     }
 }

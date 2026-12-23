@@ -177,6 +177,15 @@ public class Workspace {
     @Setter(AccessLevel.NONE)
     private long authorityGeneration;
 
+    /**
+     * The {@link #authorityGeneration} that the workspace took when it last left active: work requested before it ends
+     * for everybody. Only the database writes it.
+     */
+    @Column(name = "closed_generation", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("0")
+    @Setter(AccessLevel.NONE)
+    private long closedGeneration;
+
     /** The account that owns a personal space; empty for a team workspace. */
     @Column(name = "personal_account_id", unique = true, updatable = false)
     @Setter(AccessLevel.NONE)

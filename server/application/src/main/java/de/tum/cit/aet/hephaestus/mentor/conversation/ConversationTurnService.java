@@ -385,6 +385,12 @@ public class ConversationTurnService {
         return turns.isHeld(turn.getId());
     }
 
+    /** The account whose question the turn of a run answers. */
+    @Transactional(readOnly = true)
+    public Optional<Long> accountIdOfRun(long workspaceId, UUID runId) {
+        return turns.findAccountIdByRun(runId, workspaceId);
+    }
+
     /** Locks the turn of a run, as the run's handler does before it moves the run. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<ConversationTurn> lockByRun(long workspaceId, UUID runId) {

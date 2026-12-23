@@ -1569,15 +1569,24 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAReviewsModelCallBeforeItLeavesWhenTheWorkspacesAuthorityNarrowed() throws Exception {
+    void shouldRefuseAReviewsModelCallBeforeItLeavesWhenItsRequesterLeftAndRejoined() throws Exception {
         try (MockWebServer upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(json("{\"choices\":[]}"));
             ReviewJob job = reviewJob(upstream.url("/v1").toString());
-            // A narrowing after the review was requested, such as a member who left the workspace.
+            // The person who asked for the review left the workspace after they asked, and is back.
+            long requester = Objects.requireNonNull(jdbc.queryForObject(
+                    "INSERT INTO account(display_name) VALUES ('Requester') RETURNING id", Long.class));
             jdbc.update(
-                    "UPDATE workspace SET authority_generation = authority_generation + 1 WHERE id = ?",
-                    workspace.getId());
+                    "INSERT INTO membership(workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')",
+                    workspace.getId(),
+                    requester);
+            jdbc.update("UPDATE review SET requested_by_id = ? WHERE id = ?", requester, job.getReviewId());
+            for (String leftAt : List.of("now()", "NULL"))
+                jdbc.update(
+                        "UPDATE membership SET left_at = " + leftAt + " WHERE workspace_id = ? AND account_id = ?",
+                        workspace.getId(),
+                        requester);
             var request = new MockHttpServletRequest("POST", "/internal/llm/chat/completions");
             request.setRemoteAddr("127.0.0.1");
             request.addHeader("Authorization", "Bearer " + tokenFor(job));

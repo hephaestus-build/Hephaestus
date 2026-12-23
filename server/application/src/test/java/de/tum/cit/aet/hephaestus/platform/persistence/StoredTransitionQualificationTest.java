@@ -52,6 +52,36 @@ class StoredTransitionQualificationTest {
                     "UPDATE workspace SET status = 'SUSPENDED' WHERE id = 997104",
                     "SELECT status = 'SUSPENDED' AND authority_generation = 1 FROM workspace WHERE id = 997104"),
             new StoredTransition(
+                    "workspace closed_generation 0 -> 1 when it leaves active, and a resume keeps it (ADR 0134)",
+                    """
+                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                        VALUES(997113,'w997113','W997113','w997113','ORG','ACTIVE');
+                    UPDATE workspace SET status = 'SUSPENDED' WHERE id = 997113""",
+                    "UPDATE workspace SET status = 'ACTIVE' WHERE id = 997113",
+                    "SELECT status = 'ACTIVE' AND closed_generation = 1 AND authority_generation = 1"
+                            + " FROM workspace WHERE id = 997113"),
+            new StoredTransition(
+                    "membership narrowed_generation 0 -> 1 when it ends, and the others keep theirs (ADR 0134)",
+                    """
+                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                        VALUES(997114,'w997114','W997114','w997114','ORG','ACTIVE');
+                    INSERT INTO account(id,display_name) VALUES(997114,'Leaving member'),(997115,'Colleague');
+                    INSERT INTO membership(workspace_id,account_id,role)
+                        VALUES(997114,997114,'MEMBER'),(997114,997115,'MEMBER')""",
+                    "UPDATE membership SET left_at = now() WHERE workspace_id = 997114 AND account_id = 997114",
+                    "SELECT array_agg(narrowed_generation ORDER BY account_id) = ARRAY[1, 0]::bigint[]"
+                            + " FROM membership WHERE workspace_id = 997114"),
+            new StoredTransition(
+                    "membership added again after a deletion starts at narrowed_generation 1 (ADR 0134)",
+                    """
+                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                        VALUES(997116,'w997116','W997116','w997116','ORG','ACTIVE');
+                    INSERT INTO account(id,display_name) VALUES(997116,'Returning member');
+                    INSERT INTO membership(workspace_id,account_id,role) VALUES(997116,997116,'MEMBER');
+                    DELETE FROM membership WHERE workspace_id = 997116""",
+                    "INSERT INTO membership(workspace_id,account_id,role) VALUES(997116,997116,'MEMBER')",
+                    "SELECT narrowed_generation = 1 FROM membership WHERE workspace_id = 997116"),
+            new StoredTransition(
                     "account ACTIVE -> BLOCKED raises authority_generation 0 -> 1 (ADR 0134)",
                     "INSERT INTO account(id,display_name,status) VALUES(997105,'Blocked person','ACTIVE')",
                     "UPDATE account SET status = 'BLOCKED' WHERE id = 997105",

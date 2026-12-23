@@ -16,8 +16,8 @@ public record AuthorityRefusal(AuthorityBoundary boundary, Reason reason) {
     /** The authority that narrowed. */
     public enum Reason {
         /**
-         * The workspace's authority narrowed, for example by a membership change, after the work was requested. The
-         * work does not go on under the old authority.
+         * After the work was requested, a person whom it serves left the workspace or lost a role there, or the workspace
+         * left active. The work does not go on under the old authority.
          */
         WORKSPACE_AUTHORITY_NARROWED,
         /**

@@ -34,6 +34,7 @@ erDiagram
         TIMESTAMPTZ left_at
         VARCHAR(16) role_source "NOT NULL"
         BOOLEAN never_joined "NOT NULL"
+        BIGINT narrowed_generation "NOT NULL"
     }
 
     ProjectTeam {
@@ -240,6 +241,7 @@ erDiagram
         TEXT recovered_research_periods
         TIMESTAMPTZ closing_at
         TIMESTAMPTZ erase_after
+        BIGINT closed_generation "NOT NULL"
     }
 
     WorkspaceOnboardingSetting {

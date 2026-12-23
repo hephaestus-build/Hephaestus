@@ -165,6 +165,10 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
     @Query("SELECT t FROM ConversationTurn t WHERE t.id = :id AND t.workspaceId = :workspaceId")
     Optional<ConversationTurn> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
 
+    /** The account whose question the turn of a run answers. */
+    @Query("SELECT t.accountId FROM ConversationTurn t WHERE t.runId = :runId AND t.workspaceId = :workspaceId")
+    Optional<Long> findAccountIdByRun(@Param("runId") UUID runId, @Param("workspaceId") Long workspaceId);
+
     /** Locks the turn of a run, as the run's handler does before it moves the run. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM ConversationTurn t WHERE t.runId = :runId AND t.workspaceId = :workspaceId")

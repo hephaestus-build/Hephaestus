@@ -28,9 +28,11 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,7 +63,7 @@ public class ReviewRunKind implements AgentRunHandler {
     static final String RETRIES_EXHAUSTED =
             "The review's attempts ended without a result more often than its retry limit allows.";
 
-    /** A review whose workspace authority narrowed while it ran (ADR 0134). */
+    /** A review whose authority narrowed while it ran (ADR 0134). */
     static final String AUTHORITY_CHANGED = "Access to the workspace changed while the review ran, so it stopped.";
 
     private static final Logger log = LoggerFactory.getLogger(ReviewRunKind.class);
@@ -149,6 +151,18 @@ public class ReviewRunKind implements AgentRunHandler {
     @Override
     public AgentRunKind kind() {
         return AgentRunKind.REVIEW;
+    }
+
+    /**
+     * Who asked for the review or its batch, and each person whom one of its practices is about. A review of several
+     * people ends for all of them when one leaves, because one attempt measures them together. A scan names only who
+     * asked for it.
+     */
+    @Override
+    public Optional<Set<Long>> people(AgentRunRef run) {
+        var people = jobs.findServedAccountIds(run.id(), run.workspaceId());
+        if (people.isEmpty()) return Optional.empty();
+        return Optional.of(people.stream().filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet()));
     }
 
     /**

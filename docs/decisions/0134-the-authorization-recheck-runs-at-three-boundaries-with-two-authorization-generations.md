@@ -10,6 +10,9 @@
 
 **Relates to:** ADR 0120 and ADR 0151 (proposed in #4862), ADR 0135 (proposed in #4867, the change feed), [ADR 0129](0129-learning-travels-as-the-persons-own-words-to-authorized-workspaces.md) (the narrowings of transfer)
 
+> **Amendment (2026-12-23):** A narrowed membership ends only the work that serves that person.
+> See [Update — 2026-12-23](#update--2026-12-23-a-narrowed-membership-ends-only-the-work-that-serves-that-person).
+
 ## Context
 
 A turn can run for minutes, and a queued write can wait longer.
@@ -103,3 +106,49 @@ Not enforced. The implementing issues add the checks below, and review of each i
 ## Sources
 
 - Pang et al., [Zanzibar: Google's Consistent, Global Authorization System](https://www.usenix.org/system/files/atc19-pang.pdf), USENIX ATC 2019. To prevent the "new enemy" problem, Zanzibar stores "a zookie for each content version". A check then never uses permissions older than the content. The authorization stamp applies that idea to runs and actions.
+
+## Update — 2026-12-23: a narrowed membership ends only the work that serves that person
+
+Amends decisions 1, 2 and 8, and the consequence "a narrowing cancels runs that the change did not concern".
+The recheck refused each stamp that was older than the workspace's generation.
+So when one person left a workspace or lost a role, the running and queued work of everybody else ended too.
+
+The promise of the recheck stays: at each boundary, it refuses the work that serves a person who left.
+This is also true when they joined again before the check.
+
+- **The generation still counts every narrowing in the workspace.**
+  The stamp of a run does not change its form.
+- **The database records whose authority narrowed.**
+  A membership keeps the generation of its own last narrowing, or of the creation of its row.
+  A rejoin does not reset it.
+  A workspace keeps the generation that it took when it last left active.
+- **An older stamp can still hold.**
+  The workspace must have stayed active since the stamp.
+  Also, no person whom the work serves may have narrowed since.
+- **The owner of the work names the people whom it serves.**
+  A question serves the person who asked it.
+  A review serves the person who asked for it and each developer whom one of its practices is about.
+  A review of a batch also serves the person who created the batch and the person who started it.
+  A schedule is a setting of the workspace, so its reviews do not serve the person who created it.
+  A review about several people ends when one of them leaves, because one attempt measures all of them.
+  A review of a team, or of work without a developer, serves nobody in particular.
+- **A lost role has the same effect as a leave.**
+  The person asked with rights that they no longer have. A false cancellation of their own work is safe.
+- **What cannot be decided ends.**
+  Some work ends at each narrowing in the workspace.
+  Its owner cannot name the people, or one of them has no membership row.
+
+Each reader of the generation needs it for these cases:
+
+| Reader | What only the generation catches | What another check also catches |
+| --- | --- | --- |
+| The recheck of a run at a boundary, and the claim of a server run | A leave with a rejoin before the check, a lost role, a suspension with a resume | No other check stops the run for a leave. The reads of earlier feedback and results see only the present membership |
+| The recheck of a request in the app (`LocalMentorAuthorization`) | A suspension with a resume | The person's own leave or lost role also raises the generation of their account |
+
+Rejected alternatives:
+
+- **Compare `membership.left_at` with the time of the request.** A rejoin clears the column, so the leave leaves no trace.
+- **Stamp the generation of each person's account.** A leave in one workspace then ends the person's work in every other workspace.
+- **Check only for a current membership.** It misses a rejoin and a lost role.
+
+`AuthorityFenceTest` and `AgentOrphanRecoveryIntegrationTest` fail when the leaver's own work goes on, and when the work of a colleague ends.

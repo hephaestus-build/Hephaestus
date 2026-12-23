@@ -499,7 +499,7 @@ A call that the proxy refuses never reaches a provider, so it has no outcome.
 A personal AI call whose conversation lost its lease counts as `attempt_ended`, and one that the pool could not take before its deadline counts as `capacity`.
 
 `draft_quota` counts a draft call refused at the instance or per-account daily limit.
-`authority_changed` counts a call whose workspace access narrowed after the work was requested. Its run has ended, and `authority_refused_total` counts it with `boundary="model_dispatch"`.
+`authority_changed` counts a call whose access narrowed after the work was requested. Its run has ended, and `authority_refused_total` counts it with `boundary="model_dispatch"`.
 
 `team_ai_not_permitted` counts a call of a team review whose workspace has the team mentor off.
 The proxy does not send it, and the run stops.

@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -37,6 +39,11 @@ public class ReviewComposeRunKind implements AgentRunHandler {
     @Override
     public AgentRunKind kind() {
         return AgentRunKind.REVIEW_COMPOSE;
+    }
+
+    @Override
+    public Optional<Set<Long>> people(AgentRunRef run) {
+        return review.people(run);
     }
 
     @Override

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -34,6 +36,16 @@ public interface AgentRunHandler {
      */
     default OptionalLong account(AgentRunRef run) {
         return OptionalLong.empty();
+    }
+
+    /**
+     * The accounts that a workspace run serves: whom its work is for, or about. When one of them leaves the workspace or
+     * loses a role there, the run ends at its next boundary; when anybody else does, it goes on ({@link
+     * AgentRunAuthority}). An empty set is work for nobody in particular. Empty when the owner cannot name them: then
+     * every narrowing in the workspace ends the run.
+     */
+    default Optional<Set<Long>> people(AgentRunRef run) {
+        return Optional.empty();
     }
 
     /**

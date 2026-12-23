@@ -551,9 +551,27 @@ This section gives the mechanism for runs.
   The trigger `membership_narrows_authority` raises it when a membership ends, is left, moves or loses a role, whatever wrote the row.
   The trigger `workspace_status_narrows_authority` raises it when the workspace leaves active, so a resume does not revive older work.
   `Workspace` maps the column neither insertable nor updatable, so a flush of the entity cannot write back an older value.
+- The database also records whose authority narrowed.
+  `membership.narrowed_generation` is the workspace's generation at the last narrowing of that membership, or when its row was created.
+  A rejoin keeps the value, and a row that replaces a deleted one starts at the generation of now.
+  `workspace.closed_generation` is the generation that the workspace took when it last left active.
 - A sandbox route that reads a source carries `@ReadsContext`.
   `SandboxRunArgumentResolver` then calls `AgentRunAuthority.require` with the boundary `CONTEXT_READ` before the route runs.
-- When the stamp is older than the current generation, `AgentRunAuthority` ends the run as the reaper does.
+- When the stamp is the current generation, the run goes on.
+  When it is older, `AuthorityGenerations.holds` finds whose authority narrowed since.
+  The run goes on when the workspace stayed active and no person whom the run serves narrowed after the stamp.
+  The run's handler names these people (`AgentRunHandler.people`):
+
+  | Kind | The people whom the run serves |
+  | --- | --- |
+  | `TURN` | The account whose question it answers |
+  | `REVIEW`, `REVIEW_COMPOSE` | The account that asked for the review, or that created or started its batch, and each developer whom one of its practices is about |
+  | Any other kind | The handler names nobody, so every narrowing in the workspace ends the run |
+
+  A review of a team or of work without a developer serves nobody in particular. Only the workspace leaving active ends it.
+  A person without a membership row counts as narrowed.
+  Thus a review that an instance admin asked for without a membership ends at any narrowing in the workspace.
+- When the authority does not hold, `AgentRunAuthority` ends the run as the reaper does.
   It locks the domain row, calls `AgentRunHandler.ended` with `AUTHORITY_CHANGED`, and ends the run under the holder's fence.
   The route answers `409` with the boundary and the reason, so the loop stops.
 - Code that waits or reads again after that check checks again before it reads or answers: a folder rebuild or resume once it holds the folder, a turn's load in its worker, and the answer of `/admit-results`.
@@ -582,7 +600,7 @@ The server holds only answers and feedback (`ANSWER`, `FEEDBACK`).
 - The owner calls `AgentRuns.claimServer` for one run that it chose.
   The claim leases that run only if no other run of its subject is leased.
   It raises the epoch, as every claim does.
-  Before the claim locks the run, it compares the run's stamp with the current generation, without a lock.
+  Before the claim locks the run, it checks the run's stamp by the same rule, without a lock.
   The claim does not lease a run with a stale stamp. The run stays queued for its owner.
 - A lease or a renewal of a server run never passes its deadline. A requeue keeps the deadline.
   `endBy` and `limit` move the lease of a leased server run to the new deadline too.

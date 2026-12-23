@@ -15,6 +15,6 @@ public enum RefusalOutcome {
     COMPOSITION_UNCONFIRMED,
     /** The model provider answered none of the review's calls, or limited their rate, until the review's bound passed. */
     PROVIDER_UNAVAILABLE,
-    /** The workspace's access narrowed after the review was requested, and a boundary refused it (ADR 0134). */
+    /** The review's access narrowed after it was requested, and a boundary refused it (ADR 0134). */
     AUTHORITY_CHANGED
 }

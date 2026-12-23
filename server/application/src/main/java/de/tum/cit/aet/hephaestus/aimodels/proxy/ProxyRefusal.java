@@ -17,7 +17,7 @@ public enum ProxyRefusal {
     WORK_TIME,
     /** The attempt was ended while the call waited. */
     ATTEMPT_ENDED,
-    /** The workspace's authority narrowed after the work was requested, so its run ended before the call (ADR 0134). */
+    /** The work's authority narrowed after it was requested, so its run ended before the call (ADR 0134). */
     AUTHORITY_CHANGED,
     /**
      * The review is team work, and no team AI rule lets a model read it ({@code TeamAiReviewCheck}). Its attempt may send

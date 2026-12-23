@@ -63,7 +63,7 @@ public class ConversationTurnCompletion {
 
     public static final String TOOK_TOO_LONG = "Hephaestus took too long to reply and stopped. Try again.";
 
-    /** A turn whose workspace authority narrowed while it ran (ADR 0134). */
+    /** A turn whose authority narrowed while it ran (ADR 0134). */
     public static final String ACCESS_CHANGED =
             "Access to this workspace changed while Hephaestus replied, so it stopped. Ask again to get an answer.";
 

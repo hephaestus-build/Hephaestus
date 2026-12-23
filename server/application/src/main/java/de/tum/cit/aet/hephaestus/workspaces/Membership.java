@@ -108,6 +108,16 @@ public class Membership {
         this.neverJoined = false;
     }
 
+    /**
+     * The workspace's authorization generation at this membership's last narrowing, or when its row was created (ADR
+     * 0134). A rejoin keeps it, so it still ends the work that was requested before the person left. Only the database
+     * writes it ({@code membership_narrows_authority}).
+     */
+    @Column(name = "narrowed_generation", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("0")
+    @Setter(AccessLevel.NONE)
+    private long narrowedGeneration;
+
     /** An owner role is always a person's decision, so setting it marks the role {@link RoleSource#PERSON}. */
     public void setRole(WorkspaceRole role) {
         this.role = role;

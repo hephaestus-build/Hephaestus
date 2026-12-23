@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798045200000-1" author="hephaestus">
+        <comment>A narrowing of one membership ends only the work that serves that person (#7442, ADR 0134). The workspace generation still counts every narrowing. A membership now keeps the number of its own last one, and a workspace the number at which it last left ACTIVE, so a check can tell whose authority narrowed. Work that was refused before the upgrade stays refused: each workspace starts with its present generation as the closed one.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE workspace ADD COLUMN closed_generation bigint DEFAULT 0 NOT NULL;
+UPDATE workspace SET closed_generation = authority_generation WHERE authority_generation <> 0;
+ALTER TABLE workspace ADD CONSTRAINT ck_workspace_closed_generation
+    CHECK (closed_generation BETWEEN 0 AND authority_generation);
+ALTER TABLE membership ADD COLUMN narrowed_generation bigint DEFAULT 0 NOT NULL,
+    ADD CONSTRAINT ck_membership_narrowed_generation CHECK (narrowed_generation >= 0);
+CREATE OR REPLACE FUNCTION membership_narrows_authority() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE'
+       AND ROW(NEW.workspace_id, NEW.account_id) IS NOT DISTINCT FROM ROW(OLD.workspace_id, OLD.account_id)
+       AND NOT (OLD.left_at IS NULL AND NEW.left_at IS NOT NULL)
+       AND array_position(ARRAY['OWNER', 'ADMIN', 'MEMBER'], NEW.role::text)
+           <= array_position(ARRAY['OWNER', 'ADMIN', 'MEMBER'], OLD.role::text) THEN
+        RETURN NULL;
+    END IF;
+    IF TG_OP <> 'INSERT' THEN
+        UPDATE public.workspace SET authority_generation = authority_generation + 1 WHERE id = OLD.workspace_id;
+    END IF;
+    -- A new row also takes the present number: it can replace a deleted row of the same person. AFTER the insert, so
+    -- an insert that waited for that delete reads the number that the delete raised.
+    IF TG_OP <> 'DELETE' THEN
+        UPDATE public.membership m SET narrowed_generation = w.authority_generation FROM public.workspace w
+            WHERE w.id = NEW.workspace_id AND m.workspace_id = NEW.workspace_id AND m.account_id = NEW.account_id
+              AND m.narrowed_generation < w.authority_generation;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER membership_starts_at_authority AFTER INSERT ON membership
+    FOR EACH ROW EXECUTE FUNCTION membership_narrows_authority();
+CREATE FUNCTION workspace_status_narrows_authority() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status = 'ACTIVE' AND NEW.status IS DISTINCT FROM 'ACTIVE' THEN
+        NEW.authority_generation := OLD.authority_generation + 1;
+        NEW.closed_generation := NEW.authority_generation;
+    END IF;
+    RETURN NEW;
+END $$;
+DROP TRIGGER workspace_status_narrows_authority ON workspace;
+CREATE TRIGGER workspace_status_narrows_authority BEFORE UPDATE OF status ON workspace
+    FOR EACH ROW EXECUTE FUNCTION workspace_status_narrows_authority();
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER workspace_status_narrows_authority ON workspace;
+DROP FUNCTION workspace_status_narrows_authority();
+CREATE TRIGGER workspace_status_narrows_authority BEFORE UPDATE OF status ON workspace
+    FOR EACH ROW EXECUTE FUNCTION status_narrows_authority();
+DROP TRIGGER membership_starts_at_authority ON membership;
+CREATE OR REPLACE FUNCTION membership_narrows_authority() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE'
+       OR ROW(NEW.workspace_id, NEW.account_id) IS DISTINCT FROM ROW(OLD.workspace_id, OLD.account_id)
+       OR (OLD.left_at IS NULL AND NEW.left_at IS NOT NULL)
+       OR array_position(ARRAY['OWNER', 'ADMIN', 'MEMBER'], NEW.role::text)
+          > array_position(ARRAY['OWNER', 'ADMIN', 'MEMBER'], OLD.role::text) THEN
+        UPDATE public.workspace SET authority_generation = authority_generation + 1 WHERE id = OLD.workspace_id;
+    END IF;
+    RETURN NULL;
+END $$;
+ALTER TABLE membership DROP COLUMN narrowed_generation;
+ALTER TABLE workspace DROP COLUMN closed_generation;
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

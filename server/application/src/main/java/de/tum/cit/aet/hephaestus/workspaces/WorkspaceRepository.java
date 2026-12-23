@@ -75,6 +75,13 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(value = "SELECT authority_generation FROM workspace WHERE id = :workspaceId", nativeQuery = true)
     Optional<Long> findAuthorityGeneration(@Param("workspaceId") long workspaceId);
 
+    /** Whether the workspace never left active after {@code generation}, as committed now. */
+    @Query(
+            value = "SELECT EXISTS (SELECT FROM workspace WHERE id = :workspaceId"
+                    + " AND closed_generation <= :generation)",
+            nativeQuery = true)
+    boolean isOpenSinceGeneration(@Param("workspaceId") long workspaceId, @Param("generation") long generation);
+
     /** Whether the workspace has the team mentor on, as committed now, never as a cached entity holds it. */
     @Query(value = "SELECT team_mentor_enabled FROM workspace WHERE id = :workspaceId", nativeQuery = true)
     Optional<Boolean> findTeamMentorEnabled(@Param("workspaceId") long workspaceId);

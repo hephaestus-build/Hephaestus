@@ -4,7 +4,7 @@ description: Old and new servers cannot run together once a run can stop because
 page_type: how-to
 ---
 
-From this release on, a run stops when the access of its workspace narrows while it runs.
+From this release on, a run stops when the access of a person whom it serves narrows while it runs.
 A server of an earlier release does not check access again, and it cannot read a review that stopped for this reason.
 So old and new servers cannot run together.
 
@@ -19,12 +19,15 @@ So old and new servers cannot run together.
   The narrowings are a membership that ends, is left, moves to another workspace or loses a role.
   Claiming an account also counts, because it removes the memberships of the account that it absorbs.
 - A run checks the generation again before it reads a source.
-  If the generation rose after the run was requested, the run stops with the stop reason `AUTHORITY_CHANGED`.
+  It stops with the stop reason `AUTHORITY_CHANGED` in two cases: the membership of a person whom it serves narrowed after the run was requested, or the workspace was suspended.
 - A review stops with the stop reason **Authority changed**.
   Its results stay, and Hephaestus measures its other practices again.
   A review that had admitted no results shows as cancelled.
-- A narrowing stops every run of its workspace, also the runs that the change did not concern.
-  The person asks again for the answer. A later review runs under the new access.
+- When one person leaves a workspace or loses a role there, their own questions stop.
+  The reviews that they asked for and the reviews about their work stop too, also when they join again.
+  A review about several people stops for all of them, and a later review runs under the new access.
+  The questions and reviews of other people go on.
+- Suspending a workspace stops all of its runs.
 
 ## Check that it worked
 

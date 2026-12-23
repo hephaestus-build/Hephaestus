@@ -1,10 +1,14 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -12,8 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The workspace's authorization generation. The database raises it on every narrowing of a membership, whichever
- * writer removed or demoted the member ({@code membership_narrows_authority}), and when the workspace leaves active
- * ({@code workspace_status_narrows_authority}).
+ * writer removed or demoted the member, and writes the new number on that membership
+ * ({@code membership_narrows_authority}). It also raises it when the workspace leaves active, and keeps that number as
+ * the workspace's closed generation ({@code workspace_status_narrows_authority}).
  */
 @Component
 @RequiredArgsConstructor
@@ -30,6 +35,24 @@ class WorkspaceAuthorityGenerations implements AuthorityGenerations {
                 .findAuthorityGeneration(workspaceId)
                 .map(OptionalLong::of)
                 .orElseGet(OptionalLong::empty);
+    }
+
+    /**
+     * A person without a membership row is refused: theirs was deleted after the request, or they asked without one, as
+     * an instance admin can. A stamp above the current generation is refused too, because no request could have read it.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public boolean holds(AuthorizationStamp stamp, long workspaceId, Supplier<Optional<Set<Long>>> people) {
+        Long requested = stamp.workspace();
+        OptionalLong current = workspace(workspaceId);
+        if (requested == null || current.isEmpty() || current.getAsLong() < requested) return false;
+        if (current.getAsLong() == requested) return true;
+        if (!workspaces.isOpenSinceGeneration(workspaceId, requested)) return false;
+        return people.get()
+                .filter(served -> served.isEmpty()
+                        || memberships.countUnnarrowedSince(workspaceId, requested, served) == served.size())
+                .isPresent();
     }
 
     /**

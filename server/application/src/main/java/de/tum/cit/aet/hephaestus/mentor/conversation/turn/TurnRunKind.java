@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +50,12 @@ public class TurnRunKind implements AgentRunHandler {
     @Override
     public AgentRunKind kind() {
         return AgentRunKind.TURN;
+    }
+
+    /** The one person whose question the turn answers. */
+    @Override
+    public Optional<Set<Long>> people(AgentRunRef run) {
+        return turns.accountIdOfRun(run.workspaceId(), run.id()).map(Set::of);
     }
 
     /** One automatic retry after a lost holder. */

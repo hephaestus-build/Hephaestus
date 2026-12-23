@@ -39,7 +39,7 @@ class AgentRunAuthorityTest extends BaseUnitTest {
         when(runs.find(FENCE.run())).thenReturn(Optional.of(run));
         var generations = mock(AuthorityGenerations.class);
         var accounts = mock(AccountGenerations.class);
-        when(generations.check(any(), anyLong(), any()))
+        when(generations.check(any(), anyLong(), any(), any()))
                 .thenReturn(Optional.of(new AuthorityRefusal(
                         AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED)));
         var handler = mock(AgentRunHandler.class);
@@ -85,7 +85,7 @@ class AgentRunAuthorityTest extends BaseUnitTest {
         when(runs.isCurrent(FENCE.run(), FENCE.epoch())).thenReturn(true, false);
         var generations = mock(AuthorityGenerations.class);
         var accounts = mock(AccountGenerations.class);
-        when(generations.check(any(), anyLong(), any()))
+        when(generations.check(any(), anyLong(), any(), any()))
                 .thenReturn(Optional.of(new AuthorityRefusal(
                         AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED)));
         var handler = mock(AgentRunHandler.class);
