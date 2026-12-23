@@ -112,8 +112,7 @@ Never write cleanup that another test depends on having run.
 - **Build every HTTP client from the builder Spring injects** (`WebClient.Builder`, `RestClient.Builder`,
   `RestTemplateBuilder`), so the application's codecs, observation and customizers apply. Set the client's own
   connector, request factory or codecs on that builder. `HttpClientConstructionArchTest` enforces it.
-- **Call a provider only through its client** in `connections/provider/<tool>/client`. It knows the token and the limits
-  of the connection. `ProviderClientsArchTest` enforces it, and names the packages that call something else.
+- **Call a provider only through its client** in `connections/provider/<tool>/client`: `ProviderClientsArchTest`.
 - **Transactions follow [Transactions and side effects](../docs/contributor/transactions.mdx).** It owns the
   boundary, the after-commit, the network-call and the locking rules. `SpringCorrectnessArchitectureTest` enforces the ones a test can see.
 - **Keep proxied methods overridable.** Spring's class-based proxies and Hibernate entity proxies
@@ -208,8 +207,6 @@ A new path must also be in the ingress chain of `SecurityConfig`. `DeclaredWebho
 The pipeline stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
 
-Each part of `hephaestus.webhook.*` binds where it is used: `http` in the receiver, `routing` in `connections.provider`,
-the GitHub secret and the GitLab token rotation in their adapters.
 GitLab and Outline deliver to an address for each connection, and their verifiers check the route credential in it.
 `ConnectionLookup` then admits only a webhook that `ConnectionWebhooks` holds for the connection.
 

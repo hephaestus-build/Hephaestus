@@ -202,6 +202,7 @@ A started review, a person's requested review, a trial, a scheduled or backfill 
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
 The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
+
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
 If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
 A run that composes waits in the same way, and its composition leaves both private destinations open.
