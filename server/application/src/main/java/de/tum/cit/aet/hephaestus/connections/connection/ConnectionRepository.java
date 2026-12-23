@@ -298,7 +298,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<Long> holdActiveForActivity(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
-    /** The Slack team of a connection and its authorization generation. */
+    /** The account of a connection at its provider, and its authorization generation. */
     interface AuthorizationRow {
         String getTeamId();
 
