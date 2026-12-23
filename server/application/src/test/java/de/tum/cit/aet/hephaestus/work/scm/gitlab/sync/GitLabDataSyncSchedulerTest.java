@@ -1142,31 +1142,6 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         verify(repositoryRepository, never()).updateLastSyncAt(eq(99L), any());
     }
 
-    /** An issue is stored without a milestone that the renewal refused, and the next sync does not read it again. */
-    @Test
-    void shouldListTheMilestonesAgainBeforeTheIssuesWhenTheTokenIsRenewedDuringThem() {
-        var milestones = mock(GitLabMilestoneSyncService.class);
-        var issues = mock(GitLabIssueSyncService.class);
-        milestoneSyncService = milestones;
-        Repository project = prepareProject();
-        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
-        var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
-        when(milestones.syncMilestonesForRepository(eq(WORKSPACE_ID), eq(project), any()))
-                .thenAnswer(call -> {
-                    if (renewed.get() == null) renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
-                    return SyncResult.completed(1);
-                });
-        complete(project, issues, mock(GitLabMergeRequestSyncService.class));
-
-        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
-
-        InOrder order = inOrder(milestones, issues);
-        order.verify(milestones).syncMilestonesForRepository(WORKSPACE_ID, project, start);
-        order.verify(milestones).syncMilestonesForRepository(WORKSPACE_ID, project, renewed.get());
-        order.verify(issues).syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), eq(renewed.get()));
-        verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.MILESTONES), any());
-    }
-
     @Test
     void shouldSyncTheProjectWhenTheTokenIsRenewedWhileTheSyncWaitsForTheLimit() throws InterruptedException {
         var issues = mock(GitLabIssueSyncService.class);

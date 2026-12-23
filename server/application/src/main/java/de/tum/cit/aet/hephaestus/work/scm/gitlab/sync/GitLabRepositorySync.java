@@ -425,16 +425,9 @@ public class GitLabRepositorySync {
             // Milestones
             if (milestoneSync != null) {
                 try {
-                    var first = admission.renewed(read);
-                    SyncResult r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, first);
-                    if (!admission.current(read)) continue;
-                    // An issue is stored without a milestone that is not known yet, and the next sync does not read it
-                    // again. So a renewal that can have refused milestones lists them once more before the issues.
                     var listing = admission.renewed(read);
-                    if (!listing.equals(first)) {
-                        r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, listing);
-                        if (!admission.current(read)) continue;
-                    }
+                    SyncResult r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, listing);
+                    if (!admission.current(read)) continue;
                     totalMilestones += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         if (error == null) {

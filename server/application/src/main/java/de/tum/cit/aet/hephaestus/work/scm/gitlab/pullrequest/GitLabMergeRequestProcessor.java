@@ -35,6 +35,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
@@ -70,6 +72,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private final PullRequestWriter writer;
     private final GitLabMergeRequestReadiness readiness;
     private final MilestoneRepository milestoneRepository;
+    private final GitLabMilestoneProcessor milestones;
     private final IssueRepository issueRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabItemIdentity identity;
@@ -80,6 +83,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             PullRequestWriter writer,
             GitLabMergeRequestReadiness readiness,
             MilestoneRepository milestoneRepository,
+            GitLabMilestoneProcessor milestones,
             IssueRepository issueRepository,
             UserRepository userRepository,
             LabelRepository labelRepository,
@@ -90,6 +94,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         this.writer = writer;
         this.readiness = readiness;
         this.milestoneRepository = milestoneRepository;
+        this.milestones = milestones;
         this.issueRepository = issueRepository;
         this.eventPublisher = eventPublisher;
         this.identity = identity;
@@ -237,7 +242,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             @Nullable List<SyncReviewerData> syncReviewers,
             @Nullable List<SyncUserData> syncApprovers,
             @Nullable List<SyncUserData> syncParticipants,
-            @Nullable Integer milestoneIid,
+            @Nullable GitLabMilestoneDTO milestone,
             GitLabHeadPipeline headPipeline,
             @Nullable List<Integer> closingIssueNumbers,
             GitLabApprovalClient.@Nullable Snapshot approvalRows) {}
@@ -753,14 +758,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         boolean settling = isSettling(data.detailedMergeStatus());
         String mergeStateStatus = mapDetailedMergeStatus(data.detailedMergeStatus());
 
-        // Resolve milestone by iid + repository (milestones are synced before MRs)
-        Long milestoneId = null;
-        if (data.milestoneIid() != null) {
-            milestoneId = milestoneRepository
-                    .findByNumberAndRepositoryId(data.milestoneIid(), repository.getId())
-                    .map(Milestone::getId)
-                    .orElse(null);
-        }
+        Milestone milestone = milestones.findOrCreate(data.milestone(), repository);
+        Long milestoneId = milestone == null ? null : milestone.getId();
 
         Instant now = Instant.now();
         // GitLab returns closedAt=null for merged MRs; fall back to mergedAt so closed_at

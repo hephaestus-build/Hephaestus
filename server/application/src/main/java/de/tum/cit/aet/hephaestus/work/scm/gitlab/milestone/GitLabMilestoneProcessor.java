@@ -105,13 +105,8 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
 
         Milestone milestone = existingOpt.orElseGet(Milestone::new);
 
-        // Group milestone ids must not collide with project milestone ids on the same provider.
         if (isNew) {
-            if (dto.groupMilestone()) {
-                milestone.setNativeId(generateDeterministicMilestoneId(repository.getId(), dto.iid()));
-            } else {
-                milestone.setNativeId(dto.nativeId());
-            }
+            milestone.setNativeId(nativeIdOf(dto, repository));
             milestone.setProviderId(Objects.requireNonNull(context.providerId()));
         } else if (!dto.groupMilestone() && milestone.getNativeId() < 0) {
             // Existing milestone was stored with deterministic ID but now has real ID
@@ -160,8 +155,9 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             Milestone.State oldState = milestone.getState();
             milestone.setState(newState);
 
-            // Approximate closedAt: set on close, clear on reopen
-            if (newState == Milestone.State.CLOSED && oldState != Milestone.State.CLOSED) {
+            // Approximate closedAt: set on close, clear on reopen. A row from the answer for an item has none yet.
+            if (newState == Milestone.State.CLOSED
+                    && (oldState != Milestone.State.CLOSED || milestone.getClosedAt() == null)) {
                 Instant updatedAt = parseGitLabTimestamp(dto.updatedAt());
                 milestone.setClosedAt(updatedAt != null ? updatedAt : Instant.now());
             } else if (newState == Milestone.State.OPEN && oldState == Milestone.State.CLOSED) {
@@ -211,6 +207,42 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
     }
 
     /**
+     * The milestone that the answer for an issue or a merge request names. One that is not stored yet is stored from
+     * that answer, because the item is not read again before it changes. The next listing of the milestones completes
+     * it: the row has no version yet, so each version replaces it.
+     */
+    @Transactional
+    @Nullable
+    public Milestone findOrCreate(@Nullable GitLabMilestoneDTO dto, Repository repository) {
+        if (dto == null || dto.iid() <= 0) {
+            return null;
+        }
+        Optional<Milestone> stored = milestoneRepository.findByNumberAndRepositoryId(dto.iid(), repository.getId());
+        if (stored.isPresent()) {
+            return stored.get();
+        }
+        // A webhook can store it at the same time; then its row stays.
+        milestoneRepository.insertIfAbsent(
+                nativeIdOf(dto, repository),
+                repository.getProviderId(),
+                dto.iid(),
+                Objects.requireNonNullElse(sanitize(dto.title()), ""),
+                null,
+                parseState(Objects.requireNonNullElse(dto.state(), "active")).name(),
+                Objects.requireNonNullElse(buildHtmlUrl(dto, repository), ""),
+                null,
+                0,
+                0,
+                repository.getId(),
+                null,
+                null,
+                Instant.now());
+        return milestoneRepository
+                .findByNumberAndRepositoryId(dto.iid(), repository.getId())
+                .orElse(null);
+    }
+
+    /**
      * Deletes a milestone by its number and repository, cleaning up issue references first.
      *
      * @param milestoneId the milestone database PK
@@ -252,6 +284,11 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
                 yield Milestone.State.OPEN;
             }
         };
+    }
+
+    /** Group milestone ids must not collide with project milestone ids on the same provider. */
+    private static long nativeIdOf(GitLabMilestoneDTO dto, Repository repository) {
+        return dto.groupMilestone() ? generateDeterministicMilestoneId(repository.getId(), dto.iid()) : dto.nativeId();
     }
 
     /**

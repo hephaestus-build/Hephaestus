@@ -2680,7 +2680,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 reviewers,
                 approvers,
                 null, // syncParticipants
-                null, // milestoneIid
+                null, // milestone
                 headPipeline,
                 null,
                 null); // closingIssueNumbers
