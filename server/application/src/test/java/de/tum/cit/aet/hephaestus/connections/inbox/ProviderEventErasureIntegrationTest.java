@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelDeletedEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -72,7 +71,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyFence copyFence;
 
     @Autowired
-    private IntegrationCoreConnectionPersonDataCatalog catalog;
+    private ProviderEventPersonDataCatalog catalog;
 
     @Autowired
     private IdentityProviderRepository providers;
