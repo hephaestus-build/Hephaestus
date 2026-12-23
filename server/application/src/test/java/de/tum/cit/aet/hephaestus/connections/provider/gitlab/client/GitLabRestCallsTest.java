@@ -25,8 +25,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -63,6 +65,7 @@ class GitLabRestCallsTest extends BaseUnitTest {
             connections,
             problems,
             clock,
+            new SimpleMeterRegistry(),
             () -> WebClient.builder()
                     .exchangeFunction(request -> Mono.fromSupplier(() -> {
                         asked.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
@@ -192,6 +195,19 @@ class GitLabRestCallsTest extends BaseUnitTest {
         assertThat(asked).hasSize(1);
         assertThat(gitlab.read(LONGEST, String.class, "/projects/{id}/users", 7).getBody())
                 .isEqualTo("{}");
+    }
+
+    @Test
+    void shouldWaitUntilTheResetAlsoWhenTheAnswerDoesNotNameTheGeneralLimit() {
+        var until = clock.instant().plus(Duration.ofMinutes(5)).truncatedTo(ChronoUnit.SECONDS);
+        answers.add(answer(HttpStatus.TOO_MANY_REQUESTS, "{}")
+                .header("RateLimit-Reset", Long.toString(until.getEpochSecond()))
+                .build());
+
+        assertThatThrownBy(() -> read(calls.ofToken(GITLAB, "token")))
+                .isInstanceOfSatisfying(
+                        ProviderReply.ThrottleException.class,
+                        limited -> assertThat(limited.until()).isEqualTo(until));
     }
 
     @Test

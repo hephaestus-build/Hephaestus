@@ -190,6 +190,7 @@ public class GitLabGroupMemberSyncService {
                         safeGroupPath);
                 return -1;
             }
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             do {
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
@@ -201,20 +202,14 @@ public class GitLabGroupMemberSyncService {
                 }
 
                 int pageSize = adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
-                                .variable("fullPath", groupFullPath)
-                                .variable("relations", GitLabGroupMemberResponse.EFFECTIVE_RELATIONS)
-                                .variable("first", pageSize)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
+                        .variable("fullPath", groupFullPath)
+                        .variable("relations", GitLabGroupMemberResponse.EFFECTIVE_RELATIONS)
+                        .variable("first", pageSize)
+                        .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "group members for " + safeGroupPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                     break;
                 }

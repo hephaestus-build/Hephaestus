@@ -13,7 +13,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -591,7 +590,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var listingPasses = new ArrayList<Boolean>();
         var clientProvider = mock(GitLabGraphQlClientProvider.class);
         when(clientProvider.getRateLimitRemaining(workspace.getId())).thenReturn(100);
-        when(clientProvider.forScope(workspace.getId())).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(clientProvider.forScope(eq(workspace.getId()), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             assertThat(request.document()).isEqualTo("GetGroupProjects");
             boolean recursive = Boolean.TRUE.equals(request.variables().get("includeSubgroups"));
             listingPasses.add(recursive);
@@ -668,7 +667,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         String renamed = first.getNameWithOwner() + "-renamed";
         var transport = mock(GitLabGraphQlClientProvider.class);
         when(transport.getRateLimitRemaining(workspace.getId())).thenReturn(100);
-        when(transport.forScope(workspace.getId())).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(transport.forScope(eq(workspace.getId()), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             if (Boolean.TRUE.equals(request.variables().get("includeSubgroups"))) {
                 return Mono.just(projectListing("public"));
             }
@@ -709,7 +708,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 service.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl());
 
         assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
-        verify(transport, times(2)).forScope(workspace.getId());
+        verify(transport).forScope(eq(workspace.getId()), any());
         var repository = repositoryRepository.findById(first.getId()).orElseThrow();
         assertThat(repository.getNameWithOwner()).isEqualTo(renamed);
         assertThat(repository.getDefaultBranch()).isEqualTo("release");
@@ -815,7 +814,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var repositorySync = new GitLabRepositorySync(
                 targets,
                 repositoryRepository,
-                null,
+                mock(GitLabGraphQlClientProvider.class),
                 actorSelector,
                 projects,
                 activityLedgerRepair,

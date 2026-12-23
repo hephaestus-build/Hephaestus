@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
@@ -1166,12 +1167,12 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         return project;
     }
 
-    /** A scope sync over the sync services this test set; the rate-limit tracker is absent. */
+    /** A scope sync over the sync services this test set. No limit holds it. */
     private GitLabScopeSync scopeSync() {
         var repositorySync = new GitLabRepositorySync(
                 syncTargetProvider,
                 repositoryRepository,
-                null,
+                mock(GitLabGraphQlClientProvider.class),
                 mock(WorkspaceActorSelector.class),
                 projectSyncService,
                 mock(ActivityLedgerRepair.class),

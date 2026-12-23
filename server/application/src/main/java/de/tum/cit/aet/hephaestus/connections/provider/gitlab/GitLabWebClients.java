@@ -8,13 +8,5 @@ import org.springframework.web.reactive.function.client.WebClient;
  */
 @FunctionalInterface
 public interface GitLabWebClients {
-    /** Local request metadata for rate limits and credential health. No HTTP header carries this value. */
-    String SCOPE_ID_ATTRIBUTE = "hephaestus.integration.gitlab.scopeId";
-
     WebClient.Builder builder();
-
-    /** API paths start with a slash. A configured server can already end with one. */
-    static String serverUrlOf(String configured) {
-        return configured.endsWith("/") ? configured.substring(0, configured.length() - 1) : configured;
-    }
 }

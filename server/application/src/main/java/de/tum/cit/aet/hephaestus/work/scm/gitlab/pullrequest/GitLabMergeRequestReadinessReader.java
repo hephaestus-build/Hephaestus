@@ -36,9 +36,6 @@ public class GitLabMergeRequestReadinessReader {
     static final String DOCUMENT = "GetMergeRequestReadiness";
     private static final String MERGE_REQUEST = "project.mergeRequest";
 
-    /** One more request after GitLab asks to wait out its rate limit; the next event or sync reads again. */
-    private static final int ATTEMPTS = 2;
-
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabSyncProperties gitLabProperties;
@@ -171,7 +168,7 @@ public class GitLabMergeRequestReadinessReader {
         String context = sanitizeForLog(projectPath) + "!" + iid;
         HttpGraphQlClient client;
         try {
-            client = graphQlClientProvider.forScope(scopeId);
+            client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
         } catch (RuntimeException e) {
             log.warn(
                     "Skipped merge request readiness read: context={}, reason={}",
@@ -180,33 +177,25 @@ public class GitLabMergeRequestReadinessReader {
             return null;
         }
         try {
-            for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(DOCUMENT)
-                                .variable("fullPath", projectPath)
-                                .variable("iid", String.valueOf(iid)),
-                        gitLabProperties.graphqlTimeout());
-                var handled = responseHandler.handle(response, "merge request readiness for " + context, log);
-                if (handled.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
-                if (handled.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    return null;
-                }
-                Facts facts = decode(Objects.requireNonNull(response));
-                if (facts == null) {
-                    log.warn("GitLab did not describe the merge request whole: context={}", context);
-                }
-                if (readApprovalRows
-                        && facts != null
-                        && "merged".equalsIgnoreCase(facts.state())
-                        && facts.approvers() != null
-                        && !GitLabMergeRequestReadiness.isSettling(facts.detailedMergeStatus())) {
-                    facts = facts.withApprovalRows(approvalClient.read(scopeId, facts.projectNativeId(), iid));
-                }
-                return facts;
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(DOCUMENT)
+                    .variable("fullPath", projectPath)
+                    .variable("iid", String.valueOf(iid)));
+            var handled = responseHandler.handle(response, "merge request readiness for " + context, log);
+            if (handled.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
+                return null;
             }
-            return null;
+            Facts facts = decode(Objects.requireNonNull(response));
+            if (facts == null) {
+                log.warn("GitLab did not describe the merge request whole: context={}", context);
+            }
+            if (readApprovalRows
+                    && facts != null
+                    && "merged".equalsIgnoreCase(facts.state())
+                    && facts.approvers() != null
+                    && !GitLabMergeRequestReadiness.isSettling(facts.detailedMergeStatus())) {
+                facts = facts.withApprovalRows(approvalClient.read(scopeId, facts.projectNativeId(), iid));
+            }
+            return facts;
         } catch (RuntimeException e) {
             log.warn(
                     "Could not read merge request readiness: context={}, reason={}",

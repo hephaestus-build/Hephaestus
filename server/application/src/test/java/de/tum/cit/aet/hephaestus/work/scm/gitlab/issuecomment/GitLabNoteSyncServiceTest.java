@@ -89,7 +89,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
                 new TransactionTemplate(transactionManager),
                 projectAdmission,
                 issues);
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);

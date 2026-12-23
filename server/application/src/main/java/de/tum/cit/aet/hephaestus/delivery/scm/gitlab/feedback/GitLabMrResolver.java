@@ -33,12 +33,12 @@ class GitLabMrResolver {
 
     MrInfo resolve(long scopeId, String projectPath, int mrIid) {
         ClientGraphQlResponse response = gitLabProvider
-                .forScope(scopeId)
+                .forScope(scopeId, GRAPHQL_TIMEOUT)
                 .documentName("GetMergeRequestGlobalId")
                 .variable("fullPath", projectPath)
                 .variable("iid", String.valueOf(mrIid))
                 .execute()
-                .block(GRAPHQL_TIMEOUT);
+                .block();
 
         if (response == null) {
             throw new FeedbackDeliveryException(

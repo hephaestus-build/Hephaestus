@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -26,11 +27,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenInUseException;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
@@ -40,12 +43,6 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
@@ -67,6 +64,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,7 +75,6 @@ import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -124,13 +121,16 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     private GitLabCredentialHealth health;
 
     @Autowired
-    private GitLabCredentialHealthFilter filter;
+    private ConnectionProblemRecorder problems;
+
+    @Autowired
+    private SourceCredentials sourceCredentials;
 
     @Autowired
     private GitLabWebhookService webhooks;
 
-    // The credential health filter publishes a change on the reactor thread that answers the call, before the call
-    // returns (testing.mdx § Flaky tests).
+    // The GitLab client publishes a change on the thread that observes the answer, before the call returns
+    // (testing.mdx § Flaky tests).
     @Autowired
     private SharedEventRecorder recorder;
 
@@ -377,35 +377,19 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         var connection = connection("refused");
         var other = connection("other");
         long workspace = connection.getWorkspaceId();
-        client(HttpStatus.FORBIDDEN)
-                .get()
-                .uri("https://gitlab.com/api/v4/projects/11")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer refused")
-                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspace)
-                .exchangeToMono(response -> response.releaseBody())
-                .block();
+        assertThatThrownBy(() -> askForTheUser(workspace, HttpStatus.FORBIDDEN))
+                .isInstanceOf(WebClientResponseException.Forbidden.class);
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
-                .as("a 403 on one project says nothing about the token")
+                .as("a 403 on one resource says nothing about the token")
                 .isEmpty();
-        var refused = client(HttpStatus.UNAUTHORIZED);
-        refused.get()
-                .uri("https://gitlab.com/api/v4/user")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer refused")
-                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspace)
-                .exchangeToMono(response -> response.releaseBody())
-                .block();
+        assertThatThrownBy(() -> askForTheUser(workspace, HttpStatus.UNAUTHORIZED))
+                .isInstanceOf(WebClientResponseException.Unauthorized.class);
         health.observe(workspace, "refused", true);
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(changes(connection)).hasSize(1);
         assertThat(ConnectionFixtures.problemsOf(current(other))).isEmpty();
-        var success = client(HttpStatus.OK);
-        success.get()
-                .uri("https://gitlab.com/api/v4/user")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer refused")
-                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspace)
-                .exchangeToMono(response -> response.releaseBody())
-                .block();
+        askForTheUser(workspace, HttpStatus.OK);
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         health.observe(workspace, "refused", true);
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace, IntegrationKind.GITLAB, "replacement");
@@ -462,25 +446,16 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         long workspace = connection.getWorkspaceId();
         var body = new AtomicReference<>(
                 "{\"errors\":[{\"message\":\"Invalid token\",\"extensions\":{\"type\":\"UNAUTHENTICATED\"}}]}");
-        var provider = graphQl(workspace, "graphql", body);
-        provider.forScope(workspace)
-                .document("{ currentUser { id } }")
-                .execute()
-                .block();
+        var provider = graphQl(workspace, body);
+        provider.document("{ currentUser { id } }").execute().block();
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         body.set("{\"errors\":[{\"message\":\"Repository unavailable\",\"extensions\":{\"code\":\"NOT_FOUND\"}}]}");
-        provider.forScope(workspace)
-                .document("{ currentUser { id } }")
-                .execute()
-                .block();
+        provider.document("{ currentUser { id } }").execute().block();
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         body.set("{\"data\":{\"currentUser\":{\"id\":\"gid://gitlab/User/1\"}}}");
-        provider.forScope(workspace)
-                .document("{ currentUser { id } }")
-                .execute()
-                .block();
+        provider.document("{ currentUser { id } }").execute().block();
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(changes(connection)).hasSize(2);
     }
@@ -491,8 +466,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         long workspace = connection.getWorkspaceId();
         var body = new AtomicReference<>(
                 "{\"errors\":[{\"message\":\"Permission denied\",\"extensions\":{\"type\":\"UNAUTHORIZED\"}}]}");
-        graphQl(workspace, "permission", body)
-                .forScope(workspace)
+        graphQl(workspace, body)
                 .document("{ project(fullPath: \"group/private\") { id } }")
                 .execute()
                 .block();
@@ -756,22 +730,10 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(current(connection).getVersion()).isEqualTo(stored.getVersion());
     }
 
-    private GitLabGraphQlClientProvider graphQl(long workspace, String token, AtomicReference<String> body) {
-        var http = WebClient.builder()
-                .filter(filter.filter())
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header("Content-Type", "application/json")
-                        .body(body.get())
-                        .build()))
-                .build();
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.access(workspace)).thenReturn(new ServerAccess("https://gitlab.com", token));
-        return new GitLabGraphQlClientProvider(
-                HttpGraphQlClient.builder(http).build(),
-                tokens,
-                mock(GitLabRateLimitTracker.class),
-                new ProviderGraphQlClientFactory(),
-                filter);
+    private HttpGraphQlClient graphQl(long workspace, AtomicReference<String> body) {
+        return gitlab(HttpStatus.OK, body::get)
+                .ofWorkspace(workspace)
+                .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS);
     }
 
     private List<@Nullable String> audits(Connection connection, String eventType) {
@@ -783,12 +745,20 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 eventType);
     }
 
-    private WebClient client(HttpStatus status) {
-        return WebClient.builder()
-                .filter(filter.filter())
-                .exchangeFunction(
-                        request -> Mono.just(ClientResponse.create(status).build()))
-                .build();
+    private void askForTheUser(long workspace, HttpStatus answer) {
+        gitlab(answer, () -> "{}").ofWorkspace(workspace).read(Duration.ofSeconds(5), String.class, "/user");
+    }
+
+    /** The client of the application with its record of refused tokens, over a GitLab with one answer. */
+    private GitLabCalls gitlab(HttpStatus status, Supplier<String> body) {
+        return GitLabCallsFixture.over(
+                sourceCredentials,
+                problems,
+                () -> WebClient.builder()
+                        .exchangeFunction(request -> Mono.fromSupplier(() -> ClientResponse.create(status)
+                                .header("Content-Type", "application/json")
+                                .body(body.get())
+                                .build())));
     }
 
     /** The upgrade leaves such a pair as it is. Neither token is renewed, because that would end it for the other. */

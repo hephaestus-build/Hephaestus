@@ -77,7 +77,6 @@ class ScheduledJobLockTest {
             Map.entry("SyncJobZombieSweeper#hourlySweep", "ROW"),
             Map.entry("SyncEventHub#sendHeartbeats", "LOCAL"),
             Map.entry("ScopedRateLimitTracker#evictStaleEntries", "LOCAL"),
-            Map.entry("GitLabRateLimitTracker#evictStaleEntries", "LOCAL"),
             Map.entry("SlackRateLimitTracker#evictStaleEntries", "LOCAL"),
             Map.entry("ConversationFeedbackTtlSweeper#sweep", "ROW"),
             Map.entry("MentorReviewPass#run", "ROW"),

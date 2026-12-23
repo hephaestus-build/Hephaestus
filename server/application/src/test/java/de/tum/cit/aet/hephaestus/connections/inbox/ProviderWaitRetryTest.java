@@ -164,7 +164,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         var clients = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
-        when(clients.forScope(3L)).thenReturn(client);
+        when(clients.forScope(eq(3L), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));

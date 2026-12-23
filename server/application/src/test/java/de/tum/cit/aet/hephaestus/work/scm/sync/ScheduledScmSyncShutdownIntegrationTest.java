@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDataSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDeletionSweepService;
@@ -488,7 +488,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
         GitLabRepositorySync repositorySync = new GitLabRepositorySync(
                 targets,
                 mock(RepositoryRepository.class),
-                mock(GitLabRateLimitTracker.class),
+                mock(GitLabGraphQlClientProvider.class),
                 mock(WorkspaceActorSelector.class),
                 mock(GitLabProjectSyncService.class),
                 mock(ActivityLedgerRepair.class),

@@ -155,7 +155,7 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
     }
 
     private void answerWith(String body) {
-        when(clients.forScope(WORKSPACE_ID))
+        when(clients.forScope(eq(WORKSPACE_ID), any()))
                 .thenReturn(HttpGraphQlClient.builder(WebClient.builder()
                                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
                                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)

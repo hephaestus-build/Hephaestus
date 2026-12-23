@@ -324,8 +324,7 @@ public class GitLabRouteWrites {
             long nativeId,
             @Nullable String reportedPath,
             Supplier<Optional<String>> presentGroupPath) {
-        if (reportedPath == null
-                || GitLabProjectAdmission.originalMonitors(read, nativeId).isEmpty()) return false;
+        if (reportedPath == null || read.originalMonitorsOf(nativeId).isEmpty()) return false;
         String group = presentGroupPath.get().orElse(null);
         if (group == null || GitLabProjectAdmission.contains(group, reportedPath)) return false;
         // The same path before and after the read of the group, so both answers describe one moment.

@@ -55,7 +55,6 @@ public class GitLabProjectUsersClient {
                     "/projects/{project}/users?per_page=100&page={page}",
                     projectId,
                     page);
-            rateLimit.updateRateLimit(scopeId, response.getHeaders());
             List<ProjectUser> users = response.getBody();
             String next = response.getHeaders().getFirst("X-Next-Page");
             if (users == null || next == null) throw new GitLabSyncException("Invalid page of project users");

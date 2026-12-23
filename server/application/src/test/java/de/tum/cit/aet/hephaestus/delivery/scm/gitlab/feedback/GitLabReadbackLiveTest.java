@@ -3,23 +3,18 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assumptions.assumeThat;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import io.netty.handler.ssl.SslContextBuilder;
 import java.io.File;
 import java.net.URI;
@@ -35,8 +30,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -94,12 +87,10 @@ class GitLabReadbackLiveTest {
                 String.valueOf(refs.get("base_sha")),
                 String.valueOf(refs.get("head_sha")));
 
-        var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(anyLong(), anyString(), anyString())).thenReturn(graphQl(connector, server, token));
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.access(anyLong())).thenReturn(new ServerAccess(server, token));
-        var builder = WebClient.builder().clientConnector(connector);
-        var current = writer(provider, builder, tokens, ScmFeedbackFixtures.formatter("readback"));
+        var calls = GitLabCallsFixture.over(
+                GitLabCallsFixture.connected(1L, server, token),
+                () -> WebClient.builder().clientConnector(connector));
+        var current = writer(calls, ScmFeedbackFixtures.formatter("readback"));
         var posted = new ArrayList<CopyReceipt>();
         var keys = new HashSet<String>();
         try {
@@ -110,15 +101,11 @@ class GitLabReadbackLiveTest {
             posted.addAll(written);
             assertThat(written).hasSize(3).allMatch(CopyReceipt::acknowledged);
             assertFound(current.findPosted(target, fresh), written);
-            assertFound(
-                    writer(provider, builder, tokens, ScmFeedbackFixtures.formatter("renamed"))
-                            .findPosted(target, fresh),
-                    written);
+            assertFound(writer(calls, ScmFeedbackFixtures.formatter("renamed")).findPosted(target, fresh), written);
 
             var old = ScmFeedbackFixtures.readbackPackage("rc.1", path, line);
             old.notes().forEach(note -> keys.add(note.writeKey()));
-            var oldWritten = writer(
-                            provider, builder, tokens, ScmFeedbackFixtures.formatterBeforeDisclosureMarker("readback"))
+            var oldWritten = writer(calls, ScmFeedbackFixtures.formatterBeforeDisclosureMarker("readback"))
                     .postPackage(target, old, (attempting, completed) -> true)
                     .receipts();
             posted.addAll(oldWritten);
@@ -163,39 +150,15 @@ class GitLabReadbackLiveTest {
                         .toList());
     }
 
-    private static GitLabLineNoteWriter writer(
-            GitLabGraphQlClientProvider provider,
-            WebClient.Builder rest,
-            GitLabTokenService tokens,
-            ScmFeedbackFormatter formatter) {
+    private static GitLabLineNoteWriter writer(GitLabCalls calls, ScmFeedbackFormatter formatter) {
         var guard = mock(OutboundEgressGuard.class);
-        var calls = GitLabCallsFixture.over(
-                GitLabCallsFixture.connected(
-                        1L, tokens.access(1L).serverUrl(), tokens.access(1L).token()),
-                () -> rest);
         return new GitLabLineNoteWriter(
-                provider,
+                new GitLabGraphQlClientProvider(calls),
                 calls,
-                new GitLabNotesApi(provider, guard),
-                tokens,
+                new GitLabNotesApi(guard),
                 guard,
                 ScmFeedbackFixtures.resolver(),
                 new GitLabDiffVersionReader(calls),
                 formatter);
-    }
-
-    private static HttpGraphQlClient graphQl(ReactorClientHttpConnector connector, String server, String token) {
-        var documents = new FragmentMergingDocumentSource(
-                List.of(
-                        new ClassPathResource("graphql/gitlab/operations/"),
-                        new ClassPathResource("graphql/gitlab/fragments/")),
-                List.of(".graphql", ".gql"),
-                List.of(new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql")));
-        var web = WebClient.builder()
-                .clientConnector(connector)
-                .baseUrl(server + "/api/graphql")
-                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .build();
-        return HttpGraphQlClient.builder(web).documentSource(documents).build();
     }
 }

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -94,6 +95,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider.SyncContext;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -329,7 +331,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             long workspaceId,
             String document,
             Function<ScriptedGraphQlClient.Request, Mono<ClientGraphQlResponse>> reply) {
-        when(clients.forScope(workspaceId)).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(clients.forScope(eq(workspaceId), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
             assertThat(request.document()).isEqualTo(document);
             return reply.apply(request);
@@ -404,7 +406,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLogOnlyTheExceptionTypeWhenTheReadThrows() {
         var item = pullRequestItem(fixture());
-        when(clients.isRateLimitCritical(item.workspaceId())).thenThrow(new IllegalStateException("private detail"));
+        when(clients.forScope(eq(item.workspaceId()), any())).thenThrow(new IllegalStateException("private detail"));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.1.0", 3);
         try (var logs = new LogCapture(ScmWorkLookup.class)) {
@@ -419,9 +421,11 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportARateLimitOnceWithoutRequestingTheDiscussion() {
+    void shouldReportARateLimitOnce() {
         var item = pullRequestItem(fixture());
-        when(clients.isRateLimitCritical(item.workspaceId())).thenReturn(true);
+        var limited = new ProviderReply.ThrottleException(Instant.now().plus(Duration.ofHours(1)));
+        when(clients.forScope(eq(item.workspaceId()), any()))
+                .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(limited)));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.1.0", 3);
         try (var logs = new LogCapture(ScmWorkLookup.class)) {
@@ -434,7 +438,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                             "Discussion read before capture: provider=GITLAB, outcome=RATE_LIMITED, workspaceId="
                                     + item.workspaceId() + ", issueId=" + item.sourceId());
         }
-        assertThat(transactionAtProvider).isEmpty();
         assertDiscussionOutcome("rate_limited");
     }
 

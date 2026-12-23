@@ -609,8 +609,6 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             mockSequentialExecute(client, mainPage, reconPage);
             when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            // waitIfRateLimitLow is called unconditionally — it handles the wait internally
-            when(graphQlClientProvider.waitIfRateLimitLow(1L)).thenReturn(true);
 
             Repository repoA = createTestRepository(10L);
             Repository repoB = createTestRepository(20L);
@@ -897,7 +895,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
     private HttpGraphQlClient mockClient() {
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        when(graphQlClientProvider.forScope(any())).thenReturn(client);
+        when(graphQlClientProvider.forScope(any(), any())).thenReturn(client);
         return client;
     }
 }

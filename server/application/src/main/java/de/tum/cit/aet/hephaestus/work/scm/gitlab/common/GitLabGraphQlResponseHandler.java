@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier.ClassificationResult;
-import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -12,16 +11,12 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.stereotype.Component;
 
 /**
- * Handles GraphQL response validation, error classification, and rate-limit
- * back-off for GitLab sync services.  Drop-in replacement for the repeated
- * {@code if (response == null || !response.isValid())} blocks that previously
- * treated every failure as an opaque error.
+ * Says whether a sync can use an answer of GitLab's GraphQL API, and why not. The client waits for a limit before an
+ * answer comes here, so an answer that still reports a limit ends the listing.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabGraphQlResponseHandler {
-
-    private static final long MAX_RATE_LIMIT_WAIT_MS = 120_000;
 
     private final GitLabExceptionClassifier exceptionClassifier;
 
@@ -39,8 +34,6 @@ public class GitLabGraphQlResponseHandler {
         public enum Action {
             /** Response is valid — proceed with data processing. */
             CONTINUE,
-            /** Rate-limited — back-off was performed, caller should retry the same page. */
-            RETRY,
             /** Unrecoverable error — caller should abort the pagination loop. */
             ABORT,
         }
@@ -48,9 +41,6 @@ public class GitLabGraphQlResponseHandler {
 
     /**
      * Validates a GraphQL response and classifies errors.
-     * <p>
-     * A throttle within the inline wait budget waits until the deadline and returns {@link HandleResult.Action#RETRY}.
-     * For all other errors it returns {@link HandleResult.Action#ABORT}.
      *
      * @param response the raw GraphQL response (may be null)
      * @param context human-readable description for log messages (e.g. "issues for project X")
@@ -77,18 +67,6 @@ public class GitLabGraphQlResponseHandler {
                     context,
                     classification.category(),
                     classification.message());
-
-            var wait = classification.suggestedWait();
-            if (throttled && wait != null && wait.compareTo(Duration.ofMillis(MAX_RATE_LIMIT_WAIT_MS)) <= 0) {
-                log.info("Rate-limited, waiting {}ms before retry: context={}", wait.toMillis(), context);
-                try {
-                    Thread.sleep(wait);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return new HandleResult(HandleResult.Action.ABORT, classification);
-                }
-                return new HandleResult(HandleResult.Action.RETRY, classification);
-            }
 
             return new HandleResult(HandleResult.Action.ABORT, classification);
         }

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -38,7 +39,8 @@ import reactor.core.publisher.Mono;
 class GitLabWorkMarkerReaderTest {
     @Test
     void readsOlderIssueNotesAndRequiresKnownAuthorsAndViewer() {
-        var credential = new SourceAccess(gitLab(1L, 41L, "https://gitlab.example.test"), null);
+        var credential = new SourceAccess(
+                gitLab(1L, 41L, "https://gitlab.example.test"), new BearerToken("synthetic-token", null));
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
         when(client.document(anyString())).thenAnswer(call -> {
@@ -73,7 +75,7 @@ class GitLabWorkMarkerReaderTest {
                         List.of(unthreaded(
                                 "gid://gitlab/Note/12", "gid://gitlab/User/17", "<!-- hephaestus:v1 -->")))));
         var gitlab = mock(GitLabGraphQlClientProvider.class);
-        when(gitlab.forRestoreRead(credential)).thenReturn(client);
+        when(gitlab.forReads(any(), any())).thenReturn(client);
         var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabCalls.class));
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
         var target = new WorkMarkerReader.Target("group/project", 123L, 31, false);
@@ -112,7 +114,7 @@ class GitLabWorkMarkerReaderTest {
         var gitlab = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
-        when(gitlab.forRestoreRead(credential)).thenReturn(client);
+        when(gitlab.forReads(any(), any())).thenReturn(client);
         when(client.document(anyString())).thenAnswer(call -> {
             assertThat(call.<String>getArgument(0))
                     .contains("target: mergeRequest(iid: $iid)", "position { oldLine newLine }");

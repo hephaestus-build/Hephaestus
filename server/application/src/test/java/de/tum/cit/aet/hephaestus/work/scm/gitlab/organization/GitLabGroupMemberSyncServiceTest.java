@@ -869,7 +869,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
     private HttpGraphQlClient mockClient() {
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        when(graphQlClientProvider.forScope(any())).thenReturn(client);
+        when(graphQlClientProvider.forScope(any(), any())).thenReturn(client);
         return client;
     }
 

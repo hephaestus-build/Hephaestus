@@ -17,12 +17,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
@@ -46,7 +48,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency.GitLabIssueDependencySyncService;
@@ -98,7 +99,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -207,8 +207,14 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private CredentialBundleConverter credentialConverter;
 
+    @Autowired
+    private ReplaceToken tokenReplacement;
+
     @MockitoBean
     private GitLabGraphQlClientProvider clients;
+
+    @MockitoBean
+    private GitLabCalls gitlab;
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -232,7 +238,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
         CountDownLatch requested = new CountDownLatch(1);
         CompletableFuture<String> held = new CompletableFuture<>();
-        when(clients.forScope(own.getId()))
+        when(clients.forScope(eq(own.getId()), any()))
                 .thenReturn(heldProjectClient(
                         requested,
                         held,
@@ -308,7 +314,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
         CountDownLatch requested = new CountDownLatch(1);
         CompletableFuture<String> held = new CompletableFuture<>();
-        when(clients.forScope(own.getId()))
+        when(clients.forScope(eq(own.getId()), any()))
                 .thenReturn(heldProjectClient(
                         requested,
                         held,
@@ -359,7 +365,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .isEmpty();
         var answers =
                 new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID + 1)));
-        when(clients.forScope(own.getId())).thenReturn(projectClient(origin, answers));
+        when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
         assertThat(projects.syncProject(own.getId(), NAME)).isEmpty();
         assertThat(repositories.findByNameWithOwnerAndProviderId(NAME, sourceProviderId))
@@ -396,7 +402,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 {"data":{"project":{"id":"gid://gitlab/Project/%s","fullPath":"%s","name":"new-project",
                   "webUrl":"%s/%s","visibility":"private","group":null}}}
                 """.formatted(NATIVE_ID + 5, addedPath, origin, addedPath)));
-        when(clients.forScope(own.getId()))
+        when(clients.forScope(eq(own.getId()), any()))
                 .thenReturn(projectClient(origin, answers))
                 .thenThrow(new IllegalStateException("Canonical lookup unavailable"));
 
@@ -427,7 +433,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
         assertThat(repositories.findById(stopped.getId())).isEmpty();
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
-        when(clients.forScope(own.getId())).thenReturn(projectClient(origin, answers));
+        when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
         monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
 
@@ -467,7 +473,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         stoppedProjects.removeStoppedProject(own.getId(), root, kept.getFirst().stopReceipt());
         assertThat(repositories.findById(stopped.getId())).isEmpty();
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
-        when(clients.forScope(own.getId())).thenReturn(projectClient(origin, answers));
+        when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
         monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
 
@@ -599,7 +605,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         monitors.saveAndFlush(allowed);
         var requested = new CountDownLatch(1);
         var held = new CompletableFuture<String>();
-        when(clients.forScope(own.getId()))
+        when(clients.forScope(eq(own.getId()), any()))
                 .thenReturn(heldProjectClient(
                         requested,
                         held,
@@ -626,11 +632,14 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         }
     }
 
+    /**
+     * The first request changes the connection. A connection that ended and returned is a new grant, so the listing asks
+     * nothing more and stores nothing. A renewed token goes on with the next page, but the listing as a whole proves no
+     * deletion.
+     */
     @ParameterizedTest
-    @EnumSource(
-            value = SyncType.class,
-            names = {"LABELS", "MILESTONES"})
-    void shouldLeaveTheInventoryAsItIsWhenTheConnectionEndsAndReturnsDuringASync(SyncType phase) {
+    @CsvSource({"LABELS, false", "MILESTONES, false", "LABELS, true", "MILESTONES, true"})
+    void shouldRemoveNothingFromTheInventoryWhenTheConnectionChangesDuringAListing(SyncType phase, boolean renewed) {
         Workspace own = workspace("inventory-" + phase.name().toLowerCase(Locale.ROOT), persistUser("inventory-owner"));
         IdentityProvider source = provider("https://inventory.example.test");
         Connection connection = connect(own, source);
@@ -664,8 +673,15 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .webClient(builder -> builder.exchangeFunction(request -> {
                     boolean first = page.getAndIncrement() == 0;
                     var current = connections.findById(connection.getId()).orElseThrow();
-                    if (first) ConnectionFixtures.end(connectionLifecycle, current);
-                    else ConnectionFixtures.connect(connectionLifecycle, current);
+                    if (first && renewed) {
+                        ConnectionFixtures.storeToken(
+                                tokenReplacement, connections, own.getId(), IntegrationKind.GITLAB, "renewed-token");
+                    } else if (first) {
+                        ConnectionFixtures.end(connectionLifecycle, current);
+                        ConnectionFixtures.connect(
+                                connectionLifecycle,
+                                connections.findById(connection.getId()).orElseThrow());
+                    }
                     return Mono.just(ClientResponse.create(HttpStatus.OK)
                             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                             .body(inventoryResponse(
@@ -677,12 +693,13 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                             .build());
                 }))
                 .build();
-        when(clients.forScope(own.getId())).thenReturn(transport);
+        when(clients.forScope(eq(own.getId()), any())).thenReturn(transport);
         SyncResult result = phase == SyncType.LABELS
                 ? labelSync.syncLabelsForRepository(own.getId(), repository)
                 : milestoneSync.syncMilestonesForRepository(own.getId(), repository);
-        // The connection that returned is a new grant. A read of the ended one stores and removes nothing.
-        assertThat(result).isEqualTo(SyncResult.completed(0));
+        // The sync of the repository drops a result whose connection ended, so its status says nothing.
+        if (renewed) assertThat(result).isEqualTo(SyncResult.completed(1));
+        else assertThat(result.count()).isZero();
         List<String> titles = phase == SyncType.LABELS
                 ? labels.findAllByRepository_Id(repository.getId()).stream()
                         .map(Label::getName)
@@ -690,8 +707,12 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 : milestones.findAllByRepository_Id(repository.getId()).stream()
                         .map(Milestone::getTitle)
                         .toList();
-        assertThat(titles).containsExactlyInAnyOrder("Provider present", "Actually stale");
-        assertThat(page).hasValue(2);
+        assertThat(titles)
+                .containsExactlyInAnyOrderElementsOf(
+                        renewed
+                                ? List.of("Provider present", "Actually stale", "New provider item")
+                                : List.of("Provider present", "Actually stale"));
+        assertThat(page).hasValue(renewed ? 2 : 1);
     }
 
     @ParameterizedTest
@@ -719,7 +740,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 "{\"data\":{\"groups\":{\"nodes\":[{\"id\":\"gid://gitlab/Group/42\",\"fullPath\":\""
                         + own.getAccountLogin() + "\",\"name\":\"group\"}]}}}",
                 moved));
-        when(clients.forScope(own.getId()))
+        when(clients.forScope(eq(own.getId()), any()))
                 .thenReturn(projectClient(origin, new ArrayDeque<>())
                         .mutate()
                         .webClient(builder -> builder.exchangeFunction(request -> {
@@ -953,7 +974,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
         assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME))
                 .isEmpty();
-        when(clients.forScope(own.getId()))
+        when(clients.forScope(eq(own.getId()), any()))
                 .thenReturn(projectClient(
                         source.getServerUrl(),
                         new ArrayDeque<>(List.of(projectResponse(source.getServerUrl(), NATIVE_ID)))));
@@ -1234,7 +1255,6 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                                                 .build()
                                         : ClientResponse.create(HttpStatus.NOT_FOUND)
                                                 .build())),
-                mock(GitLabRateLimitTracker.class),
                 projectAdmission);
 
         dependencies.syncDependenciesForRepository(own.getId(), ownRepository, read);
@@ -1353,7 +1373,6 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                                                                 MediaType.APPLICATION_JSON_VALUE)
                                                         .body(links)
                                                         .build())),
-                mock(GitLabRateLimitTracker.class),
                 projectAdmission);
     }
 
@@ -1400,14 +1419,16 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private Connection connect(Workspace workspace, IdentityProvider provider) {
         Connection unsaved = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(provider.getServerUrl(), 42L, null));
-        // A synthetic token, so an explicit Add can ask GitLab with the token and server its connection stores.
+        // A synthetic token, so an explicit Add can ask GitLab.
         String token = "synthetic-token-" + workspace.getWorkspaceSlug();
         unsaved.setCredentials(new BearerToken(token, null), credentialConverter);
         Connection connection = connections.saveAndFlush(unsaved);
-        // That client answers as each test arranged this workspace's scoped client, but only for this token and server.
+        // The Add takes the access first. Its client answers as each test arranged this workspace's client.
         long workspaceId = workspace.getId();
-        when(clients.forScope(eq(workspaceId), eq(token), eq(provider.getServerUrl())))
-                .thenAnswer(invocation -> clients.forScope(workspaceId));
+        var access = mock(GitLabCalls.Access.class);
+        when(gitlab.ofWorkspace(workspaceId)).thenReturn(access);
+        when(clients.forReads(eq(access), any()))
+                .thenAnswer(invocation -> clients.forScope(workspaceId, invocation.getArgument(1)));
         return ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 
@@ -1475,7 +1496,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         var repositorySync = new GitLabRepositorySync(
                 syncTargets,
                 repositories,
-                null,
+                mock(GitLabGraphQlClientProvider.class),
                 beans.getBean(WorkspaceActorSelector.class),
                 projectSync,
                 beans.getBean(ActivityLedgerRepair.class),

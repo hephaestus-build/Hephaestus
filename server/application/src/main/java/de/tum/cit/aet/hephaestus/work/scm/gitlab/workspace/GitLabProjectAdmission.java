@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -44,6 +45,10 @@ public class GitLabProjectAdmission {
             Map<String, Set<Long>> originalMonitors) {
         public long connectionId() {
             return fencingToken.connectionId();
+        }
+
+        Set<Long> originalMonitorsOf(long nativeId) {
+            return originalMonitors.getOrDefault("id:" + nativeId, Set.of());
         }
     }
 
@@ -133,7 +138,7 @@ public class GitLabProjectAdmission {
 
     @Transactional(readOnly = true)
     public Optional<ProjectRead> capture(ConnectionRead discovery, Repository repository) {
-        Set<Long> expected = originalMonitors(discovery, repository.getNativeId());
+        Set<Long> expected = discovery.originalMonitorsOf(repository.getNativeId());
         return captureProject(discovery.workspaceId(), repository)
                 .filter(read -> read.connection().fencingToken().equals(discovery.fencingToken()))
                 .filter(read -> expected.isEmpty() || expected.contains(read.monitorId()));
@@ -165,6 +170,39 @@ public class GitLabProjectAdmission {
                 .isPresent();
     }
 
+    /**
+     * The read for one page of a listing. Take it before the page is asked for, and write the page with it: a token that
+     * was renewed since {@code start} then authorizes both. What the whole listing proves, such as a deletion or how far
+     * the sync came, is written with {@code start}. So a listing during which the token was renewed proves nothing, and
+     * the next run repeats it.
+     *
+     * @throws ConnectionEndedException after a disconnect or a reconnect
+     */
+    public ProjectRead renewed(ProjectRead start) {
+        return new ProjectRead(renewed(start.connection()), start.repositoryId(), start.nativeId(), start.monitorId());
+    }
+
+    /** As {@link #renewed(ProjectRead)}, for a listing of the group. */
+    public ConnectionRead renewed(ConnectionRead start) {
+        return now(start).orElseThrow(() -> new ConnectionEndedException(start.workspaceId()));
+    }
+
+    /** {@code start} with the token of now. Empty after a disconnect or a reconnect. */
+    private Optional<ConnectionRead> now(ConnectionRead start) {
+        var began = start.fencingToken();
+        return stops.find(start.workspaceId())
+                .map(ActiveGitLabStops.StoppedProjects::fencingToken)
+                .filter(token -> token.connectionId() == began.connectionId()
+                        && token.lifecycleGeneration() == began.lifecycleGeneration())
+                .map(token -> new ConnectionRead(
+                        token,
+                        start.workspaceId(),
+                        start.providerId(),
+                        start.serverUrl(),
+                        start.groupPath(),
+                        start.originalMonitors()));
+    }
+
     public <T> Optional<T> write(ProjectRead read, Supplier<@Nullable T> write) {
         return Optional.ofNullable(transactions.execute(status -> holdCurrent(read) ? write.get() : null));
     }
@@ -174,8 +212,12 @@ public class GitLabProjectAdmission {
         return Optional.ofNullable(transactions.execute(status -> held(read) ? write.get() : null));
     }
 
+    /** Whether a job goes on with the project. It does so with a renewed token. */
     public boolean current(ProjectRead read) {
-        return write(read, () -> true).orElse(false);
+        return now(read.connection())
+                .map(connection -> new ProjectRead(connection, read.repositoryId(), read.nativeId(), read.monitorId()))
+                .flatMap(now -> write(now, () -> true))
+                .orElse(false);
     }
 
     public boolean runWrite(ProjectRead read, Runnable write) {
@@ -195,7 +237,7 @@ public class GitLabProjectAdmission {
             ConnectionRead read, long nativeId, String path, String serverUrl, Supplier<@Nullable T> write) {
         return Optional.ofNullable(transactions.execute(status -> {
             if (!held(read)) return null;
-            Set<Long> original = originalMonitors(read, nativeId);
+            Set<Long> original = read.originalMonitorsOf(nativeId);
             if (!original.isEmpty() && original.stream().noneMatch(monitorSources::exists)) return null;
             if (selected(read.workspaceId())
                     && original.stream()
@@ -252,10 +294,6 @@ public class GitLabProjectAdmission {
                 .providerAccount(workspaceId)
                 .filter(policy -> policy.repositorySelection() == RepositorySelection.SELECTED)
                 .isPresent();
-    }
-
-    static Set<Long> originalMonitors(ConnectionRead read, long nativeId) {
-        return read.originalMonitors().getOrDefault("id:" + nativeId, Set.of());
     }
 
     /** Whether {@code path} lies below {@code group}. GitLab paths compare case-insensitively. */

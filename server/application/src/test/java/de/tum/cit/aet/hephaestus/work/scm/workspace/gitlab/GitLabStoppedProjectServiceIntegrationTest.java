@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -15,13 +14,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -32,7 +33,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryAbo
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
@@ -44,7 +44,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -64,9 +63,7 @@ import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.PayloadApplicationEvent;
 import org.springframework.context.event.ApplicationEventMulticaster;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.ConcurrencyFailureException;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -76,7 +73,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
@@ -140,7 +136,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
     /** GitLab itself: a manual Add asks it whether the workspace's own stored token reads the project. */
     @MockitoBean
-    private GitLabGraphQlClientProvider gitLabClients;
+    private GitLabCalls gitlab;
+
+    @Autowired
+    private SourceCredentials sourceCredentials;
 
     @Test
     void shouldReactivateTheKeptItemsAndClearTheReceiptWhenAStoppedProjectIsAddedAgain() {
@@ -222,11 +221,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         String noProject = "{\"data\":{\"project\":null}}";
         var asked = new CountDownLatch(1);
         var answered = new CompletableFuture<String>();
-        // Only the client built from the token this connection stores, for its stored server, reaches the transport.
-        when(gitLabClients.forScope(own.getId(), tokenOf(own), GITLAB_URL)).thenReturn(client(request -> {
+        answer(own, request -> {
             asked.countDown();
             return Mono.fromFuture(answered).map(GitLabStoppedProjectServiceIntegrationTest::ok);
-        }));
+        });
         if (!replaced) answered.complete(noProject);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
@@ -375,10 +373,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         UUID second = UUID.randomUUID();
         var asked = new CountDownLatch(1);
         var answered = new CompletableFuture<String>();
-        when(gitLabClients.forScope(own.getId(), tokenOf(own), GITLAB_URL)).thenReturn(client(request -> {
+        answer(own, request -> {
             asked.countDown();
             return Mono.fromFuture(answered).map(GitLabStoppedProjectServiceIntegrationTest::ok);
-        }));
+        });
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             var add = CompletableFuture.runAsync(
@@ -657,8 +655,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
     /** GitLab confirms {@code repository}, at its stored id and path, to the workspace's own stored token. */
     private void confirmTo(Workspace workspace, Repository repository) {
-        when(gitLabClients.forScope(workspace.getId(), tokenOf(workspace), GITLAB_URL))
-                .thenReturn(client(request -> Mono.just(ok(project(repository)))));
+        answer(workspace, request -> Mono.just(ok(project(repository))));
     }
 
     private static String project(Repository repository) {
@@ -677,17 +674,13 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 .build();
     }
 
-    /** A GitLab client for {@link #GITLAB_URL} whose requests {@code exchange} answers; nothing leaves the test. */
-    private static HttpGraphQlClient client(ExchangeFunction exchange) {
-        return HttpGraphQlClient.builder(WebClient.builder().exchangeFunction(exchange))
-                .url(GITLAB_URL + "/api/graphql")
-                .documentSource(new FragmentMergingDocumentSource(
-                        List.of(
-                                new ClassPathResource("graphql/gitlab/operations/"),
-                                new ClassPathResource("graphql/gitlab/fragments/")),
-                        List.of(".graphql", ".gql"),
-                        List.of(new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql"))))
-                .build();
+    /** GitLab answers this workspace, if the request carries its stored token to its stored server. */
+    private void answer(Workspace workspace, ExchangeFunction answers) {
+        GitLabCallsFixture.answer(gitlab, sourceCredentials, workspace.getId(), request -> {
+            assertThat(request.url()).hasToString(GITLAB_URL + "/api/graphql");
+            assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + tokenOf(workspace));
+            return answers.exchange(request);
+        });
     }
 
     private Repository repository(String nameWithOwner) {

@@ -2,15 +2,19 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -21,6 +25,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.graphql.support.DocumentSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
@@ -30,7 +36,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 @Slf4j
-class GitLabRestCalls implements GitLabCalls {
+class GitLabClient implements GitLabCalls {
     /** A page of 100 notes, or one item with a long description, can exceed the default limit of 256 KB. */
     private static final int MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
@@ -40,13 +46,16 @@ class GitLabRestCalls implements GitLabCalls {
     private final GitLabLimits limits;
     private final ProviderReads reads;
     private final WebClient http;
+    private final GitLabGraphQl graphQl;
 
-    GitLabRestCalls(
+    GitLabClient(
             SourceCredentials connections,
             ConnectionProblemRecorder problems,
             ScmServerEndpointPolicy endpoints,
             GitLabLimits limits,
             ProviderReads reads,
+            GraphQlMutations mutations,
+            MeterRegistry meters,
             GitLabWebClients webClients) {
         this.connections = connections;
         this.problems = problems;
@@ -57,25 +66,8 @@ class GitLabRestCalls implements GitLabCalls {
                 .builder()
                 .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(MAX_RESPONSE_BYTES))
                 .build();
-    }
-
-    /**
-     * The server and the credential of one attempt, from one read of the connection, so a token goes only to the server
-     * that it was stored with.
-     *
-     * @param holder the connection that stores the token, or null if none does
-     */
-    private record Credential(
-            String serverUrl,
-            @Nullable String token,
-            @Nullable Holder holder) {
-        record Holder(long workspaceId, ConnectionFencingToken fencingToken) {}
-
-        /** Excludes the token, so that no log can show it. */
-        @Override
-        public String toString() {
-            return "Credential[serverUrl=" + serverUrl + ", holder=" + holder + "]";
-        }
+        this.graphQl = new GitLabGraphQl(
+                http, limits, reads, mutations, meters.counter(GitLabConnectionMetricNames.LIMITS), this::observe);
     }
 
     @Override
@@ -86,47 +78,66 @@ class GitLabRestCalls implements GitLabCalls {
         var fence = began.source().fencingToken();
         // Before the first call, so that a loop over many items does not find it out for each one.
         stored(workspaceId, began);
-        return access(() -> active(workspaceId)
-                .filter(now -> now.source().connectionId() == fence.connectionId()
-                        && now.source().fencingToken().lifecycleGeneration() == fence.lifecycleGeneration())
-                .map(now -> stored(workspaceId, now))
-                .orElseThrow(() -> new ConnectionEndedException(workspaceId)));
+        return access(
+                GitLabCalls.serverUrlOf(began.source().serverUrl()),
+                () -> active(workspaceId)
+                        .filter(now -> now.source().connectionId() == fence.connectionId()
+                                && now.source().fencingToken().lifecycleGeneration() == fence.lifecycleGeneration())
+                        .map(now -> stored(workspaceId, now))
+                        .orElseThrow(() -> new ConnectionEndedException(workspaceId)));
     }
 
     @Override
     public Access ofToken(String serverUrl, String token) {
         endpoints.validate(serverUrl);
-        var credential = new Credential(GitLabWebClients.serverUrlOf(serverUrl), token, null);
-        return access(() -> credential);
+        var credential = new GitLabCredential(GitLabCalls.serverUrlOf(serverUrl), token, null);
+        return access(credential.serverUrl(), () -> credential);
     }
 
     @Override
     public Access withoutToken(String serverUrl) {
-        var credential = new Credential(GitLabWebClients.serverUrlOf(serverUrl), null, null);
-        return access(() -> credential);
+        var credential = new GitLabCredential(GitLabCalls.serverUrlOf(serverUrl), null, null);
+        return access(credential.serverUrl(), () -> credential);
+    }
+
+    @Override
+    public Optional<RateLimitSnapshot> limitOf(long workspaceId) {
+        try {
+            return active(workspaceId)
+                    .map(now -> stored(workspaceId, now))
+                    .flatMap(credential -> limits.of(credential.serverUrl(), credential.token()));
+        } catch (IllegalStateException | CredentialUnreadableException | MissingCredentialKeyException unusable) {
+            // A connection without a usable token asks GitLab nothing, so it has no limit.
+            return Optional.empty();
+        }
     }
 
     private Optional<SourceAccess> active(long workspaceId) {
         return connections.withToken(workspaceId).filter(read -> read.source().kind() == IntegrationKind.GITLAB);
     }
 
-    private static Credential stored(long workspaceId, SourceAccess access) {
+    private static GitLabCredential stored(long workspaceId, SourceAccess access) {
         var bearer = access.bearer();
         if (bearer == null || bearer.token().isBlank()) {
             throw new IllegalStateException("The GitLab connection of scope " + workspaceId + " has no stored token.");
         }
-        return new Credential(
-                GitLabWebClients.serverUrlOf(access.source().serverUrl()),
+        return new GitLabCredential(
+                GitLabCalls.serverUrlOf(access.source().serverUrl()),
                 bearer.token(),
-                new Credential.Holder(workspaceId, access.source().fencingToken()));
+                new GitLabCredential.Holder(workspaceId, access.source().fencingToken()));
     }
 
-    private Access access(Supplier<Credential> credentials) {
+    private Access access(String serverUrl, Supplier<GitLabCredential> credentials) {
         return new Access() {
+            @Override
+            public String serverUrl() {
+                return serverUrl;
+            }
+
             @Override
             public <T> ResponseEntity<T> read(
                     Duration longest, ParameterizedTypeReference<T> body, String uri, Object... variables) {
-                var current = new AtomicReference<@Nullable Credential>();
+                var current = new AtomicReference<@Nullable GitLabCredential>();
                 return reads.read(
                         longest,
                         () -> {
@@ -168,11 +179,21 @@ class GitLabRestCalls implements GitLabCalls {
                 guard.requireAllowed(operation);
                 return exchange(credential, names, longest, ParameterizedTypeReference.forType(body), request);
             }
+
+            @Override
+            public HttpGraphQlClient graphQl(Duration longest, DocumentSource documents) {
+                return graphQl.client(credentials, longest, documents, null);
+            }
+
+            @Override
+            public HttpGraphQlClient graphQl(Duration longest, DocumentSource documents, ProviderWriteGuard guard) {
+                return graphQl.client(credentials, longest, documents, guard);
+            }
         };
     }
 
     private <T> ResponseEntity<T> exchange(
-            Credential credential,
+            GitLabCredential credential,
             GitLabLimits.Names names,
             Duration left,
             ParameterizedTypeReference<T> body,
@@ -196,15 +217,15 @@ class GitLabRestCalls implements GitLabCalls {
         }
     }
 
-    private static String address(Credential credential, String uri) {
+    private static String address(GitLabCredential credential, String uri) {
         return credential.serverUrl() + "/api/v4" + uri;
     }
 
-    private static GitLabLimits.Names names(Credential credential, HttpMethod method, String uri) {
+    private static GitLabLimits.Names names(GitLabCredential credential, HttpMethod method, String uri) {
         return GitLabLimits.names(credential.serverUrl(), credential.token(), method.name(), uri);
     }
 
-    private void observe(Credential credential, Instant askedAt, boolean refused) {
+    private void observe(GitLabCredential credential, Instant askedAt, boolean refused) {
         var holder = credential.holder();
         if (holder == null) return;
         try {

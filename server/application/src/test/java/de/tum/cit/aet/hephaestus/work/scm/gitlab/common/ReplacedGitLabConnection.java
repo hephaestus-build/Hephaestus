@@ -34,10 +34,6 @@ public final class ReplacedGitLabConnection {
         return credentials;
     }
 
-    public GitLabTokenService tokens() {
-        return new GitLabTokenService(credentials);
-    }
-
     /** Records the server and the token of each request before {@code answers} gets it. */
     public WebClient.Builder recorded(WebClient.Builder answers) {
         return answers.filter((request, next) -> {

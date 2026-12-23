@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmBackfillRollup;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
@@ -40,7 +40,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final SourceConnections sources;
     private final ConnectionWebhookQueries hooks;
 
-    private final ObjectProvider<GitLabRateLimitTracker> rateLimitTrackerProvider;
+    private final ObjectProvider<GitLabCalls> gitlab;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryRepository repositoryRepository;
@@ -50,7 +50,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     public GitLabConnectionSyncStateProvider(
             SourceConnections sources,
             ConnectionWebhookQueries hooks,
-            ObjectProvider<GitLabRateLimitTracker> rateLimitTrackerProvider,
+            ObjectProvider<GitLabCalls> gitlab,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
             RepositoryRepository repositoryRepository,
@@ -59,7 +59,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
         this.sources = sources;
         this.hooks = hooks;
 
-        this.rateLimitTrackerProvider = rateLimitTrackerProvider;
+        this.gitlab = gitlab;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
         this.repositoryRepository = repositoryRepository;
@@ -77,12 +77,15 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
         long workspaceId = ref.workspaceId();
         var source = sources.find(workspaceId, connectionId);
         // A disconnected connection keeps its webhooks until GitLab removed them, and receives nothing.
-        Boolean webhookRegistered = source.filter(connection -> connection.state() == ConnectionState.ACTIVE)
-                .map(ignored -> !hooks.find(workspaceId, connectionId).hooks().isEmpty())
+        var active = source.filter(connection -> connection.state() == ConnectionState.ACTIVE);
+        Boolean webhookRegistered = active.map(ignored ->
+                        !hooks.find(workspaceId, connectionId).hooks().isEmpty())
                 .orElse(null);
 
-        GitLabRateLimitTracker tracker = rateLimitTrackerProvider.getIfAvailable();
-        RateLimitSnapshot rateLimit = tracker == null ? null : tracker.snapshot(workspaceId);
+        // The limit is counted for the token in use, which only the active connection has.
+        GitLabCalls calls = active.isPresent() ? gitlab.getIfAvailable() : null;
+        RateLimitSnapshot rateLimit =
+                calls == null ? null : calls.limitOf(workspaceId).orElse(null);
 
         // GitLab's scheduled backfill (GitLabHistoricalBackfillService#runBackfillCycle) writes the same
         // repository_to_monitor high-water-mark / checkpoint columns as GitHub, honors the same

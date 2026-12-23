@@ -10,18 +10,14 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
-import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
@@ -30,11 +26,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlFixture;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlConfig;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
@@ -42,8 +36,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmissio
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,22 +51,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.graphql.client.ClientGraphQlRequest;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.GraphQlClientInterceptor;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
-import tools.jackson.databind.json.JsonMapper;
 
 class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
 
@@ -136,7 +121,8 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
     void shouldDiscardAListingAfterTheRepositoryAccessChanged() {
         Repository project = project();
         var users = mock(GitLabUserService.class);
-        when(graphQlClientProvider.forScope(2L)).thenReturn(productionCodecClient(page(STUDENT)));
+        var client = productionCodecClient(page(STUDENT));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
         when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(false);
 
         var result = service(users).syncCollaboratorsForRepository(2L, project);
@@ -163,9 +149,10 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                                         .username())
                         ? student
                         : null);
-        when(graphQlClientProvider.forScope(2L)).thenReturn(productionCodecClient(page("""
+        var client = productionCodecClient(page("""
                 {"user":null,"accessLevel":{"stringValue":"DEVELOPER","integerValue":30}}
-                """, STUDENT)));
+                """, STUDENT));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
 
         var result = service(users).syncCollaboratorsForRepository(2L, project);
 
@@ -200,11 +187,12 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                                         .<GitLabUserLookup>getArgument(0)
                                         .username())
                         && lateChecks.incrementAndGet() > 1);
-        when(graphQlClientProvider.forScope(2L)).thenReturn(productionCodecClient(page(STUDENT, """
+        var client = productionCodecClient(page(STUDENT, """
                 {"user":{"id":"gid://gitlab/User/24","username":"late","name":"Late","avatarUrl":null,
                  "webUrl":"https://gitlab.example.test/late","bot":false},
                  "accessLevel":{"stringValue":"DEVELOPER","integerValue":30}}
-                """)));
+                """));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
 
         var result = service(users).syncCollaboratorsForRepository(2L, project);
 
@@ -230,7 +218,8 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 new RepositoryCollaborator(project, user(21L, "student"), RepositoryCollaborator.Permission.READ),
                 new RepositoryCollaborator(project, user(22L, "former"), RepositoryCollaborator.Permission.WRITE));
         GitLabUserService users = mock(GitLabUserService.class);
-        when(graphQlClientProvider.forScope(2L)).thenReturn(productionCodecClient(page(member, STUDENT)));
+        var client = productionCodecClient(page(member, STUDENT));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
 
         var result = service(users).syncCollaboratorsForRepository(2L, project);
 
@@ -259,9 +248,9 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 stored(project, new RepositoryCollaborator(project, student, RepositoryCollaborator.Permission.TRIAGE));
         GitLabUserService users = mock(GitLabUserService.class);
         when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(10L))).thenReturn(student);
-        when(graphQlClientProvider.forScope(2L))
-                .thenReturn(productionCodecClient(
-                        page(STUDENT.replace("\"integerValue\":30", "\"integerValue\":" + accessLevel))));
+        var client =
+                productionCodecClient(page(STUDENT.replace("\"integerValue\":30", "\"integerValue\":" + accessLevel)));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
 
         var result = service(users).syncCollaboratorsForRepository(2L, project);
 
@@ -290,7 +279,8 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         String body = projectId.isEmpty()
                 ? page.replace("\"id\":\"gid://gitlab/Project/11\",", "")
                 : page.replace("gid://gitlab/Project/11", projectId);
-        when(graphQlClientProvider.forScope(2L)).thenReturn(productionCodecClient(body));
+        var client = productionCodecClient(body);
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
 
         var result = service(users).syncCollaboratorsForRepository(2L, project);
 
@@ -312,9 +302,8 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
     void shouldNameEveryReaderByIdAndStoreNobody() throws InterruptedException {
         GitLabUserService users = mock(GitLabUserService.class);
         List<Map<String, Object>> asked = new ArrayList<>();
-        when(graphQlClientProvider.forScope(2L))
-                .thenReturn(
-                        productionCodecClient(page(STUDENT, member(22, 10), member(23, 15), member(24, 20)), asked));
+        var client = productionCodecClient(page(STUDENT, member(22, 10), member(23, 15), member(24, 20)), asked);
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
 
         assertThat(service(users).listReaders(2L, "course/project", 11L))
                 .isEqualTo(new ReaderListing.Listed(Set.of(21L, 24L)));
@@ -330,9 +319,9 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldCountAListedMemberAsAReaderOnlyWhenGitLabLetsThePersonOpenTheProject() throws InterruptedException {
         projectUsersAnswers = List.of(usersPage("2", 21, 23), usersPage("", 24, 25));
-        when(graphQlClientProvider.forScope(2L))
-                .thenReturn(productionCodecClient(
-                        page(STUDENT, member(22, 30), member(23, 10), member(24, 30), member(26, 50))));
+        var client =
+                productionCodecClient(page(STUDENT, member(22, 30), member(23, 10), member(24, 30), member(26, 50)));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
 
         assertThat(service(mock(GitLabUserService.class)).listReaders(2L, "course/project", 11L))
                 .as("22 and 26 have no access, 23 is a guest, and 25 is no listed member")
@@ -344,11 +333,8 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                         "https://gitlab.example.test/api/v4/projects/11/users?per_page=100&page=2");
         // The members must come last: only then does the list hold the role that GitLab grants on the project.
         InOrder order = inOrder(graphQlClientProvider);
-        for (int page = 1; page <= 2; page++) {
-            order.verify(graphQlClientProvider).waitIfRateLimitLow(2L);
-            order.verify(graphQlClientProvider).updateRateLimit(eq(2L), notNull());
-        }
-        order.verify(graphQlClientProvider).forScope(2L);
+        order.verify(graphQlClientProvider, times(2)).waitIfRateLimitLow(2L);
+        order.verify(graphQlClientProvider).forScope(eq(2L), any());
     }
 
     @ParameterizedTest
@@ -376,17 +362,17 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                         "NOT_LISTABLE".equals(outcome)
                                 ? new ReaderListing.NotListable()
                                 : new ReaderListing.Stopped(ProofReason.valueOf(outcome)));
-        verify(graphQlClientProvider, never()).forScope(anyLong());
+        verify(graphQlClientProvider, never()).forScope(anyLong(), any());
     }
 
     @Test
     void shouldStopTheListingOfReadersWhenAMemberIsUnreadableOrThePathNamesAnotherProject()
             throws InterruptedException {
         var service = service(mock(GitLabUserService.class));
-        when(graphQlClientProvider.forScope(2L))
-                .thenReturn(productionCodecClient(
-                        page(STUDENT, "{\"accessLevel\":{\"stringValue\":\"DEVELOPER\",\"integerValue\":30}}")))
-                .thenReturn(productionCodecClient(page(STUDENT)));
+        var client = productionCodecClient(
+                page(STUDENT, "{\"accessLevel\":{\"stringValue\":\"DEVELOPER\",\"integerValue\":30}}"));
+        var nextClient = productionCodecClient(page(STUDENT));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client).thenReturn(nextClient);
 
         assertThat(service.listReaders(2L, "course/project", 11L))
                 .as("a member that names nobody")
@@ -421,8 +407,8 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
             })
     void shouldTellARefusalFromAListingThatStopped(int status, String body, boolean refused)
             throws InterruptedException {
-        when(graphQlClientProvider.forScope(2L))
-                .thenReturn(productionCodecClient(HttpStatus.valueOf(status), body, new ArrayList<>()));
+        var client = productionCodecClient(HttpStatus.valueOf(status), body, new ArrayList<>());
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
 
         assertThat(service(mock(GitLabUserService.class)).listReaders(2L, "course/project", 11L))
                 .isEqualTo(
@@ -530,12 +516,6 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 """.formatted(String.join(",", members));
     }
 
-    /**
-     * The GitLab GraphQL client that {@link GitLabGraphQlConfig} builds, answered with {@code body}. Its mapper omits
-     * null values and null map entries, as the application's mapper is configured to; this unit setup builds it here
-     * and does not load the application context. A last filter returns the body in place of the connector, so nothing
-     * leaves the test.
-     */
     private static HttpGraphQlClient productionCodecClient(String body) {
         return productionCodecClient(body, new ArrayList<>());
     }
@@ -547,36 +527,6 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
 
     private static HttpGraphQlClient productionCodecClient(
             HttpStatus status, String body, List<Map<String, Object>> asked) {
-        JsonMapper omittingNulls = JsonMapper.builder()
-                .changeDefaultPropertyInclusion(inclusion -> inclusion
-                        .withValueInclusion(JsonInclude.Include.NON_NULL)
-                        .withContentInclusion(JsonInclude.Include.NON_NULL))
-                .build();
-        var config = new GitLabGraphQlConfig(
-                new GitLabRateLimitTracker(new SimpleMeterRegistry()),
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                Clock.systemUTC(),
-                new SimpleMeterRegistry());
-        // The application's builder carries the credential health filter through its customizer.
-        var health = new GitLabCredentialHealthFilter(
-                new StaticListableBeanFactory().getBeanProvider(ConnectionProblemRecorder.class));
-        var webClient =
-                config.gitLabGraphQlWebClient(omittingNulls, WebClient.builder().filter(health.filter()));
-        return config.gitLabGraphQlClient(webClient, new ProviderGraphQlClientFactory())
-                .mutate()
-                .url("https://gitlab.example.test/api/graphql")
-                .interceptor(new GraphQlClientInterceptor() {
-                    @Override
-                    public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
-                        asked.add(request.getVariables());
-                        return chain.next(request);
-                    }
-                })
-                .webClient(builder -> builder.filter((request, next) -> Mono.just(ClientResponse.create(status)
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body(body)
-                        .build())))
-                .build();
+        return GitLabGraphQlFixture.answering(status, body, asked);
     }
 }

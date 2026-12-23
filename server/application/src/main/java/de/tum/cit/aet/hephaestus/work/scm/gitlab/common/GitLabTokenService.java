@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -37,7 +37,7 @@ public class GitLabTokenService {
 
     /** The server URL that a connection stores, as the API clients address it. */
     public String serverUrlOf(String configured) {
-        return GitLabWebClients.serverUrlOf(configured);
+        return GitLabCalls.serverUrlOf(configured);
     }
 
     /** A server URL as the API clients address it, and the token that belongs to it. */

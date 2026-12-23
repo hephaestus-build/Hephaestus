@@ -519,7 +519,6 @@ de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository
 de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker
 de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService
 de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep
 de.tum.cit.aet.hephaestus.work.scm.sync.backfill.HistoricalBackfillScheduler

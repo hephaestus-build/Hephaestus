@@ -132,7 +132,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     @ValueSource(strings = "gid://gitlab/Group/8")
     void shouldStoreNoTeamWhenAnotherOrNoGroupAnswersOnThePath(@Nullable String answeredId) {
         when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(7L));
-        when(graphQlClientProvider.forScope(anyLong())).thenReturn(client);
+        when(graphQlClientProvider.forScope(anyLong(), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
         when(groupId.getValue()).thenReturn(answeredId);
         ClientResponseField group = mock(ClientResponseField.class);
@@ -205,7 +205,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
             nullValues = "null",
             value = {"gid://gitlab/Project/71,true", "gid://gitlab/Project/72,false", "null,false"})
     void shouldListTheMembersOfASubgroupOnlyWhileTheProjectIsBelowIt(@Nullable String answeredId, boolean listed) {
-        when(graphQlClientProvider.forScope(1L)).thenReturn(client);
+        when(graphQlClientProvider.forScope(eq(1L), any())).thenReturn(client);
         ClientResponseField project = mock(ClientResponseField.class);
         lenient().when(project.getValue()).thenReturn(answeredId);
         lenient().when(response.field("project.id")).thenReturn(project);

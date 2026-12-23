@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -64,17 +63,13 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
     @Mock
     private GitLabCalls gitlab;
 
-    @Mock
-    private GitLabRateLimitTracker rateLimitTracker;
-
     private GitLabIssueDependencySyncService service;
 
     private final Repository repository = repositoryWithNativeId();
 
     @BeforeEach
     void setUp() {
-        service = new GitLabIssueDependencySyncService(
-                issueRepository, repositoryRepository, gitlab, rateLimitTracker, projectAdmission);
+        service = new GitLabIssueDependencySyncService(issueRepository, repositoryRepository, gitlab, projectAdmission);
     }
 
     private static Repository repositoryWithNativeId() {
@@ -97,7 +92,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isZero();
         // No merge request processed, so the issue-links API call path is never entered.
-        verifyNoInteractions(rateLimitTracker, gitlab);
+        verifyNoInteractions(gitlab);
     }
 
     @Test
@@ -170,7 +165,6 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
                 repositoryRepository,
                 GitLabCallsFixture.answeredBy(
                         SCOPE_ID, "https://gitlab.example", "token", request -> Mono.just(answer.apply(request))),
-                rateLimitTracker,
                 projectAdmission);
     }
 

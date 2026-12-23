@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -36,13 +37,16 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
     private static final String ADDRESS = "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc123";
 
     @Mock
+    private GitLabCalls calls;
+
+    @Mock
     private GitLabGraphQlClientProvider provider;
 
     @Mock
     private OutboundEgressGuard egressGuard;
 
     private GitLabCommentReplySink sink() {
-        return new GitLabCommentReplySink(provider, egressGuard, ScmFeedbackFixtures.formatter());
+        return new GitLabCommentReplySink(calls, provider, egressGuard, ScmFeedbackFixtures.formatter());
     }
 
     @ParameterizedTest
@@ -53,7 +57,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var viewer = mock(ClientResponseField.class);
         var notes = mock(ClientResponseField.class);
-        when(provider.forScope(1L)).thenReturn(client);
+        when(provider.forScope(eq(1L), any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));
@@ -86,7 +90,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var viewer = mock(ClientResponseField.class);
         var notes = mock(ClientResponseField.class);
-        when(provider.forScope(1L)).thenReturn(client);
+        when(provider.forScope(eq(1L), any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));
@@ -131,7 +135,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
-        when(provider.forWrites(eq(1L), any())).thenReturn(client);
+        when(provider.forWrites(any(), any(), any())).thenReturn(client);
         when(client.documentName("CreateMergeRequestDiscussionReply")).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));
@@ -165,7 +169,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         assertThatThrownBy(() -> sink().read(1L, "gid://github/Thread/1", "44", "marker"))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verifyNoInteractions(provider, egressGuard);
+        verifyNoInteractions(calls, provider, egressGuard);
     }
 
     @Test
@@ -182,6 +186,6 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
                                 "marker"))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
 
-        verifyNoInteractions(provider);
+        verifyNoInteractions(calls, provider);
     }
 }

@@ -295,25 +295,21 @@ public class GitLabCollaboratorSyncService {
         int page = 0;
 
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             while (page < MAX_PAGINATION_PAGES) {
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = adaptPageSize(LARGE_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_PROJECT_MEMBERS_DOCUMENT)
+                ClientGraphQlResponse response =
+                        ScmGraphQlRead.execute(client.documentName(GET_PROJECT_MEMBERS_DOCUMENT)
                                 .variable("fullPath", projectPath)
                                 .variable("relations", relations)
                                 .variable("first", pageSize)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                                .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "collaborators for " + safeProjectPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                     return response != null && refused(response)
                             ? new MemberListing.Refused()

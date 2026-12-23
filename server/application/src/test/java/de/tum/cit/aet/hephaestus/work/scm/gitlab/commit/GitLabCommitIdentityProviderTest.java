@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionF
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,9 +14,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Batch;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.CredentialGeneration;
@@ -44,26 +44,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     private static final String SHA = "a".repeat(40);
     private static final Question QUESTION = new Question(SHA, "someone@example.com");
 
-    @Mock
-    private GitLabGraphQlClientProvider clients;
-
     private final SourceAccess credential = new SourceAccess(
             withGrant(
                     gitLab(10L, 41L, "https://gitlab.example.test"),
                     new ConnectionFencingToken(10L, IntegrationKind.GITLAB, 1L, 2L)),
-            null);
+            new BearerToken("synthetic-token", null));
 
     @Mock
     private SourceCredentials connections;
@@ -82,10 +76,18 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
 
     private GitLabCommitIdentityProvider provider;
     private final AtomicInteger calls = new AtomicInteger();
+    private ClientResponse answer = ClientResponse.create(HttpStatus.OK).build();
 
     @BeforeEach
     void setUp() {
-        provider = new GitLabCommitIdentityProvider(clients, properties, users, suppression, connections, pauses);
+        var gitlab = GitLabCallsFixture.answeredBy(
+                connections,
+                request -> Mono.fromSupplier(() -> {
+                    calls.incrementAndGet();
+                    return answer.mutate().build();
+                }));
+        provider = new GitLabCommitIdentityProvider(
+                gitlab, new GitLabGraphQlClientProvider(gitlab), properties, users, suppression, connections, pauses);
         when(connections.withToken(9L)).thenReturn(Optional.of(credential));
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
     }
@@ -99,25 +101,11 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     }
 
     private Batch ask(HttpStatus status, HttpHeaders headers, String body, Set<Question> questions) {
-        var web = WebClient.builder()
-                .baseUrl("https://gitlab.example.test/api/graphql")
-                .filter((request, next) -> {
-                    calls.incrementAndGet();
-                    return Mono.just(ClientResponse.create(status)
-                            .headers(target -> target.addAll(headers))
-                            .header(HttpHeaders.CONTENT_TYPE, "application/json")
-                            .body(body)
-                            .build());
-                })
+        answer = ClientResponse.create(status)
+                .headers(target -> target.addAll(headers))
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .body(body)
                 .build();
-        lenient()
-                .when(clients.forCredential(eq(9L), eq(credential), any()))
-                .thenReturn(HttpGraphQlClient.builder(web)
-                        .documentSource(new FragmentMergingDocumentSource(
-                                List.of(new ClassPathResource("graphql/gitlab/operations/")),
-                                List.of(".graphql"),
-                                List.of(new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql"))))
-                        .build());
         return provider.answer("org/project", 7L, 9L, credential, questions);
     }
 
@@ -192,7 +180,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
                 new Question("b".repeat(40), "second@example.com"),
                 new Question("c".repeat(40), "third@example.com")));
         var batch = ask(HttpStatus.BAD_GATEWAY, new HttpHeaders(), "{}", questions);
-        assertThat(calls).hasValue(2);
+        assertThat(calls).as("three attempts for each of two questions").hasValue(6);
         assertThat(batch.answers()).isEmpty();
         assertThat(batch.stop()).isInstanceOfSatisfying(Pause.class, pause -> {
             assertThat(pause.credential()).isEqualTo(new CredentialGeneration(10L, 2L));
@@ -206,6 +194,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     void shouldDeferUntilGitLabsResetWhenA429Arrives() {
         Instant reset = Instant.now().plus(Duration.ofMinutes(40)).truncatedTo(ChronoUnit.SECONDS);
         var headers = new HttpHeaders();
+        headers.add("RateLimit-Limit", "2000");
         headers.add("RateLimit-Remaining", "0");
         headers.add("RateLimit-Reset", Long.toString(reset.getEpochSecond()));
 

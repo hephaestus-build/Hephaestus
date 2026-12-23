@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWatermarks;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency.GitLabIssueDependencySyncService;
@@ -73,7 +73,7 @@ public class GitLabRepositorySync {
     private final ActivityLedgerRepair activityLedgerRepair;
     private final SyncTargetProvider syncTargetProvider;
     private final RepositoryRepository repositoryRepository;
-    private final @Nullable GitLabRateLimitTracker rateLimitTracker;
+    private final GitLabGraphQlClientProvider graphQl;
     private final WorkspaceActorSelector actorSelector;
     private final GitLabProjectSyncService projectSyncService;
     private final GitLabProjectAdmission admission;
@@ -91,7 +91,7 @@ public class GitLabRepositorySync {
     public GitLabRepositorySync(
             SyncTargetProvider syncTargetProvider,
             RepositoryRepository repositoryRepository,
-            @Nullable GitLabRateLimitTracker rateLimitTracker,
+            GitLabGraphQlClientProvider graphQl,
             WorkspaceActorSelector actorSelector,
             GitLabProjectSyncService projectSyncService,
             ActivityLedgerRepair activityLedgerRepair,
@@ -108,7 +108,7 @@ public class GitLabRepositorySync {
             @Nullable GitLabIssueDependencySyncService issueDependencySync) {
         this.syncTargetProvider = syncTargetProvider;
         this.repositoryRepository = repositoryRepository;
-        this.rateLimitTracker = rateLimitTracker;
+        this.graphQl = graphQl;
         this.actorSelector = actorSelector;
         this.projectSyncService = projectSyncService;
         this.activityLedgerRepair = activityLedgerRepair;
@@ -284,26 +284,19 @@ public class GitLabRepositorySync {
                 continue;
             }
 
-            // Wait for rate limit if critical
-            if (rateLimitTracker != null && rateLimitTracker.isCritical(session.scopeId())) {
-                log.info(
-                        "Rate limit critical, waiting: scopeId={}, remaining={}",
-                        session.scopeId(),
-                        rateLimitTracker.getRemaining(session.scopeId()));
-                try {
-                    rateLimitTracker.waitIfNeeded(session.scopeId());
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    log.info("Rate limit wait interrupted, stopping repo sync: scopeId={}", session.scopeId());
-                    if (!admission.current(read)) break;
-                    GitLabSyncReports.warn(
-                            handle,
-                            SyncResult.Status.ABORTED_RATE_LIMIT,
-                            SyncPhase.REPOSITORIES,
-                            "Repository sync",
-                            repo.getNameWithOwner());
-                    break;
-                }
+            try {
+                graphQl.waitIfRateLimitLow(session.scopeId());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                log.info("Rate limit wait interrupted, stopping repo sync: scopeId={}", session.scopeId());
+                if (!admission.current(read)) break;
+                GitLabSyncReports.warn(
+                        handle,
+                        SyncResult.Status.ABORTED_RATE_LIMIT,
+                        SyncPhase.REPOSITORIES,
+                        "Repository sync",
+                        repo.getNameWithOwner());
+                break;
             }
 
             // Capture updatedAfter ONCE per repo before any sync phase

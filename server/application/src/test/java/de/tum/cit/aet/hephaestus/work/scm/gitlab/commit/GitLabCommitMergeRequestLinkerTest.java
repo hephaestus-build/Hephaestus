@@ -205,27 +205,6 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @Test
-    void retryAction_repeatsRequestOnSameCursor() {
-        ClientGraphQlResponse transientFailure = mock(ClientGraphQlResponse.class);
-        ClientGraphQlResponse good =
-                mockMrsPage(List.of(mrNode(7, List.of("sha-7"), false, null)), new GitLabPageInfo(false, null));
-        HttpGraphQlClient client = mockClient();
-        mockSequentialExecute(client, transientFailure, good);
-        // First call -> RETRY, second call -> CONTINUE
-        when(responseHandler.handle(any(), anyString(), any()))
-                .thenReturn(
-                        new HandleResult(HandleResult.Action.RETRY, null),
-                        new HandleResult(HandleResult.Action.CONTINUE, null));
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(7)), eq(List.of("sha-7"))))
-                .thenReturn(1);
-
-        SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
-
-        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
-        assertThat(result.count()).isEqualTo(1);
-    }
-
-    @Test
     void paginationLoop_abortsWithError() {
         ClientGraphQlResponse page1 = mockMrsPage(
                 List.of(mrNode(1, List.of("sha-1"), false, null)), new GitLabPageInfo(true, "stuck-cursor"));
@@ -577,7 +556,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
     private HttpGraphQlClient mockClient() {
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        when(graphQlClientProvider.forScope(any())).thenReturn(client);
+        when(graphQlClientProvider.forScope(any(), any())).thenReturn(client);
         return client;
     }
 

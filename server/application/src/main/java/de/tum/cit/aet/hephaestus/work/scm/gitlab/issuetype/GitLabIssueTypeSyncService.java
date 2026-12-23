@@ -96,10 +96,9 @@ public class GitLabIssueTypeSyncService {
             SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITLAB);
             graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    client.documentName(GET_WORK_ITEM_TYPES_DOCUMENT).variable("fullPath", groupPath),
-                    gitLabProperties.graphqlTimeout());
+                    client.documentName(GET_WORK_ITEM_TYPES_DOCUMENT).variable("fullPath", groupPath));
 
             var handleResult = responseHandler.handle(response, "issue types for " + safeGroupPath, log);
             if (handleResult.action() != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE) {

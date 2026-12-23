@@ -148,7 +148,7 @@ public class GitLabTeamSyncService {
             log.warn("Skipped team sync: reason=noConnectedGroup, scopeId={}, groupPath={}", scopeId, groupFullPath);
             return Result.INCOMPLETE;
         }
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
 
         // Phase A: Fetch the root group itself, then its descendants. The root
         // team anchors the parent chain so staff members (inherited from the
@@ -340,8 +340,7 @@ public class GitLabTeamSyncService {
         ClientGraphQlResponse response;
         try {
             response = ScmGraphQlRead.execute(
-                    client.documentName(GET_GROUP_DOCUMENT).variable("fullPath", groupFullPath),
-                    gitLabProperties.graphqlTimeout());
+                    client.documentName(GET_GROUP_DOCUMENT).variable("fullPath", groupFullPath));
         } catch (Exception e) {
             log.warn(
                     "Failed to fetch root group: groupPath={}, error={}",
@@ -416,17 +415,12 @@ public class GitLabTeamSyncService {
 
             int pageSize = adaptPageSize(TEAM_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
 
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    client.documentName(GET_GROUP_DESCENDANTS_DOCUMENT)
-                            .variable("fullPath", groupFullPath)
-                            .variable("first", pageSize)
-                            .variable("after", cursor),
-                    gitLabProperties.graphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_DESCENDANTS_DOCUMENT)
+                    .variable("fullPath", groupFullPath)
+                    .variable("first", pageSize)
+                    .variable("after", cursor));
 
             var handleResult = responseHandler.handle(response, "descendant groups for " + groupFullPath, log);
-            if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                continue;
-            }
             if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                 return false;
             }
@@ -644,7 +638,7 @@ public class GitLabTeamSyncService {
     public Optional<List<GitLabUserLookup>> listOwnGroupMembers(
             Long scopeId, String groupFullPath, String projectPath, long projectNativeId) {
         List<GitLabGroupMemberResponse> members = new ArrayList<>();
-        var client = graphQlClientProvider.forScope(scopeId);
+        var client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
         var project = new ProjectBelow(projectPath, "gid://gitlab/Project/" + projectNativeId);
         if (fetchAllGroupMembers(client, scopeId, groupFullPath, null, project, members) != Listing.COMPLETE) {
             return Optional.empty();
@@ -718,7 +712,7 @@ public class GitLabTeamSyncService {
             if (project != null) {
                 request = request.variable("projectPath", project.path()).variable("withProject", true);
             }
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(request, gitLabProperties.graphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(request);
 
             if (teamNativeId != null && response != null) {
                 String groupId = response.field("group.id").getValue();
@@ -733,9 +727,6 @@ public class GitLabTeamSyncService {
             }
 
             var handleResult = responseHandler.handle(response, "team members for " + groupFullPath, log);
-            if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                continue;
-            }
             if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                 return Listing.INCOMPLETE;
             }
@@ -1042,9 +1033,11 @@ public class GitLabTeamSyncService {
     }
 
     private ClientGraphQlResponse query(Long scopeId, String document, Map<String, Object> variables, String context) {
-        var request = graphQlClientProvider.forScope(scopeId).documentName(document);
+        var request = graphQlClientProvider
+                .forScope(scopeId, gitLabProperties.graphqlTimeout())
+                .documentName(document);
         variables.forEach(request::variable);
-        ClientGraphQlResponse response = ScmGraphQlRead.execute(request, gitLabProperties.graphqlTimeout());
+        ClientGraphQlResponse response = ScmGraphQlRead.execute(request);
         // An errored field cannot prove a group or member absent.
         if (responseHandler.handle(response, context, log).action()
                         != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE

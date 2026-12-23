@@ -325,7 +325,9 @@ public sealed interface ProviderReply {
                 || text.contains("ratelimit")
                 || text.contains("secondary rate")
                 || text.contains("abuse detection")
-                || text.contains("throttled");
+                || text.contains("throttled")
+                // GitLab's answer to a note that comes too soon after the others.
+                || text.contains("requested too many times");
     }
 
     private static String lowerMessage(BodyError error) {

@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.Credentials;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.RotatedToken;
@@ -126,7 +126,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         return new Check(
                 new Credentials(
                         workspaceId,
-                        GitLabWebClients.serverUrlOf(config.serverUrl()),
+                        GitLabCalls.serverUrlOf(config.serverUrl()),
                         token.get().token()),
                 connection.fencingToken(),
                 config);

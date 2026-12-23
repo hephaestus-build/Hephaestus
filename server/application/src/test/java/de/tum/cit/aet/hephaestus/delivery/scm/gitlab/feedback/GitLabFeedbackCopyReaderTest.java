@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -20,8 +19,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -74,12 +71,10 @@ class GitLabFeedbackCopyReaderTest {
     void shouldNotReadThePositionsFromAnotherConnection() {
         var connection = new ReplacedGitLabConnection(1L);
         var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(eq(1L), any(), any()))
-                .thenReturn(FeedbackReadbackFixtures.client("gitlab", data(note())));
+        when(provider.forReads(any(), any())).thenReturn(FeedbackReadbackFixtures.client("gitlab", data(note())));
         var reader = new GitLabFeedbackCopyReader(
                 provider,
                 ScmFeedbackFixtures.resolver(),
-                connection.tokens(),
                 GitLabCallsFixture.over(
                         connection.credentials(),
                         () -> connection.recorded(
@@ -391,14 +386,10 @@ class GitLabFeedbackCopyReaderTest {
 
     private static GitLabFeedbackCopyReader reader(ObjectNode data, ExchangeFunction rest) {
         var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(1L, "synthetic-test-credential", SERVER))
-                .thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.access(1L)).thenReturn(new ServerAccess(SERVER, "synthetic-test-credential"));
+        when(provider.forReads(any(), any())).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
         return new GitLabFeedbackCopyReader(
                 provider,
                 ScmFeedbackFixtures.resolver(),
-                tokens,
                 GitLabCallsFixture.answeredBy(1L, SERVER, "synthetic-test-credential", rest));
     }
 

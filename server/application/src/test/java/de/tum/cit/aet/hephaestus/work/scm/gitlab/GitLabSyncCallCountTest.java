@@ -5,13 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
-import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
@@ -21,21 +18,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlConfig;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency.GitLabIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.label.GitLabLabelProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.label.GitLabLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -53,10 +43,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.web.reactive.function.client.WebClient;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * How many requests one sync of a project sends when GitLab has enough budget, little budget, or a limit in the middle.
@@ -69,9 +56,8 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
     private static final int LABEL_PAGES = 8;
     private static final int ISSUES = 10;
-
-    @Mock
-    private GitLabTokenService tokens;
+    private static final Duration WINDOW = Duration.ofMinutes(1);
+    private static final Duration SHORT_WINDOW = Duration.ofSeconds(5);
 
     @Mock
     private GitLabLabelProcessor labels;
@@ -90,14 +76,12 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
 
     private final Repository project = TestEntities.repository(5L, "acme/widgets");
     private final MockWebServer server = new MockWebServer();
-    private final MeterRegistry meters = new SimpleMeterRegistry();
 
     @BeforeEach
     void setUp() throws IOException {
         server.start();
         project.setNativeId(4242L);
         GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, project, 7L);
-        lenient().when(tokens.access(WORKSPACE)).thenReturn(new ServerAccess(origin(), "synthetic-token"));
         lenient().when(labels.process(any(), any(), any(), any())).thenReturn(new Label());
         lenient().when(issueRepository.findAllIssuesByRepositoryId(5L)).thenReturn(issues());
         lenient().when(issueRepository.findByIdWithBlockedBy(anyLong())).thenReturn(Optional.empty());
@@ -110,7 +94,7 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
 
     @Test
     void shouldAskOnceForEachPageWhenTheBudgetIsEnough() {
-        var gitlab = new CountingGitLab(2000);
+        var gitlab = new CountingGitLab(2000, WINDOW);
 
         var results = sync(gitlab, Duration.ofSeconds(30));
 
@@ -120,33 +104,29 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
 
     @Test
     void shouldWaitForTheNextWindowWhenTheBudgetIsLittle() {
-        var gitlab = new CountingGitLab(10);
+        var gitlab = new CountingGitLab(10, SHORT_WINDOW);
 
         var results = sync(gitlab, Duration.ofSeconds(30));
 
-        // The labels wait before the budget is spent. REST reads no budget, so GitLab refuses the ninth issue.
+        // The labels wait before the budget is spent. The links do not look at it, so GitLab refuses the ninth issue.
         assertThat(gitlab.counts()).isEqualTo(new Counts(LABEL_PAGES + ISSUES - 1, 1, 1));
         assertThat(results).containsExactly(SyncResult.completed(LABEL_PAGES), SyncResult.abortedRateLimit(0));
     }
 
     @Test
     void shouldRepeatThePageOnceAfterALimitInGraphQl() {
-        var gitlab = new CountingGitLab(2000);
+        var gitlab = new CountingGitLab(2000, SHORT_WINDOW);
         gitlab.limitAt = 4;
 
         var results = sync(gitlab, Duration.ofSeconds(30));
 
         assertThat(gitlab.counts()).isEqualTo(new Counts(LABEL_PAGES + 1 + ISSUES, 1, 1));
-        assertThat(meters.counter("gitlab.sync.errors.total", "category", "rate_limited")
-                        .count())
-                .as("the page waits and succeeds, and the limit still counts")
-                .isEqualTo(1);
         assertThat(results).containsExactly(SyncResult.completed(LABEL_PAGES), SyncResult.completed(0));
     }
 
     @Test
     void shouldSendNothingMoreAfterALimitInRest() {
-        var gitlab = new CountingGitLab(2000);
+        var gitlab = new CountingGitLab(2000, WINDOW);
         gitlab.limitAt = LABEL_PAGES + 4;
 
         var results = sync(gitlab, Duration.ofSeconds(30));
@@ -157,13 +137,13 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
 
     @Test
     void shouldEndAtTheTimeoutOfTheReadWhenGitLabNeverAnswers() {
-        var gitlab = new CountingGitLab(2000);
+        var gitlab = new CountingGitLab(2000, WINDOW);
         gitlab.silentAt = 4;
         server.setDispatcher(gitlab);
         var timeout = Duration.ofSeconds(1);
         var began = Instant.now();
 
-        var result = labelSync(new GitLabRateLimitTracker(meters), timeout).syncLabelsForRepository(WORKSPACE, project);
+        var result = labelSync(calls(), timeout).syncLabelsForRepository(WORKSPACE, project);
 
         assertThat(gitlab.counts()).as("the page is not asked again").isEqualTo(new Counts(4, 0, 0));
         assertThat(result).isEqualTo(SyncResult.abortedError(3));
@@ -174,36 +154,22 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
 
     private List<SyncResult> sync(CountingGitLab gitlab, Duration timeout) {
         server.setDispatcher(gitlab);
-        var tracker = new GitLabRateLimitTracker(meters);
-        var calls = GitLabCallsFixture.over(
-                GitLabCallsFixture.connected(WORKSPACE, origin(), "synthetic-token"), WebClient::builder);
-        var links = new GitLabIssueDependencySyncService(issueRepository, repositories, calls, tracker, admission);
+        var calls = calls();
+        var links = new GitLabIssueDependencySyncService(issueRepository, repositories, calls, admission);
         return List.of(
-                labelSync(tracker, timeout).syncLabelsForRepository(WORKSPACE, project),
+                labelSync(calls, timeout).syncLabelsForRepository(WORKSPACE, project),
                 links.syncDependenciesForRepository(WORKSPACE, project));
     }
 
-    private GitLabLabelSyncService labelSync(GitLabRateLimitTracker tracker, Duration timeout) {
-        var environment = new MockEnvironment().withProperty("hephaestus.e2e.scm-origin", origin());
-        environment.setActiveProfiles("e2e");
-        var config = new GitLabGraphQlConfig(
-                tracker,
-                new ScmServerEndpointPolicy(environment, WebClient.builder(), new ScmEgressProperties(List.of())),
-                Clock.systemUTC(),
-                meters);
-        var factory = new ProviderGraphQlClientFactory();
-        var health = new GitLabCredentialHealthFilter(
-                new StaticListableBeanFactory().getBeanProvider(ConnectionProblemRecorder.class));
-        var clients = new GitLabGraphQlClientProvider(
-                config.gitLabGraphQlClient(
-                        config.gitLabGraphQlWebClient(JsonMapper.builder().build(), WebClient.builder()), factory),
-                tokens,
-                tracker,
-                factory,
-                health);
+    private GitLabCalls calls() {
+        return GitLabCallsFixture.over(
+                GitLabCallsFixture.connected(WORKSPACE, origin(), "synthetic-token"), WebClient::builder);
+    }
+
+    private GitLabLabelSyncService labelSync(GitLabCalls calls, Duration timeout) {
         return new GitLabLabelSyncService(
-                clients,
-                new GitLabGraphQlResponseHandler(new GitLabExceptionClassifier(meters)),
+                new GitLabGraphQlClientProvider(calls),
+                new GitLabGraphQlResponseHandler(new GitLabExceptionClassifier(new SimpleMeterRegistry())),
                 labels,
                 labelRepository,
                 new GitLabSyncProperties(timeout, timeout, Duration.ZERO),
@@ -230,14 +196,14 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
     private record Counts(int requests, int refusals, int waits) {}
 
     /**
-     * A GitLab that allows {@code limit} requests in one minute, for GraphQL and REST together. A window that is nearly
-     * spent ends within three seconds, so that a test does not wait a minute.
+     * A GitLab that allows {@code limit} requests in one window, for GraphQL and REST together. GitLab's window is one
+     * minute. A test that waits for the next one takes a shorter one.
      */
     private static final class CountingGitLab extends Dispatcher {
         private static final Pattern CURSOR = Pattern.compile("\"after\":\"([0-9]+)\"");
-        private static final int NEARLY_SPENT = 5;
 
         private final int limit;
+        private final Duration window;
         /** The number of the request before which another client spends the rest of the window. */
         private int limitAt = Integer.MAX_VALUE;
 
@@ -249,8 +215,9 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
         private int used;
         private @Nullable Instant reset;
 
-        CountingGitLab(int limit) {
+        CountingGitLab(int limit, Duration window) {
             this.limit = limit;
+            this.window = window;
         }
 
         synchronized Counts counts() {
@@ -265,14 +232,14 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
             if (reset == null || !now.isBefore(reset.minusMillis(100))) {
                 windows++;
                 used = 0;
-                reset = now.plusSeconds(60).truncatedTo(ChronoUnit.SECONDS);
+                reset = now.plus(window).truncatedTo(ChronoUnit.SECONDS);
             }
             if (requests == silentAt) {
                 return new MockResponse.Builder()
                         .onResponseStart(SocketEffect.Stall.INSTANCE)
                         .build();
             }
-            if (requests == limitAt) spend(limit, now);
+            if (requests == limitAt) used = limit;
             if (used >= limit) {
                 refusals++;
                 long wait = Duration.between(now, reset).toSeconds() + 1;
@@ -283,18 +250,12 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
                         .body("Retry later")
                         .build();
             }
-            spend(used + 1, now);
+            used++;
             var body = "/api/graphql".equals(request.getTarget()) ? labelPage(request) : "[]";
             return withBudget(new MockResponse.Builder())
                     .addHeader("Content-Type", "application/json")
                     .body(body)
                     .build();
-        }
-
-        private void spend(int nowUsed, Instant now) {
-            boolean becomesLow = limit - used >= NEARLY_SPENT && limit - nowUsed < NEARLY_SPENT;
-            used = nowUsed;
-            if (becomesLow) reset = now.plusSeconds(3).truncatedTo(ChronoUnit.SECONDS);
         }
 
         private MockResponse.Builder withBudget(MockResponse.Builder response) {

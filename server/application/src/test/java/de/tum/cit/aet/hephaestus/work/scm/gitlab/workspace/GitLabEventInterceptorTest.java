@@ -397,7 +397,7 @@ class GitLabEventInterceptorTest {
             when(repositoryRepository.findByNativeIdAndProviderId(PROJECT_A, PROVIDER_ID))
                     .thenReturn(Optional.of(monitored));
             assertProjectAdmitted(workEvent(PROJECT_A, GROUP + "/a"));
-            verify(projectSync, never()).fetchProject(any(), anyString());
+            verify(projectSync, never()).fetchProject(anyLong(), anyString());
             verify(teamSync, never()).refreshGroupPath(anyLong());
         }
 
@@ -437,7 +437,7 @@ class GitLabEventInterceptorTest {
 
             assertProjectNotAdmitted(workEvent(PROJECT_A, RENAMED_GROUP + "/a"));
 
-            verify(projectSync, never()).fetchProject(any(), anyString());
+            verify(projectSync, never()).fetchProject(anyLong(), anyString());
             verify(projectSync, never()).fetchProjectById(any(), anyLong());
         }
 

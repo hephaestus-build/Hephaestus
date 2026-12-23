@@ -40,7 +40,10 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
 
     @Override
     public void read(SourceAccess credential, Target target, Consumer<NativePart> consume) {
-        var client = gitlab.forRestoreRead(credential);
+        var bearer = credential.bearer();
+        if (credential.source().kind() != kind() || bearer == null) throw new ReadFailure("no-binding");
+        var access = calls.ofToken(credential.source().serverUrl(), bearer.token());
+        var client = gitlab.forReads(access, REQUEST_TIMEOUT);
         long projectId = target.repositoryId();
         int number = target.number();
         String document = """
@@ -86,7 +89,7 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
                 "hasPreviousPage",
                 "startCursor",
                 note -> {});
-        if (target.mergeRequest()) readDrafts(credential, projectId, number, consume);
+        if (target.mergeRequest()) readDrafts(access, projectId, number, consume);
     }
 
     private static boolean onLine(Map<?, ?> note) {
@@ -101,11 +104,9 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
         return user instanceof Map<?, ?> fields && fields.get("id") instanceof String id && !id.isBlank() ? id : null;
     }
 
-    private void readDrafts(SourceAccess credential, long projectId, int number, Consumer<NativePart> consume) {
-        var bearer = credential.bearer();
-        if (credential.source().kind() != kind() || bearer == null) throw new ReadFailure("no-binding");
-        var rows = calls.ofToken(credential.source().serverUrl(), bearer.token())
-                .read(
+    private static void readDrafts(
+            GitLabCalls.Access access, long projectId, int number, Consumer<NativePart> consume) {
+        var rows = access.read(
                         REQUEST_TIMEOUT,
                         JsonNode.class,
                         "/projects/{project}/merge_requests/{iid}/draft_notes",

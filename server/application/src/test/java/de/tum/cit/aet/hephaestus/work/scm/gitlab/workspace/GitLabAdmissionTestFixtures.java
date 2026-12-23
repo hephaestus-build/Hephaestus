@@ -32,6 +32,7 @@ public final class GitLabAdmissionTestFixtures {
                 group,
                 Map.of());
         lenient().when(admission.captureConnection(workspaceId, providerId)).thenReturn(Optional.of(read));
+        lenient().when(admission.renewed(read)).thenReturn(read);
         lenient()
                 .when(admission.beginRepositoryReads(read))
                 .thenReturn(new RepositoryReads(workspaceId, providerId, Instant.EPOCH, Map.of()));
@@ -94,6 +95,7 @@ public final class GitLabAdmissionTestFixtures {
                                 && Objects.equals(candidate.getNameWithOwner(), path)),
                         any()))
                 .thenReturn(Optional.of(read));
+        lenient().when(admission.renewed(read)).thenReturn(read);
         lenient().doReturn(true).when(admission).hold(read);
         lenient().doAnswer(invocation -> admission.hold(read)).when(admission).current(read);
         lenient()

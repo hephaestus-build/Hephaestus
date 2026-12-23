@@ -127,7 +127,16 @@ public class ProviderReplyTest {
                 new ReplyCase(
                         IntegrationKind.GITLAB,
                         "GitLab 429 with RateLimit headers",
-                        signal(429, Map.of("ratelimit-remaining", "0", "ratelimit-reset", resetEpoch), List.of()),
+                        signal(
+                                429,
+                                Map.of(
+                                        "ratelimit-limit",
+                                        "2000",
+                                        "ratelimit-remaining",
+                                        "0",
+                                        "ratelimit-reset",
+                                        resetEpoch),
+                                List.of()),
                         new ProviderReply.Throttled(reset)),
                 new ReplyCase(
                         IntegrationKind.GITLAB,

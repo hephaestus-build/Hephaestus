@@ -1,0 +1,161 @@
+package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
+
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
+import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
+import io.micrometer.core.instrument.Counter;
+import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.client.ClientGraphQlRequest;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClientInterceptor;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.graphql.support.DocumentSource;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
+
+/** The GraphQL half of {@link GitLabClient}. Each attempt takes the credential of its time and asks the limits. */
+final class GitLabGraphQl {
+    private static final String PATH = "/api/graphql";
+    private static final String ATTEMPT = GitLabGraphQl.class.getName() + ".attempt";
+    private static final Pattern OPERATION = Pattern.compile("\\b(?:query|mutation)\\s+(\\w+)");
+
+    /** What GitLab says about the stored token of a connection. */
+    interface TokenObserver {
+        /** @param askedAt when the call began */
+        void observed(GitLabCredential credential, Instant askedAt, boolean refused);
+    }
+
+    private record Attempt(GitLabCredential credential, ProviderReply.Exchange exchange) {}
+
+    private final HttpGraphQlClient base;
+    private final GitLabLimits limits;
+    private final ProviderReads reads;
+    private final GraphQlMutations mutations;
+    private final Counter limitsInBody;
+    private final TokenObserver observer;
+
+    GitLabGraphQl(
+            WebClient http,
+            GitLabLimits limits,
+            ProviderReads reads,
+            GraphQlMutations mutations,
+            Counter limitsInBody,
+            TokenObserver observer) {
+        this.base = HttpGraphQlClient.builder(
+                        http.mutate().filter(GitLabGraphQl::authorize).build())
+                .url(PATH)
+                .build();
+        this.limits = limits;
+        this.reads = reads;
+        this.mutations = mutations;
+        this.limitsInBody = limitsInBody;
+        this.observer = observer;
+    }
+
+    HttpGraphQlClient client(
+            Supplier<GitLabCredential> credentials,
+            Duration longest,
+            DocumentSource documents,
+            @Nullable ProviderWriteGuard guard) {
+        GraphQlClientInterceptor calls = new GraphQlClientInterceptor() {
+            @Override
+            public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
+                if (mutations.nameOf(request) == null) {
+                    return reads.readAsync(longest, left -> attempt(request, chain, credentials.get(), null));
+                }
+                if (guard == null) return Mono.error(new IllegalStateException("The client may only read"));
+                return Mono.defer(() -> attempt(request, chain, credentials.get(), guard))
+                        .timeout(longest);
+            }
+        };
+        return base.mutate().documentSource(documents).interceptor(calls).build();
+    }
+
+    /** @param guard set for a write, asked as the last step before the request leaves */
+    private Mono<ClientGraphQlResponse> attempt(
+            ClientGraphQlRequest request,
+            GraphQlClientInterceptor.Chain chain,
+            GitLabCredential credential,
+            @Nullable ProviderWriteGuard guard) {
+        var named = OPERATION.matcher(request.getDocument());
+        String operation = named.find() ? named.group(1) : "anonymous";
+        var names = GitLabLimits.names(credential.serverUrl(), credential.token(), "GraphQL", operation);
+        limits.check(names);
+        var attempt = new Attempt(credential, new ProviderReply.Exchange());
+        request.getAttributes().put(ATTEMPT, attempt);
+        Instant askedAt = limits.now();
+        if (guard != null) guard.requireAllowed("scm.graphql." + operation);
+        return chain.next(request)
+                .onErrorResume(failure -> refused(names, askedAt, credential, failure))
+                .flatMap(answer -> answered(names, askedAt, attempt, answer, guard != null));
+    }
+
+    private Mono<ClientGraphQlResponse> refused(
+            GitLabLimits.Names names, Instant askedAt, GitLabCredential credential, Throwable failure) {
+        var refusal = ProviderReply.refusalOf(failure);
+        if (refusal == null) return Mono.error(failure);
+        var limited = limits.limited(names, askedAt, refusal);
+        if (limited != null) return Mono.error(limited);
+        return refusal instanceof WebClientResponseException.Unauthorized
+                ? observe(credential, askedAt, true).then(Mono.error(failure))
+                : Mono.error(failure);
+    }
+
+    private Mono<ClientGraphQlResponse> answered(
+            GitLabLimits.Names names, Instant askedAt, Attempt attempt, ClientGraphQlResponse answer, boolean write) {
+        var limited = limits.limitedInBody(names, askedAt, answer, attempt.exchange());
+        if (limited != null) {
+            // The client already counts a limit that is the status of the answer.
+            if (attempt.exchange().status() == 200) limitsInBody.increment();
+            // A page with a gap would be stored as if it were whole, so a read ends. A write that has a value happened.
+            return write && hasValue(answer) ? Mono.just(answer) : Mono.error(limited);
+        }
+        // UNAUTHORIZED can be a refusal that a good token gets. Only UNAUTHENTICATED is about the token.
+        boolean refused = answer.getErrors().stream()
+                .anyMatch(error -> "UNAUTHENTICATED"
+                                .equals(error.getExtensions().get("type"))
+                        || "UNAUTHENTICATED".equals(error.getExtensions().get("code")));
+        if (!refused && (!answer.isValid() || !answer.getErrors().isEmpty())) return Mono.just(answer);
+        return observe(attempt.credential(), askedAt, refused).thenReturn(answer);
+    }
+
+    private static boolean hasValue(ClientGraphQlResponse answer) {
+        return answer.getData() instanceof Map<?, ?> fields
+                && fields.values().stream().anyMatch(Objects::nonNull);
+    }
+
+    /** Writes to the database, so it leaves the thread of the connection. */
+    private Mono<Void> observe(GitLabCredential credential, Instant askedAt, boolean refused) {
+        return Mono.<Void>fromRunnable(() -> observer.observed(credential, askedAt, refused))
+                .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private static Mono<ClientResponse> authorize(ClientRequest request, ExchangeFunction next) {
+        var attempt = (Attempt) request.attribute(ATTEMPT).orElseThrow();
+        var credential = attempt.credential();
+        var authorized = ClientRequest.from(request)
+                .url(URI.create(credential.serverUrl() + PATH))
+                .headers(headers -> {
+                    if (credential.token() != null) headers.setBearerAuth(credential.token());
+                })
+                .build();
+        return next.exchange(authorized)
+                .doOnNext(answer -> attempt.exchange()
+                        .record(
+                                answer.statusCode().value(),
+                                ProviderReply.headersOf(answer.headers().asHttpHeaders())));
+    }
+}

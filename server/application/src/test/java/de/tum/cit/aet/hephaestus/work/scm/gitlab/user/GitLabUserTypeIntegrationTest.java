@@ -180,7 +180,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     private Map<Long, GitLabUserLookup> canonicalUsers(List<Map<String, @Nullable Object>> nodes) {
         ClientGraphQlResponse response = GraphQlResponses.of(Map.of("users", Map.of("nodes", nodes)), List.of());
         GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
-        when(clients.forScope(any())).thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(response)));
+        when(clients.forScope(any(), any())).thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(response)));
         GitLabUserService service = new GitLabUserService(
                 userRepository, erased, gitLabInstance, gitLabProperties, provided(clients), provided(responseHandler));
         return service.fetchCanonicalUsers(
