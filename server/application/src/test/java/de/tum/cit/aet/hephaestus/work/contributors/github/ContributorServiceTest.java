@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contributors.ContributorDTO;
 import de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +33,47 @@ class ContributorServiceTest extends BaseUnitTest {
                 new ContributorService(GitHubCallsFixture.over(builder, "unused"), new ContributorProperties(token));
 
         assertThat(service.getGlobalContributors()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveOutTheOtherNamesWhenGitHubDoesNotAnswerForOne() {
+        var asked = new ArrayList<String>();
+        var service = service(asked, Map.of("/users/ada", HttpStatus.BAD_GATEWAY));
+
+        var contributors = service.getGlobalContributors();
+
+        assertThat(contributors).extracting(ContributorDTO::login).containsExactly("ada", "grace");
+        assertThat(contributors).extracting(ContributorDTO::name).containsExactly("ada", "grace");
+        assertThat(asked).containsOnly("/users/ada");
+    }
+
+    @Test
+    void shouldAskForTheNextNameWhenGitHubHasNoUserForOne() {
+        var asked = new ArrayList<String>();
+        var service = service(asked, Map.of("/users/ada", HttpStatus.NOT_FOUND));
+
+        assertThat(service.getGlobalContributors())
+                .extracting(ContributorDTO::name)
+                .containsExactly("ada", "Full Name");
+        assertThat(asked).containsExactly("/users/ada", "/users/grace");
+    }
+
+    /** Two people contributed. GitHub gives a name for each address that {@code failures} does not name. */
+    private static ContributorService service(List<String> asked, Map<String, HttpStatus> failures) {
+        var builder = WebClient.builder().exchangeFunction(request -> {
+            String path = request.url().getPath();
+            if (path.startsWith("/users/")) asked.add(path);
+            var status = failures.getOrDefault(path, HttpStatus.OK);
+            String body = path.startsWith("/users/") ? "{\"name\":\"Full Name\"}" : """
+                    [{"id":1,"login":"ada","contributions":9},{"id":2,"login":"grace","contributions":4}]
+                    """;
+            return Mono.just(ClientResponse.create(status)
+                    .header("Content-Type", "application/json")
+                    .body(body)
+                    .build());
+        });
+        return new ContributorService(
+                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties("test-token"));
     }
 
     @Test
