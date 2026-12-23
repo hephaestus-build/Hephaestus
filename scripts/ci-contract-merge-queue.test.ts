@@ -30,6 +30,7 @@ import {
 	namedStep,
 	needsClosure,
 	needsOf,
+	OUTPUTS_BY_STAGE,
 	parseDocument,
 	pathFilter,
 	posixGlob,
@@ -1637,6 +1638,11 @@ void describe("ci-contract: merge-queue", () => {
 					evaluate,
 					{ ...green, ...results },
 					{
+						...Object.fromEntries(
+							Object.values(OUTPUTS_BY_STAGE)
+								.flat()
+								.map((output) => [output, "false"]),
+						),
 						"release-candidate": String(onVersionBranch),
 						"seeded-upgrade": String(seededUpgrade),
 						"queue-server-image": String(queueServerImage),

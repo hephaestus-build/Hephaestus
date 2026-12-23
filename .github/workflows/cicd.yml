@@ -2174,6 +2174,33 @@ jobs:
             fi
           fi
 
+          # In a merge group, a selected stage that skipped is a missing verdict. Without this check, one wrong
+          # condition would let a group merge without its tests. Each line names a stage and the outputs that select it.
+          if [[ "$MERGE_GROUP" == true ]]; then
+            require() {
+              local stage="$1" result
+              shift
+              [[ " $* " == *" true "* ]] || return 0
+              result=$(jq -r --arg stage "$stage" '.[$stage].result // "missing"' <<< "$NEEDS")
+              [[ "$result" == success ]] && return 0
+              echo "::error::This merge group selects $stage, which must succeed; it was '$result'."
+              echo "status=failure" >> "$GITHUB_OUTPUT"
+              exit 1
+            }
+            require Security "${{ needs.detect-changes.outputs.any-code }}" "${{ needs.detect-changes.outputs.security-config }}" "${{ needs.detect-changes.outputs.release-images }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require Quality "${{ needs.detect-changes.outputs.any-code }}" "${{ needs.detect-changes.outputs.android }}" "${{ needs.detect-changes.outputs.ios }}" "${{ needs.detect-changes.outputs.quality-config }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require workflow-lint "${{ needs.detect-changes.outputs.ci-config }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require feedback-eval "${{ needs.detect-changes.outputs.feedback-eval }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require server-package "${{ needs.detect-changes.outputs.server-tests }}" "${{ needs.detect-changes.outputs.api-clients }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.postgres-drill }}" "${{ needs.detect-changes.outputs.build-config }}" "${{ needs.detect-changes.outputs.kubernetes }}" "${{ needs.detect-changes.outputs.server-image }}" "${{ needs.detect-changes.outputs.all-images }}" "${{ needs.detect-changes.outputs.e2e }}" "${{ needs.detect-changes.outputs.extension-e2e }}"
+            require Build "${{ needs.detect-changes.outputs.server }}" "${{ needs.detect-changes.outputs.api-clients }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.postgres-drill }}" "${{ needs.detect-changes.outputs.build-config }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require Test "${{ needs.detect-changes.outputs.server-tests }}"
+            require Browser-tests "${{ needs.detect-changes.outputs.e2e }}" "${{ needs.detect-changes.outputs.extension-e2e }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require vulnerability-database "${{ needs.detect-changes.outputs.release-images }}" "${{ needs.detect-changes.outputs.release-preflight }}" "${{ needs.detect-changes.outputs.server-image }}" "${{ needs.detect-changes.outputs.agent-images }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.docker-config }}" "${{ needs.detect-changes.outputs.kubernetes }}" "${{ needs.detect-changes.outputs.all-images }}"
+            require upstream-images "${{ needs.detect-changes.outputs.release-images }}" "${{ needs.detect-changes.outputs.release-preflight }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require Docker "${{ needs.detect-changes.outputs.server-image }}" "${{ needs.detect-changes.outputs.agent-images }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.docker-config }}" "${{ needs.detect-changes.outputs.kubernetes }}" "${{ needs.detect-changes.outputs.all-images }}"
+            require Kubernetes "${{ needs.detect-changes.outputs.kubernetes }}"
+          fi
+
           # Unknown or missing results must not produce a passing verdict.
           if ! jq -e 'type == "object" and length > 0 and all(.[]; type == "object" and (.result == "success" or .result == "skipped"))' <<< "$NEEDS" > /dev/null; then
             echo "Every job this gate needs must have succeeded or been skipped, and at least one has no such result."
