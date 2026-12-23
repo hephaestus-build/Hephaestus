@@ -418,6 +418,7 @@ de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.fi
 de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.findFileChangesOfPullRequest(java.lang.Long, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.findThreadCommentsUnresolvedFirst(java.lang.Long, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository.backfillUserIdByEmail(java.lang.String, java.lang.Long, java.lang.Long)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository.findUnlinkedCoAuthors(java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository.upsertContributorByNativeUserId(java.lang.Long, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, int)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateAuthorIdByEmail(java.lang.String, java.lang.Long, java.lang.Long)

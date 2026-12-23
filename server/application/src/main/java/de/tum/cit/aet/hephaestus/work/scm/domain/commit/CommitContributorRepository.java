@@ -77,6 +77,7 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
     record UnlinkedCoAuthor(String email, String sha) {}
 
     /** Each such address of the repository once, with the newest commit that names it. */
+    @WorkspaceAgnostic("Names the co-authors of one shared repository that its sync asks the provider about")
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository$UnlinkedCoAuthor(
             cc.email, c.sha)

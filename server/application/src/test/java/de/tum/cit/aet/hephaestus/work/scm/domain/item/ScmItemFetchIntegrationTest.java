@@ -1162,7 +1162,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(read).containsOnlyKeys(LinkedWorkItemContentSource.KIND);
     }
 
-    private static CaptureRequest diffRequest() {
+    private CaptureRequest diffRequest() {
+        when(diffVersions.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(diffVersions.capture(anyLong(), anyString(), eq(7), anyString(), anyString()))
+                .thenReturn(new ScmDiffVersionSource.Version(71, "b".repeat(40), "b".repeat(40), "a".repeat(40)));
         return new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.DIFF), "3.1.0", 3);
     }
