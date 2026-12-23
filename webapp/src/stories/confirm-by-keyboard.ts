@@ -26,24 +26,23 @@ export function endStandInRequests(): void {
 }
 
 /**
- * Opens a confirmation from its focused trigger with `key`, on its safe choice, named `cancel`.
- * Escape closes only the confirmation and returns focus to the trigger. Then `key` opens it again,
- * and the open dialog is returned. A switch takes only Space.
+ * Opens a confirmation from its focused trigger with Enter, on its safe choice, named `cancel`.
+ * Escape closes only the confirmation and returns focus to the trigger. Then Enter opens it again,
+ * and the open dialog is returned.
  */
 export async function openConfirmByKeyboard(
 	trigger: HTMLElement,
 	name: string,
 	cancel = "Cancel",
-	key: "{Enter}" | "[Space]" = "{Enter}",
 ): Promise<HTMLElement> {
 	trigger.focus();
-	await userEvent.keyboard(key);
+	await userEvent.keyboard("{Enter}");
 	await focusedOn(await screen.findByRole("alertdialog", { name }), cancel);
 	await userEvent.keyboard("{Escape}");
 	await expectDismissed("alertdialog");
 	await waitFor(async () => expect(trigger).toHaveFocus());
 
-	await userEvent.keyboard(key);
+	await userEvent.keyboard("{Enter}");
 	const dialog = await screen.findByRole("alertdialog", { name });
 	await focusedOn(dialog, cancel);
 	return dialog;

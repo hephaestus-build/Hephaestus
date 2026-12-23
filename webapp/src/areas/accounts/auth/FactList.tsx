@@ -29,9 +29,7 @@ export function FactList({ facts }: { facts: readonly Fact[] }) {
 						</span>
 						{term}
 					</dt>
-					<dd className="col-start-2 text-sm leading-relaxed wrap-anywhere text-muted-foreground">
-						{detail}
-					</dd>
+					<dd className="col-start-2 text-sm leading-relaxed text-muted-foreground">{detail}</dd>
 				</div>
 			))}
 		</dl>

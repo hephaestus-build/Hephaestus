@@ -2,11 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { KeyRound, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { panelState, readRetry } from "@/components/common/panel-state";
+import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
-	adminCountLoginProviderDependentAccountsOptions,
 	adminCreateLoginProviderMutation,
 	adminDeleteLoginProviderMutation,
 	adminListLoginProvidersOptions,
@@ -18,10 +17,7 @@ import type {
 	UpdateLoginProviderRequest,
 } from "@/api/types.gen";
 import { LoginProviderFormDialog } from "@/areas/accounts/admin/login-providers/LoginProviderFormDialog";
-import {
-	LoginProvidersTable,
-	type ProviderConfirm,
-} from "@/areas/accounts/admin/login-providers/LoginProvidersTable";
+import { LoginProvidersTable } from "@/areas/accounts/admin/login-providers/LoginProvidersTable";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -44,10 +40,6 @@ const PROVIDER_WRITE_MUTATION_KEY = ["adminWriteLoginProvider"];
 const HEADING_ID = "login-providers-heading";
 
 const UPDATE_FAILED = "We could not update the login provider. Try again.";
-
-function countOptions(registrationId: string) {
-	return adminCountLoginProviderDependentAccountsOptions({ path: { registrationId } });
-}
 
 /** A new object each time the form opens, so a save settles against the form that sent it. */
 interface ProviderForm {
@@ -78,37 +70,6 @@ function AdminLoginProvidersPage() {
 	}, [form]);
 	const closeForm = (sentFrom: ProviderForm | null | undefined) => {
 		setForm((current) => (current === sentFrom ? { ...current, open: false } : current));
-	};
-
-	const [confirming, setConfirming] = useState<ProviderConfirm | null>(null);
-	// The delete succeeded exactly when the row leaves the list; close on that, so a *failed* delete
-	// (row still present, mutation settled) keeps the dialog open to retry. A row the list no longer
-	// holds, deleted or no longer readable, takes its dialog with it for good.
-	if (
-		confirming !== null &&
-		!providers.some((provider) => provider.registrationId === confirming.registrationId)
-	) {
-		setConfirming(null);
-	}
-	// The provider of the last confirmation: a dialog that closes still shows its count.
-	const [countedId, setCountedId] = useState("");
-	const dependentAccounts = useQuery({
-		...countOptions(countedId),
-		enabled: confirming !== null,
-		staleTime: 0,
-		gcTime: 0,
-	});
-	const handleConfirmingChange = (next: ProviderConfirm | null) => {
-		if (next !== null) {
-			// People sign in and link accounts meanwhile, so each confirmation counts again and never shows
-			// the number of an earlier one.
-			void queryClient.resetQueries({
-				queryKey: countOptions(next.registrationId).queryKey,
-				exact: true,
-			});
-			setCountedId(next.registrationId);
-		}
-		setConfirming(next);
 	};
 
 	const invalidate = async () => queryClient.invalidateQueries({ queryKey: listOptions.queryKey });
@@ -219,12 +180,6 @@ function AdminLoginProvidersPage() {
 				{...readRetry(listQuery)}
 				mutatingIds={mutatingIds}
 				onEdit={openEdit}
-				confirming={confirming}
-				onConfirmingChange={handleConfirmingChange}
-				dependentAccounts={panelState(dependentAccounts, ({ count }) => ({
-					status: "ready" as const,
-					count,
-				}))}
 				onToggleEnabled={handleToggleEnabled}
 				onDelete={handleDelete}
 				onAdd={openCreate}

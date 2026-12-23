@@ -8,9 +8,6 @@ export const SMALLEST_COUNT = 5;
 /** What a withheld count reads as: "Fewer than 5". */
 export const FEWER_THAN_SMALLEST = `Fewer than ${SMALLEST_COUNT}`;
 
-/** A withheld count of a view that shows zero as zero: "1 to 4". */
-export const ONE_TO_BELOW_SMALLEST = `1 to ${SMALLEST_COUNT - 1}`;
-
 /** Why a count can be missing, in the words of the user guide. */
 export const SHOWN_FROM_SMALLEST = `Shown from ${SMALLEST_COUNT} people, to protect individuals`;
 

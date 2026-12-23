@@ -178,9 +178,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
      * content is never listed for convenience: it is probed.
      */
     private static final Map<String, String> NOT_PROBED = Map.ofEntries(
-            Map.entry(
-                    "/admin/login-providers/{registrationId}/dependent-accounts",
-                    "Instance admin only: no reader of this sweep reaches it."),
             Map.entry("/admin/person-data/{id}", "Instance admin only: no reader of this sweep reaches it."),
             Map.entry("/auth/client/configuration", "An installed client's sign-in settings; no review content."),
             Map.entry("/auth/dev-login/client", "A development sign-in for an installed client; no review content."),

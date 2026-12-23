@@ -115,7 +115,6 @@ export function QueryErrorAlert({
 						ref={retryRef}
 						pending={pending}
 						disabled={retryDisabled}
-						focusableWhenDisabled={retryDisabled}
 						type="button"
 						variant="outline"
 						size="sm"

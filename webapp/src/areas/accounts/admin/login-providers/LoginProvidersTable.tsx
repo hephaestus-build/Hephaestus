@@ -1,12 +1,7 @@
 import { Copy, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
 
 import type { LoginProviderView } from "@/api/types.gen";
-import {
-	type DependentAccounts,
-	DependentAccountsNotice,
-	type ProviderRemoval,
-} from "@/areas/accounts/admin/login-providers/DependentAccountsNotice";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import {
@@ -44,12 +39,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { copyToClipboard } from "@/lib/clipboard";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 
-/** The open confirmation. It names its provider by id, so it reads the row of the current list. */
-export interface ProviderConfirm {
-	registrationId: string;
-	removal: ProviderRemoval;
-}
-
 interface LoginProvidersTableProps {
 	providers: LoginProviderView[];
 	loading: boolean;
@@ -61,11 +50,6 @@ interface LoginProvidersTableProps {
 	pending: boolean;
 	mutatingIds: ReadonlySet<string>;
 	onEdit: (provider: LoginProviderView) => void;
-	/** The confirmation belongs to the page, which counts the accounts that it warns about. */
-	confirming: ProviderConfirm | null;
-	onConfirmingChange: (confirming: ProviderConfirm | null) => void;
-	/** The accounts that sign in only with the provider of the open confirmation. */
-	dependentAccounts: DependentAccounts;
 	onToggleEnabled: (provider: LoginProviderView, enabled: boolean) => void;
 	onDelete: (provider: LoginProviderView) => void;
 	/** Opens the create dialog — offered from the empty state so it is not a dead end. */
@@ -88,21 +72,23 @@ export function LoginProvidersTable({
 	pending,
 	mutatingIds,
 	onEdit,
-	confirming,
-	onConfirmingChange,
-	dependentAccounts,
 	onToggleEnabled,
 	onDelete,
 	onAdd,
 	removedFocusId,
 }: LoginProvidersTableProps) {
-	// One dialog of each kind for the whole table, driven by the row it targets, not one per row.
-	const target = providers.find(
-		(provider) => provider.registrationId === confirming?.registrationId,
-	);
-	const deleting = confirming?.removal === "delete" ? target : undefined;
-	const disabling = confirming?.removal === "disable" ? target : undefined;
+	// ONE delete dialog for the whole table, driven by the row it targets — a dialog per row means N
+	// portals mounted for a single, rare action. It reads that row from the current list.
+	const [deletingId, setDeletingId] = useState<string | null>(null);
+	const deleting = providers.find((provider) => provider.registrationId === deletingId);
 	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
+
+	// The delete succeeded exactly when the row leaves the list; close on that, so a *failed* delete
+	// (row still present, mutation settled) keeps the dialog open to retry. A row the list no longer
+	// holds, deleted or no longer readable, takes its dialog with it for good.
+	if (deletingId !== null && deleting === undefined) {
+		setDeletingId(null);
+	}
 
 	const isDeletePending = deleting !== undefined && mutatingIds.has(deleting.registrationId);
 
@@ -219,14 +205,7 @@ export function LoginProvidersTable({
 											// The switch shows the saved value, so it refuses the change and asks for it instead.
 											onCheckedChange={(checked, details) => {
 												details.cancel();
-												if (checked) {
-													onToggleEnabled(provider, true);
-												} else {
-													onConfirmingChange({
-														registrationId: provider.registrationId,
-														removal: "disable",
-													});
-												}
+												onToggleEnabled(provider, checked);
 											}}
 										/>
 									</div>
@@ -252,12 +231,7 @@ export function LoginProvidersTable({
 											aria-label={`Delete ${provider.displayName}`}
 											disabled={busy}
 											focusableWhenDisabled
-											onClick={() =>
-												onConfirmingChange({
-													registrationId: provider.registrationId,
-													removal: "delete",
-												})
-											}
+											onClick={() => setDeletingId(provider.registrationId)}
 										>
 											<Trash2 className="size-4 text-destructive" aria-hidden />
 										</Button>
@@ -269,44 +243,29 @@ export function LoginProvidersTable({
 				</TableBody>
 			</Table>
 
-			<ConfirmDialog
-				subject={disabling ?? null}
-				title={(provider) => `Disable login provider “${provider.displayName}”?`}
-				description="Nobody can sign in or connect an account with this provider until you enable it again. Existing connected accounts stay connected."
-				details={() => <DependentAccountsNotice accounts={dependentAccounts} removal="disable" />}
-				detailsPending={dependentAccounts.status === "loading"}
-				confirmLabel="Disable provider"
-				onConfirm={(provider) => onToggleEnabled(provider, false)}
-				onClose={() => onConfirmingChange(null)}
-			/>
-
 			<AlertDialog
 				open={deleting !== undefined}
 				// Dismissal is allowed even while the DELETE is in flight (ADR 0027).
 				onOpenChange={(open) => {
 					if (!open) {
-						onConfirmingChange(null);
+						setDeletingId(null);
 					}
 				}}
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle className="wrap-anywhere">
-							Delete login provider “{deleting?.displayName}”?
-						</AlertDialogTitle>
+						<AlertDialogTitle>Delete login provider “{deleting?.displayName}”?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Nobody can sign in or connect an account with this provider after that. No account is
-							deleted, but people who sign in with this provider need another one. You cannot undo
-							this.
+							Users will no longer be able to sign in with this provider. Existing connected
+							accounts are unaffected. You cannot undo this.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
-					<DependentAccountsNotice accounts={dependentAccounts} removal="delete" />
 					<AlertDialogFooter>
 						<AlertDialogCancel>Cancel</AlertDialogCancel>
 						{/* When the deleted row leaves, UI SDK returns focus to its neighbour. */}
 						<AlertDialogAction
 							variant="destructive"
-							pending={isDeletePending || dependentAccounts.status === "loading"}
+							pending={isDeletePending}
 							onClick={() => {
 								if (deleting !== undefined) {
 									onDelete(deleting);

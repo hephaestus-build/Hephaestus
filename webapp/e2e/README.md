@@ -69,11 +69,6 @@ colour schemes, a Tab walk, reflow, menus, dialogs and three keyboard-only proce
 `e2e` account and runs on any browser project; `docs/contributor/accessibility-audit-plan.mdx` says what it
 leaves to a person with a screen reader.
 
-`account-access.spec.ts` covers the four pages where a person decides about access: the terms, an MCP client, an editor and the passkey check.
-It makes and refuses each decision by keyboard, also after an error, and it checks the focus order and the layout at 1280 and 320 CSS pixels.
-The real server answers, and a route supplies only what that server cannot give on demand.
-`keyboard.ts` holds the checks that the keyboard specs share.
-
 ## Content security policy
 
 The server's policy for the web app's page allows only the scripts that carry the page's nonce.

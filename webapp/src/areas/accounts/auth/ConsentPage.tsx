@@ -1,5 +1,5 @@
 import { FileTextIcon, FlaskConicalIcon } from "lucide-react";
-import { type ReactNode, type Ref, type SubmitEvent, useId, useState } from "react";
+import { type ReactNode, type SubmitEvent, useId, useState } from "react";
 
 import type { ConsentStatus } from "@/api/types.gen";
 import {
@@ -17,7 +17,6 @@ import { StepMarker } from "@/areas/accounts/auth/StepMarker";
 import { HephaestusSays } from "@/areas/mentor/conversation/HephaestusSays";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
@@ -91,7 +90,6 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 		setDraft({ noticeVersion, researchOrganization, termsAccepted: false });
 	}
 	const { termsAccepted, answer } = draft;
-	const keepFocusOnPage = useFocusOnLeave("main-content");
 	const asksAboutResearch = researchOrganization !== undefined;
 	const stale = state.status === "ready" && state.notice.noticeVersion !== WORDING_VERSION;
 	const answered = !asksAboutResearch || answer !== undefined;
@@ -193,7 +191,7 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 							</Alert>
 						)}
 					</AlertRegion>
-					<ConsentBody state={state} stale={stale} retryRef={keepFocusOnPage}>
+					<ConsentBody state={state} stale={stale}>
 						<Section
 							title={
 								<span className="flex items-start gap-3">
@@ -247,7 +245,7 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 										{researchAnswers(researchOrganization).map(({ value, title, detail }) => (
 											<FieldLabel key={value} htmlFor={`${id}-${value}`}>
 												<Field orientation="horizontal">
-													<FieldContent className="wrap-anywhere">
+													<FieldContent>
 														<FieldTitle id={`${id}-${value}-title`}>{title}</FieldTitle>
 														<FieldDescription>{detail}</FieldDescription>
 													</FieldContent>
@@ -274,10 +272,9 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 
 					<Separator />
 
-					{/* Sign out sits at the far edge from the submit button: only one of the two is recoverable.
-					    Submit comes first at every width, so Tab reaches the two in reading order. */}
-					<footer className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-						<div className="flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:gap-4">
+					{/* Sign out sits at the far edge from the submit button: only one of the two is recoverable. */}
+					<footer className="flex flex-col gap-4 sm:flex-row-reverse sm:items-center sm:justify-between">
+						<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
 							{hint && (
 								<p id={`${id}-hint`} className="text-sm text-muted-foreground">
 									{hint}
@@ -285,10 +282,6 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 							)}
 							{state.status === "ready" && !stale && (
 								<Button
-									// A new question clears the answers and disables this button. The browser would
-									// drop focus from it, so a new button takes its place and focus stays on the page.
-									key={researchOrganization}
-									ref={keepFocusOnPage}
 									pending={submitting}
 									type="submit"
 									disabled={!ready || submitting}
@@ -303,7 +296,7 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 							variant="quiet"
 							disabled={submitting}
 							onClick={onSignOut}
-							className="self-start sm:-mr-3 sm:self-auto"
+							className="self-start sm:-ml-3"
 						>
 							Sign out
 						</Button>
@@ -319,12 +312,10 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 function ConsentBody({
 	state,
 	stale,
-	retryRef,
 	children,
 }: {
 	state: ConsentPageProps["state"];
 	stale: boolean;
-	retryRef: Ref<HTMLButtonElement>;
 	children: ReactNode;
 }): ReactNode {
 	if (state.status === "error") {
@@ -334,7 +325,6 @@ function ConsentBody({
 				title="We could not load your setup"
 				pending={state.pending}
 				onRetry={state.onRetry}
-				retryRef={retryRef}
 			/>
 		);
 	}

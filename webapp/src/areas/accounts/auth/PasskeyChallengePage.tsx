@@ -4,7 +4,6 @@ import { FingerprintIcon, KeyRoundIcon } from "lucide-react";
 import { StepMarker } from "@/areas/accounts/auth/StepMarker";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { InlineLink } from "@/components/common/InlineLink";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -53,9 +52,8 @@ export function PasskeyChallengePage(props: PasskeyChallengePageProps) {
 
 function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePageProps) {
 	const pending = state.status === "ready" ? state.pending : undefined;
-	const keepFocusOnPage = useFocusOnLeave("main-content");
 	const notNow = (
-		<Button ref={keepFocusOnPage} variant="quiet" className="w-full" onClick={onLeave}>
+		<Button variant="quiet" className="w-full" onClick={onLeave}>
 			Not now
 		</Button>
 	);
@@ -88,9 +86,7 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 						<AlertDescription>{state.message}</AlertDescription>
 					</Alert>
 					<div className="flex flex-col gap-2">
-						<Button ref={keepFocusOnPage} onClick={state.onRetry}>
-							Retry
-						</Button>
+						<Button onClick={state.onRetry}>Retry</Button>
 						{notNow}
 					</div>
 				</CardContent>
@@ -151,7 +147,6 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 						// Focusable while the browser prompt is open, so focus returns here when it closes;
 						// a pending button refuses a second press, so one prompt runs at a time.
 						<Button
-							ref={keepFocusOnPage}
 							pending={pending !== undefined}
 							className="w-full"
 							size="lg"

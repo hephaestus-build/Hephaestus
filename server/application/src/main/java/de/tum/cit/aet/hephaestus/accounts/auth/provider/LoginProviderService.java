@@ -108,7 +108,7 @@ public class LoginProviderService implements SystemSecretOwner {
     @Transactional(readOnly = true)
     public List<LoginProvider> listEnabled() {
         return repository.findByEnabledTrueOrderByDisplayNameAsc().stream()
-                .filter(registrationCache::isApproved)
+                .filter(this::isApproved)
                 .toList();
     }
 
@@ -129,7 +129,7 @@ public class LoginProviderService implements SystemSecretOwner {
         return repository
                 .findByRegistrationId(registrationId)
                 .filter(LoginProvider::isEnabled)
-                .filter(registrationCache::isApproved)
+                .filter(this::isApproved)
                 .filter(provider -> provider.getType() != LoginProvider.ProviderType.OIDC
                         || registrationCache.findByRegistrationId(registrationId) != null);
     }
@@ -207,7 +207,7 @@ public class LoginProviderService implements SystemSecretOwner {
         if (provider.getType().operatorPinned()
                 && (patch.baseUrl() != null
                         || patch.scopes() != null
-                        || (Boolean.TRUE.equals(patch.enabled()) && !registrationCache.isApproved(provider))))
+                        || (Boolean.TRUE.equals(patch.enabled()) && !isApproved(provider))))
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "This app has a fixed address and scopes.");
         // A provider address identifies the accounts that signed in through it. Older forms echo the saved address.
@@ -490,6 +490,12 @@ public class LoginProviderService implements SystemSecretOwner {
         return value;
     }
 
+    private boolean isApproved(LoginProvider provider) {
+        if (provider.getType().operatorPinned()) return registrationCache.isApproved(provider);
+        return provider.getType() != LoginProvider.ProviderType.OUTLINE
+                || outlineOriginPolicy.allows(provider.getBaseUrl());
+    }
+
     private String resolveScopes(LoginProvider.ProviderType type, @Nullable String scopes) {
         if (scopes != null && !scopes.isBlank()) {
             return sanitizeScopesOrThrow(type, scopes);
@@ -544,20 +550,20 @@ public class LoginProviderService implements SystemSecretOwner {
     }
 
     /**
-     * Whether anybody can still sign in through the provider. A provider that sign-in refuses now, such as a GitLab
-     * whose host left the allowed list, signs in nobody. A provider of a type that links directly (Figma) signs in a
-     * connected account only. It counts while it either creates accounts or still has an active account that connected
-     * it. Readiness asks another question, whether a first account can be created.
+     * Whether anybody can still sign in through the provider. A provider of a type that links directly (Figma) signs
+     * in a connected account only. It counts while it is the approved app and either creates accounts or still has an
+     * active account that connected it. Readiness asks another question, whether a first account can be created.
      */
     private boolean keepsSomeoneSignedIn(LoginProvider provider) {
         var type = provider.getType();
-        if (type == null || !type.signsIn() || !registrationCache.isApproved(provider)) return false;
+        if (type == null || !type.signsIn()) return false;
         if (!type.linksDirectly()) return true;
-        return authProperties.allowsAccountCreation(provider)
-                || providerRegistry
-                        .findProviderId(type.name(), provider.getBaseUrl())
-                        .map(identities::existsActiveLinkOfActiveAccount)
-                        .orElse(false);
+        return isApproved(provider)
+                && (authProperties.allowsAccountCreation(provider)
+                        || providerRegistry
+                                .findProviderId(type.name(), provider.getBaseUrl())
+                                .map(identities::existsActiveLinkOfActiveAccount)
+                                .orElse(false));
     }
 
     private static @Nullable String blankToNull(@Nullable String value) {

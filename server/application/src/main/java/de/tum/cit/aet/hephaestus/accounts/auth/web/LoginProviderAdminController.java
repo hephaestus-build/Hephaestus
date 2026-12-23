@@ -6,10 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderDependents;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
-import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import io.swagger.v3.oas.annotations.Operation;
@@ -51,18 +48,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class LoginProviderAdminController {
 
     private final LoginProviderService loginProviderService;
-    private final LoginProviderDependents dependents;
 
     private final String callbackBase;
     private final PublicApiUrls publicApiUrls;
 
     public LoginProviderAdminController(
-            LoginProviderService loginProviderService,
-            LoginProviderDependents dependents,
-            AuthProperties authProperties,
-            PublicApiUrls publicApiUrls) {
+            LoginProviderService loginProviderService, AuthProperties authProperties, PublicApiUrls publicApiUrls) {
         this.loginProviderService = loginProviderService;
-        this.dependents = dependents;
         this.callbackBase = authProperties.apiBaseUrl();
         this.publicApiUrls = publicApiUrls;
     }
@@ -124,17 +116,6 @@ public class LoginProviderAdminController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/{registrationId}/dependent-accounts")
-    @Operation(
-            summary = "Count the accounts that sign in only through a login provider",
-            operationId = "adminCountLoginProviderDependentAccounts")
-    public ResponseEntity<LoginProviderDependentAccountsDTO> countDependentAccounts(
-            @PathVariable String registrationId) {
-        // Leaves out a count of 1 to 4, as the other small counts of people do.
-        long accounts = dependents.countAccountsWithoutOtherSignIn(registrationId);
-        return ResponseEntity.ok(new LoginProviderDependentAccountsDTO(SmallCounts.count(Math.toIntExact(accounts))));
-    }
-
     private static LoginProviderViewDTO toView(LoginProvider p, String callbackBase) {
         return new LoginProviderViewDTO(
                 p.getRegistrationId(),
@@ -149,14 +130,6 @@ public class LoginProviderAdminController {
                 p.getCreatedAt(),
                 p.getUpdatedAt());
     }
-
-    /**
-     * The accounts that depend on a login provider.
-     *
-     * @param count active accounts with no other sign-in; absent for 1 to 4
-     */
-    public record LoginProviderDependentAccountsDTO(
-            @Nullable ShownCount count) {}
 
     /** Admin view of a login provider. The client secret is never included. */
     public record LoginProviderViewDTO(

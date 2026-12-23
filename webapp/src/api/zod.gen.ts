@@ -2683,17 +2683,6 @@ export const zLlmUsageByJobType = z.object({
 	unpricedEventCount: z.int(),
 });
 
-/**
- * The accounts that depend on a login provider.
- */
-export const zLoginProviderDependentAccounts = z.object({
-	count: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-});
-
 export const zLoginProviderProviderType = z.enum([
 	"GITHUB",
 	"GITLAB",

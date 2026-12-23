@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderDependents;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -35,10 +34,7 @@ class LoginProviderAdminControllerCallbackTest extends BaseUnitTest {
         LoginProviderService service = mock(LoginProviderService.class);
         when(service.listAll()).thenReturn(List.of(provider()));
         var controller = new LoginProviderAdminController(
-                service,
-                mock(LoginProviderDependents.class),
-                AuthPropertiesFixture.defaults(),
-                new PublicApiUrls(AuthPropertiesFixture.defaults()));
+                service, AuthPropertiesFixture.defaults(), new PublicApiUrls(AuthPropertiesFixture.defaults()));
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setScheme("https");

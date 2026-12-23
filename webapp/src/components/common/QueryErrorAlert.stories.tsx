@@ -249,15 +249,10 @@ export const RateLimited = meta.story({
 	},
 });
 
-/** Retry keeps the focus of the press that met the limit, and it refuses another press. */
 export const RetryDisabled = meta.story({
 	args: { error: { status: 429 }, retryDisabled: true, onRetry: fn() },
 	play: async ({ args, canvas }) => {
-		const retry = canvas.getByRole("button", { name: "Retry" });
-		await expect(retry).toHaveAttribute("aria-disabled", "true");
-		retry.focus();
-		await expect(retry).toHaveFocus();
-		await userEvent.keyboard("{Enter}");
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeDisabled();
 		await expect(args.onRetry).not.toHaveBeenCalled();
 	},
 });

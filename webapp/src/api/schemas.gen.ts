@@ -8633,18 +8633,6 @@ export const LlmUsageByJobTypeSchema = {
 	],
 } as const;
 
-export const LoginProviderDependentAccountsSchema = {
-	type: "object",
-	description: "The accounts that depend on a login provider.",
-	properties: {
-		count: {
-			type: "integer",
-			format: "int32",
-			description: "active accounts with no other sign-in; absent for 1 to 4",
-		},
-	},
-} as const;
-
 export const LoginProviderProviderTypeSchema = {
 	type: "string",
 	enum: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC", "FIGMA"],

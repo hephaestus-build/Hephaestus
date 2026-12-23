@@ -49,9 +49,6 @@ import type {
 	AdminCountConfigAuditEventsData,
 	AdminCountConfigAuditEventsErrors,
 	AdminCountConfigAuditEventsResponses,
-	AdminCountLoginProviderDependentAccountsData,
-	AdminCountLoginProviderDependentAccountsErrors,
-	AdminCountLoginProviderDependentAccountsResponses,
 	AdminCreateLlmCallPoolData,
 	AdminCreateLlmCallPoolErrors,
 	AdminCreateLlmCallPoolResponses,
@@ -2617,32 +2614,6 @@ export const adminUpdateLoginProvider = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-/**
- * Count the accounts that sign in only through a login provider
- */
-export const adminCountLoginProviderDependentAccounts = <ThrowOnError extends boolean = false>(
-	options: Options<AdminCountLoginProviderDependentAccountsData, ThrowOnError>,
-): RequestResult<
-	AdminCountLoginProviderDependentAccountsResponses,
-	AdminCountLoginProviderDependentAccountsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		AdminCountLoginProviderDependentAccountsResponses,
-		AdminCountLoginProviderDependentAccountsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/login-providers/{registrationId}/dependent-accounts",
-		...options,
 	});
 
 /**

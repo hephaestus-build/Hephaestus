@@ -2,7 +2,6 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
-import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { McpConsentPage } from "./McpConsentPage";
 
@@ -24,7 +23,6 @@ const passkeyRequest = {
 
 const meta = preview.meta({
 	component: McpConsentPage,
-	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
 	args: { state: { status: "ready", request, onApprove: fn(), onRefuse: fn() } },
 });
@@ -56,31 +54,6 @@ export const ReadAndWrite = meta.story({
 	},
 });
 
-/** The client chooses its host and its name, and neither may widen the page or push an answer out of it. */
-export const LongNamesOnAPhone = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			request: {
-				...passkeyRequest,
-				clientHost: `${"agent-".repeat(9)}client.example`,
-				clientName: "Client".repeat(16),
-				redirectHost: `${"callback-".repeat(6)}client.example`,
-				workspaceName: "Practice".repeat(10),
-			},
-			passkey: { status: "confirm" },
-			onApprove: fn(),
-			onRefuse: fn(),
-		},
-	},
-	globals: { viewport: { value: "reflow" } },
-	parameters: { chromatic: { viewports: [320] } },
-	play: async ({ canvas }) => {
-		await expectNoPageOverflow();
-		await expect(canvas.getByRole("button", { name: "Deny" })).toBeVisible();
-	},
-});
-
 export const NotAdmin = meta.story({
 	args: {
 		state: {
@@ -91,10 +64,7 @@ export const NotAdmin = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Allow" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
+		await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Deny" })).toBeEnabled();
 	},
 });
@@ -111,10 +81,7 @@ export const RecoveryPending = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/recovery is not finished/u)).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Allow" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
+		await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
 	},
 });
 

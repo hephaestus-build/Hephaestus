@@ -2212,37 +2212,6 @@ paths:
       summary: Update a login provider
       tags:
       - Admin
-  /admin/login-providers/{registrationId}/dependent-accounts:
-    get:
-      operationId: adminCountLoginProviderDependentAccounts
-      parameters:
-      - in: path
-        name: registrationId
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/LoginProviderDependentAccounts"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Count the accounts that sign in only through a login provider
-      tags:
-      - Admin
   /admin/person-data/erased-namespaces:
     post:
       operationId: adminEraseNamespace
@@ -30360,14 +30329,6 @@ components:
       - ownProviderTotalCostUsd
       - totalCalls
       - unpricedEventCount
-    LoginProviderDependentAccounts:
-      type: object
-      description: The accounts that depend on a login provider.
-      properties:
-        count:
-          type: integer
-          format: int32
-          description: active accounts with no other sign-in; absent for 1 to 4
     LoginProviderProviderType:
       type: string
       enum:

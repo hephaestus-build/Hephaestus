@@ -1,0 +1,22 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/admin.failed-events.tsx?tsr-split=component",
+			"growthBytes": 20914,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7262",
+			"reason": "Workspace admins and instance admins each get a page that lists failed events and replays them. Only an admin who opens the page loads it. The Integrations overview checks for failed events and says when that check failed."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/failed-events.tsx?tsr-split=component",
+			"growthBytes": 15968,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7262",
+			"reason": "Workspace admins and instance admins each get a page that lists failed events and replays them. Only an admin who opens the page loads it. The Integrations overview checks for failed events and says when that check failed."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
+			"growthBytes": 1213,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7262",
+			"reason": "Workspace admins and instance admins each get a page that lists failed events and replays them. Only an admin who opens the page loads it. The Integrations overview checks for failed events and says when that check failed."
+		}
+	]
+}

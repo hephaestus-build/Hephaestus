@@ -196,22 +196,6 @@ export const Narrow = meta.story({
 	},
 });
 
-/** One long word in the organization's name wraps in the question, in both answers and in the details. */
-export const LongOrganizationOnAPhone = meta.story({
-	args: {
-		state: {
-			...ready,
-			notice: { ...notice, researchOrganization: "Forschungsgemeinschaft".repeat(3) },
-		},
-	},
-	parameters: { chromatic: { viewports: [320] } },
-	globals: { viewport: { value: "reflow" } },
-	play: async () => {
-		await userEvent.click(await screen.findByRole("button", { name: "What this means" }));
-		await expectNoPageOverflow();
-	},
-});
-
 export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async () => {
