@@ -84,29 +84,27 @@ final class SlackTransport {
      * what the answer says about the token to {@code answered}, on the calling thread.
      */
     static Slack under(Slack slack, String token, Use use, Consumer<SlackTokenAnswer> answered) {
-        SlackHttpClient shared = slack.getHttpClient();
-        var http = shared.getOkHttpClient()
-                .newBuilder()
-                .addInterceptor(chain -> {
-                    var request = chain.request();
-                    if (use instanceof Use.Read && !READS.contains(method(request))) {
-                        throw new ProtocolException(method(request) + " is no known read");
-                    }
-                    if (namesToken(request)) throw new IllegalArgumentException("A call names no token of its own");
-                    Response response = chain.proceed(request.newBuilder()
-                            .header("Authorization", "Bearer " + token)
-                            .tag(Use.class, use)
-                            .build());
-                    try {
-                        answered.accept(tokenAnswer(response));
-                    } catch (IOException | RuntimeException e) {
-                        response.close();
-                        throw e;
-                    }
-                    return response;
-                })
-                .build();
-        return Slack.getInstance(slack.getConfig(), new SlackHttpClient(http));
+        var http = slack.getHttpClient().getOkHttpClient().newBuilder();
+        // First in the chain: the interceptor that sends a write once wraps its body, and no token shows in it then.
+        http.interceptors().add(0, chain -> {
+            var request = chain.request();
+            if (use instanceof Use.Read && !READS.contains(method(request))) {
+                throw new ProtocolException(method(request) + " is no known read");
+            }
+            if (namesToken(request)) throw new IllegalArgumentException("A call names no token of its own");
+            Response response = chain.proceed(request.newBuilder()
+                    .header("Authorization", "Bearer " + token)
+                    .tag(Use.class, use)
+                    .build());
+            try {
+                answered.accept(tokenAnswer(response));
+            } catch (IOException | RuntimeException e) {
+                response.close();
+                throw e;
+            }
+            return response;
+        });
+        return Slack.getInstance(slack.getConfig(), new SlackHttpClient(http.build()));
     }
 
     /** What the caller said that it does with its call. */

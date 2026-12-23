@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -103,20 +104,32 @@ class SlackTransportTest {
         assertThat(slackApi.takeRequest().getHeaders().values("Authorization")).containsExactly("Bearer " + TOKEN);
     }
 
-    static Stream<Named<Call<?>>> callsWithATokenOfTheirOwn() {
+    static Stream<Arguments> callsWithATokenOfTheirOwn() {
         String own = "xoxb-own";
+        Named<Call<?>> read = Named.of(
+                "typed read",
+                methods -> methods.usersInfo(request -> request.user("U1").token(own)));
+        Named<Call<?>> write = Named.of(
+                "typed write",
+                methods -> methods.conversationsJoin(
+                        request -> request.channel("C1").token(own)));
+        return Stream.concat(
+                Stream.of(Arguments.of(new Use.Read(), read), Arguments.of(new Use.Write(), write)),
+                Stream.concat(
+                        rawCallsWithAToken(own, "users.info").map(call -> Arguments.of(new Use.Read(), call)),
+                        rawCallsWithAToken(own, "conversations.join")
+                                .map(call -> Arguments.of(new Use.Write(), call))));
+    }
+
+    private static Stream<Named<Call<?>>> rawCallsWithAToken(String own, String method) {
         return Stream.of(
-                Named.of(
-                        "typed request",
-                        methods ->
-                                methods.usersInfo(request -> request.user("U1").token(own))),
-                Named.of("header", methods -> methods.runPostFormWithToken(form(), "users.info", own)),
-                Named.of("form", methods -> methods.runPostForm(form().add("token", own), "users.info")),
-                Named.of("address", methods -> methods.runPostForm(form(), "users.info?token=" + own)),
+                Named.of("header", methods -> methods.runPostFormWithToken(form(), method, own)),
+                Named.of("form", methods -> methods.runPostForm(form().add("token", own), method)),
+                Named.of("address", methods -> methods.runPostForm(form(), method + "?token=" + own)),
                 Named.of(
                         "multipart",
                         methods -> methods.runPostMultipart(
-                                new MultipartBody.Builder().addFormDataPart("token", own), "users.info", null)));
+                                new MultipartBody.Builder().addFormDataPart("token", own), method, null)));
     }
 
     private static FormBody.Builder form() {
@@ -125,8 +138,8 @@ class SlackTransportTest {
 
     @ParameterizedTest
     @MethodSource("callsWithATokenOfTheirOwn")
-    void shouldRefuseACallThatNamesATokenOfItsOwn(Call<?> call) {
-        assertThatThrownBy(() -> call.on(under(new Use.Read())))
+    void shouldRefuseACallThatNamesATokenOfItsOwn(Use use, Call<?> call) {
+        assertThatThrownBy(() -> call.on(under(use)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("A call names no token of its own");
         assertThat(slackApi.getRequestCount()).isZero();
