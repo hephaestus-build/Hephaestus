@@ -49,6 +49,20 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldPublishTheOldestOpenAgeOfAKindAcrossItsStates() {
+        when(repository.backlog(decodable))
+                .thenReturn(List.of(row("EMAIL", "ADMITTED", 1, 0, 200000), row("EMAIL", "EXECUTING", 1, 0, 30)));
+
+        sampler.sample();
+
+        assertThat(meters.get(CoreMetrics.ACTION_OLDEST_OPEN_SECONDS)
+                        .tag("kind", "EMAIL")
+                        .gauge()
+                        .value())
+                .isEqualTo(200000);
+    }
+
+    @Test
     void shouldReadAKindWithNoOpenActionAsAnEmptyBacklogAgain() {
         when(repository.backlog(decodable)).thenReturn(List.of(row("EMAIL", "EXECUTING", 2, 0)));
         sampler.sample();
@@ -93,6 +107,11 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     }
 
     private static AgentActionRepository.BacklogRow row(String kind, String state, long actions, long oldestDue) {
+        return row(kind, state, actions, oldestDue, oldestDue);
+    }
+
+    private static AgentActionRepository.BacklogRow row(
+            String kind, String state, long actions, long oldestDue, long oldestOpen) {
         return new AgentActionRepository.BacklogRow() {
             @Override
             public String getKind() {
@@ -112,6 +131,11 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
             @Override
             public long getOldestDueSeconds() {
                 return oldestDue;
+            }
+
+            @Override
+            public long getOldestOpenSeconds() {
+                return oldestOpen;
             }
         };
     }
