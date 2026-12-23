@@ -40,6 +40,13 @@ public interface PracticePageCompositions {
      */
     boolean vouches(SealedReviewRef review);
 
+    /**
+     * Whether a prompt of the review may leave for its model now: it still {@link #vouches}, and the condition on the
+     * person's AI choice under which {@link #prompt} built it still holds. The caller holds the account's fence, so the
+     * choice cannot change before the send.
+     */
+    boolean maySend(SealedReviewRef review, long accountId);
+
     /** What the practice page offers the mentor's page call. */
     sealed interface Session {
         /** A session to call the model with. */

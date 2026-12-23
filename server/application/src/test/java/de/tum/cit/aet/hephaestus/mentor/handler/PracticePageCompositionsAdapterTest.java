@@ -229,6 +229,13 @@ class PracticePageCompositionsAdapterTest {
         when(routes.allows(review.workspaceId(), ACCOUNT, model)).thenReturn(true);
 
         assertThat(adapter.prompt(review, ACCOUNT)).get().isInstanceOf(PracticePageCompositions.Session.Open.class);
+
+        // The built prompt leaves only while the choice still allows the model: the person can narrow it in between.
+        when(receipts.vouchesForLiveAttempt(any(), anyLong(), anyInt())).thenReturn(true);
+        assertThat(adapter.maySend(review, ACCOUNT)).isTrue();
+        when(routes.allows(review.workspaceId(), ACCOUNT, model)).thenReturn(false);
+        assertThat(adapter.maySend(review, ACCOUNT)).isFalse();
+        assertThat(adapter.vouches(review)).isTrue();
     }
 
     /** When no unmet practice has anything new to say, there is no prompt, and the withheld drafts record why. */

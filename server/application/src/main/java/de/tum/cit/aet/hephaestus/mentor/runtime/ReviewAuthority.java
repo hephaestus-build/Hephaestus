@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSeals;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -44,6 +45,7 @@ class ReviewAuthority {
     private final ProjectTeams teams;
     private final WorkspaceQueries workspaces;
     private final TeamAiReviewCheck teamAi;
+    private final ReviewAssignmentQuery assignments;
 
     /** Why the scope may not act on the review now, or empty when it may. MANDATORY. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -51,12 +53,21 @@ class ReviewAuthority {
         return switch (scope) {
             case ReviewScope.Personal(long account) -> personal(account, review);
             case ReviewScope.Team team -> team(team, review);
-            // A work place has no person to ask: only the pin of this event's own job admits it.
-            case ReviewScope.WorkPlace ignored ->
-                seals.sealedFor(review, FeedbackProducer.WORK_PLACE)
-                        ? Optional.empty()
-                        : Optional.of(Reason.EVENT_MISMATCH);
+            case ReviewScope.WorkPlace ignored -> workPlace(review);
         };
+    }
+
+    /**
+     * A work place acts for no person, so the pin of this event's own job admits it. Yet its call sends the work of the
+     * people that the review is about: one who chose No AI since the seal stops it, as they stop the review's own calls.
+     */
+    private Optional<Reason> workPlace(SealedReviewRef review) {
+        if (!seals.sealedFor(review, FeedbackProducer.WORK_PLACE)) return Optional.of(Reason.EVENT_MISMATCH);
+        return assignments.people(review.workspaceId(), review.reviewId()).stream()
+                        .flatMap(person -> consents.committedConsent(person).stream())
+                        .anyMatch(consent -> consent.aiChoice() == AiChoice.NO_AI)
+                ? Optional.of(Reason.AUTHOR_NOT_CONSENTING)
+                : Optional.empty();
     }
 
     /**

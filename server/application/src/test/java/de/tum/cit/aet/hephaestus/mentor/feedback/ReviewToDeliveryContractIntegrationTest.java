@@ -90,6 +90,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
+import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
@@ -2332,6 +2333,27 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.reviewId()))
                     .as("no composition starts")
                     .isZero();
+        }
+    }
+
+    /** No AI stops a work place's review too: a person whom it is about can choose it after the seal. */
+    @Test
+    void shouldStopAWorkPlacesReviewWhenItsAuthorChoosesNoAiAfterTheSeal() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            workPlaceSealed(review);
+            var place = new ReviewScope.WorkPlace(
+                    review.workspaceId(), review.item().itemId());
+            assertThat(placeAttempts.admit(place, 20)).isOne();
+            reviewEnded(review);
+            var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
+            jdbc.update(
+                    "UPDATE account SET status='ACTIVE', ai_choice='NO_AI', ai_choice_at=now() WHERE id=?",
+                    review.developerId());
+
+            assertThat(placeAttempts.prepare(lease))
+                    .isEqualTo(new PrepareResult.Refused(
+                            MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
+            assertThat(onWorkFeedback(review)).isEmpty();
         }
     }
 

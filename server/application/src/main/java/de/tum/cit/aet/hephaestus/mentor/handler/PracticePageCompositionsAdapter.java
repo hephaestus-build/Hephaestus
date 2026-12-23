@@ -108,8 +108,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         var job = job(review);
         var identity = job == null ? null : identity(job);
         if (job == null || identity == null) return Optional.empty();
-        if (!sealed.onlyAbout(review.workspaceId(), review.reviewId(), accountId)
-                && !withinChoice(review.workspaceId(), accountId)) return Optional.empty();
+        if (!permits(review, accountId)) return Optional.empty();
         Opened opened;
         try {
             opened = receipts.indexLateRead(
@@ -162,8 +161,10 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 opened.cutoff())));
     }
 
-    /** Whether the person's own choice allows the model that a review of their work runs on now. */
-    private boolean withinChoice(long workspaceId, long accountId) {
+    /** A review only about the person, or one whose model is now within the person's own AI choice. */
+    private boolean permits(SealedReviewRef review, long accountId) {
+        long workspaceId = review.workspaceId();
+        if (sealed.onlyAbout(workspaceId, review.reviewId(), accountId)) return true;
         return routes.routeForPeople(workspaceId, RunModelUse.PRACTICE_REVIEW, List.of(accountId))
                 .filter(route -> routes.allows(workspaceId, accountId, route.target()))
                 .isPresent();
@@ -264,6 +265,11 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 .flatMap(attempt -> receipts.captureAttempt(review.jobId(), review.workspaceId(), attempt))
                 .filter(attempt -> receipts.vouchesForLiveAttempt(review.jobId(), review.workspaceId(), attempt))
                 .isPresent();
+    }
+
+    @Override
+    public boolean maySend(SealedReviewRef review, long accountId) {
+        return vouches(review) && permits(review, accountId);
     }
 
     /** The answer as the page's decisions, or every rule that it breaks. */

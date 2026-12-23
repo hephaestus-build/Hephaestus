@@ -451,7 +451,9 @@ The workspace kind decides what limits that model ([ADR 0178](https://github.com
   A person who chose In-house or Cloud is served only by a model within that tier.
 
 `MemberAiRoutingAdapter` owns this rule, and every later check of the frozen model uses it.
-Mentor work for one person and every conversation keep the person's ceiling.
+The mentor's work on a review follows it too.
+Every conversation keeps the person's ceiling.
+So does the call for the practice page when the review also has a result about somebody else.
 
 Admission tells two stops apart.
 
@@ -1555,7 +1557,7 @@ The seal writes no work-place handoff, so the runner makes no work call and the 
 The author qualifies when all of these are true at seal:
 
 - The author has a linked account that is active.
-- The account made an explicit AI choice: it is set, and it is not No AI.
+- The account did not choose No AI. A missing choice qualifies.
 - The person data write fence admits the account.
 - The account has a current, visible membership in the workspace.
 

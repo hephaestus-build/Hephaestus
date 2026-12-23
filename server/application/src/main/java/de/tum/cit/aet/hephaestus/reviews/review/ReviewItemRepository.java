@@ -28,6 +28,12 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     List<ItemEndState> endStates(long ws, UUID id);
 
+    @Query(value = """
+        SELECT DISTINCT CAST(detail->>'developerId' AS bigint) FROM review_item
+        WHERE workspace_id=:workspaceId AND review_id=:reviewId AND detail->>'developerId' IS NOT NULL
+        """, nativeQuery = true)
+    List<Long> people(long workspaceId, UUID reviewId);
+
     interface ItemEndState {
         String getState();
 

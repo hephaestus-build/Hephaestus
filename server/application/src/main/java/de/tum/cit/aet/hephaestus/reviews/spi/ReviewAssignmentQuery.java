@@ -15,6 +15,9 @@ public interface ReviewAssignmentQuery {
     Map<Long, ReviewAssignmentSnapshot> findForItem(
             long workspaceId, UUID reviewId, long itemId, Collection<Long> practiceIds);
 
+    /** The accounts that the review's assignments name, whatever the state of each assignment. */
+    List<Long> people(long workspaceId, UUID reviewId);
+
     List<ReviewAssignmentId> executable(long workspaceId, UUID reviewId, long itemId);
 
     /**
