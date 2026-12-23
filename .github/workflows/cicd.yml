@@ -612,6 +612,8 @@ jobs:
               - 'MIGRATION.md'
               - '.migration/**'
               - 'commitlint.config.ts'
+              # The title policy test compares the module scopes with the server's modules.
+              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/*/package-info.java'
               - '**/AGENTS.md'
               - '**/CLAUDE.md'
               - '.claude/**'
