@@ -11,10 +11,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
@@ -27,12 +25,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class SlackGrantsTest extends BaseUnitTest {
     private static final BearerToken TOKEN = new BearerToken("synthetic-token", null);
@@ -43,20 +41,21 @@ class SlackGrantsTest extends BaseUnitTest {
     private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(17L);
     private final SlackGrants grants = new SlackGrants(new StoredConnectionQuery(connections), credentials, workspaces);
 
-    private void connection(@Nullable String botUserId, ConnectionState state) {
-        var connection =
-                new Connection(17L, IntegrationKind.SLACK, new SlackConfig("T1", botUserId, null, "Acme", null));
-        ReflectionTestUtils.setField(connection, "id", 42L);
-        ConnectionFixtures.reachState(connection, state);
-        lenient().when(connections.findByIdAndWorkspaceId(42L, 17L)).thenReturn(Optional.of(connection));
+    private void connection(@Nullable String botUserId, boolean active) {
         lenient()
-                .when(connections.findActive(17L, IntegrationKind.SLACK))
-                .thenReturn(Optional.of(connection).filter(_ -> state == ConnectionState.ACTIVE));
+                .when(connections.findStored(17L, IntegrationKind.SLACK))
+                .thenReturn(List.of(new StoredConnection(
+                        17L,
+                        new ConnectionFencingToken(42L, IntegrationKind.SLACK, 1, 1),
+                        active,
+                        new SlackConfig("T1", botUserId, null, "Acme", null),
+                        true,
+                        null)));
     }
 
     @Test
     void shouldGiveTheTokenThatTheConnectionStoresNow() {
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
         when(credentials.findBearerToken(any(StoredConnection.class)))
                 .thenReturn(Optional.of(TOKEN))
                 .thenReturn(Optional.of(NEW_TOKEN));
@@ -70,7 +69,7 @@ class SlackGrantsTest extends BaseUnitTest {
 
     @Test
     void shouldGiveNoTokenOfAConnectionThatWasMadeAgain() {
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
         var grant = grants.find(17L).orElseThrow();
         var older = new Grant(17L, 42L, "T1", grant.lifecycleGeneration() - 1);
 
@@ -81,9 +80,9 @@ class SlackGrantsTest extends BaseUnitTest {
 
     @Test
     void shouldGiveNoTokenAfterTheConnectionEnded() {
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
         var grant = grants.find(17L).orElseThrow();
-        connection("U1", ConnectionState.DISCONNECTED);
+        connection("U1", false);
 
         assertThat(grants.token(grant)).isEmpty();
         assertThat(grants.findBot(17L, 42L, "T1", Purpose.WORK)).isEmpty();
@@ -96,13 +95,13 @@ class SlackGrantsTest extends BaseUnitTest {
         assertThat(grants.find(17L, "T1", Purpose.WORK, () -> false)).isEmpty();
         verifyNoInteractions(connections);
 
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
         assertThat(grants.find(17L, "T1", Purpose.WORK, () -> true)).isPresent();
     }
 
     @Test
     void shouldFindTheBotOfThePinnedConnection() {
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
 
         var bot = grants.findBot(17L, 42L, "T1", Purpose.WORK).orElseThrow();
 
@@ -113,17 +112,17 @@ class SlackGrantsTest extends BaseUnitTest {
 
     @Test
     void shouldFindNoBotForAnotherTeamOrWithoutABotUser() {
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
         assertThat(grants.findBot(17L, 42L, "T2", Purpose.WORK)).isEmpty();
 
-        connection(null, ConnectionState.ACTIVE);
+        connection(null, true);
         assertThat(grants.findBot(17L, 42L, "T1", Purpose.WORK)).isEmpty();
         assertThat(grants.findBot(17L, "T1", Purpose.WORK)).isEmpty();
     }
 
     @Test
     void shouldReadTheTokenForARestoreWithoutRecordingItsReadability() {
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
         var grant = grants.find(17L).orElseThrow();
         when(credentials.findBearerTokenWithoutRecording(any(StoredConnection.class)))
                 .thenReturn(Optional.of(TOKEN));
@@ -134,7 +133,7 @@ class SlackGrantsTest extends BaseUnitTest {
 
     @Test
     void shouldReportAnUnreadableTokenToARestore() {
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
         var grant = grants.find(17L).orElseThrow();
         when(credentials.findBearerTokenWithoutRecording(any(StoredConnection.class)))
                 .thenThrow(new CredentialUnreadableException(42L, IntegrationKind.SLACK, new IllegalStateException()));
@@ -144,7 +143,7 @@ class SlackGrantsTest extends BaseUnitTest {
 
     @Test
     void shouldFindNothingWhileTheWorkspaceIsNotActive() {
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
         WorkspaceSummaryFixtures.suspend(workspaces, 17L);
 
         assertThat(grants.find(17L)).isEmpty();
@@ -155,7 +154,7 @@ class SlackGrantsTest extends BaseUnitTest {
 
     @Test
     void shouldGiveNoTokenAfterTheWorkspaceStopped() {
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
         var grant = grants.find(17L).orElseThrow();
         WorkspaceSummaryFixtures.suspend(workspaces, 17L);
 
@@ -167,7 +166,7 @@ class SlackGrantsTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(value = Purpose.class, names = "WORK", mode = EnumSource.Mode.EXCLUDE)
     void shouldReachSlackForWhatAPersonIsOwedWhileTheWorkspaceIsNotActive(Purpose purpose) {
-        connection("U1", ConnectionState.ACTIVE);
+        connection("U1", true);
         when(credentials.findBearerToken(any(StoredConnection.class))).thenReturn(Optional.of(TOKEN));
         WorkspaceSummaryFixtures.suspend(workspaces, 17L);
 
@@ -178,7 +177,7 @@ class SlackGrantsTest extends BaseUnitTest {
         assertThat(grants.find(17L, "T1", purpose, () -> true)).contains(grant);
         assertThat(grants.findBot(17L, 42L, "T1", purpose)).map(Bot::connection).contains(grant);
 
-        connection("U1", ConnectionState.DISCONNECTED);
+        connection("U1", false);
         assertThat(grants.token(grant)).isEmpty();
         assertThat(grants.find(17L, purpose)).isEmpty();
     }

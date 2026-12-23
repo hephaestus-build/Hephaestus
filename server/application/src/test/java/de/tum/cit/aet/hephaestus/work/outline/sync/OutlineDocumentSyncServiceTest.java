@@ -18,17 +18,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -38,7 +36,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiC
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -110,7 +107,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private static final Instant T2 = Instant.parse("2026-02-01T00:00:00Z");
 
     @Mock
-    private ConnectionRepository connections;
+    private StoredConnectionQuery connections;
 
     @Mock
     private CredentialReader credentials;
@@ -126,9 +123,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @Mock
     private OutlineCollectionRepository collectionRepository;
-
-    @Mock
-    private Connection connection;
 
     @Mock
     private OutlineRosterIdentityResolver people;
@@ -175,21 +169,16 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @BeforeEach
     void setUp() {
-        lenient().when(connection.getState()).thenReturn(ConnectionState.ACTIVE);
-        lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
-        lenient().when(connection.getId()).thenReturn(CONNECTION);
-        lenient().when(connection.fencingToken()).thenReturn(REF.connection());
         lenient().when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(true);
         lenient().when(locks.share(WORKSPACE, REF.connection())).thenReturn(true);
         lenient()
                 .when(locks.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new LockedConnection(REF.connection(), 1L)));
-        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL, null));
 
         lenient()
-                .when(connections.findConnected(WORKSPACE, IntegrationKind.OUTLINE))
-                .thenReturn(List.of(connection));
-        lenient().when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken("token", null)));
+                .when(connections.findActive(WORKSPACE, IntegrationKind.OUTLINE))
+                .thenReturn(Optional.of(OutlineClientFixture.connection(REF)));
+        lenient().when(credentials.findBearerToken(any())).thenReturn(Optional.of(new BearerToken("token", null)));
         lenient()
                 .when(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION))
                 .thenReturn(List.of());
@@ -325,6 +314,11 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .build());
     }
 
+    private void connected(String team, String serverUrl, ConnectionFencingToken token) {
+        when(connections.findActive(WORKSPACE, IntegrationKind.OUTLINE))
+                .thenReturn(Optional.of(OutlineClientFixture.connection(new Grant(WORKSPACE, team, serverUrl, token))));
+    }
+
     private static ConnectionFencingToken generations(long lifecycle, long credential) {
         return new ConnectionFencingToken(CONNECTION, IntegrationKind.OUTLINE, lifecycle, credential);
     }
@@ -356,7 +350,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void shouldStopBeforeTheNextProviderReadWhenTheKeyChangesDuringEnumeration() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenAnswer(call -> {
-            when(connection.fencingToken()).thenReturn(generations(3L, 8L));
+            connected("team-1", SERVER_URL, generations(3L, 8L));
             return List.of(meta("doc-1", T2));
         });
         var sync = service(10);
@@ -369,17 +363,16 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void shouldRejectAnEarlierGrantBeforeReadingTheReplacementCredential() {
         var sync = service(10);
-        when(connection.fencingToken()).thenReturn(generations(3L, 8L));
+        connected("team-1", SERVER_URL, generations(3L, 8L));
         sync.refreshDocument(REF, "documents.delete", "doc-1");
 
-        when(connection.fencingToken()).thenReturn(generations(5L, 7L));
+        connected("team-1", SERVER_URL, generations(5L, 7L));
         sync.refreshCollectionCatalog(REF, "collections.delete", COLLECTION_ID);
 
-        when(connection.fencingToken()).thenReturn(REF.connection());
-        when(connection.getConfig()).thenReturn(new OutlineConfig("https://other.example.test", null));
+        connected("team-1", "https://other.example.test", REF.connection());
         sync.syncCollection(REF, COLLECTION_ID);
 
-        when(connection.getProviderAccountId()).thenReturn("team-2");
+        connected("team-2", SERVER_URL, REF.connection());
         sync.syncWorkspace(REF);
 
         verifyNoInteractions(credentials, outlineApiClient, documentRepository, collectionRepository);

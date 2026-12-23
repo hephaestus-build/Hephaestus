@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
@@ -156,6 +157,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connectionRepository;
+
+    @Autowired
+    private StoredConnectionQuery storedConnections;
 
     @Autowired
     private WorkspaceSummaryQuery workspaceStates;
@@ -372,7 +376,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 })
                 .thenReturn(Optional.empty());
         var admitting = new OutlineConnectionResolver(
-                connectionRepository,
+                storedConnections,
                 connectionWebhooks,
                 credentialReader,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),

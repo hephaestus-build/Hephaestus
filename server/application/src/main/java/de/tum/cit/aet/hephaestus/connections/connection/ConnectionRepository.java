@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -246,15 +247,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         """)
     Optional<ActiveGrantRow> lockActiveGrant(long workspaceId, String kind);
 
-    /** The kind's connections that are not disconnected. A disconnect erased the others' data. */
-    @Query("""
-        SELECT c FROM Connection c
-        WHERE c.workspaceId = :workspaceId
-          AND c.kind = :kind
-          AND c.state <> de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
-        """)
-    List<Connection> findConnected(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
-
     boolean existsByWorkspaceIdAndKindAndState(long workspaceId, IntegrationKind kind, ConnectionState state);
 
     /** Lookup for kinds where there is at most one row per (workspace, kind). */
@@ -323,6 +315,20 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
               AND state = 'ACTIVE' AND provider_team_id IS NOT NULL)
             """)
     boolean hasActiveAuthorization(long workspaceId, long connectionId);
+
+    /** What an adapter may read, from the row as the database holds it now. Never loads a credential. */
+    String SELECT_STORED = """
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery$StoredConnection(
+                c.workspaceId, c.id, c.kind, c.lifecycleGeneration, c.credentialsGeneration, c.state, c.config,
+                CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END, c.activatedAt)
+            FROM Connection c
+            """;
+
+    @Query(SELECT_STORED + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind ORDER BY c.createdAt DESC, c.id DESC")
+    List<StoredConnection> findStored(long workspaceId, IntegrationKind kind);
+
+    @Query(SELECT_STORED + "WHERE c.kind = :kind AND c.origin IN :origins ORDER BY c.id")
+    List<StoredConnection> findStoredAt(IntegrationKind kind, Collection<String> origins);
 
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
         return findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(workspaceId, kind, ConnectionState.ACTIVE);

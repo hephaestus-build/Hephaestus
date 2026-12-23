@@ -126,7 +126,12 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     private void activeIs(long id, ConnectionConfig config) {
         when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB))
                 .thenReturn(Optional.of(new StoredConnection(
-                        WORKSPACE, new ConnectionFencingToken(id, IntegrationKind.GITHUB, 1, 1), config, true, null)));
+                        WORKSPACE,
+                        new ConnectionFencingToken(id, IntegrationKind.GITHUB, 1, 1),
+                        true,
+                        config,
+                        true,
+                        null)));
     }
 
     private void activated() {

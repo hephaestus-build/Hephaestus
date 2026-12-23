@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperti
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -63,7 +65,9 @@ class SlackMessageServiceLiveTest {
                 .doesNotThrowAnyException();
 
         ConnectionRepository connections = mock(ConnectionRepository.class);
-        when(connections.findActive(workspaceId, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        when(connections.findStored(workspaceId, IntegrationKind.SLACK))
+                .thenReturn(List.of(new StoredConnection(
+                        workspaceId, connection.fencingToken(), true, connection.getConfig(), true, null)));
         when(connections.findByIdAndWorkspaceId(42L, workspaceId)).thenReturn(Optional.of(connection));
 
         var grants = new SlackGrants(

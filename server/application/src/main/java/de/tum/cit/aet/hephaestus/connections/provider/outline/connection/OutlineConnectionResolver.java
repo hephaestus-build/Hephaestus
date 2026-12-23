@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -31,7 +30,7 @@ import org.springframework.stereotype.Component;
 public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
-    private final ConnectionRepository connections;
+    private final StoredConnectionQuery connections;
     private final ConnectionWebhooks webhooks;
     private final CredentialReader credentials;
     private final OutlineOriginPolicy originPolicy;
@@ -40,35 +39,33 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
 
     @Override
     public Optional<Grant> findActive(long workspaceId) {
-        return active(workspaceId).map(row -> grantOf(workspaceId, row));
+        return active(workspaceId).map(OutlineConnectionResolver::grantOf);
     }
 
     @Override
     public Optional<Grant> find(WorkspaceConnectionRef ref) {
         if (ref.kind() != IntegrationKind.OUTLINE) return Optional.empty();
         return active(ref.workspaceId())
-                .filter(row -> row.getId() == ref.connectionId())
-                .filter(row -> ref.providerAccountId() == null
-                        || ref.providerAccountId().equals(row.getProviderAccountId()))
-                .map(row -> grantOf(ref.workspaceId(), row));
+                .filter(connection -> connection.id() == ref.connectionId())
+                .map(OutlineConnectionResolver::grantOf)
+                .filter(grant -> ref.providerAccountId() == null
+                        || ref.providerAccountId().equals(grant.teamId()));
     }
 
-    private static Grant grantOf(long workspaceId, Connection row) {
-        var config = (OutlineConfig) row.getConfig();
+    private static Grant grantOf(StoredConnection connection) {
+        var config = (OutlineConfig) connection.config();
         return new Grant(
-                workspaceId,
-                Objects.requireNonNull(row.getProviderAccountId()),
+                connection.workspaceId(),
+                Objects.requireNonNull(config.teamId()),
                 Objects.requireNonNull(config.serverUrl()),
-                row.fencingToken());
+                connection.fencingToken());
     }
 
     @Override
     public Optional<BearerToken> keyOf(Grant grant) {
         return active(grant.workspaceId())
-                .filter(row -> grant.equals(grantOf(grant.workspaceId(), row)))
-                .flatMap(credentials::credentialsOf)
-                .filter(BearerToken.class::isInstance)
-                .map(BearerToken.class::cast);
+                .filter(connection -> grant.equals(grantOf(connection)))
+                .flatMap(credentials::findBearerToken);
     }
 
     @Override
@@ -128,19 +125,19 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
         return Optional.of(grant);
     }
 
-    private Optional<Connection> active(long workspaceId) {
-        // A unique index lets a workspace hold one Outline connection that is not disconnected.
-        return connections.findConnected(workspaceId, IntegrationKind.OUTLINE).stream()
-                .findFirst()
-                .filter(row -> row.getState() == ConnectionState.ACTIVE
-                        && row.getProviderAccountId() != null
-                        && !row.getProviderAccountId().isBlank()
-                        && row.getConfig() instanceof OutlineConfig config
-                        && config.serverUrl() != null
-                        && !config.serverUrl().isBlank()
+    private Optional<StoredConnection> active(long workspaceId) {
+        return connections
+                .findActive(workspaceId, IntegrationKind.OUTLINE)
+                .filter(connection -> connection.config() instanceof OutlineConfig config
+                        && isNamed(config.teamId())
+                        && isNamed(config.serverUrl())
                         && workspaceStates
                                 .findState(workspaceId)
                                 .filter(WorkspaceState::active)
                                 .isPresent());
+    }
+
+    private static boolean isNamed(@Nullable String value) {
+        return value != null && !value.isBlank();
     }
 }

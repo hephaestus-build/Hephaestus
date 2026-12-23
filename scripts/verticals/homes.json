@@ -590,7 +590,6 @@
 		"connections.outline.OutlineConnectConfiguration": "connections.provider.outline.connection",
 		"connections.outline.OutlineConnectionAdminController": "connections.provider.outline.connection",
 		"connections.outline.OutlineConnectionAdminService": "connections.provider.outline.connection",
-		"connections.outline.OutlineConnectionRepository": "connections.provider.outline.connection",
 		"connections.outline.OutlineConnectionResolver": "connections.provider.outline.connection",
 		"connections.outline.OutlineConnectionStrategy": "connections.provider.outline.connection",
 		"connections.outline.OutlineContentClient": "connections.provider.outline",

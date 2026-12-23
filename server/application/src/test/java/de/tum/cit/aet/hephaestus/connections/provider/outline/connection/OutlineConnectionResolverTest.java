@@ -7,23 +7,20 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks.Holder;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
@@ -56,7 +53,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     private static final String ROUTE = "key/route";
 
     @Mock
-    private ConnectionRepository connections;
+    private StoredConnectionQuery connections;
 
     @Mock
     private ConnectionWebhooks webhooks;
@@ -88,15 +85,14 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     }
 
     private void connected(String serverUrl, @Nullable String team) {
-        Connection connection = mock(Connection.class);
-        lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
-        lenient().when(connection.getProviderAccountId()).thenReturn(team);
-        lenient()
-                .when(connection.fencingToken())
-                .thenReturn(new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L));
-        lenient().when(connection.getState()).thenReturn(ConnectionState.ACTIVE);
-        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(serverUrl, null));
-        when(connections.findConnected(WORKSPACE_ID, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
+        when(connections.findActive(WORKSPACE_ID, IntegrationKind.OUTLINE))
+                .thenReturn(Optional.of(new StoredConnection(
+                        WORKSPACE_ID,
+                        new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L),
+                        true,
+                        new OutlineConfig(serverUrl, team),
+                        true,
+                        null)));
     }
 
     private void stored(WebhookSet held) {
@@ -131,7 +127,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         assertThat(grant.workspaceId()).isEqualTo(WORKSPACE_ID);
         assertThat(grant.connectionId()).isEqualTo(CONNECTION_ID);
         verify(webhooks, never()).find(eq(43L), anyLong());
-        verify(connections, never()).findConnected(43L, IntegrationKind.OUTLINE);
+        verify(connections, never()).findActive(43L, IntegrationKind.OUTLINE);
     }
 
     @Test
@@ -175,7 +171,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Test
     void shouldDropADeliveryWhenTheWorkspaceHasNoUsableConnection() {
         registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
-        when(connections.findConnected(WORKSPACE_ID, IntegrationKind.OUTLINE)).thenReturn(List.of());
+        when(connections.findActive(WORKSPACE_ID, IntegrationKind.OUTLINE)).thenReturn(Optional.empty());
 
         assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
     }
@@ -297,7 +293,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         connected(SERVER_URL);
         var resolver = resolver();
         var admitted = resolver.require(WORKSPACE_ID);
-        when(credentials.credentialsOf(any())).thenReturn(Optional.of(new BearerToken("ol_key", null)));
+        when(credentials.findBearerToken(any())).thenReturn(Optional.of(new BearerToken("ol_key", null)));
         assertThat(resolver.isUsable(admitted)).isTrue();
 
         connected(OTHER_SERVER_URL);

@@ -14,22 +14,19 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -74,7 +71,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private static final String COLLECTION_ID = "col-1";
 
     @Mock
-    private ConnectionRepository connections;
+    private StoredConnectionQuery connections;
 
     @Mock
     private CredentialReader credentials;
@@ -98,23 +95,17 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private OutlineDocumentSyncScheduler syncScheduler;
 
     @Mock
-    private Connection connection;
-
-    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
 
     private OutlineCollectionAdminService service() {
         lenient().when(locks.share(WS, REF.connection())).thenReturn(true);
-        lenient().when(connection.getState()).thenReturn(ConnectionState.ACTIVE);
-        lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
-        lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
-        lenient().when(connection.fencingToken()).thenReturn(REF.connection());
-        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL, null));
 
-        lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
-        lenient().when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken(TOKEN, null)));
+        lenient()
+                .when(connections.findActive(WS, IntegrationKind.OUTLINE))
+                .thenReturn(Optional.of(OutlineClientFixture.connection(REF)));
+        lenient().when(credentials.findBearerToken(any())).thenReturn(Optional.of(new BearerToken(TOKEN, null)));
         lenient().when(collectionRepository.save(any(OutlineCollection.class))).thenAnswer(invocation -> {
             OutlineCollection saved = invocation.getArgument(0);
             if (saved.getId() == null) saved.setId(41L);
@@ -261,7 +252,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void register_withoutActiveConnection_isNotFound() {
         OutlineCollectionAdminService service = service();
-        when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of());
+        when(connections.findActive(WS, IntegrationKind.OUTLINE)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.register(WS, COLLECTION_ID)).isInstanceOf(EntityNotFoundException.class);
     }
