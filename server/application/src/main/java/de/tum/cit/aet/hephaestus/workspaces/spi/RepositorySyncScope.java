@@ -39,8 +39,6 @@ public interface RepositorySyncScope {
     /** The workspace's monitors that the scope filter allows, read from the loaded workspace. */
     List<RepositoryToMonitor> allowedMonitors(Workspace workspace);
 
-    SyncCounts syncCounts();
-
     void recordSynced(Long monitorId, SyncedPart part, Instant syncedAt);
 
     void recordScopeSynced(Long workspaceId, SyncedPart part, Instant syncedAt);
@@ -132,7 +130,4 @@ public interface RepositorySyncScope {
         ISSUE,
         PULL_REQUEST,
     }
-
-    record SyncCounts(
-            int totalScopes, int skippedByStatus, int skippedByFilter, int activeAndAllowed, boolean filterActive) {}
 }

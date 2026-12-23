@@ -755,31 +755,6 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                 .filter(ws -> syncable(ws, kind));
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public SyncCounts syncCounts() {
-        List<Workspace> allWorkspaces = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
-
-        int total = allWorkspaces.size();
-        int skippedByStatus = (int) allWorkspaces.stream()
-                .filter(ws -> ws.getStatus() != WorkspaceStatus.ACTIVE)
-                .count();
-
-        List<Workspace> activeGitHubWorkspaces = allWorkspaces.stream()
-                .filter(ws -> ws.getStatus() == WorkspaceStatus.ACTIVE)
-                .filter(ws -> hasActiveProvider(ws, IntegrationKind.GITHUB))
-                .toList();
-
-        int skippedByFilter = (int) activeGitHubWorkspaces.stream()
-                .filter(ws -> !workspaceScopeFilter.isWorkspaceAllowed(ws))
-                .count();
-
-        int activeAndAllowed = activeGitHubWorkspaces.size() - skippedByFilter;
-
-        return new SyncCounts(
-                total, skippedByStatus, skippedByFilter, activeAndAllowed, workspaceScopeFilter.isActive());
-    }
-
     /**
      * A GitLab project can share the excluded GitHub repository's path, and it is a different repository. A GitLab
      * workspace's monitors sit in its group, which may be a nested group that the organization filter names.

@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncStatistics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -133,7 +132,6 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
                 syncJobService,
                 scopeSync);
 
-        lenient().when(syncTargetProvider.getSyncStatistics()).thenReturn(new SyncStatistics(1, 0, 0, 1, false));
         // Skip the sub-issue/dependency gate — irrelevant to job-recording behavior, avoids stubbing
         // subIssueSyncService/issueDependencySyncService for every test.
         lenient().when(rateLimitTracker.isCritical(WORKSPACE_ID)).thenReturn(true);

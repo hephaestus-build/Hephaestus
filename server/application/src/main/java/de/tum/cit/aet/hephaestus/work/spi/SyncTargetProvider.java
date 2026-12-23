@@ -71,10 +71,6 @@ public interface SyncTargetProvider
      */
     Optional<SyncSession> getSyncSession(Long scopeId, IntegrationKind kind);
 
-    default SyncStatistics getSyncStatistics() {
-        return new SyncStatistics(0, 0, 0, 0, false);
-    }
-
     /**
      * A batch of sync targets for a single scope, used for parallel processing.
      *
@@ -100,18 +96,6 @@ public interface SyncTargetProvider
             @Nullable String serverUrl,
             List<SyncTarget> syncTargets,
             SyncContextProvider.SyncContext syncContext) {}
-
-    /**
-     * Statistics about sync target filtering for observability.
-     *
-     * @param totalScopes      total number of scopes in the system
-     * @param skippedByStatus  scopes skipped due to non-active status
-     * @param skippedByFilter  scopes skipped due to allowlist filtering
-     * @param activeAndAllowed scopes that passed all filters
-     * @param filterActive     whether allowlist filtering is enabled
-     */
-    record SyncStatistics(
-            int totalScopes, int skippedByStatus, int skippedByFilter, int activeAndAllowed, boolean filterActive) {}
 
     /**
      * Scope-level sync metadata for organization-wide features.

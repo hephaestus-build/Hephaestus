@@ -272,17 +272,6 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         return scope.syncScope(scopeId, kind).map(this::toSyncSession);
     }
 
-    @Override
-    public SyncStatistics getSyncStatistics() {
-        var counts = scope.syncCounts();
-        return new SyncStatistics(
-                counts.totalScopes(),
-                counts.skippedByStatus(),
-                counts.skippedByFilter(),
-                counts.activeAndAllowed(),
-                counts.filterActive());
-    }
-
     private SyncSession toSyncSession(Workspace workspace) {
         List<SyncTarget> syncTargets = scope.allowedMonitors(workspace).stream()
                 .flatMap(rtm -> SyncTargetFactory.create(workspace, rtm, sources, credentials).stream())

@@ -152,7 +152,6 @@ de/tum/cit/aet/hephaestus/reviews/adapter/UsageReleaseRepository.java scm.pull_r
 de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/WorkspaceQueryService.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/WorkspaceQueryService.java GITLAB x1
-de/tum/cit/aet/hephaestus/workspaces/adapter/WorkspaceSyncTargetProvider.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/adapter/WorkspaceSyncTargetProvider.java GITLAB x2
 de/tum/cit/aet/hephaestus/workspaces/dto/CreateWorkspaceRequestDTO.java GITHUB x3
 de/tum/cit/aet/hephaestus/workspaces/dto/CreateWorkspaceRequestDTO.java GITLAB x5
