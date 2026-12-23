@@ -2428,12 +2428,41 @@ GitLab gives one answer for a deleted note and for a note that the account canno
 GitHub gives one answer for a deleted comment and for a comment that the token cannot see.
 Thus, a summary or line comment is gone only when a read does not find it and the item is readable.
 
-Removing the mark rechecks current policy, then restores what the mark withdrew and no other copy.
+Removing the mark leaves the feedback as if the mark had never been set.
+It restores what the mark withdrew and no other copy.
 A copy stays withdrawn until the last mark on its support is gone.
+Feedback that another reason withheld before the mark keeps that reason.
+
 A restored note gets its original words back in the same provider note.
-A copy that the mark held back before any write gets its first post.
 Restoration never reposts an earlier confirmed copy.
 A provider note that no longer exists stays retracted with its recorded reason.
+
+A copy that the mark held back before any write gets its first post.
+It passes every check of a first post: the delivery policy, the current head and the place of the note.
+A copy that a check refuses is not posted, and it records the reason.
+
+Before the first send, the copy goes out in that send, with the same deadline.
+A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
+While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
+When the other copies missed their deadline or failed, the copy joins them, so the next command or retry posts them together.
+
+When newer feedback for the same person and work was queued, the removal posts nothing.
+Feedback that has no post yet then ends as replaced, also when a withdrawal ends.
+Its withheld copies have no stop reason: the later generation of their lane records that newer feedback was queued.
+Feedback that was withheld before its first send was queued has no lane, so Hephaestus cannot see the newer feedback.
+
+A mark that is removed while the feedback is withdrawn restores nothing until the withdrawal ends.
+After a restore of the database, a send can find its own copies on the work.
+A copy that a mark withheld in that send stays withheld, because it can also be on the work already.
+
+On the practice page and in conversation, the feedback is ready again as soon as its last mark is gone.
+The policy is checked each time that the page is read or Hephaestus claims the feedback to show it in a conversation.
+So the order in which the marks and another refusal end does not matter.
+
+Feedback that a person read, or that Hephaestus showed in a conversation, before the mark stays delivered.
+Conversation feedback that waited 14 days expires, also after its mark is removed.
+A later review does not replace private feedback while a mark withholds it.
+After the removal, the page or Hephaestus can thus have two pieces about one practice to show.
 
 An accepted mark removes a result from open-problem lists without changing its outcome.
 Neither mark ends the current result or restores older proof.

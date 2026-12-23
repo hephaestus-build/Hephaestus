@@ -12,11 +12,13 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ErasedFeedbackWrites;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkListener;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -79,6 +81,7 @@ public class FeedbackSendTransactions {
     private final FeedbackPublicationContext publication;
     private final FeedbackRepository feedback;
     private final WorkCopyGenerationRepository generations;
+    private final FeedbackMarkListener marks;
 
     /**
      * The copies are in position order, the order a send writes them in. The claim locks them in id order, which a
@@ -497,7 +500,7 @@ public class FeedbackSendTransactions {
      * Ends a send's domain side in the transaction that ends its action. A send whose copies are resolved queues the
      * correction of a mark that changed under it, also when it ended without settling. A decision or a mark that commits while the send runs sees the send running and leaves
      * the correction to it; deciding here, under the feedback lock and with the action already ended, sees every such
-     * change. A send that ended without settling, such as one whose lease ran out on its last attempt, projects its
+     * change. The same is true of a copy that a removed mark no longer withholds. A send that ended without settling, such as one whose lease ran out on its last attempt, projects its
      * copies. Restore proof covers the copies it found. Leave the planned copies for restore readback.
      *
      * <p>An edit can use up its attempts while it waits between two comments. If each write that it started is known,
@@ -519,10 +522,13 @@ public class FeedbackSendTransactions {
         }
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         if (reason == ActionStopReason.SUPERSEDED) {
-            if (row.get().getState() == FeedbackState.READY) {
-                copies.withholdPlanned(workspaceId, feedbackId, null);
-                outcomes.update(
-                        row.get(), FeedbackState.REPLACED, null, row.get().getDeliveredAt());
+            if (row.get().getState() == FeedbackState.READY || row.get().getDeliveredAt() != null) {
+                store.replaceUnsent(row.get());
+                // A correction of the posted copies waited for this send.
+                if (asksForCorrection(row.get(), copies.lockByFeedbackId(workspaceId, feedbackId)))
+                    sendQueue.follow(row.get(), FeedbackSendAction.RETRACT);
+            } else {
+                marks.restoreUnmarked(workspaceId, feedbackId);
             }
             return;
         }
@@ -535,6 +541,7 @@ public class FeedbackSendTransactions {
                     reason == ActionStopReason.RESTORE_HELD
                             ? FeedbackStopReason.RESTORE_HELD
                             : FeedbackStopReason.DEADLINE_PASSED);
+            marks.restoreUnmarked(workspaceId, feedbackId);
             return;
         }
         boolean unresolved = children.stream().anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED);
@@ -544,11 +551,18 @@ public class FeedbackSendTransactions {
         var settled = copies.lockByFeedbackId(workspaceId, feedbackId);
         if (asksForCorrection(row.get(), settled)) {
             sendQueue.follow(row.get(), FeedbackSendAction.RETRACT);
-        } else if (state == ActionState.DONE
-                && !foundDuringRestore
-                && settled.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED)
-                && !visibility.withdrawn(workspaceId, feedbackId)) {
-            sendQueue.follow(row.get(), FeedbackSendAction.POST);
+        } else if (!foundDuringRestore) {
+            marks.restoreUnmarked(workspaceId, feedbackId);
+            // A restoration queues its own send. Copies that are planned without a send still need one.
+            if (state == ActionState.DONE
+                    && sendQueue
+                            .current(workspaceId, feedbackId)
+                            .filter(next -> next.getState() != FeedbackSendState.DONE)
+                            .isEmpty()
+                    && copies.lockByFeedbackId(workspaceId, feedbackId).stream()
+                            .anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED)
+                    && !visibility.withdrawn(workspaceId, feedbackId))
+                sendQueue.follow(row.get(), FeedbackSendAction.POST);
         }
     }
 

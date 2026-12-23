@@ -328,7 +328,7 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         assertThat(command(page, operationId).path("state").asString()).isEqualTo("DONE");
         var note = children().get(1);
         assertThat(note.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-        assertThat(note.getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);
+        assertThat(note.getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
         assertThat(provider.physical).doesNotContainKey(note.getId());
     }
 

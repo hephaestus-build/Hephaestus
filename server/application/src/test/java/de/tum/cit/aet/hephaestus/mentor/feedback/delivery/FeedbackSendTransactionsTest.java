@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkListener;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -92,7 +93,8 @@ class FeedbackSendTransactionsTest {
             mock(ItemIndexService.class),
             mock(FeedbackPublicationContext.class),
             parents,
-            mock(WorkCopyGenerationRepository.class));
+            mock(WorkCopyGenerationRepository.class),
+            mock(FeedbackMarkListener.class));
     final CopyCorrectionTransactions corrections =
             new CopyCorrectionTransactions(store, copies, actions, visibility, privacy, parents);
 

@@ -76,6 +76,18 @@ class FeedbackSendStateMachineTest {
         assertThat(projection.stopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
     }
 
+    /** A mark holds back only its own copies, so the reason of the other copies is the reason of the feedback. */
+    @Test
+    void shouldNameTheReasonOfTheCopiesThatNoMarkHoldsBack() {
+        var missed = FeedbackCopy.builder()
+                .state(FeedbackCopyState.WITHHELD)
+                .stopReason(FeedbackStopReason.DEADLINE_PASSED)
+                .build();
+        var projection = FeedbackSendStateMachine.project(
+                feedback(FeedbackState.READY, null), List.of(copy(0, FeedbackCopyState.WITHHELD, null), missed));
+        assertThat(projection.stopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);
+    }
+
     @Test
     void shouldKeepApprovalRequiredWhenNoProviderWriteStarted() {
         var projection = FeedbackSendStateMachine.project(

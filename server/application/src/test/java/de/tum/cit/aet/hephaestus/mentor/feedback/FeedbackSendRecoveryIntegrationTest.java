@@ -270,7 +270,8 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
             sendQueue.queueForMarkRestoration(
                     feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow(),
                     FeedbackSendAction.POST,
-                    TARGET);
+                    TARGET,
+                    null);
         });
         var owner = claimSend(feedbackId);
         assertThat(owner.fence()

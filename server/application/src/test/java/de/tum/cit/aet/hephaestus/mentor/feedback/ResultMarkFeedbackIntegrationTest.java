@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
@@ -28,6 +29,9 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
 
     @Autowired
     ThreadEvidence threads;
+
+    @Autowired
+    FeedbackGate gate;
 
     @Test
     void shouldWithholdUnsentFeedbackWithoutEndingItsResultOnAnIncorrectMark() {
@@ -79,7 +83,7 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
     }
 
     @Test
-    void shouldKeepFeedbackWithheldWhenItsModeIsOffBeforeIncorrectMarkRemoval() {
+    void shouldKeepFeedbackHiddenWhileItsModeIsOffAfterTheMarkIsRemoved() {
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = negativeResult();
         bind(parent, result);
@@ -90,7 +94,11 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
                 workspace.getId(),
                 result.getPracticeId());
         marks.remove(workspace.getId(), result.getId(), mark.getId(), developerId, "The basis is verified");
-        assertThat(feedback.findById(parent.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.WITHHELD);
+        // Ready feedback is checked each time that the page is read, so turning the practice on again shows it.
+        var restored = feedback.findById(parent.getId()).orElseThrow();
+        assertThat(restored.getState()).isEqualTo(FeedbackState.READY);
+        assertThat(gate.evaluate(restored, FeedbackCheckStage.EGRESS).reason())
+                .isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
     }
 
     @Test
