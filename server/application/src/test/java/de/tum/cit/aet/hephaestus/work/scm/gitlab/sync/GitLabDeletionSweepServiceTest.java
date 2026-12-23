@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -676,6 +677,10 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                                             .orElseThrow()
                                             .value))
                     .containsExactly("INFO featureDisabled", "WARN emptyUpstreamWithLiveMirror");
+            assertThat(meters.counter(ScmMetrics.DELETION_SWEEPS_SKIPPED, "provider", "gitlab")
+                            .count())
+                    .as("only the doubtful listing is a skipped sweep")
+                    .isEqualTo(1);
             assertThat(appender.list)
                     .as("the skip is the one record of a disabled feature")
                     .filteredOn(event -> event.getLevel() == Level.WARN)

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -123,6 +124,7 @@ public class GitLabDeletionSweepService {
     private final SyncTargetProvider syncTargetProvider;
     private final GitLabNoteReconciliationService noteReconciliation;
     private final Counter unverifiedNoteParents;
+    private final Counter skippedSweeps;
     private final IssueRepository issueRepository;
     private final RepositoryRepository repositoryRepository;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
@@ -148,6 +150,12 @@ public class GitLabDeletionSweepService {
         this.admission = admission;
         this.unverifiedNoteParents = Counter.builder(GitLabMetrics.GITLAB_NOTE_RECONCILIATION_UNVERIFIED)
                 .description("GitLab issues and merge requests whose note deletions a sweep could not check")
+                .register(meters);
+        // Registered at start, so that the first skipped sweep is an increase for the alert.
+        this.skippedSweeps = Counter.builder(ScmMetrics.DELETION_SWEEPS_SKIPPED)
+                .description(
+                        "Deletion sweeps of one entity kind of one repository that deleted nothing for want of proof")
+                .tag("provider", "gitlab")
                 .register(meters);
         this.syncTargetProvider = syncTargetProvider;
         this.noteReconciliation = noteReconciliation;
@@ -444,6 +452,7 @@ public class GitLabDeletionSweepService {
                 boolean expected = UpstreamListing.FEATURE_DISABLED.equals(listing.reason());
                 featureOff = featureOff || expected;
                 skipped = skipped || !expected;
+                if (!expected) skippedSweeps.increment();
                 log.atLevel(expected ? Level.INFO : Level.WARN)
                         .addKeyValue("event.name", "integration.deletion_sweep.skipped")
                         .addKeyValue("integration.kind", "gitlab")
@@ -468,6 +477,7 @@ public class GitLabDeletionSweepService {
             if (tombstoned == null) {
                 if (!admission.current(read)) return SweepOutcome.NOTHING;
                 skipped = true;
+                skippedSweeps.increment();
                 log.warn(
                         "Skipped GitLab deletion sweep, deleted nothing: reason=repositoryNotThisScopes, entity={}, projectPath={}, scopeId={}",
                         entity.plural,

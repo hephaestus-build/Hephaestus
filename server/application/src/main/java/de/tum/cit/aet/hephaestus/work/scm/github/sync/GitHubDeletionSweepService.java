@@ -21,10 +21,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
+import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -132,6 +135,7 @@ public class GitHubDeletionSweepService {
     private final GitHubSyncProperties syncProperties;
     private final SyncTargetProvider syncTargetProvider;
     private final SourceWrites sourceWrites;
+    private final Counter skippedSweeps;
 
     public GitHubDeletionSweepService(
             IssueRepository issueRepository,
@@ -140,7 +144,8 @@ public class GitHubDeletionSweepService {
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
             GitHubSyncProperties syncProperties,
             SyncTargetProvider syncTargetProvider,
-            SourceWrites sourceWrites) {
+            SourceWrites sourceWrites,
+            MeterRegistry meters) {
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
@@ -148,6 +153,12 @@ public class GitHubDeletionSweepService {
         this.syncProperties = syncProperties;
         this.syncTargetProvider = syncTargetProvider;
         this.sourceWrites = sourceWrites;
+        // Registered at start, so that the first skipped sweep is an increase for the alert.
+        this.skippedSweeps = Counter.builder(ScmMetrics.DELETION_SWEEPS_SKIPPED)
+                .description(
+                        "Deletion sweeps of one entity kind of one repository that deleted nothing for want of proof")
+                .tag("provider", "github")
+                .register(meters);
     }
 
     /** Which of the two entity classes a listing/diff pass is operating on. */
@@ -407,6 +418,7 @@ public class GitHubDeletionSweepService {
                 boolean expected = UpstreamListing.FEATURE_DISABLED.equals(listing.reason());
                 featureOff = featureOff || expected;
                 skipped = skipped || !expected;
+                if (!expected) skippedSweeps.increment();
                 log.atLevel(expected ? Level.INFO : Level.WARN)
                         .addKeyValue("event.name", "integration.deletion_sweep.skipped")
                         .addKeyValue("integration.kind", "github")
