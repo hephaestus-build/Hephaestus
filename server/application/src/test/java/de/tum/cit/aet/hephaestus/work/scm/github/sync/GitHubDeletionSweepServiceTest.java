@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -733,8 +734,10 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             Repository first = repository();
             Repository second = new Repository();
             second.setId(8L);
+            second.setNativeId(NATIVE_ID + 1);
             second.setNameWithOwner("acme/gadgets");
             when(repositoryRepository.findAllByWorkspaceMonitors(SCOPE_ID)).thenReturn(List.of(first, second));
+            stubSynced(NATIVE_ID, NATIVE_ID + 1);
             when(handle.isCancellationRequested()).thenReturn(true);
 
             var outcome = service.sweepScope(SCOPE_ID, handle);
@@ -808,6 +811,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         @Test
         void shouldReportSweepPhaseProgressPerRepository() {
             when(repositoryRepository.findAllByWorkspaceMonitors(SCOPE_ID)).thenReturn(List.of(repository()));
+            stubSynced(NATIVE_ID);
             scriptEmptyUpstream();
             stubLocalNumbers(List.of(), List.of());
 
@@ -820,12 +824,25 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         @Test
         void shouldRunWithoutAHandleOutsideARecordedJob() {
             when(repositoryRepository.findAllByWorkspaceMonitors(SCOPE_ID)).thenReturn(List.of(repository()));
+            stubSynced(NATIVE_ID);
             scriptEmptyUpstream();
             stubLocalNumbers(List.of(), List.of());
 
             var outcome = service.sweepScope(SCOPE_ID, null);
 
             assertThat(outcome.total()).isZero();
+        }
+
+        @Test
+        void shouldNotReadAMonitoredRepositoryThatTheSyncLeavesOut() {
+            when(repositoryRepository.findAllByWorkspaceMonitors(SCOPE_ID)).thenReturn(List.of(repository()));
+            stubSynced(NATIVE_ID + 1);
+
+            var outcome = service.sweepScope(SCOPE_ID, handle);
+
+            verify(client, never()).documentName(anyString());
+            verifyNothingTombstoned();
+            assertThat(outcome.skipped()).isFalse();
         }
 
         @Test
@@ -837,6 +854,17 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             assertThat(outcome.total()).isZero();
             assertThat(outcome.skipped()).isFalse();
         }
+    }
+
+    private void stubSynced(long... nativeIds) {
+        List<SyncTargetProvider.SyncTarget> targets = LongStream.of(nativeIds)
+                .mapToObj(nativeId -> {
+                    var target = mock(SyncTargetProvider.SyncTarget.class);
+                    when(target.nativeId()).thenReturn(nativeId);
+                    return target;
+                })
+                .toList();
+        when(syncTargets.getSyncTargetsForScope(SCOPE_ID)).thenReturn(targets);
     }
 
     private static GHPageInfo pageInfo(@Nullable String endCursor, boolean hasNextPage) {
