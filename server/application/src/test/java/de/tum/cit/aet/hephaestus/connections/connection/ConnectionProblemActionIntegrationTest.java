@@ -151,10 +151,11 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.invalid", 42L, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        long id = connections.saveAndFlush(connection).getId();
+        ConnectionFencingToken token = connections.saveAndFlush(connection).fencingToken();
 
         // The last project is no longer monitored, so nobody names it.
-        connectionProblemService.reportUnconfirmedWebhooks(id, workspace.getId(), Set.of(first, first + 1, first + 3));
+        connectionProblemService.reportUnconfirmedWebhooks(
+                token, workspace.getId(), Set.of(first, first + 1, first + 3));
         var found = Objects.requireNonNull(detail(connection).problem());
         assertThat(found.type()).isEqualTo(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
         assertThat(found.projects()).containsExactly("acme/api", "acme/web");
@@ -166,16 +167,17 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                 .extracting(ConnectionSummaryDTO::problem)
                 .containsExactly(found);
 
-        connectionProblemService.reportUnconfirmedWebhooks(id, workspace.getId(), Set.of(first));
+        connectionProblemService.reportUnconfirmedWebhooks(token, workspace.getId(), Set.of(first));
         var changed = Objects.requireNonNull(detail(connection).problem());
         assertThat(changed.projects()).containsExactly("acme/web");
         assertThat(changed.since()).isEqualTo(found.since());
 
-        connectionProblemService.reportUnconfirmedWebhooks(id, workspace.getId(), Set.of());
+        connectionProblemService.reportUnconfirmedWebhooks(token, workspace.getId(), Set.of());
         assertThat(Objects.requireNonNull(detail(connection).problem()).projects())
                 .isNull();
 
-        connectionProblemService.report(id, workspace.getId(), ConnectionProblemType.WEBHOOK_UNAVAILABLE, true);
+        connectionProblemService.observeWebhooks(
+                token, workspace.getId(), ConnectionProblemType.WEBHOOK_UNAVAILABLE, true);
         assertThat(detail(connection).problem()).isNull();
     }
 

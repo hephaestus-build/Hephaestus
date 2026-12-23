@@ -315,7 +315,7 @@ public class WebhookRegistrar {
         if (hasUsableCredential(connection)
                 && (!connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
                         || !connection.projectsWithoutWebhook().equals(projectIds))) {
-            problems.reportUnconfirmedWebhooks(connection.getId(), workspaceId, projectIds);
+            problems.reportUnconfirmedWebhooks(connection.fencingToken(), workspaceId, projectIds);
         }
         if (restored) problems.reportRestoredWebhooks(connection.getId(), workspaceId);
     }
@@ -323,7 +323,8 @@ public class WebhookRegistrar {
     /** The connection read before the requests only spares a write. The problem service decides under the lock. */
     private void report(Connection connection, ConnectionProblemType type, boolean found) {
         if (connection.hasReported(type) != found) {
-            problems.report(connection.getId(), connection.toRef().workspaceId(), type, !found);
+            problems.observeWebhooks(
+                    connection.fencingToken(), connection.toRef().workspaceId(), type, !found);
         }
     }
 

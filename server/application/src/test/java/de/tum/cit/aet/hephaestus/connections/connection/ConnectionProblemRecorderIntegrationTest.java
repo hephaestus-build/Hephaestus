@@ -92,8 +92,8 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         long workspace = connection.getWorkspaceId();
         long id = connection.getId();
 
-        recorder.reportUnconfirmedWebhooks(id, workspace, Set.of(7L, 8L));
-        recorder.reportUnconfirmedWebhooks(id, workspace, Set.of(8L));
+        recorder.reportUnconfirmedWebhooks(connection.fencingToken(), workspace, Set.of(7L, 8L));
+        recorder.reportUnconfirmedWebhooks(connection.fencingToken(), workspace, Set.of(8L));
 
         var changes = events.of(ConnectionProblemChangedEvent.class, ConnectionProblemChangedEvent::connectionId, id);
         assertThat(changes).hasSize(1);
@@ -112,13 +112,40 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         long id = connection.getId();
         recorder.report(id, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, false);
 
-        recorder.reportUnconfirmedWebhooks(id, workspace, Set.of());
+        recorder.reportUnconfirmedWebhooks(connection.fencingToken(), workspace, Set.of());
 
         assertThat(connections
                         .findByIdAndWorkspaceId(id, workspace)
                         .orElseThrow()
                         .getProblems())
                 .containsOnlyKeys(ConnectionProblemType.CREDENTIAL_REFUSED);
+    }
+
+    /** The answer to a request can arrive after a person connected again or stored another token. */
+    @Test
+    void shouldReportNothingAboutTheWebhooksOfAnEarlierStartOrCredential() {
+        Connection connection = active(IntegrationKind.GITLAB);
+        long workspace = connection.getWorkspaceId();
+        ConnectionFencingToken first = connection.fencingToken();
+        Connection stored = current(connection);
+        stored.setCredentials(new BearerToken("stored", null), converter);
+        ConnectionFencingToken second = connections.save(stored).fencingToken();
+
+        recorder.reportUnconfirmedWebhooks(first, workspace, Set.of());
+        recorder.observeWebhooks(first, workspace, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
+
+        recorder.observeWebhooks(second, workspace, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
+        recorder.reportUnconfirmedWebhooks(second, workspace, Set.of());
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactlyInAnyOrder(
+                        ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+
+        move(connection, ConnectionState.DISCONNECTED);
+        move(connection, ConnectionState.ACTIVE);
+        assertThat(current(connection).fencingToken()).isNotEqualTo(second);
+        recorder.reportUnconfirmedWebhooks(second, workspace, Set.of());
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
     }
 
     @Test

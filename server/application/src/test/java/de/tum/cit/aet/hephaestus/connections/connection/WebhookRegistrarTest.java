@@ -294,6 +294,20 @@ class WebhookRegistrarTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReportNothingAboutTheNextStartWhenTheConnectionChangedDuringTheComparison() {
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        tool.plan = new Plan.Keep(WebhookSetup.Reason.REFUSED);
+        tool.beforePlan = () -> connection.credentialsGeneration++;
+
+        connection.check(tool);
+        assertThat(connection.problems).isEmpty();
+
+        tool.beforePlan = () -> {};
+        connection.check(tool);
+        assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+    }
+
+    @Test
     void shouldCreateNothingWhenTheConnectionChangedDuringTheComparison() {
         tool.plan = Plan.Change.of(Target.GROUP, webhook(null));
         tool.beforePlan = () -> connection.credentialsGeneration++;

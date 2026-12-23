@@ -43,22 +43,45 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     }
 
     /**
-     * Reports that the provider refuses webhooks, or does not say whether they exist. When only the projects changed since
-     * the last report, the page shows the new ones and no alert goes out. A connection whose credential is refused shows only
-     * that, also when the refusal answered a request of this check.
+     * Reports what a check of the webhooks found. After a disconnect, a reconnect or a new credential since that check read
+     * the connection, it reports nothing.
+     */
+    @Transactional
+    public void observeWebhooks(
+            ConnectionFencingToken fencingToken, long workspaceId, ConnectionProblemType problem, boolean recovered) {
+        lockUnchanged(fencingToken, workspaceId)
+                .ifPresent(connection -> recordChange(connection.getId(), workspaceId, problem, recovered));
+    }
+
+    /**
+     * Reports that the provider refuses webhooks, or does not say whether they exist, with the same limit as
+     * {@link #observeWebhooks}. When only the projects changed since the last report, the page shows the new ones and no
+     * alert goes out. A connection whose credential is refused shows only that, also when the refusal answered a request of
+     * this check.
      *
      * @param projectIds the projects without a confirmed webhook, or none when the connection has none at all
      */
     @Transactional
-    public void reportUnconfirmedWebhooks(long connectionId, long workspaceId, Set<Long> projectIds) {
-        connections.acquireLifecycleLock(connectionId, workspaceId);
-        connections
-                .findByIdAndWorkspaceId(connectionId, workspaceId)
+    public void reportUnconfirmedWebhooks(ConnectionFencingToken fencingToken, long workspaceId, Set<Long> projectIds) {
+        lockUnchanged(fencingToken, workspaceId)
                 .filter(connection -> !connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED))
                 .ifPresent(connection -> {
-                    recordChange(connectionId, workspaceId, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
+                    recordChange(connection.getId(), workspaceId, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
                     connection.nameProjectsWithoutWebhook(projectIds);
                 });
+    }
+
+    /** The connection under its lock. It is empty after a disconnect, a reconnect or a new credential. */
+    private Optional<Connection> lockUnchanged(ConnectionFencingToken fencingToken, long workspaceId) {
+        connections.acquireLifecycleLock(fencingToken.connectionId(), workspaceId);
+        return connections
+                .findByIdAndWorkspaceId(fencingToken.connectionId(), workspaceId)
+                .filter(connection -> isUnchanged(connection, fencingToken));
+    }
+
+    private static boolean isUnchanged(Connection connection, ConnectionFencingToken fencingToken) {
+        return connection.getState() == ConnectionState.ACTIVE
+                && connection.fencingToken().equals(fencingToken);
     }
 
     /** A webhook delivers again after a time in which it did not. The owner of the data fetches what was missed. */
@@ -148,8 +171,7 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
 
     private static boolean isNews(
             Connection connection, ConnectionFencingToken fencingToken, Instant askedAt, boolean refused) {
-        if (connection.getState() != ConnectionState.ACTIVE
-                || !connection.fencingToken().equals(fencingToken)) return false;
+        if (!isUnchanged(connection, fencingToken)) return false;
         var refusal = connection.getProblems().get(ConnectionProblemType.CREDENTIAL_REFUSED);
         if (refused) return refusal == null;
         return refusal != null && (refusal.since() == null || !askedAt.isBefore(refusal.since()));

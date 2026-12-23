@@ -289,20 +289,22 @@ public final class WebhookRegistrarFixture {
     private void recordProblems() {
         lenient()
                 .doAnswer(call -> {
+                    if (!token().equals(call.getArgument(0))) return null;
                     version++;
                     return call.<Boolean>getArgument(3)
                             ? problems.remove(call.<ConnectionProblemType>getArgument(2))
                             : problems.add(call.getArgument(2));
                 })
                 .when(recorder)
-                .report(eq(ref.connectionId()), eq(ref.workspaceId()), any(), anyBoolean());
+                .observeWebhooks(any(), eq(ref.workspaceId()), any(), anyBoolean());
         lenient()
                 .doAnswer(call -> {
+                    if (!token().equals(call.getArgument(0))) return null;
                     withoutWebhook = call.getArgument(2);
                     return problems.add(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
                 })
                 .when(recorder)
-                .reportUnconfirmedWebhooks(eq(ref.connectionId()), eq(ref.workspaceId()), any());
+                .reportUnconfirmedWebhooks(any(), eq(ref.workspaceId()), any());
         lenient()
                 .doAnswer(call -> restored++)
                 .when(recorder)
