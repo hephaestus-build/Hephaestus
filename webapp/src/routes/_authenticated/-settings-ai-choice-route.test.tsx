@@ -39,6 +39,36 @@ describe("the account AI choice on the settings page", () => {
 			).toBe(true);
 		});
 	});
+
+	it("shows the answer as saved while only its recovery record waits", async () => {
+		let saved = "CLOUD";
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([])),
+			http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags())),
+			http.get("*/user/ai-choice", () =>
+				HttpResponse.json({ choice: saved, updatedAt: "2026-09-22T10:00:00Z" }),
+			),
+			http.put("*/user/ai-choice", () => {
+				saved = "NO_AI";
+				return HttpResponse.json(
+					{ status: 503, title: "Pending", type: problemType("journal-pending") },
+					{ status: 503 },
+				);
+			}),
+		);
+		renderRouteAtWithRouter("/settings");
+		fireEvent.click(await screen.findByRole("radio", { name: NO_AI }, ROUTE_RENDER_WAIT));
+		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
+
+		// Once the page knows the saved answer, the earlier one is a change that the person can save.
+		await waitFor(() => {
+			fireEvent.click(screen.getByRole("radio", { name: /^Cloud /u }));
+			expect(
+				screen.getByRole<HTMLButtonElement>("button", { name: "Save AI choice" }).disabled,
+			).toBe(false);
+		});
+		expect(screen.queryByText("We could not save your AI choice. Try again.")).toBeNull();
+	});
 });
 
 /**

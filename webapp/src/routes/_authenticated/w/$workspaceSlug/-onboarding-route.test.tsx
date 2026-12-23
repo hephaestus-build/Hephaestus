@@ -9,6 +9,7 @@ import {
 	getOwnPracticeProfileOverviewQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding, WorkspaceOnboardingLink } from "@/api/types.gen";
+import { problemType } from "@/lib/problem-detail";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -138,6 +139,49 @@ describe("workspace member onboarding route", () => {
 		expect(router.state.location.pathname).toBe("/w/acme/onboarding");
 		expect(checked(/^No AI /u)).toBe(true);
 		expect(disabled("Save AI choice")).toBe(true);
+	});
+
+	it("reads a saved answer again when only its recovery record waits", async () => {
+		let current: WorkspaceOnboarding = {
+			...firstVisit,
+			aiChoice: "CLOUD",
+			aiOptions,
+			links: [slack],
+		};
+		mockWorkspace(current);
+		const choices: unknown[] = [];
+		server.use(
+			http.get("*/workspaces/acme/onboarding/me", () => HttpResponse.json(current)),
+			http.put("*/workspaces/acme/onboarding/me/ai-choice", async ({ request }) => {
+				choices.push(await request.json());
+				current = { ...current, aiChoice: "NO_AI" };
+				return HttpResponse.json(
+					{
+						status: 503,
+						detail: "We are still saving its recovery record.",
+						type: problemType("journal-pending"),
+					},
+					{ status: 503 },
+				);
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/onboarding");
+		fireEvent.click(await screen.findByRole("radio", { name: /^No AI /u }, ROUTE_RENDER_WAIT));
+		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
+		await screen.findByText("We are still saving its recovery record.");
+		await waitFor(() => expect(disabled("Save AI choice")).toBe(true));
+
+		// Going back to the earlier answer is a change, so it is sent.
+		server.use(
+			http.put("*/workspaces/acme/onboarding/me/ai-choice", async ({ request }) => {
+				choices.push(await request.json());
+				current = { ...current, aiChoice: "CLOUD" };
+				return HttpResponse.json(current);
+			}),
+		);
+		fireEvent.click(screen.getByRole("radio", { name: CLOUD }));
+		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
+		await waitFor(() => expect(choices).toStrictEqual([{ choice: "NO_AI" }, { choice: "CLOUD" }]));
 	});
 
 	it("keeps the loaded setup when a refetch fails, then retries it", async () => {

@@ -80,6 +80,7 @@ import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pendi
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import {
+	isProblemType,
 	problemDetailOf,
 	problemIsRetryable,
 	problemStatusOf,
@@ -345,16 +346,25 @@ function RouteComponent() {
 
 	const aiChoiceQuery = useQuery(getAccountAiChoiceOptions({}));
 	const aiChoiceRetry = readRetry(aiChoiceQuery);
+	const rereadAiChoiceUses = () => {
+		// Every workspace's setup page reads the same answer.
+		void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
+		// The choice decides whether Hephaestus can answer outside a workspace.
+		void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
+	};
 	const aiChoiceMutation = useMutation({
 		...updateAccountAiChoiceMutation(),
 		onSuccess: (data) => {
 			queryClient.setQueryData(getAccountAiChoiceQueryKey({}), data);
-			// Every workspace's setup page reads the same answer.
-			void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
-			// The choice decides whether Hephaestus can answer outside a workspace.
-			void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
+			rereadAiChoiceUses();
 		},
-		onError: () => {
+		onError: (error) => {
+			// The choice is saved and only its recovery record waits, so the page shows it as saved.
+			if (isProblemType(error, "journal-pending")) {
+				void queryClient.invalidateQueries({ queryKey: getAccountAiChoiceQueryKey({}) });
+				rereadAiChoiceUses();
+				return;
+			}
 			toast.error("We could not save your AI choice. Try again.");
 		},
 	});
