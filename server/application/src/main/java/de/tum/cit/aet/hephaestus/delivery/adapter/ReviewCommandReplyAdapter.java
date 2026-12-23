@@ -79,7 +79,8 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
             return answer(sink, workspaceId, payload, attempt);
         } catch (RuntimeException failure) {
             var limited = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
-            if (limited == null) throw failure;
+            // A deferral clears the mark of an earlier write, and the answer of that write can be on the provider.
+            if (limited == null || attempt.writeStarted()) throw failure;
             // A provider that limits a write did not write, so the wait costs no attempt.
             Duration wait = Duration.between(clock.instant(), limited.until());
             return new ActionResult.Defer(wait.compareTo(SHORTEST_WAIT) > 0 ? wait : SHORTEST_WAIT);

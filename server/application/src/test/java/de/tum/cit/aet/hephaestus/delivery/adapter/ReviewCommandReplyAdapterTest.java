@@ -160,6 +160,16 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 .isEqualTo(new ActionResult.Defer(Duration.ofSeconds(1)));
     }
 
+    /** The executor keeps an open write on an exception, and a deferral would clear it. */
+    @Test
+    void shouldKeepAnEarlierWriteOpenWhileTheProviderLimitsTheRead() {
+        var request = queue();
+        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+                .thenThrow(limited(NOW.plusSeconds(90)));
+
+        assertThatThrownBy(() -> adapter.execute(attempt(request, true))).isInstanceOf(GraphQlTransportException.class);
+    }
+
     /** As the GraphQL client reports it. */
     private static GraphQlTransportException limited(Instant until) {
         return new GraphQlTransportException(
