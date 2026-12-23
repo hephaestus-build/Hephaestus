@@ -1,16 +1,22 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
 import java.util.List;
 import java.util.function.LongFunction;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
+import org.springframework.context.annotation.Primary;
+import org.springframework.web.reactive.function.client.WebClient;
 
-@Order(Ordered.LOWEST_PRECEDENCE)
-public class StubInstallationRepositoryEnumerator implements InstallationRepositoryEnumerator {
+/** Answers for GitHub, so that no test asks it which repositories an installation reaches. */
+@Primary
+public class StubInstallationRepositoryListing extends InstallationRepositoryListing {
 
     private LongFunction<List<InstallationRepository>> response = ignored -> List.of();
+
+    public StubInstallationRepositoryListing(
+            GitHubInstallationTokens installationTokens, WebClient.Builder webClients) {
+        super(installationTokens, webClients);
+    }
 
     public void returns(List<InstallationRepository> repositories) {
         var captured = List.copyOf(repositories);
@@ -23,11 +29,6 @@ public class StubInstallationRepositoryEnumerator implements InstallationReposit
 
     public void answers(LongFunction<List<InstallationRepository>> response) {
         this.response = response;
-    }
-
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITHUB;
     }
 
     @Override

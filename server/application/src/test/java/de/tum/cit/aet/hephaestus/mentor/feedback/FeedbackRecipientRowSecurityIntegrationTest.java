@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
-import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
+import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -77,7 +77,7 @@ import org.springframework.web.server.ResponseStatusException;
     TestSecurityConfig.class,
     TestAsyncConfiguration.class,
     SharedEventRecorder.class,
-    StubInstallationRepositoryEnumerator.class,
+    StubInstallationRepositoryListing.class,
     SharedTestDoubles.class,
     AgentHandlerTestDoubles.class,
 })

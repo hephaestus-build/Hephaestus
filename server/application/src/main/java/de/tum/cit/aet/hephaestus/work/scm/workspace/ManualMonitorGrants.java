@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
@@ -50,7 +50,7 @@ public class ManualMonitorGrants {
      * The repository at {@code nameWithOwner} as its provider reports it to this workspace's own credential. A mirror
      * another workspace stored on the same origin is shared data, never this workspace's authority to read it.
      */
-    public RepositoryIdentityLookup.RepositoryIdentity confirmWithOwnCredential(
+    public RepositoryIdentity confirmWithOwnCredential(
             IntegrationKind kind, Workspace workspace, String nameWithOwner) {
         RepositoryIdentityLookup lookup = repositoryIdentityLookups.get(kind);
         if (lookup == null) throw new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug());

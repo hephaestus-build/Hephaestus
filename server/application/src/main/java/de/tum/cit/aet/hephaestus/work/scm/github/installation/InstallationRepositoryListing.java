@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
@@ -15,7 +13,6 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -37,19 +34,17 @@ import org.springframework.web.reactive.function.client.WebClient;
  * @see <a href="https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation">GitHub REST API - List installation repositories</a>
  */
 @Service
-@Order(0)
 @WorkspaceAgnostic(
         "Lists what a GitHub App installation reaches on GitHub; the caller assigns each repository to its workspace")
-public class GitHubInstallationRepositoryEnumerationService implements InstallationRepositoryEnumerator {
+public class InstallationRepositoryListing {
 
-    private static final Logger log = LoggerFactory.getLogger(GitHubInstallationRepositoryEnumerationService.class);
+    private static final Logger log = LoggerFactory.getLogger(InstallationRepositoryListing.class);
     private static final int MAX_BUFFER_SIZE = 16 * 1024 * 1024; // 16MB for large repo lists
 
     private final GitHubInstallationTokens installationTokens;
     private final WebClient webClient;
 
-    public GitHubInstallationRepositoryEnumerationService(
-            GitHubInstallationTokens installationTokens, WebClient.Builder webClients) {
+    public InstallationRepositoryListing(GitHubInstallationTokens installationTokens, WebClient.Builder webClients) {
         this.installationTokens = installationTokens;
 
         ExchangeStrategies strategies = ExchangeStrategies.builder()
@@ -68,16 +63,11 @@ public class GitHubInstallationRepositoryEnumerationService implements Installat
     // Pattern to extract URLs from Link header: <url>; rel="next"
     private static final Pattern LINK_NEXT_PATTERN = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITHUB;
-    }
-
     /**
      * Return the repository snapshot only after the listing reaches its last page and the distinct
-     * repository count agrees with the total on every page. An incomplete listing returns an empty list.
+     * repository count agrees with the total on every page. An incomplete listing returns an empty list, so a caller
+     * must not read an empty list as "the installation reaches nothing".
      */
-    @Override
     public List<InstallationRepository> enumerate(long installationId) {
         if (!installationTokens.isAppConfigured()) {
             log.warn("Skipped installation enumeration: reason=missingCredentials, installationId={}", installationId);
@@ -187,6 +177,8 @@ public class GitHubInstallationRepositoryEnumerationService implements Installat
         }
         return null;
     }
+
+    public record InstallationRepository(long id, String nameWithOwner, String name, boolean isPrivate) {}
 
     // DTOs for GitHub REST API response
     private record InstallationRepositoriesResponse(

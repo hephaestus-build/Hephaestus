@@ -33,11 +33,11 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
         var figma = registry.manifestFor(IntegrationKind.FIGMA).orElseThrow();
         assertThat(figma.kind().family()).isEqualTo(IntegrationFamily.SUBMISSION);
         assertThat(IdentityProviderType.FIGMA.kind()).isEqualTo(figma.kind());
-        assertThat(figma.enabled()).isFalse();
         assertThat(figma.capabilities().declared()).isEmpty();
         assertThat(figma.reviewContribution()).isEqualTo(IntegrationManifest.ReviewContribution.none());
         new IntegrationFrameworkBootstrap(
                         registry,
+                        List.of(),
                         List.of(),
                         new ReviewContractValidator(new ItemDescriptorRegistry(descriptors()), List.of()))
                 .validate();

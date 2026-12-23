@@ -1,7 +1,6 @@
-package de.tum.cit.aet.hephaestus.connections.provider;
+package de.tum.cit.aet.hephaestus.platform.egress;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Which webhooks at a provider belong to this instance, by the address that they post to. A copy of the database
@@ -11,7 +10,6 @@ import org.springframework.modulith.NamedInterface;
  * changes nothing at a provider ({@link ProviderChangesQuery}) until a check finds a recorded webhook at the provider
  * and {@link #decideBy} stores the address of that webhook, or until an instance admin confirms this server's address.
  */
-@NamedInterface(name = "spi", propagate = false)
 public interface InstanceWebhooks {
     /**
      * Whether a recorded webhook that posts to {@code url} is this instance's, so it can be replaced or removed. A

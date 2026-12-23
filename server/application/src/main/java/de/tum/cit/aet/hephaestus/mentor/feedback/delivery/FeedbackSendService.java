@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import java.time.Clock;

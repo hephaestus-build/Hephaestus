@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope.SyncedPart;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -104,16 +103,6 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     public void recordRepositoryReaders(ReadersRead read, ReaderListing listing) {
         scope.recordRepositoryReaders(read, listing);
-    }
-
-    @Override
-    public void recordReaderRemoved(long providerId, long readerNativeId, Collection<Long> repositoryNativeIds) {
-        scope.recordReaderRemoved(providerId, readerNativeId, repositoryNativeIds);
-    }
-
-    @Override
-    public void recordRepositoryReadersStale(long providerId, long repositoryNativeId) {
-        scope.recordRepositoryReadersStale(providerId, repositoryNativeId);
     }
 
     @Override

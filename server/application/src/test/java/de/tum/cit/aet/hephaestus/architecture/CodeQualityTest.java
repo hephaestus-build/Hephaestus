@@ -70,7 +70,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
     private static final Map<String, Integer> CONTRACT_BEAN_METHODS = Map.of(
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. It implements
             // SyncTargetProvider, a composite of about 30 methods that the GitHub and GitLab adapters inject.
-            "RepositorySyncTargets", 28);
+            "RepositorySyncTargets", 26);
 
     @Nested
     class GodClassTests {

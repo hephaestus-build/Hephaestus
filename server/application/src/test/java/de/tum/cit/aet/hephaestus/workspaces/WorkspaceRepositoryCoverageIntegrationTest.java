@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -29,14 +28,14 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
+import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryManagementNotAllowedException;
@@ -118,7 +117,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private RepositoryRepository repositoryRepository;
 
     @Autowired
-    private StubInstallationRepositoryEnumerator repositoryEnumerator;
+    private StubInstallationRepositoryListing repositoryEnumerator;
 
     @Autowired
     private GitHubAppTokenService gitHubAppTokenService;
@@ -450,7 +449,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             }
             throw new AssertionError("Unexpected installation repository request " + url);
         });
-        var enumerator = new GitHubInstallationRepositoryEnumerationService(tokens, webClients);
+        var enumerator = new InstallationRepositoryListing(tokens, webClients);
         repositoryEnumerator.answers(enumerator::enumerate);
         return requests;
     }
@@ -1162,8 +1161,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         return WorkspaceTestFixtures.repositoryMonitor(workspace, nameWithOwner, 99999L);
     }
 
-    private InstallationRepositoryEnumerator.InstallationRepository snapshot(
+    private InstallationRepositoryListing.InstallationRepository snapshot(
             long id, String nameWithOwner, String name, boolean isPrivate) {
-        return new InstallationRepositoryEnumerator.InstallationRepository(id, nameWithOwner, name, isPrivate);
+        return new InstallationRepositoryListing.InstallationRepository(id, nameWithOwner, name, isPrivate);
     }
 }

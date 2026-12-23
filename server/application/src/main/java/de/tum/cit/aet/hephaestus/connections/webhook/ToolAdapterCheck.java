@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.webhook;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ToolAdapterCheck {
-    private final IntegrationCatalog.Registered tools;
+    private final List<ConnectableTool> tools;
     private final List<CapabilityImplementation> implementations;
     private final List<SubjectParser> subjectParsers;
     private final List<DeliveryRoute> deliveryRoutes;
@@ -29,7 +29,11 @@ class ToolAdapterCheck {
     @PostConstruct
     void validate() {
         List<String> gaps = new ArrayList<>();
-        for (IntegrationKind kind : tools.enabledKinds()) {
+        for (ConnectableTool tool : tools) {
+            IntegrationKind kind = tool.kind();
+            if (!tool.turnedOn()) {
+                continue;
+            }
             if (implementations.stream()
                     .noneMatch(i -> i.kind() == kind && i.capability() == Capability.WEBHOOK_INGEST)) {
                 continue;

@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;

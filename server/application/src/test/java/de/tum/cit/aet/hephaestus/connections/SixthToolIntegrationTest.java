@@ -29,9 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilitiesFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
@@ -50,7 +48,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -72,13 +69,13 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -97,9 +94,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final IntegrationKind TOOL = TestTool.KIND;
 
     private static final String TOKEN_PREFIX = "token-of-";
-
-    @TestBean(name = "figmaManifest")
-    private @Nullable IntegrationManifest manifest;
 
     @Autowired
     private WebhookController webhooks;
@@ -230,7 +224,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         lifecycle.disconnect(
                 connected,
                 Cause.byAccount("DISCONNECT", "ADMIN", null, "sixth-disconnect", null),
-                strategies.require(Objects.requireNonNull(manifest).kind()));
+                strategies.require(TOOL));
 
         assertThat(connections.findById(Objects.requireNonNull(connected.getId())))
                 .get()
@@ -329,30 +323,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return connections.findById(connected.id()).orElseThrow();
     }
 
-    static IntegrationManifest manifest() {
-        return new IntegrationManifest() {
-            @Override
-            public IntegrationKind kind() {
-                return TOOL;
-            }
-
-            @Override
-            public String displayName() {
-                return "Sixth";
-            }
-
-            @Override
-            public Capabilities capabilities() {
-                return CapabilitiesFixture.declaring(Set.of(Capability.CONNECT, Capability.WEBHOOK_INGEST));
-            }
-
-            @Override
-            public ReviewContribution reviewContribution() {
-                return ReviewContribution.none();
-            }
-        };
-    }
-
     /** What the adapter was asked to do, and what the tool says to its next requests if it does not do them. */
     record Received(
             List<ProviderEvent> events,
@@ -379,6 +349,12 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** Everything that a tool adds: one bean for each question that the shared code asks. */
     @TestConfiguration
     static class Adapter {
+        /** The tool brings no work, so it tells Work nothing. The enum value that it borrows does. */
+        @Bean
+        static BeanDefinitionRegistryPostProcessor withoutAManifestInWork() {
+            return registry -> registry.removeBeanDefinition("figmaManifest");
+        }
+
         @Bean
         Received received() {
             return new Received(
@@ -386,6 +362,11 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     new CopyOnWriteArrayList<>(),
                     new CopyOnWriteArrayList<>(),
                     new ConcurrentLinkedQueue<>());
+        }
+
+        @Bean
+        ConnectableTool sixthTool() {
+            return new ConnectableTool(TOOL, true);
         }
 
         @Bean

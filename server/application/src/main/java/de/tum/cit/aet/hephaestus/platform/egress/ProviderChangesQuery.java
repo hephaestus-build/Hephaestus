@@ -1,6 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider;
-
-import org.springframework.modulith.NamedInterface;
+package de.tum.cit.aet.hephaestus.platform.egress;
 
 /**
  * Whether this instance may change something at a provider now: register, remove, revoke or rotate a webhook, a
@@ -11,7 +9,6 @@ import org.springframework.modulith.NamedInterface;
  * let a change through just after an instance admin held changes. Ask again directly before a request that a claim
  * prepared. A failed read throws, and the caller then sends nothing.
  */
-@NamedInterface(name = "spi", propagate = false)
 public interface ProviderChangesQuery {
     boolean providerChangesAllowed();
 }

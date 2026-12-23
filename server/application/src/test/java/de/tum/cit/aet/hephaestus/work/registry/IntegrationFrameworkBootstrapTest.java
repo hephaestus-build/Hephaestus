@@ -3,11 +3,12 @@ package de.tum.cit.aet.hephaestus.work.registry;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilitiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilitiesFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.List;
@@ -72,11 +73,27 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 .hasMessageContaining("GITLAB does not declare TOKEN_REFRESH");
     }
 
+    @Test
+    void shouldNotAskForTheBeansOfAToolThatTheInstanceTurnsOff() {
+        var registry =
+                new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.MESSAGING))));
+
+        assertThatCode(bootstrap(registry, List.of(), false)::validate).doesNotThrowAnyException();
+    }
+
     private static IntegrationFrameworkBootstrap bootstrap(
             IntegrationManifestRegistry registry, List<CapabilityImplementation> implementations) {
+        return bootstrap(registry, implementations, true);
+    }
+
+    private static IntegrationFrameworkBootstrap bootstrap(
+            IntegrationManifestRegistry registry, List<CapabilityImplementation> implementations, boolean turnedOn) {
         // These tests are about capabilities: no manifest below contributes to a review.
         return new IntegrationFrameworkBootstrap(
                 registry,
+                registry.registeredKinds().stream()
+                        .map(kind -> new ConnectableTool(kind, turnedOn))
+                        .toList(),
                 implementations,
                 new ReviewContractValidator(new ItemDescriptorRegistry(List.of()), List.of()));
     }
@@ -86,11 +103,6 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
             @Override
             public IntegrationKind kind() {
                 return kind;
-            }
-
-            @Override
-            public String displayName() {
-                return kind.name();
             }
 
             @Override

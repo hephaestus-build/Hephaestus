@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Optional;
@@ -24,7 +23,6 @@ class ConnectedElsewhere {
     private static final Logger log = LoggerFactory.getLogger(ConnectedElsewhere.class);
 
     private final ConnectionRepository connections;
-    private final IntegrationCatalog catalog;
 
     /**
      * Why {@code providerAccountId} cannot be connected to {@code workspaceId}, if another workspace holds it. The answer
@@ -47,7 +45,7 @@ class ConnectedElsewhere {
                             workspaceId);
                     return "This " + strategy.instanceNoun()
                             + " is already connected to another workspace in Hephaestus. Disconnect "
-                            + catalog.displayName(kind) + " there first, or ask an instance admin.";
+                            + kind.displayName() + " there first, or ask an instance admin.";
                 });
     }
 }

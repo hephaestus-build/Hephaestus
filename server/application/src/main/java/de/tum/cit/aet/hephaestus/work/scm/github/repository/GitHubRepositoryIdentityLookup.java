@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;

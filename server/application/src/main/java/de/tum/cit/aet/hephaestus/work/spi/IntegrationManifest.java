@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -19,18 +19,8 @@ import org.jspecify.annotations.Nullable;
 public interface IntegrationManifest {
     IntegrationKind kind();
 
-    String displayName();
-
-    /** The same for a disabled provider: {@link #enabled()} alone says whether this instance runs it. */
+    /** The same for a tool that this instance turns off: only {@code ConnectableTool} says which tools are on. */
     Capabilities capabilities();
-
-    /**
-     * A disabled vendor still declares its item kinds and events. Gate credential providers,
-     * subject parsers and handlers instead of the manifest.
-     */
-    default boolean enabled() {
-        return true;
-    }
 
     /** Every integration declares its review contribution, including {@link ReviewContribution#none()}. */
     ReviewContribution reviewContribution();

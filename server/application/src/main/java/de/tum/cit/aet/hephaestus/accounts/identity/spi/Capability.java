@@ -1,12 +1,10 @@
-package de.tum.cit.aet.hephaestus.connections.provider;
+package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
 /**
  * Something Hephaestus can do with a provider. An adapter declares each value as supported or missing in its
  * {@link Capabilities}, and a {@link CapabilityImplementation} carries each supported one out.
  */
 public enum Capability {
-    /** A workspace connects and disconnects it through its {@link ConnectionStrategy}. */
-    CONNECT,
     /** It reports changes through authenticated deliveries. */
     WEBHOOK_INGEST,
     /** Hephaestus obtains or renews the workspace's token before it expires, with no action by an admin. */

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
@@ -27,7 +26,6 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
     private final ConnectionErasures erasures;
     private final ObjectProvider<ConnectionProviderResourceCleanup> connectionProviderResourceCleanup;
     private final ConnectionStrategies strategies;
-    private final IntegrationCatalog integrationCatalog;
 
     public ConnectionPurgeContributor(
             ConnectionRepository connectionRepository,
@@ -35,14 +33,12 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
             ConnectionLifecycle connectionLifecycle,
             ConnectionErasures erasures,
             ObjectProvider<ConnectionProviderResourceCleanup> connectionProviderResourceCleanup,
-            ConnectionStrategies strategies,
-            IntegrationCatalog integrationCatalog) {
+            ConnectionStrategies strategies) {
         this.connectionRepository = connectionRepository;
         this.audits = audits;
         this.connectionLifecycle = connectionLifecycle;
         this.erasures = erasures;
         this.connectionProviderResourceCleanup = connectionProviderResourceCleanup;
-        this.integrationCatalog = integrationCatalog;
         this.strategies = strategies;
     }
 
@@ -91,7 +87,8 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                     connection.getId(),
                     e.getClass().getSimpleName());
             throw new WorkspacePurgeBlockedException(
-                    "Hephaestus could not record the pending " + integrationCatalog.displayName(connection.getKind())
+                    "Hephaestus could not record the pending "
+                            + connection.getKind().displayName()
                             + " removal, so it did not remove the workspace. Try again when the database is available.",
                     e);
         }

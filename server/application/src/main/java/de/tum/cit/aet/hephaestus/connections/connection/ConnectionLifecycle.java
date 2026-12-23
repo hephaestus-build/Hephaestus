@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
@@ -44,7 +43,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher eventPublisher;
     private final SourceProviderNamespaces sourceNamespaces;
-    private final IntegrationCatalog.Registered tools;
+    private final IntegrationCatalog tools;
     private final Clock clock;
     private final ConnectionResources resources;
     private final ProviderResourceOperations resourceOperations;
@@ -65,7 +64,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             ProviderResourceOperations resourceOperations,
             ProviderResourceRegistrations resourceRegistrations,
             ConnectionErasures erasures,
-            IntegrationCatalog.Registered tools) {
+            IntegrationCatalog tools) {
         this.connectionRepository = connectionRepository;
         this.auditRepository = auditRepository;
         this.credentialConverter = credentialConverter;

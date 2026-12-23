@@ -1,29 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.outline.manifest;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /** Per-kind capability declaration for Outline. */
 @Component
 public class OutlineManifest implements IntegrationManifest {
-
-    private final boolean outlineEnabled;
-
-    public OutlineManifest(@Value("${hephaestus.integration.outline.enabled:false}") boolean outlineEnabled) {
-        this.outlineEnabled = outlineEnabled;
-    }
-
-    @Override
-    public boolean enabled() {
-        return outlineEnabled;
-    }
 
     @Override
     public IntegrationKind kind() {
@@ -31,14 +19,9 @@ public class OutlineManifest implements IntegrationManifest {
     }
 
     @Override
-    public String displayName() {
-        return "Outline";
-    }
-
-    @Override
     public Capabilities capabilities() {
         return new Capabilities(
-                Set.of(Capability.CONNECT, Capability.WEBHOOK_INGEST),
+                Set.of(Capability.WEBHOOK_INGEST),
                 Map.of(
                         Capability.TOKEN_REFRESH,
                         "Hephaestus cannot renew an Outline API key. A workspace admin replaces it.",

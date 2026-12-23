@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider;
+package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

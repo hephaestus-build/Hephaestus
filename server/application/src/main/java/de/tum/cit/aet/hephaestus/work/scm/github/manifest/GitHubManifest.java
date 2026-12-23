@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.manifest;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -21,11 +21,6 @@ public class GitHubManifest implements IntegrationManifest {
     }
 
     @Override
-    public String displayName() {
-        return "GitHub";
-    }
-
-    @Override
     public String reviewCommitFor(@Nullable String recordedCommit, @Nullable String currentHead) {
         if (recordedCommit == null || recordedCommit.isBlank() || currentHead == null || currentHead.isBlank()) {
             return "UNKNOWN";
@@ -37,7 +32,6 @@ public class GitHubManifest implements IntegrationManifest {
     public Capabilities capabilities() {
         return new Capabilities(
                 Set.of(
-                        Capability.CONNECT,
                         Capability.WEBHOOK_INGEST,
                         Capability.TOKEN_REFRESH,
                         Capability.FEEDBACK_DELIVERY,

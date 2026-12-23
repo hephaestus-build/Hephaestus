@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -88,7 +87,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     private EntityManager entityManager;
 
     @Mock
-    private IntegrationCatalog.Registered providerNames;
+    private IntegrationCatalog tools;
 
     @Mock
     private ProviderResourceOperations operations;
@@ -121,7 +120,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 connectionLifecycle,
                 workspaces,
                 admins,
-                providerNames,
+                tools,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialConverter),
                 operations,
                 registrations,
@@ -130,17 +129,13 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 erasures,
                 dataSweeper);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
-        lenient()
-                .when(providerNames.connectableKinds())
-                .thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
+        lenient().when(tools.connectableKinds()).thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
     }
 
     @Test
     void catalogShowsTheLiveBindingWithItsOwnCredentialAndHidesTheOtherScm() {
-        when(providerNames.connectableKinds())
+        when(tools.connectableKinds())
                 .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK));
-        when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
-        when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
         var live = new SummaryRow(
                 12,
                 IntegrationKind.GITHUB,
@@ -209,8 +204,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void catalogShowsWhenTheDataOfARemovedConnectionIsErased() {
         var eraseAfter = Instant.EPOCH.plusSeconds(7);
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
         when(connectionRepository.findSummaryRows(1L))
                 .thenReturn(List.of(removed(8, IntegrationKind.SLACK, eraseAfter)));
 
@@ -237,8 +231,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void catalogShowsTheConnectionThatWaitsForItsErasureBeforeALaterOneWithoutData() {
         var eraseAfter = Instant.EPOCH.plusSeconds(7);
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
         var teamA = removed(8, IntegrationKind.SLACK, eraseAfter, 4L);
         var teamB = removed(9, IntegrationKind.SLACK, null, 2L);
 
@@ -260,9 +253,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     void catalogOffersNothingInAFamilyWhileADueErasureIsNotDone() {
         var due = Instant.EPOCH.plusSeconds(7);
         when(erasures.isDue(due)).thenReturn(true);
-        when(providerNames.connectableKinds())
+        when(tools.connectableKinds())
                 .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.OUTLINE));
-        when(providerNames.displayName(any())).thenReturn("Tool");
         when(connectionRepository.findSummaryRows(1L))
                 .thenReturn(List.of(
                         removed(8, IntegrationKind.GITLAB, due),
@@ -285,8 +277,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     void catalogKeepsTheActionsOfALiveConnectionBesideDataThatWaitsForItsErasure() {
         var due = Instant.EPOCH.plusSeconds(7);
         lenient().when(erasures.isDue(due)).thenReturn(true);
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
-        when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         when(connectionRepository.findSummaryRows(1L))
                 .thenReturn(List.of(
                         removed(8, IntegrationKind.GITLAB, due), row(IntegrationKind.GITLAB, ConnectionState.ACTIVE)));
@@ -320,8 +311,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void disabledGitLabKeepsTheRemovedGroupVisibleWithoutOfferingReconnect() {
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
-        when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         var removed = new SummaryRow(
                 8,
                 IntegrationKind.GITLAB,
@@ -356,9 +346,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void catalogKeepsTheLastRemovedInstallationForRepairAndAllowsAnotherScm() {
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
-        when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
-        when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         var older = new SummaryRow(
                 8,
                 IntegrationKind.GITHUB,
@@ -421,8 +409,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void catalogNamesNothingToDoAtTheProviderForAnAppInstallation() {
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
-        when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.GITHUB, true)));
 
         offer(IntegrationKind.GITHUB);
@@ -436,8 +423,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     /** A tool that is turned off has no sync runner and no strategy, so the server refuses the sync and the disconnect. */
     @Test
     void catalogOffersNothingForAnActiveConnectionThatIsTurnedOff() {
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.SLACK, false)));
 
         assertThat(service.catalog(1L)).singleElement().satisfies(entry -> {
@@ -449,8 +435,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void catalogOffersTheSyncOfASourceThatNoAdminCanConnectAnyMore() {
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
-        when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(active(IntegrationKind.GITHUB, false)));
 
         run(IntegrationKind.GITHUB);
@@ -461,8 +446,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void catalogOffersToConnectAnIntegrationThatTheInstanceOffers() {
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
-        when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of());
 
         offer(IntegrationKind.SLACK);
@@ -473,12 +457,11 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void catalogOffersToReconnectOnlyASourceThatConnectsToTheSamePlaceAgain() {
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         when(connectionRepository.findSummaryRows(1L))
                 .thenReturn(List.of(
                         row(IntegrationKind.GITHUB, ConnectionState.DISCONNECTED),
                         row(IntegrationKind.GITLAB, ConnectionState.DISCONNECTED)));
-        when(providerNames.displayName(any())).thenReturn("Source control");
 
         offer(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
         assertThat(service.catalog(1L))
@@ -518,8 +501,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     }
 
     private IntegrationNextAction gitLabNextActionWith(ConnectionProblemType... problems) {
-        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
-        when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         when(connectionRepository.findSummaryRows(1L))
                 .thenReturn(List.of(row(IntegrationKind.GITLAB, ConnectionState.ACTIVE, problems)));
         offer(IntegrationKind.GITLAB);
@@ -769,7 +751,6 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         setId(previous, 99L);
         ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
         long generation = previous.getCredentialsGeneration();
-        when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
         when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
         when(connectionRepository.findByWorkspaceId(17L)).thenReturn(List.of(previous));

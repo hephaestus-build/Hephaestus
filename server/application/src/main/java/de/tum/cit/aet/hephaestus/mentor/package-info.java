@@ -44,6 +44,7 @@
             "delivery::action",
             "delivery::spi",
             "operations::research-spi",
+            "platform::egress",
             "platform::errors",
             "platform::evaluation",
             "platform::events",

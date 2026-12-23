@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -75,7 +74,7 @@ public class ConnectionAdminService {
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceAdmins admins;
-    private final IntegrationCatalog.Registered providerNames;
+    private final IntegrationCatalog tools;
     private final StoreCredential storedCredentials;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ConnectableKinds connectable;
@@ -87,7 +86,7 @@ public class ConnectionAdminService {
             ConnectionLifecycle connectionLifecycle,
             WorkspaceSummaryQuery workspaces,
             WorkspaceAdmins admins,
-            IntegrationCatalog.Registered providerNames,
+            IntegrationCatalog tools,
             StoreCredential storedCredentials,
             ProviderResourceOperations operations,
             ProviderResourceRegistrations registrations,
@@ -105,7 +104,7 @@ public class ConnectionAdminService {
         this.connectionLifecycle = connectionLifecycle;
         this.workspaces = workspaces;
         this.admins = admins;
-        this.providerNames = providerNames;
+        this.tools = tools;
         this.storedCredentials = storedCredentials;
     }
 
@@ -123,7 +122,7 @@ public class ConnectionAdminService {
                 .map(SummaryRow::kind)
                 .findFirst()
                 .orElse(null);
-        return providerNames.connectableKinds().stream()
+        return tools.connectableKinds().stream()
                 .filter(kind -> scm == null || kind.family() != IntegrationFamily.SCM || kind == scm)
                 .sorted()
                 .map(kind -> catalogEntry(kind, selected.get(kind), isErasing(kind.family(), rows)))
@@ -146,7 +145,7 @@ public class ConnectionAdminService {
         var noAction = erasing ? IntegrationNoActionReason.ERASING : noActionReason(kind, row);
         return new IntegrationCatalogEntryDTO(
                 kind,
-                providerNames.displayName(kind),
+                kind.displayName(),
                 noAction == null ? nextAction(kind, row) : IntegrationNextAction.NONE,
                 noAction,
                 row == null ? null : row.id(),
@@ -236,7 +235,7 @@ public class ConnectionAdminService {
     private ResponseStatusException alreadyConnected(IntegrationKind kind, @Nullable Throwable cause) {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT,
-                "This workspace already has a connection to " + providerNames.displayName(kind)
+                "This workspace already has a connection to " + kind.displayName()
                         + ". Disconnect it before you connect another one.",
                 cause);
     }
@@ -254,8 +253,7 @@ public class ConnectionAdminService {
         // The role was checked when the request came, and it can have changed while the provider answered.
         admins.require(workspaceId, actorAccountId);
 
-        if (!providerNames.connectableKinds().contains(kind)
-                || (kind.family() == IntegrationFamily.SCM) != reconnectSource) {
+        if (!tools.connectableKinds().contains(kind) || (kind.family() == IntegrationFamily.SCM) != reconnectSource) {
             throw new IllegalStateException(kind + " cannot use this inline connection flow");
         }
         CredentialBundle credentials = inline.credentials();
@@ -284,7 +282,7 @@ public class ConnectionAdminService {
                         throw new ResponseStatusException(
                                 HttpStatus.CONFLICT,
                                 "Hephaestus is still removing its webhook from the previous "
-                                        + providerNames.displayName(kind)
+                                        + kind.displayName()
                                         + " address. This can take up to an hour. Then connect again.");
                     }
                     locked.setConfig(config);
@@ -326,7 +324,7 @@ public class ConnectionAdminService {
 
     private ConnectionConfig reconnectSource(
             long workspaceId, boolean active, IntegrationKind kind, ConnectInitiation.ReconnectSource reconnect) {
-        String provider = providerNames.displayName(kind);
+        String provider = kind.displayName();
         if (!active) {
             throw new InvalidInputException("Resume this workspace before reconnecting " + provider + ".");
         }

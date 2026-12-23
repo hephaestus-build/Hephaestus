@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -297,13 +296,13 @@ public class GitLabTokenValidationService implements SelectedRepositoryVerifier 
      * check, all projects together, is bounded by one request timeout.
      */
     @Override
-    public List<RepositoryIdentity> verify(
+    public List<SelectedRepository> verify(
             String token, @Nullable String serverUrl, String accountLogin, Collection<Long> nativeIds) {
         String resolvedUrl = instance.require(serverUrl);
         String group = accountLogin.trim();
         WebClient client = endpoints.clientFor(resolvedUrl);
         try {
-            List<RepositoryIdentity> verified = Flux.fromIterable(nativeIds)
+            List<SelectedRepository> verified = Flux.fromIterable(nativeIds)
                     .flatMapSequential(
                             nativeId -> client.get()
                                     .uri(resolvedUrl + "/api/v4/projects/{id}", Map.of("id", nativeId))
@@ -340,7 +339,7 @@ public class GitLabTokenValidationService implements SelectedRepositoryVerifier 
         return IntegrationKind.GITLAB;
     }
 
-    private static RepositoryIdentity identity(long nativeId, GitLabProjectItem project, String group) {
+    private static SelectedRepository identity(long nativeId, GitLabProjectItem project, String group) {
         Long reportedId = project.id();
         String fullPath = project.pathWithNamespace();
         if (reportedId == null || reportedId != nativeId || fullPath == null || fullPath.isBlank()) {
@@ -351,7 +350,7 @@ public class GitLabTokenValidationService implements SelectedRepositoryVerifier 
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "Project " + nativeId + " is not in group " + group + ".");
         }
-        return new RepositoryIdentity(nativeId, fullPath);
+        return new SelectedRepository(nativeId, fullPath);
     }
 
     private static ResponseStatusException misreported(long nativeId) {

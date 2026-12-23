@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.time.Clock;
 import java.time.Duration;
@@ -26,14 +25,14 @@ class RestoredConnectionErasure implements RestoredDisconnects {
     private final ConnectionRepository connections;
     private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionErasures erasures;
-    private final IntegrationCatalog.Registered tools;
+    private final IntegrationCatalog tools;
     private final Clock clock;
 
     RestoredConnectionErasure(
             ConnectionRepository connections,
             ConnectionLifecycle connectionLifecycle,
             ConnectionErasures erasures,
-            IntegrationCatalog.Registered tools,
+            IntegrationCatalog tools,
             Clock clock) {
         this.connections = connections;
         this.connectionLifecycle = connectionLifecycle;

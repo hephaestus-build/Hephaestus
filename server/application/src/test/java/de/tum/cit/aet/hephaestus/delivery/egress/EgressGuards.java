@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.delivery.egress;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import java.util.function.BooleanSupplier;
 
 /** The real guard over answers that a test controls. */

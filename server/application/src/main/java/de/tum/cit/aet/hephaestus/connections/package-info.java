@@ -11,6 +11,7 @@
             "accounts::identity",
             "accounts::person-data",
             "platform::cache",
+            "platform::egress",
             "platform::errors",
             "platform::evaluation",
             "platform::http",

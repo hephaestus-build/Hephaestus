@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import org.jspecify.annotations.Nullable;
