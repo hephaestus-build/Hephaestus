@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -216,7 +217,13 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         long generation = previous.getCredentialsGeneration();
         when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
-        when(connectionRepository.findByWorkspaceId(17L)).thenReturn(List.of(previous));
+        when(connectionRepository.findViewsByWorkspaceId(17L))
+                .thenReturn(List.of(new ConnectionView(
+                        99L,
+                        IntegrationKind.GITLAB,
+                        ConnectionState.DISCONNECTED,
+                        previous.getProviderAccountId(),
+                        null)));
         when(connectionRepository.findByIdAndWorkspaceId(99L, 17L)).thenReturn(Optional.of(previous));
         doAnswer(call -> {
                     ReflectionTestUtils.setField(previous, "version", 1L);

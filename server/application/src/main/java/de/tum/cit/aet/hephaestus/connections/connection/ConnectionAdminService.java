@@ -218,9 +218,9 @@ public class ConnectionAdminService {
         if (!active) {
             throw new InvalidInputException("Resume this workspace before reconnecting " + provider + ".");
         }
-        if (connectionRepository.findByWorkspaceId(workspaceId).stream()
-                .anyMatch(connection -> connection.getKind().family() == kind.family()
-                        && connection.getState() != ConnectionState.DISCONNECTED)) {
+        if (connectionRepository.findViewsByWorkspaceId(workspaceId).stream()
+                .anyMatch(connection -> connection.kind().family() == kind.family()
+                        && connection.state() != ConnectionState.DISCONNECTED)) {
             throw new InvalidInputException(
                     "Disconnect the current source-control integration before reconnecting " + provider + ".");
         }

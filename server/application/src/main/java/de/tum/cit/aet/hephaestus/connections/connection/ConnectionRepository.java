@@ -98,7 +98,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         }
     }
 
-    @Query("""
+    String SELECT_SUMMARY = """
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SummaryRow(
                 c.id, c.kind, c.state, c.displayName, c.createdAt, c.updatedAt,
                 c.config,
@@ -107,15 +107,22 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                 CASE WHEN c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
                      THEN c.eraseAfter END,
                 c.lifecycleGeneration)
-            FROM Connection c WHERE c.workspaceId = :workspaceId
-            ORDER BY c.id
-            """)
+            FROM Connection c
+            """;
+
+    /** Fails if this server cannot read the settings of one of the connections. */
+    @Query(SELECT_SUMMARY + "WHERE c.workspaceId = :workspaceId ORDER BY c.id")
     List<SummaryRow> findSummaryRows(@Param("workspaceId") long workspaceId);
+
+    @Query(SELECT_SUMMARY + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind ORDER BY c.id")
+    List<SummaryRow> findSummaryRows(long workspaceId, IntegrationKind kind);
+
+    @Query(SELECT_SUMMARY + "WHERE c.workspaceId = :workspaceId AND c.id = :connectionId")
+    Optional<SummaryRow> findSummaryRow(long workspaceId, long connectionId);
 
     /** Since when the provider refuses the credential. An earlier release did not record the time. */
     default Optional<Instant> findCredentialRefusedSince(long workspaceId, IntegrationKind kind) {
-        return findSummaryRows(workspaceId).stream()
-                .filter(row -> row.kind() == kind)
+        return findSummaryRows(workspaceId, kind).stream()
                 .flatMap(row -> row.problems().stream()
                         .filter(problem -> problem.type() == ConnectionProblemType.CREDENTIAL_REFUSED)
                         .map(problem -> Objects.requireNonNullElse(problem.since(), row.updatedAt())))
@@ -353,14 +360,24 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     record WorkspaceConfigRow(Long connectionId, Long workspaceId, IntegrationKind kind, ConnectionConfig config) {}
 
-    /** Connections in {@code state} whose removal at a provider is still pending, across workspaces. */
+    /** Connections in {@code state} whose removal at the provider is still pending, across workspaces. */
     @WorkspaceAgnostic("Uncaptured removals prohibit adoption until their durable identity is captured")
-    List<Connection> findByStateAndProviderResourceCleanupRequestedAtNotNull(ConnectionState state);
+    List<Connection> findByKindAndStateAndProviderResourceCleanupRequestedAtNotNull(
+            IntegrationKind kind, ConnectionState state);
+
+    /** The key alone, so that one connection with settings that nobody can read does not stop the others. */
+    record ConnectionKey(long id, long workspaceId) {}
 
     /** Oldest request first, so the most overdue credential is erased first. */
     @WorkspaceAgnostic("The expiry of retained credentials runs across workspaces")
-    List<Connection> findByStateAndProviderResourceCleanupRequestedAtBeforeOrderByProviderResourceCleanupRequestedAtAsc(
-            ConnectionState state, Instant cutoff);
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$ConnectionKey(
+               c.id, c.workspaceId)
+        FROM Connection c
+        WHERE c.state = :state AND c.providerResourceCleanupRequestedAt < :cutoff
+        ORDER BY c.providerResourceCleanupRequestedAt
+        """)
+    List<ConnectionKey> findCleanupsRequestedBefore(ConnectionState state, Instant cutoff);
 
     /**
      * The Connection by primary key, scoped to its workspace (the predicate the tenancy inspector
@@ -380,9 +397,9 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SettingsRow(
                 c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
-            FROM Connection c WHERE c.workspaceId = :workspaceId
+            FROM Connection c WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
             """)
-    List<SettingsRow> findSettingsRows(long workspaceId);
+    List<SettingsRow> findSettingsRows(long workspaceId, Collection<IntegrationKind> kinds);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
@@ -419,8 +436,26 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<ConnectionQueries.ConnectionView> findViewByProviderAccountId(
             long workspaceId, IntegrationKind kind, String providerAccountId);
 
+    /**
+     * Loads the settings of every connection, so one that this server cannot read fails the call. A rule that needs one
+     * tool, or no settings, asks a narrower query.
+     */
     @Query("SELECT c FROM Connection c WHERE c.workspaceId = :workspaceId")
     List<Connection> findByWorkspaceId(@Param("workspaceId") long workspaceId);
+
+    List<Connection> findByWorkspaceIdAndKind(long workspaceId, IntegrationKind kind);
+
+    /** An ended connection whose data is still stored. An active one can have a date that an older server left. */
+    record KeptData(IntegrationKind kind, @Nullable String providerAccountId, Instant eraseAfter) {}
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$KeptData(
+                c.kind, c.providerAccountId, c.eraseAfter)
+            FROM Connection c
+            WHERE c.workspaceId = :workspaceId AND c.eraseAfter IS NOT NULL
+              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
+            """)
+    List<KeptData> findKeptData(long workspaceId);
 
     /**
      * Ids of every workspace holding a Connection of the given kind in the given state — the cross-workspace

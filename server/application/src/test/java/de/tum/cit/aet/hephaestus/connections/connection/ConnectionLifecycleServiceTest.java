@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.KeptData;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -438,9 +439,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseANewConnectionWhileTheErasureOfAnEndedOneIsDue() {
-        var ended = removedConnection();
-        ended.keepDataUntil(NOW);
-        when(connectionRepository.findByWorkspaceId(7L)).thenReturn(List.of(ended));
+        when(connectionRepository.findKeptData(7L))
+                .thenReturn(List.of(new KeptData(IntegrationKind.GITHUB, "100", NOW)));
 
         assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, "100"))
                 .isInstanceOf(ConnectionDataKeptException.class)
@@ -459,7 +459,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     @Test
     void shouldLetOnlyTheSameInstanceReturnBeforeTheDate() {
         var ended = removedConnection();
-        when(connectionRepository.findByWorkspaceId(7L)).thenReturn(List.of(ended));
+        when(connectionRepository.findKeptData(7L))
+                .thenReturn(List.of(new KeptData(IntegrationKind.GITHUB, "100", ERASE_AFTER)));
 
         assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, "200"))
                 .isInstanceOf(ConnectionDataKeptException.class)
