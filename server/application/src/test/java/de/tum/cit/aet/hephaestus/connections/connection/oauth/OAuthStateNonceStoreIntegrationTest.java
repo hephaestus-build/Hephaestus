@@ -223,7 +223,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotUseUpTheStateWhenABlockOfTheAccountCommitsBesideTheCallback() throws Exception {
         String nonce = "blocked-" + Long.toHexString(System.nanoTime());
-        var binding = new OAuthStateService.StateBinding(
+        var binding = new ConnectAttempt(
                 fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now().truncatedTo(ChronoUnit.SECONDS), accountId);
         store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, binding.issuedAt(), accountId);
 
