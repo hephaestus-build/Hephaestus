@@ -136,7 +136,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "connections.provider.github.InstallationNotFoundException",
                                     "platform.errors.InvalidInputException",
                                     "connections.provider.outline.OutlineApiException",
-                                    "connections.provider.outline.OutlineRateLimitedException",
+                                    "connections.provider.ProviderReply$ThrottleException",
                                     "connections.provider.slack.connection.SlackOAuthException"),
                             "#5196: provider failures outside the recorded removal")),
             Map.entry(

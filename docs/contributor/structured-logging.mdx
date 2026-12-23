@@ -197,7 +197,7 @@ redaction, opaque sensitive fields, and exactly one JSON record despite control 
 the actual emitted event and unchanged HTTP error contract. GitLab webhook and Outline client
 regressions exercise their own adapters with private response/transport payloads.
 The GitLab failure still reports its status.
-Outline retains its retryability contract.
+The Outline client repeats a read after an outage, never after a limit.
 `MdcPropagationTest` proves propagation
 and restoration on a reused worker thread, including a failed task.
 

@@ -556,7 +556,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     }
 
     private void tombstone(OutlineDocument document) {
-        var grant = outlineAccess.require(document.getWorkspaceId()).grant();
+        var grant = outlineAccess.require(document.getWorkspaceId());
         assertThat(retention.tombstone(grant, document.getDocumentId(), Instant.now(), null, null))
                 .isTrue();
     }

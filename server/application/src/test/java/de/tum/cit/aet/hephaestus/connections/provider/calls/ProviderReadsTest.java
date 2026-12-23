@@ -1,0 +1,115 @@
+package de.tum.cit.aet.hephaestus.connections.provider.calls;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.io.IOException;
+import java.net.SocketException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
+class ProviderReadsTest extends BaseUnitTest {
+    private final ProviderReads reads = ProviderReadsFixture.withoutWaits();
+    private static final Duration LONG = Duration.ofSeconds(30);
+
+    private final AtomicInteger calls = new AtomicInteger();
+
+    static Stream<RuntimeException> outages() {
+        return Stream.of(
+                answer(502),
+                new IllegalStateException("read", new SocketException("reset")),
+                new IllegalStateException("read", new IOException("the connection closed inside the body")),
+                new IllegalStateException("read", new TimeoutException()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("outages")
+    void shouldRepeatAReadAtMostTwiceAfterAnOutage(RuntimeException outage) {
+        assertThatThrownBy(() -> reads.read(LONG, () -> {}, left -> fail(outage)))
+                .isSameAs(outage);
+
+        assertThat(calls).hasValue(3);
+    }
+
+    static Stream<RuntimeException> answers() {
+        return Stream.of(
+                answer(401),
+                answer(403),
+                answer(404),
+                new ProviderReply.ThrottleException(Instant.parse("2026-12-22T12:00:00Z")),
+                new IllegalArgumentException("a body that cannot be read"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("answers")
+    void shouldNotRepeatAReadThatGotAnAnswerOrALimit(RuntimeException answer) {
+        assertThatThrownBy(() -> reads.read(LONG, () -> {}, left -> fail(answer)))
+                .isSameAs(answer);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void shouldAskBeforeEachAttemptWhetherTheCallMayStillBeMade() {
+        var ended = new IllegalStateException("the grant ended");
+
+        assertThatThrownBy(() -> reads.read(
+                        LONG,
+                        () -> {
+                            if (calls.get() == 1) throw ended;
+                        },
+                        left -> fail(answer(503))))
+                .isSameAs(ended);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void shouldGiveEachAttemptOnlyTheTimeThatIsLeft() {
+        var given = new ArrayList<Duration>();
+
+        assertThatThrownBy(() -> reads.read(LONG, () -> {}, left -> {
+                    given.add(left);
+                    return fail(answer(502));
+                }))
+                .isInstanceOf(WebClientResponseException.class);
+
+        assertThat(given)
+                .hasSize(3)
+                .isSortedAccordingTo(Comparator.reverseOrder())
+                .doesNotHaveDuplicates();
+        assertThat(given.getFirst()).isLessThanOrEqualTo(LONG);
+    }
+
+    @Test
+    void shouldEndWithTheFailureItselfWhenTheNextWaitWouldPassTheEnd() {
+        var slow = new ProviderReads(Duration.ofSeconds(4));
+        var outage = answer(502);
+
+        assertThatThrownBy(() -> slow.read(Duration.ofSeconds(1), () -> {}, left -> fail(outage)))
+                .isSameAs(outage);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    private String fail(RuntimeException failure) {
+        calls.incrementAndGet();
+        throw failure;
+    }
+
+    private static WebClientResponseException answer(int status) {
+        return WebClientResponseException.create(status, "", HttpHeaders.EMPTY, new byte[0], null);
+    }
+}

@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks.Holder;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
@@ -32,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -217,17 +221,17 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     void shouldRecordWhetherOutlineAcceptsTheKeyAndNeverReplaceItsAnswer(boolean refused) {
         doThrow(new CannotAcquireLockException("busy"))
                 .when(recorder)
-                .observeCredential(IntegrationKind.OUTLINE, WORKSPACE_ID, "ol_api_key", refused);
+                .observeCredential(anyLong(), any(), any(), anyBoolean());
+        var askedAt = Instant.parse("2026-12-22T12:00:00Z");
         var grant = new Grant(
                 WORKSPACE_ID,
                 "team-1",
                 SERVER_URL,
                 new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L));
 
-        assertThatCode(() -> resolver().observeKey(grant, "ol_api_key", refused))
-                .doesNotThrowAnyException();
+        assertThatCode(() -> resolver().observeKey(grant, askedAt, refused)).doesNotThrowAnyException();
 
-        verify(recorder).observeCredential(IntegrationKind.OUTLINE, WORKSPACE_ID, "ol_api_key", refused);
+        verify(recorder).observeCredential(WORKSPACE_ID, grant.connection(), askedAt, refused);
     }
 
     @Test
@@ -277,7 +281,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Test
     void shouldRefuseTheGrantOfAKeyThatWasReplaced() {
         connected(SERVER_URL);
-        Grant current = resolver().findActive(WORKSPACE_ID).orElseThrow().grant();
+        Grant current = resolver().findActive(WORKSPACE_ID).orElseThrow();
         Grant earlier = new Grant(
                 WORKSPACE_ID,
                 "team-1",
@@ -286,5 +290,19 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
 
         assertThat(resolver().current(current)).isPresent();
         assertThat(resolver().current(earlier)).isEmpty();
+    }
+
+    @Test
+    void shouldGiveNoKeyForAGrantWhoseConnectionChanged() {
+        connected(SERVER_URL);
+        var resolver = resolver();
+        var admitted = resolver.require(WORKSPACE_ID);
+        when(credentials.credentialsOf(any())).thenReturn(Optional.of(new BearerToken("ol_key", null)));
+        assertThat(resolver.isUsable(admitted)).isTrue();
+
+        connected(OTHER_SERVER_URL);
+
+        assertThat(resolver.keyOf(admitted)).isEmpty();
+        assertThat(resolver.isUsable(admitted)).isFalse();
     }
 }

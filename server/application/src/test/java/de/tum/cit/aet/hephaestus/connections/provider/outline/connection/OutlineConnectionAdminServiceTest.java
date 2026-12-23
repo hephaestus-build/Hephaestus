@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineTokenDescription;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import java.io.IOException;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -104,7 +103,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @MethodSource("failuresThatSayNothingAboutTheKey")
-    void shouldReportTheFailureInsteadOfARefusedKeyWhenOutlineCannotAnswer(OutlineApiException failure) {
+    void shouldReportTheFailureInsteadOfARefusedKeyWhenOutlineCannotAnswer(RuntimeException failure) {
         OutlineConnectionAdminService service = service();
         storedToken("ol_live_key");
         doThrow(failure).when(apiClient).validateToken(SERVER_URL, "ol_live_key");
@@ -112,20 +111,19 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.tokenStatus(WS)).isSameAs(failure);
     }
 
-    private static Stream<OutlineApiException> failuresThatSayNothingAboutTheKey() {
+    private static Stream<RuntimeException> failuresThatSayNothingAboutTheKey() {
         return Stream.of(
                 wireFailure(500),
                 wireFailure(404),
-                new OutlineApiException("Could not reach the Outline server", new IOException("timeout"), true),
+                new OutlineApiException("Could not reach the Outline server", new IOException("timeout")),
                 new OutlineApiException("Outline auth.info returned no team for this API key"),
-                new OutlineRateLimitedException(Duration.ofSeconds(5), null));
+                new ThrottleException(Instant.parse("2026-12-22T12:00:00Z")));
     }
 
     private static OutlineApiException wireFailure(int status) {
         return new OutlineApiException(
                 "Outline /api/auth.info failed (HTTP " + status + ")",
-                WebClientResponseException.create(status, "failed", HttpHeaders.EMPTY, new byte[0], null),
-                status >= 500);
+                WebClientResponseException.create(status, "failed", HttpHeaders.EMPTY, new byte[0], null));
     }
 
     @Test
@@ -154,8 +152,8 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         OutlineApiKeyStatusDTO status = service.tokenStatus(WS);
 
         assertThat(status.accepted()).isTrue();
-        // Resolve once, then recheck the same grant before validation and metadata.
-        verify(connections, times(3)).findConnected(WS, IntegrationKind.OUTLINE);
+        // Resolve once, read the key of that grant, then recheck the grant before validation and metadata.
+        verify(connections, times(4)).findConnected(WS, IntegrationKind.OUTLINE);
         verify(credentials).credentialsOf(connection);
         assertThat(status.name()).isEqualTo("Hephaestus");
         assertThat(status.last4()).isEqualTo("ab12");

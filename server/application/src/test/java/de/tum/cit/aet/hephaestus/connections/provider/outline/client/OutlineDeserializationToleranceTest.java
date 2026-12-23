@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -59,7 +57,7 @@ class OutlineDeserializationToleranceTest {
             }
             """;
 
-        WebClient stubbed = new OutlineClientConfig(new OutlineRateLimitTracker(new SimpleMeterRegistry()))
+        WebClient stubbed = new OutlineClientConfig()
                 .outlineWebClient(baseObjectMapper, WebClient.builder())
                 .mutate()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
@@ -94,7 +92,7 @@ class OutlineDeserializationToleranceTest {
             }
             """;
 
-        WebClient stubbed = new OutlineClientConfig(new OutlineRateLimitTracker(new SimpleMeterRegistry()))
+        WebClient stubbed = new OutlineClientConfig()
                 .outlineWebClient(baseObjectMapper, WebClient.builder())
                 .mutate()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
@@ -148,7 +146,7 @@ class OutlineDeserializationToleranceTest {
             }
             """;
 
-        WebClient stubbed = new OutlineClientConfig(new OutlineRateLimitTracker(new SimpleMeterRegistry()))
+        WebClient stubbed = new OutlineClientConfig()
                 .outlineWebClient(baseObjectMapper, WebClient.builder())
                 .mutate()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)

@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.beans.factory.ObjectProvider;
 
 class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
@@ -57,20 +56,11 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     private OutlineDocumentRepository documentRepository;
 
     @Mock
-    private ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider;
-
-    @Mock
-    private OutlineRateLimitTracker rateLimitTracker;
+    private OutlineContentClient outline;
 
     private OutlineConnectionSyncStateProvider provider(String cron, Clock clock) {
         return new OutlineConnectionSyncStateProvider(
-                connectionRepository,
-                hooks,
-                collectionRepository,
-                documentRepository,
-                rateLimitTrackerProvider,
-                clock,
-                cron);
+                connectionRepository, hooks, collectionRepository, documentRepository, outline, clock, cron);
     }
 
     private OutlineConnectionSyncStateProvider provider(String cron) {
@@ -106,10 +96,8 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
         RateLimitSnapshot snapshot = new RateLimitSnapshot(
                 1000, 987, Instant.parse("2026-07-17T12:00:00Z"), Instant.parse("2026-07-17T11:59:00Z"), null);
-        when(rateLimitTrackerProvider.getIfAvailable()).thenReturn(rateLimitTracker);
-        // Keyed by the normalized server origin, exactly as the exchange filter records it.
-        when(rateLimitTracker.snapshot(OutlineRateLimitTracker.scopeOf(serverUrl)))
-                .thenReturn(snapshot);
+
+        when(outline.latestLimit(serverUrl)).thenReturn(Optional.of(snapshot));
 
         assertThat(provider().describe(REF, CONNECTION_ID).rateLimit()).isSameAs(snapshot);
     }

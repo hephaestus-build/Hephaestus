@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Gran
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineResponse;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
@@ -140,7 +141,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
                 access,
-                outlineApiClient,
+                OutlineClientFixture.content(access, outlineApiClient),
                 documentRepository,
                 collectionRepository,
                 webhookSubscriptions,

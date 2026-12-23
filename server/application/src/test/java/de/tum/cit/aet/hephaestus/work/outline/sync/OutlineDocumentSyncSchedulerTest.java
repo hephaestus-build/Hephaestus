@@ -85,8 +85,7 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
     }
 
     private void active(WorkspaceConnectionRef ref) {
-        var install = new OutlineAccess.Install(grant(ref), Optional::empty);
-        when(access.findActive(ref.workspaceId())).thenReturn(Optional.of(install));
+        when(access.findActive(ref.workspaceId())).thenReturn(Optional.of(grant(ref)));
     }
 
     private void runJobsSynchronously() {

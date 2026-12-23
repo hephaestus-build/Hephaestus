@@ -146,7 +146,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
                 "https://wiki.example.com",
                 new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 4L));
         when(access.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
-        when(access.current(grant)).thenReturn(Optional.of(new OutlineAccess.Install(grant, Optional::empty)));
+        when(access.current(grant)).thenReturn(Optional.of(grant));
 
         OutlineWebhookEventHandler handler = new OutlineWebhookEventHandler(access, syncScheduler, MAPPER);
 

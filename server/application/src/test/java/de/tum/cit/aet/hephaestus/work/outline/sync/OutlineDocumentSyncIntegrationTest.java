@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
@@ -214,7 +214,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private CredentialReader credentialReader;
 
     private Grant grant() {
-        return access.require(workspaceId).grant();
+        return access.require(workspaceId);
     }
 
     @AfterEach
@@ -247,15 +247,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         // The registered collection is visible to the token unless a test says otherwise.
         lenient()
-                .when(outlineApiClient.listCollections(anyString(), anyString()))
+                .when(outlineApiClient.listCollections(any()))
                 .thenReturn(List.of(
                         OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, "Design docs")));
-        lenient()
-                .when(outlineApiClient.exportDocument(anyString(), anyString(), eq(DOC_ONE)))
-                .thenReturn("# Alpha");
-        lenient()
-                .when(outlineApiClient.exportDocument(anyString(), anyString(), eq(DOC_TWO)))
-                .thenReturn("# Beta");
+        lenient().when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn("# Alpha");
+        lenient().when(outlineApiClient.exportDocument(any(), eq(DOC_TWO))).thenReturn("# Beta");
     }
 
     private void retireConnection() {
@@ -272,8 +268,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         long other = otherTeam(ConnectionState.ACTIVE);
 
         assertThat(access.find(held)).isEmpty();
-        assertThat(access.findActive(workspaceId).map(OutlineAccess.Install::connectionId))
-                .contains(other);
+        assertThat(access.findActive(workspaceId).map(Grant::connectionId)).contains(other);
     }
 
     @Test
@@ -333,18 +328,17 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldRecheckTheGrantWhenAnUndatedDeletionReturnsAfterKeyRotation() {
         var queued = grant();
         saveBody(connectionId, COLLECTION_ID, "keep this body");
-        when(outlineApiClient.getDocumentInfo(SERVER_URL, "outline-token", DOC_ONE))
-                .thenAnswer(call -> {
-                    var current = storedConnection(connectionId);
-                    current.setCredentials(new BearerToken("replacement", null), credentialConverter);
-                    connectionRepository.saveAndFlush(current);
-                    return Optional.empty();
-                });
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE))).thenAnswer(call -> {
+            var current = storedConnection(connectionId);
+            current.setCredentials(new BearerToken("replacement", null), credentialConverter);
+            connectionRepository.saveAndFlush(current);
+            return Optional.empty();
+        });
 
         scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE);
 
-        verify(outlineApiClient).getDocumentInfo(SERVER_URL, "outline-token", DOC_ONE);
-        verify(outlineApiClient, never()).getDocumentInfo(SERVER_URL, "replacement", DOC_ONE);
+        verify(outlineApiClient).getDocumentInfo(any(), eq(DOC_ONE));
+        verify(outlineApiClient, never()).getDocumentInfo(grant(), DOC_ONE);
         assertThat(grant().connection().lifecycleGeneration())
                 .isEqualTo(queued.connection().lifecycleGeneration());
         assertThat(grant().connection().credentialGeneration())
@@ -368,7 +362,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 connectionId,
                 ConnectionWebhookFixtures.subscription("sub", "key/route"));
         saveBody(connectionId, COLLECTION_ID, "delete this body");
-        when(outlineApiClient.getDocumentInfo(eq(SERVER_URL), anyString(), eq(DOC_ONE)))
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE)))
                 .thenAnswer(call -> {
                     var current = storedConnection(connectionId);
                     current.setCredentials(new BearerToken("replacement", null), credentialConverter);
@@ -564,18 +558,17 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldNotWriteAnExportThatReturnsAfterKeyRotation() {
         var queued = grant();
         saveBody(connectionId, COLLECTION_ID, "keep this body");
-        when(outlineApiClient.exportDocument(SERVER_URL, "outline-token", DOC_ONE))
-                .thenAnswer(call -> {
-                    var current = storedConnection(connectionId);
-                    current.setCredentials(new BearerToken("replacement", null), credentialConverter);
-                    connectionRepository.saveAndFlush(current);
-                    return "stale body";
-                });
+        when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenAnswer(call -> {
+            var current = storedConnection(connectionId);
+            current.setCredentials(new BearerToken("replacement", null), credentialConverter);
+            connectionRepository.saveAndFlush(current);
+            return "stale body";
+        });
 
         scheduler.refreshDocumentNow(queued, "documents.update", DOC_ONE, docOneUpdate());
 
-        verify(outlineApiClient).exportDocument(SERVER_URL, "outline-token", DOC_ONE);
-        verify(outlineApiClient, never()).exportDocument(SERVER_URL, "replacement", DOC_ONE);
+        verify(outlineApiClient).exportDocument(any(), eq(DOC_ONE));
+        verify(outlineApiClient, never()).exportDocument(grant(), DOC_ONE);
         assertThat(grant().connection().credentialGeneration())
                 .isGreaterThan(queued.connection().credentialGeneration());
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("keep this body");
@@ -668,7 +661,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(documentById(DOC_ONE).getVersion()).isEqualTo(mirrorVersion);
         assertThat(itemEvents.findByIdAndWorkspaceId(event.getId(), workspaceId))
                 .isPresent();
-        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), eq(DOC_ONE));
+        verify(outlineApiClient, never()).exportDocument(any(), eq(DOC_ONE));
     }
 
     @Test
@@ -696,8 +689,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheOriginalUpdateWhenTheWebhookWroteTheDeliveryVersionFirst() {
         reconcileDocOne(T1, "# Alpha");
-        when(outlineApiClient.exportDocument(anyString(), anyString(), eq(DOC_ONE)))
-                .thenReturn(V2_BODY);
+        when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn(V2_BODY);
         var metadata = docOneUpdate();
         Runnable refresh = () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata);
         long first = leaseUpdate();
@@ -762,14 +754,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldRecordNoUpdateWhenAnUndatedDeleteConfirmsTheReconciledVersion() {
         OutlineDocument reconciled = reconcileDocOne(T2, V2_BODY);
         clearInvocations(outlineApiClient);
-        when(outlineApiClient.getDocumentInfo(anyString(), anyString(), eq(DOC_ONE)))
-                .thenReturn(Optional.of(docOneUpdate()));
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~delete");
 
         inbox.dispatch(
                 delivery, 1, RECEIVED_AT, () -> scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE));
 
-        verify(outlineApiClient).getDocumentInfo(anyString(), anyString(), eq(DOC_ONE));
+        verify(outlineApiClient).getDocumentInfo(any(), eq(DOC_ONE));
         assertNoDocumentItem(reconciled);
         assertDocumentUntouched(reconciled);
     }
@@ -780,8 +771,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     private OutlineDocument reconcileDocOne(Instant updatedAt, String body) {
         stubCollection(List.of(DOC_ONE), updatedAt, updatedAt);
-        when(outlineApiClient.exportDocument(anyString(), anyString(), eq(DOC_ONE)))
-                .thenReturn(body);
+        when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn(body);
         scheduler.syncWorkspaceNow(grant());
         return documentById(DOC_ONE);
     }
@@ -830,7 +820,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     private void assertDocumentUntouched(OutlineDocument document) {
         assertThat(documentById(DOC_ONE).getVersion()).isEqualTo(document.getVersion());
-        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), eq(DOC_ONE));
+        verify(outlineApiClient, never()).exportDocument(any(), eq(DOC_ONE));
     }
 
     @Test
@@ -1011,8 +1001,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         List<OutlineNavigationNode> tree = docIds.stream()
                 .map(id -> OutlineClientModels.node(id, id.toUpperCase(Locale.ROOT), "/doc/" + id, List.of()))
                 .toList();
-        when(outlineApiClient.listCollectionDocuments(anyString(), anyString(), eq(COLLECTION_ID)))
-                .thenReturn(tree);
+        when(outlineApiClient.listCollectionDocuments(any(), eq(COLLECTION_ID))).thenReturn(tree);
 
         List<OutlineDocumentModel> metas = docIds.stream()
                 .map(id -> OutlineClientModels.document(
@@ -1029,8 +1018,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         List.of("user-1", "user-2"),
                         null))
                 .toList();
-        when(outlineApiClient.listDocuments(anyString(), anyString(), eq(COLLECTION_ID)))
-                .thenReturn(metas);
+        when(outlineApiClient.listDocuments(any(), eq(COLLECTION_ID))).thenReturn(metas);
     }
 
     @Test
@@ -1053,8 +1041,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             assertThat(r.getCollaboratorSubjects()).containsExactly("user-1", "user-2");
             assertThat(r.getBodyEvictedAt()).isNull();
         });
-        verify(outlineApiClient, times(1)).exportDocument(anyString(), anyString(), eq(DOC_ONE));
-        verify(outlineApiClient, times(1)).exportDocument(anyString(), anyString(), eq(DOC_TWO));
+        verify(outlineApiClient, times(1)).exportDocument(any(), eq(DOC_ONE));
+        verify(outlineApiClient, times(1)).exportDocument(any(), eq(DOC_TWO));
 
         OutlineCollection collection = onlyCollection();
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
@@ -1099,13 +1087,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         // doc-2's updatedAt moves; doc-1 stays put.
         stubCollection(List.of(DOC_ONE, DOC_TWO), T1, T2);
-        when(outlineApiClient.exportDocument(anyString(), anyString(), eq(DOC_TWO)))
-                .thenReturn("# Beta v2");
+        when(outlineApiClient.exportDocument(any(), eq(DOC_TWO))).thenReturn("# Beta v2");
 
         scheduler.syncAllNow();
 
-        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), eq(DOC_ONE));
-        verify(outlineApiClient, times(1)).exportDocument(anyString(), anyString(), eq(DOC_TWO));
+        verify(outlineApiClient, never()).exportDocument(any(), eq(DOC_ONE));
+        verify(outlineApiClient, times(1)).exportDocument(any(), eq(DOC_TWO));
 
         OutlineDocument docTwo = documentById(DOC_TWO);
         assertThat(docTwo.getBodyMarkdown()).isEqualTo("# Beta v2");
@@ -1147,7 +1134,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         // listArchivedDocuments — the second per-collection call the reconcile makes.
         stubCollection(List.of(DOC_ONE), T1, T1);
         Instant archivedAt = Instant.parse("2026-03-01T00:00:00Z");
-        when(outlineApiClient.listArchivedDocuments(anyString(), anyString(), eq(COLLECTION_ID)))
+        when(outlineApiClient.listArchivedDocuments(any(), eq(COLLECTION_ID)))
                 .thenReturn(List.of(OutlineClientModels.document(
                         DOC_TWO,
                         "/doc/" + DOC_TWO,
@@ -1171,7 +1158,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(docTwo.getArchivedAt()).isEqualTo(archivedAt);
         assertThat(docTwo.getBodyMarkdown()).isNotBlank();
         // A body was already present from the first sync — the archived-enumeration pass must not re-export it.
-        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), eq(DOC_TWO));
+        verify(outlineApiClient, never()).exportDocument(any(), eq(DOC_TWO));
 
         OutlineCollection collection = onlyCollection();
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
@@ -1197,13 +1184,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         // Same updatedAt upstream → the retained hash keeps the unchanged fast path: no export happens.
         clearInvocations(outlineApiClient);
         scheduler.syncAllNow();
-        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), eq(DOC_ONE));
+        verify(outlineApiClient, never()).exportDocument(any(), eq(DOC_ONE));
         assertThat(documentById(DOC_ONE).getBodyEvictedAt()).isNotNull();
 
         // Upstream change → re-export brings the body back and clears the eviction marker.
         stubCollection(List.of(DOC_ONE), T2, T2);
-        when(outlineApiClient.exportDocument(anyString(), anyString(), eq(DOC_ONE)))
-                .thenReturn("# Alpha v2");
+        when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn("# Alpha v2");
         scheduler.syncAllNow();
 
         OutlineDocument reExported = documentById(DOC_ONE);
@@ -1240,7 +1226,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         scheduler.syncAllNow();
 
         // The token loses the collection: collections.list no longer returns it.
-        when(outlineApiClient.listCollections(anyString(), anyString())).thenReturn(List.of());
+        when(outlineApiClient.listCollections(any())).thenReturn(List.of());
         scheduler.syncAllNow();
 
         OutlineCollection collection = onlyCollection();
@@ -1276,8 +1262,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         // A real re-export (upstream updatedAt moves) is a full-column save — the version must advance.
         stubCollection(List.of(DOC_ONE), T2, T2);
-        when(outlineApiClient.exportDocument(anyString(), anyString(), eq(DOC_ONE)))
-                .thenReturn("# Alpha v2");
+        when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn("# Alpha v2");
         scheduler.syncAllNow();
         assertThat(documentById(DOC_ONE).getVersion()).isGreaterThan(0L);
 

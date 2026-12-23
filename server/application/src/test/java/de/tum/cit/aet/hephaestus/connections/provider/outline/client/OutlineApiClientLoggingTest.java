@@ -8,10 +8,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import io.github.resilience4j.retry.Retry;
-import io.github.resilience4j.retry.RetryConfig;
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,7 +15,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 @Tag("unit")
@@ -28,16 +23,13 @@ class OutlineApiClientLoggingTest {
     @ParameterizedTest
     @ValueSource(ints = {0, 400, 503})
     void shouldKeepProviderFailuresStructuredWithoutPrivatePayloads(int status) {
-        var client = new OutlineApiClient(
-                Retry.of("logging-contract", RetryConfig.custom().maxAttempts(1).build()),
-                WebClient.builder()
-                        .exchangeFunction(request -> status == 0
-                                ? Mono.error(new IllegalArgumentException("private-transport-message"))
-                                : Mono.just(ClientResponse.create(HttpStatus.valueOf(status))
-                                        .body("private-provider-response")
-                                        .build()))
-                        .build(),
-                new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
+        var client = OutlineClientFixture.client(
+                request -> status == 0
+                        ? Mono.error(new IllegalArgumentException("private-transport-message"))
+                        : Mono.just(ClientResponse.create(HttpStatus.valueOf(status))
+                                .body("private-provider-response")
+                                .build()),
+                "https://wiki.example.com");
         Logger logger = (Logger) LoggerFactory.getLogger(OutlineApiClient.class);
         Level previous = logger.getLevel();
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -46,10 +38,8 @@ class OutlineApiClientLoggingTest {
         logger.setLevel(Level.DEBUG);
         try {
             assertThatThrownBy(() -> client.validateToken("https://wiki.example.com", "private-api-token"))
-                    .isInstanceOfSatisfying(
-                            OutlineApiException.class,
-                            failure -> assertThat(failure.isRetryable()).isEqualTo(status == 0 || status >= 500));
-            assertThat(appender.list).hasSize(1);
+                    .isInstanceOf(OutlineApiException.class);
+            assertThat(appender.list).hasSize(status == 503 ? 3 : 1);
             ILoggingEvent event = appender.list.getFirst();
             assertThat(event.getFormattedMessage()).isEqualTo("Outline API request failed");
             assertThat(event.getKeyValuePairs()).isNotNull();

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
@@ -113,16 +114,14 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         // thread; benign empty stubs keep that background pass a harmless no-op. The candidates path
         // uses the bounded (maxPages) overload, register/sync the plain one — stub both.
         lenient()
-                .when(outlineApiClient.listCollections(anyString(), anyString()))
+                .when(outlineApiClient.listCollections(any()))
                 .thenReturn(List.of(OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null)));
         lenient()
-                .when(outlineApiClient.listCollections(anyString(), anyString(), anyInt()))
+                .when(outlineApiClient.listCollections(any(), anyInt()))
                 .thenReturn(List.of(OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null)));
+        lenient().when(outlineApiClient.listDocuments(any(), anyString())).thenReturn(List.of());
         lenient()
-                .when(outlineApiClient.listDocuments(anyString(), anyString(), anyString()))
-                .thenReturn(List.of());
-        lenient()
-                .when(outlineApiClient.listCollectionDocuments(anyString(), anyString(), anyString()))
+                .when(outlineApiClient.listCollectionDocuments(any(), anyString()))
                 .thenReturn(List.of());
     }
 
@@ -345,7 +344,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(candidates).hasSize(1);
         assertThat(candidates.get(0).alreadyMirrored()).isTrue();
 
-        when(outlineApiClient.listCollections(anyString(), anyString(), anyInt()))
+        when(outlineApiClient.listCollections(any(), anyInt()))
                 .thenThrow(new OutlineApiException("Could not reach the Outline server"));
         webTestClient
                 .get()

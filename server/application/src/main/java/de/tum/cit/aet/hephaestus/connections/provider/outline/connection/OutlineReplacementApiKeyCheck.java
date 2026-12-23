@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ReplacementCredentialCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
@@ -52,20 +53,24 @@ class OutlineReplacementApiKeyCheck implements ReplacementCredentialCheck {
                 case 401 -> throw refused("Outline does not accept this key. Check that you copied all of it.", e);
                 case 403 ->
                     throw refused("Outline refused this key for reading. Give the key read access to the API.", e);
-                default -> {
-                    log.warn("Outline key check failed: workspaceId={}", connection.workspaceId());
-                    throw new ResponseStatusException(
-                            HttpStatus.BAD_GATEWAY,
-                            "Outline did not confirm this key, so Hephaestus kept the stored one. Try again in a moment.",
-                            e);
-                }
+                default -> throw unconfirmed(connection, e);
             }
+        } catch (ThrottleException e) {
+            throw unconfirmed(connection, e);
         }
         if (!identity.teamId().equals(connection.providerAccountId())) {
             throw refused(
                     "This key belongs to another Outline workspace. Use a key of the connected Outline workspace.",
                     null);
         }
+    }
+
+    private static ResponseStatusException unconfirmed(WorkspaceConnectionRef connection, RuntimeException cause) {
+        log.warn("Outline key check failed: workspaceId={}", connection.workspaceId());
+        return new ResponseStatusException(
+                HttpStatus.BAD_GATEWAY,
+                "Outline did not confirm this key, so Hephaestus kept the stored one. Try again in a moment.",
+                cause);
     }
 
     private static ResponseStatusException refused(String reason, @Nullable OutlineApiException cause) {

@@ -11,11 +11,13 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -152,6 +154,36 @@ class ActionExecutorTest extends BaseUnitTest {
                         ID, null, ActionKind.FILE_ISSUE, "key", "v0:key", "{}", 2, 7L, true, null, null));
 
         assertThat(result).isEqualTo(new ActionResult.Reread(ActionExecutor.backoff(2)));
+    }
+
+    @Test
+    void shouldWaitForALimitWithoutSpendingAnAttemptWhenNothingWasWritten() {
+        ActionResult result = executor(attempt -> {
+                    throw new IllegalStateException(
+                            new ThrottleException(Instant.now().plusSeconds(7200)));
+                })
+                .run(claim(false));
+
+        assertThat(result)
+                .isInstanceOfSatisfying(
+                        ActionResult.Defer.class,
+                        defer -> assertThat(defer.after())
+                                .isBetween(Duration.ofSeconds(7190), Duration.ofSeconds(7201)));
+    }
+
+    @Test
+    void shouldReadBackNoEarlierThanTheLimitEndsWhenAnEarlierAttemptMayHaveWritten() {
+        ActionResult result = executor(attempt -> {
+                    throw new ThrottleException(Instant.now().plusSeconds(7200));
+                })
+                .run(new ActionStore.Claim(
+                        ID, null, ActionKind.FILE_ISSUE, "key", "v0:key", "{}", 2, 7L, true, null, null));
+
+        assertThat(result)
+                .isInstanceOfSatisfying(
+                        ActionResult.Reread.class,
+                        reread -> assertThat(reread.after())
+                                .isBetween(Duration.ofSeconds(7190), Duration.ofSeconds(7201)));
     }
 
     /** On one replica, a notice that waits for its provider holds one slot, and the next run claims another kind's action. */
