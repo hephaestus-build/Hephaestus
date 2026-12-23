@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { LoginPage } from "@/areas/accounts/auth/LoginPage";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
-import { pageHead } from "@/lib/page-title";
+import { pageTitle } from "@/lib/page-title";
 import {
 	recentAccountDeletionNotice,
 	clearAccountDeletedNotice,
@@ -17,7 +17,8 @@ interface LoginSearch {
 }
 
 export const Route = createFileRoute("/login")({
-	head: pageHead("Sign in"),
+	// A workspace that publishes nothing leads here inside the app, after a response without the server's header.
+	head: () => ({ meta: [{ title: pageTitle("Sign in") }, { name: "robots", content: "noindex" }] }),
 	staticData: { surface: "auth" },
 	validateSearch: (search): LoginSearch => ({
 		returnTo: typeof search.returnTo === "string" ? search.returnTo : undefined,
