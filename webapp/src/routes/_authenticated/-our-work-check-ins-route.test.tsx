@@ -1,8 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { listCheckInsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { CheckIn, UpdateCheckInRequest } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
@@ -76,6 +77,14 @@ describe("check-ins on Our work", () => {
 		await checkIns.findByRole("button", { name: "Resume" });
 		expect(received.updates).toStrictEqual([{ state: "PAUSED", revision: 2 }]);
 		checkIns.getByText("Paused. Resume it to make it active again.");
+	});
+
+	it("offers no new check-in to a person who saved none", async () => {
+		serve([]);
+		const client = renderRouteAt("/our-work");
+		await screen.findByRole("heading", { name: "Our work" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(client.getQueryData(listCheckInsQueryKey())).toStrictEqual([]));
+		expect(screen.queryByRole("region", { name: "Check-ins" })).toBeNull();
 	});
 
 	it.each([

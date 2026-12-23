@@ -114,7 +114,7 @@ describe("CheckInsSection", () => {
 		render(<CheckInsSection state={ready({ checkIns: [STOPPED] })} />);
 
 		const stopped = row("Every Friday at 11:00 (Europe/Berlin)");
-		stopped.getByText("Stopped.");
+		stopped.getByText("Stopped. You cannot start it again.");
 		expect(stopped.queryAllByRole("button")).toStrictEqual([]);
 	});
 
@@ -137,10 +137,20 @@ describe("CheckInsSection", () => {
 	it("holds every change while one is out", () => {
 		render(<CheckInsSection state={ready({ pendingId: ACTIVE.id })} />);
 
+		expect(row("Every Thursday").getByRole("button", { name: "Resume" })).toHaveProperty(
+			"disabled",
+			true,
+		);
 		expect(row("Every Monday").getByRole("button", { name: "Pause" })).toHaveProperty(
 			"disabled",
 			true,
 		);
+	});
+
+	it("still says why a change did not apply when the last check-in is gone", () => {
+		render(<CheckInsSection state={ready({ checkIns: [], problem: { kind: "unavailable" } })} />);
+
+		screen.getByText("This check-in is no longer available");
 	});
 
 	it.each([

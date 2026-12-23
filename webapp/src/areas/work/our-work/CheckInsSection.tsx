@@ -139,10 +139,11 @@ const PROBLEM_TEXT: Record<
  */
 export function CheckInsSection({ state }: CheckInsSectionProps) {
 	const id = useId();
-	if (
-		state.status === "loading" ||
-		(state.status === "ready" && state.checkIns.length === 0 && state.problem === undefined)
-	) {
+	if (state.status === "loading") {
+		return null;
+	}
+	// The last check-in can be gone while the reason a change did not apply still has to show.
+	if (state.status === "ready" && state.checkIns.length === 0 && state.problem === undefined) {
 		return null;
 	}
 	return (
@@ -152,6 +153,7 @@ export function CheckInsSection({ state }: CheckInsSectionProps) {
 					Check-ins
 				</h2>
 				<p className="text-sm text-muted-foreground">
+					A check-in is a day and time each week that you chose for a short message from Hephaestus.
 					Hephaestus does not send check-ins yet, and you cannot add one. Only you see the ones you
 					saved, and you can stop them.
 				</p>
@@ -229,7 +231,7 @@ function CheckInRow({
 	if (checkIn.state === "PAUSED") {
 		detail = "Paused. Resume it to make it active again.";
 	} else if (checkIn.state === "STOPPED") {
-		detail = "Stopped.";
+		detail = "Stopped. You cannot start it again.";
 	}
 	return (
 		<Item variant="outline" role="listitem">
@@ -243,11 +245,9 @@ function CheckInRow({
 				{editing && (
 					<ScheduleForm
 						id={`${id}-edit`}
-						title="Change the schedule"
 						initial={checkIn}
 						zones={zones}
 						disabled={busy}
-						submitLabel="Save schedule"
 						onSubmit={(schedule) => onEditSchedule(checkIn, schedule)}
 						onCancel={() => setEditingRevision(undefined)}
 					/>
@@ -297,7 +297,8 @@ function CheckInRow({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Stop this check-in?</AlertDialogTitle>
 						<AlertDialogDescription>
-							{when}. Stopping ends this check-in, and you cannot resume it.
+							{when}. Stopping ends this check-in. You cannot resume it, and you cannot add a new
+							one yet.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
@@ -320,27 +321,16 @@ function CheckInRow({
 
 interface ScheduleFormProps {
 	id: string;
-	title: string;
 	initial: CheckInSchedule;
 	zones: readonly string[];
 	disabled: boolean;
-	submitLabel: string;
 	onSubmit: (schedule: CheckInSchedule) => void;
 	/** Closes an edit without a change. */
 	onCancel: () => void;
 }
 
-/** The new day, time and time zone of a check-in. */
-function ScheduleForm({
-	id,
-	title,
-	initial,
-	zones,
-	disabled,
-	submitLabel,
-	onSubmit,
-	onCancel,
-}: ScheduleFormProps) {
+/** The day, the time and the time zone that a saved check-in moves to. */
+function ScheduleForm({ id, initial, zones, disabled, onSubmit, onCancel }: ScheduleFormProps) {
 	const [weekday, setWeekday] = useState(initial.weekday);
 	const [localTime, setLocalTime] = useState(initial.localTime);
 	const [timeZone, setTimeZone] = useState(initial.timeZone);
@@ -357,7 +347,7 @@ function ScheduleForm({
 			}}
 		>
 			<h3 id={`${id}-heading`} className="text-sm font-medium">
-				{title}
+				Change the schedule
 			</h3>
 			<FieldGroup>
 				<Field orientation="responsive">
@@ -405,7 +395,7 @@ function ScheduleForm({
 			</FieldGroup>
 			<div className="flex flex-wrap gap-2">
 				<Button type="submit" variant="outline" disabled={disabled}>
-					{submitLabel}
+					Save schedule
 				</Button>
 				<Button type="button" variant="quiet" onClick={onCancel}>
 					Cancel

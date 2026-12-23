@@ -93,7 +93,7 @@ export const StopAsksFirst = meta.story({
 export const Stopped = meta.story({
 	args: { state: { ...ready, checkIns: [STOPPED] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Stopped.")).toBeVisible();
+		await expect(canvas.getByText("Stopped. You cannot start it again.")).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });
@@ -165,9 +165,9 @@ export const EditRefusedAsStopped = meta.story({
 	},
 });
 
-/** The uniform not-found: the check-in is gone, and the message says no more. */
+/** The uniform not-found: the last check-in is gone, and the message stays without it. */
 export const Unavailable = meta.story({
-	args: { state: { ...ready, checkIns: [PAUSED], problem: { kind: "unavailable" } } },
+	args: { state: { ...ready, checkIns: [], problem: { kind: "unavailable" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This check-in is no longer available")).toBeVisible();
 	},
