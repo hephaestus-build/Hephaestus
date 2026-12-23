@@ -66,6 +66,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -558,6 +559,52 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         stored,
                         repositoryId))
                 .isEqualTo(1L);
+    }
+
+    @Test
+    void shouldStoreNoTeamMemberWhoWasErasedAndRemoveTheirStoredMembershipWhenGitHubListsThem() {
+        Organization organization = organization();
+        String slug = "erased-team-" + repositoryId;
+        String kept = "kept-member-" + repositoryId;
+        String erased = "erased-member-" + repositoryId;
+        String neverStored = "never-stored-" + repositoryId;
+        long erasedNativeId = 8_500_000L + gitHubId;
+        long neverStoredNativeId = 8_600_000L + gitHubId;
+        var known = Map.of(kept, 8_550_000L + gitHubId, erased, erasedNativeId);
+        serve(teamListing(organization, slug, known, false, List.of(repositoryNativeId), false));
+        teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
+        long team = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM team WHERE organization = ? AND slug = ?", Long.class, organization.getLogin(), slug));
+        assertThat(teamMembers(team)).containsExactlyInAnyOrder(kept, erased);
+        for (long nativeId : List.of(erasedNativeId, neverStoredNativeId)) {
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                            + " VALUES (?,?,?,'','ERASED')",
+                    UUID.randomUUID(),
+                    organization.getProviderId(),
+                    Long.toString(nativeId));
+        }
+
+        var listed = new HashMap<>(known);
+        listed.put(neverStored, neverStoredNativeId);
+        serve(teamListing(organization, slug, listed, false, List.of(repositoryNativeId), false));
+        assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
+                .isEqualTo(1);
+
+        assertThat(teamMembers(team)).containsExactly(kept);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM \"user\" WHERE native_id = ? AND provider_id = ?",
+                        Long.class,
+                        neverStoredNativeId,
+                        organization.getProviderId()))
+                .isZero();
+    }
+
+    private List<@Nullable String> teamMembers(long teamId) {
+        return jdbc.queryForList(
+                "SELECT u.login FROM team_membership tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id = ?",
+                String.class,
+                teamId);
     }
 
     /**
