@@ -193,15 +193,17 @@ async function saveDataExport(exportId: number): Promise<void> {
 // The sign-in page notice is recorded only when the server accepts the deletion.
 async function deleteOwnAccount(accountId: string): Promise<void> {
 	try {
-		await deleteCurrentUser({ headers: { "X-Confirm-Delete": accountId }, throwOnError: true });
-		recordAccountDeleted(accountId, "account-erasure-pending");
+		const { response } = await deleteCurrentUser({
+			headers: { "X-Confirm-Delete": accountId },
+			throwOnError: true,
+		});
+		recordAccountDeleted(
+			accountId,
+			// 202: the server accepted the deletion, and an instance admin must finish it.
+			response.status === 202 ? "account-erasure-needs-admin" : "account-erasure-pending",
+		);
 	} catch (error) {
-		if (isProblemType(error, "account-erasure-accepted")) {
-			recordAccountDeleted(
-				accountId,
-				problemStatusOf(error) === 409 ? "account-erasure-needs-admin" : "account-erasure-pending",
-			);
-		} else if (isProblemType(error, "journal-pending")) {
+		if (isProblemType(error, "journal-pending")) {
 			recordAccountDeleted(accountId, "account-erasure-pending");
 		} else {
 			throw error;

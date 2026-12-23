@@ -203,7 +203,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .isZero();
     }
 
-    /** The developer's own account deletion finishes; before, it answered 409 for good. */
+    /** The developer's own account deletion finishes, and waits for no instance admin. */
     @Test
     void shouldFinishTheDevelopersAccountDeletionWhenTheirAppAnswerStopped() {
         Asked asked = ask(main, ConversationTurn.Surface.APP);
@@ -212,7 +212,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         end(asked.turn(), ConversationTurn.Status.STOPPED, showing(feedback));
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
-        assertThat(deletions.needsAdministrator(developer)).isFalse();
+        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         personData.eraseForAccount(developer);
 
         assertThat(accountRepository.findById(developer).orElseThrow().getStatus())
@@ -308,7 +308,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         String reply = "slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question()
                 + SlackReplyDeletion.DM_UNRECORDED;
 
-        assertThat(deletions.needsAdministrator(developer)).isFalse();
+        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         UUID request = accountDeletionRequest();
         finishErasure(request);
 
@@ -439,7 +439,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     void shouldFinishTheAccountDeletionAfterHephaestusDeletesTheDeliveredReply() {
         Asked asked = delivered(main);
 
-        assertThat(deletions.needsAdministrator(developer)).isFalse();
+        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         UUID request = accountDeletionRequest();
         personData.eraseForAccount(developer);
         assertThat(personData.get(request).request().getWaitingFor())
@@ -1998,7 +1998,14 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** The developer deletes their account, and the request that waits for an administrator. */
     private UUID admitAccountDeletionThatWaitsForAnAdministrator() {
-        assertThat(deletions.needsAdministrator(developer)).isTrue();
+        client.delete()
+                .uri("/user")
+                .header("X-Confirm-Delete", Long.toString(developer))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + developer))
+                .exchange()
+                .expectStatus()
+                .isAccepted()
+                .expectBody(Void.class);
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?"
                         + " ORDER BY created_at DESC LIMIT 1",

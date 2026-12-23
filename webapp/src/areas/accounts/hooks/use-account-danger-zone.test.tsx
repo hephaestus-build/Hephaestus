@@ -224,17 +224,17 @@ function openDeleteDialog() {
 	fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
 }
 
-async function submitDeleteWithResponse(status: number, type: string) {
+function problem(status: number, type: string) {
+	return HttpResponse.json(
+		{ status, type },
+		{ status, headers: { "Content-Type": "application/problem+json" } },
+	);
+}
+
+async function submitDelete(answer: () => Response) {
 	clearAccountDeletedNotice();
 	const onAccountDeleted = vi.fn();
-	server.use(
-		http.delete("*/user", () =>
-			HttpResponse.json(
-				{ status, type },
-				{ status, headers: { "Content-Type": "application/problem+json" } },
-			),
-		),
-	);
+	server.use(http.delete("*/user", answer));
 
 	renderWithClient(
 		<>
@@ -360,29 +360,30 @@ describe("useAccountDangerZone — account deletion", () => {
 	});
 
 	it.each([
-		{
-			status: 409,
-			type: problemType("account-erasure-accepted"),
-			notice: "account-erasure-needs-admin",
-		},
-		{
-			status: 503,
-			type: problemType("account-erasure-accepted"),
-			notice: "account-erasure-pending",
-		},
-		{ status: 503, type: problemType("journal-pending"), notice: "account-erasure-pending" },
-	])(
-		"signs out after account erasure is accepted by $type with status $status",
-		async ({ status, type, notice }) => {
-			const onAccountDeleted = await submitDeleteWithResponse(status, type);
-			await waitFor(() => expect(onAccountDeleted).toHaveBeenCalledOnce());
-			expect(screen.queryByText("We could not delete your account. Try again.")).toBeNull();
-			expect(recentAccountDeletionNotice()).toBe(notice);
-		},
-	);
+		{ status: 202, notice: "account-erasure-needs-admin" },
+		{ status: 204, notice: "account-erasure-pending" },
+	])("signs out after the server accepts the deletion with $status", async ({ status, notice }) => {
+		const onAccountDeleted = await submitDelete(() => new HttpResponse(null, { status }));
+		await waitFor(() => expect(onAccountDeleted).toHaveBeenCalledOnce());
+		expect(recentAccountDeletionNotice()).toBe(notice);
+	});
+
+	it("signs out when only the recovery copy of the accepted deletion is pending", async () => {
+		const onAccountDeleted = await submitDelete(() => problem(503, problemType("journal-pending")));
+		await waitFor(() => expect(onAccountDeleted).toHaveBeenCalledOnce());
+		expect(screen.queryByText("We could not delete your account. Try again.")).toBeNull();
+		expect(recentAccountDeletionNotice()).toBe("account-erasure-pending");
+	});
+
+	it("keeps the session when the server refuses because a copy is in progress", async () => {
+		const onAccountDeleted = await submitDelete(() => problem(409, "about:blank"));
+		await screen.findByText("We could not delete your account. Try again.");
+		expect(onAccountDeleted).not.toHaveBeenCalled();
+		expect(recentAccountDeletionNotice()).toBeUndefined();
+	});
 
 	it("keeps the session when the server returns an unrelated 503", async () => {
-		const onAccountDeleted = await submitDeleteWithResponse(503, "about:blank");
+		const onAccountDeleted = await submitDelete(() => problem(503, "about:blank"));
 		await screen.findByText("We could not delete your account. Try again.");
 		expect(onAccountDeleted).not.toHaveBeenCalled();
 		expect(recentAccountDeletionNotice()).toBeUndefined();

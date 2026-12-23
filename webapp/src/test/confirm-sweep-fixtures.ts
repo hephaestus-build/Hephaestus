@@ -429,7 +429,8 @@ export const accountHandlers = [
 					// Off: turning it on writes at once, and turning it off asks first.
 					channelMessagesAllowed: false,
 					activeMonitoredChannelCount: 2,
-					personalContext: { granted: false, termsVersion: 1 },
+					// A given grant, so that the page shows its switch.
+					personalContext: { granted: true, termsVersion: 1 },
 					removed: false,
 					slackAccountConnected: true,
 					bindingRevision: "revision-1",

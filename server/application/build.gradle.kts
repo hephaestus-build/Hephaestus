@@ -206,11 +206,12 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 // Error Prone and NullAway report findings and leave the bytecode as javac writes it. So CI's
-// package job compiles the tests without them (-PtestAnalysis=false), and the server quality leg
-// compiles them with the analysis. docs/contributor/ci-cd.mdx § Build once.
-val testAnalysis = providers.gradleProperty("testAnalysis").map(String::toBoolean).orElse(true)
+// package job compiles without them (-PcompileAnalysis=false), and the server quality leg compiles
+// the same sources with the analysis. docs/contributor/ci-cd.mdx § Build once.
+val compileAnalysis =
+    providers.gradleProperty("compileAnalysis").map(String::toBoolean).orElse(true)
 
-tasks.named<JavaCompile>("compileTestJava") { options.errorprone.enabled.set(testAnalysis) }
+tasks.withType<JavaCompile>().configureEach { options.errorprone.enabled.set(compileAnalysis) }
 
 // Released changelogs name these classes, so their packages cannot change.
 sourceSets.main { java.srcDir("src/migrations/java") }
@@ -826,7 +827,6 @@ tasks.jacocoTestCoverageVerification {
                     "de.tum.cit.aet.hephaestus.reviews.context",
                     "de.tum.cit.aet.hephaestus.work.context",
                     "de.tum.cit.aet.hephaestus.mentor.context.providers",
-                    "de.tum.cit.aet.hephaestus.reviews.context.providers",
                 )
             limit {
                 counter = "BRANCH"

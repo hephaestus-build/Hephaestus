@@ -30,10 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { hasText } from "@/lib/text";
 
-import {
-	SlackPersonalContextField,
-	type SlackPersonalContextProblem,
-} from "./SlackPersonalContextField";
+import { SlackPersonalContextField } from "./SlackPersonalContextField";
 
 export interface SlackPreferencesSectionProps {
 	workspaces: WorkspaceSlackPreferences[];
@@ -47,19 +44,13 @@ export interface SlackPreferencesSectionProps {
 	) => void;
 	/** The workspaces whose own write is still out, each one's switch held until it finishes. */
 	updatingWorkspaceSlugs?: ReadonlySet<string>;
-	/** Turns on the personal context in Slack DMs for a workspace, for the terms the field shows. */
-	onGrantPersonalContext: (
-		workspaceSlug: string,
-		termsVersion: number,
-		bindingRevision: string,
-	) => void;
 	/** The workspaces whose last choice was rejected because Slack changed. The person chooses again. */
 	changedWorkspaceSlugs?: ReadonlySet<string>;
 	onRevokePersonalContext: (workspaceSlug: string) => void;
-	/** The workspaces whose personal-context change is still out. */
+	/** The workspaces whose withdrawal of the personal context is still out. */
 	personalContextPendingSlugs?: ReadonlySet<string>;
-	/** Why a workspace's last personal-context change did not apply. */
-	personalContextProblems?: ReadonlyMap<string, SlackPersonalContextProblem>;
+	/** Why a workspace's last withdrawal of the personal context did not apply. */
+	personalContextErrors?: ReadonlyMap<string, unknown>;
 	loading?: boolean;
 	isError?: boolean;
 	/** The thrown query error behind `isError`. */
@@ -68,15 +59,8 @@ export interface SlackPreferencesSectionProps {
 	pending: boolean;
 }
 
-/** After a Slack disconnect the person can withdraw a grant, but not give one. A removed app has no grant. */
-function showsPersonalContext(workspace: WorkspaceSlackPreferences): boolean {
-	return (
-		!workspace.removed && (workspace.slackAccountConnected || workspace.personalContext.granted)
-	);
-}
-
 const NO_WORKSPACES: ReadonlySet<string> = new Set();
-const NO_PROBLEMS: ReadonlyMap<string, SlackPersonalContextProblem> = new Map();
+const NO_ERRORS: ReadonlyMap<string, unknown> = new Map();
 
 export function SlackPreferencesSection({
 	workspaces,
@@ -85,10 +69,9 @@ export function SlackPreferencesSection({
 	onConnectSlack,
 	onToggleChannelMessages,
 	updatingWorkspaceSlugs = NO_WORKSPACES,
-	onGrantPersonalContext,
 	onRevokePersonalContext,
 	personalContextPendingSlugs = NO_WORKSPACES,
-	personalContextProblems = NO_PROBLEMS,
+	personalContextErrors = NO_ERRORS,
 	changedWorkspaceSlugs = NO_WORKSPACES,
 	loading = false,
 	isError = false,
@@ -99,21 +82,14 @@ export function SlackPreferencesSection({
 	const rows = workspaces.map((workspace) => {
 		const { removed, slackAccountConnected, bindingRevision } = workspace;
 		const canAllow = !removed && slackAccountConnected && hasText(bindingRevision) && !isError;
-		const personalContext = showsPersonalContext(workspace) && (
+		// Whatever happened to the connection, a grant that is left can be withdrawn.
+		const personalContext = workspace.personalContext.granted && (
 			<SlackPersonalContextField
 				workspaceSlug={workspace.workspaceSlug}
 				slackWorkspaceName={workspace.slackTeamName ?? workspace.slackTeamId}
-				granted={workspace.personalContext.granted}
 				grantedAt={workspace.personalContext.grantedAt}
-				currentTermsVersion={workspace.personalContext.termsVersion}
 				pending={personalContextPendingSlugs.has(workspace.workspaceSlug)}
-				problem={personalContextProblems.get(workspace.workspaceSlug)}
-				canGrant={canAllow}
-				onGrant={(termsVersion) => {
-					if (canAllow && hasText(bindingRevision)) {
-						onGrantPersonalContext(workspace.workspaceSlug, termsVersion, bindingRevision);
-					}
-				}}
+				error={personalContextErrors.get(workspace.workspaceSlug)}
 				onRevoke={() => onRevokePersonalContext(workspace.workspaceSlug)}
 			/>
 		);
@@ -134,15 +110,10 @@ export function SlackPreferencesSection({
 		);
 	});
 
-	// A rejected change reports in its own row or field. The read after it can remove that place.
-	const listed = new Map(workspaces.map((workspace) => [workspace.workspaceSlug, workspace]));
-	const lostItsPlace =
-		!loading &&
-		([...changedWorkspaceSlugs].some((slug) => !listed.has(slug)) ||
-			[...personalContextProblems.keys()].some((slug) => {
-				const workspace = listed.get(slug);
-				return workspace === undefined || !showsPersonalContext(workspace);
-			}));
+	// A rejected choice reports in its own row. The read after it can remove that row. A failed
+	// withdrawal needs no such place: its field goes only when the grant is gone.
+	const listed = new Set(workspaces.map(({ workspaceSlug }) => workspaceSlug));
+	const lostItsPlace = !loading && [...changedWorkspaceSlugs].some((slug) => !listed.has(slug));
 
 	let body: ReactNode;
 	if (loading) {

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -28,15 +27,4 @@ public interface ResultHistoryRepository extends Repository<Result, UUID> {
                     + NEWEST_FIRST,
             nativeQuery = true)
     List<Result> forItem(long workspaceId, long itemId, long practiceId, Pageable page);
-
-    /** The history that {@code reviewId}'s assignment may read: results of reviews with its team, or with none. */
-    @Query(
-            value = HISTORY + " AND r.item_id=:itemId AND r.practice_id=:practiceId"
-                    + " AND r.person_account_id IS NOT DISTINCT FROM CAST(:accountId AS bigint)"
-                    + " AND EXISTS(SELECT 1 FROM review reader WHERE reader.id=:reviewId"
-                    + " AND reader.workspace_id=r.workspace_id"
-                    + " AND reader.audience_team_id IS NOT DISTINCT FROM q.audience_team_id)" + NEWEST_FIRST,
-            nativeQuery = true)
-    List<Result> forAssignment(
-            long workspaceId, UUID reviewId, long itemId, long practiceId, @Nullable Long accountId, Pageable page);
 }

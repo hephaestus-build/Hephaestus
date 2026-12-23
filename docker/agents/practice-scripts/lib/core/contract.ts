@@ -104,29 +104,6 @@ export const reviewScopeSchema = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("SCAN"), item: itemRefSchema, version }),
 ]);
 export type ReviewScope = z.infer<typeof reviewScopeSchema>;
-const previousCitationSchema = z.strictObject({
-	sourceKind: z.string().min(1).max(CANDIDATE_LIMITS.pathChars),
-	sourcePath: z.string().min(1).max(CANDIDATE_LIMITS.pathChars),
-	path: z.string().min(1).max(CANDIDATE_LIMITS.pathChars),
-	startLine: z.int().min(1).max(2_147_483_647),
-	endLine: z.int().min(1).max(2_147_483_647),
-	side: z.enum(["OLD", "NEW"]).optional(),
-	commit: version.optional(),
-});
-export const previousSchema = z.strictObject({
-	resultId: z.uuid(),
-	reviewedAt: z.iso.datetime(),
-	origin: z.enum(ORIGINS),
-	eventName: z
-		.string()
-		.max(128)
-		.regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/u)
-		.optional(),
-	itemVersion: version,
-	outcome: z.enum(OUTCOMES),
-	citations: z.array(previousCitationSchema).max(1050),
-});
-export type Previous = z.infer<typeof previousSchema>;
 export const practiceInputsSchema = z
 	.strictObject({
 		contractVersion: z.literal(CONTRACT_VERSION),
@@ -155,7 +132,6 @@ export const practiceInputsSchema = z
 				})
 				.optional(),
 		}),
-		previous: previousSchema.nullable(),
 	})
 	.refine((v) => v.kind === v.scope.item.kind, "kind must match the assigned item")
 	.refine((v) => v.scope.kind !== "SCAN" || v.about === null, "scans are about no developer");
