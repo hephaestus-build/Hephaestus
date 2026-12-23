@@ -67,7 +67,6 @@
   "practice.severity.trivial": "Trivial",
   "practice.unverifiable-reason.record-missing": "We cannot verify what this observation was based on.",
   "practice.unverifiable-reason.work-unreadable": "We could not read the current work to check this observation.",
-  "problem.account-erasure-accepted": "We put your account on hold. Your erasure request is still open.",
   "problem.account-changed": "You are signed in as another account than this page showed. Open the page again.",
   "problem.account-not-active": "Your account is not active, so it cannot approve an editor.",
   "problem.agent-job-state-conflict": "The job has changed. Check its current state.",

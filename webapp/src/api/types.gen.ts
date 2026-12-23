@@ -17384,7 +17384,7 @@ export type DeleteCurrentUserErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The erasure needs an instance administrator or a copy is in progress
+	 * A copy is in progress, and the account did not change
 	 */
 	409: ProblemDetail;
 	/**
@@ -17404,6 +17404,10 @@ export type DeleteCurrentUserErrors = {
 export type DeleteCurrentUserError = DeleteCurrentUserErrors[keyof DeleteCurrentUserErrors];
 
 export type DeleteCurrentUserResponses = {
+	/**
+	 * Account erasure accepted and the account is on hold. An instance admin must finish it
+	 */
+	202: unknown;
 	/**
 	 * Account erasure accepted and the account is on hold
 	 */

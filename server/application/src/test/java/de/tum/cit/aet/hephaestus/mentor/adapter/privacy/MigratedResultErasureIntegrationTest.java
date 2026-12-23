@@ -280,9 +280,9 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 member,
                 provider);
 
-        assertThat(admission.needsAdministrator(member))
-                .as("the member learns only that an administrator finishes the deletion")
-                .isTrue();
+        assertThat(admission.requestDeletion(member))
+                .as("the member learns only that an instance admin finishes the deletion")
+                .isEqualTo(AccountDeletionAdmission.Finish.INSTANCE_ADMIN);
 
         UUID request = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",

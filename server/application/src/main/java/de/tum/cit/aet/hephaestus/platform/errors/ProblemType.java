@@ -15,7 +15,6 @@ import org.springframework.http.ProblemDetail;
  */
 public enum ProblemType {
     ACCOUNT_CHANGED,
-    ACCOUNT_ERASURE_ACCEPTED,
     ACCOUNT_NOT_ACTIVE,
     ATTEMPT_LIMIT,
     MODEL_ASSIGNMENT_SLOT_MISMATCH,

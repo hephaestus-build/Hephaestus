@@ -67,7 +67,6 @@
   "practice.severity.trivial": "Sehr gering",
   "practice.unverifiable-reason.record-missing": "Wir können nicht überprüfen, worauf diese Beobachtung beruht.",
   "practice.unverifiable-reason.work-unreadable": "Wir konnten die aktuelle Arbeit nicht lesen, um diese Beobachtung zu überprüfen.",
-  "problem.account-erasure-accepted": "Dein Konto ist gesperrt. Dein Löschantrag ist noch offen.",
   "problem.account-changed": "Du bist mit einem anderen Konto angemeldet, als diese Seite zeigte. Öffne die Seite noch einmal.",
   "problem.account-not-active": "Dein Konto ist nicht aktiv und kann daher keinen Editor freigeben.",
   "problem.agent-job-state-conflict": "Der Auftrag hat sich geändert. Prüfe seinen aktuellen Status.",
