@@ -12927,7 +12927,6 @@ export const ProblemTypeSchema = {
 	examples: [
 		"about:blank",
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-changed",
-		"https://docs.hephaestus.build/contributor/api-error-handling#account-erasure-accepted",
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
 		"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
 		"https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch",

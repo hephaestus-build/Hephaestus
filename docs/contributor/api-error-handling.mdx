@@ -148,13 +148,6 @@ Each heading is the slug at the end of a problem `type`.
 The signed-in account is not the one that the page showed when the person acted. The server changed nothing and counted no attempt.
 Show the page again for the account that is signed in now.
 
-### account-erasure-accepted
-
-The self-service erasure put the account on hold and revoked its sessions.
-It comes only with a 409 response: an instance admin must finish the erasure.
-When the recovery copy is still pending, the server answers 503 with [`journal-pending`](#journal-pending) instead.
-Send the person to the sign-in page with the corresponding notice.
-
 ### account-not-active
 
 The account that sent the request is not active, so it cannot approve an editor's pairing request.

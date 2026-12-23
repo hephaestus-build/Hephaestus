@@ -6006,6 +6006,9 @@ paths:
         schema:
           type: string
       responses:
+        "202":
+          description: Account erasure accepted and the account is on hold. An instance
+            admin must finish it
         "204":
           description: Account erasure accepted and the account is on hold
         "403":
@@ -6019,8 +6022,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The erasure needs an instance administrator or a copy is in
-            progress
+          description: "The server refused the deletion, and the account did not change.\
+            \ The detail gives the reason"
         "4XX":
           content:
             application/problem+json:
@@ -33828,7 +33831,6 @@ components:
       examples:
       - about:blank
       - https://docs.hephaestus.build/contributor/api-error-handling#account-changed
-      - https://docs.hephaestus.build/contributor/api-error-handling#account-erasure-accepted
       - https://docs.hephaestus.build/contributor/api-error-handling#account-not-active
       - https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit
       - https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch
