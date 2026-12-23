@@ -91,7 +91,7 @@ public class SlackScopesController {
         try {
             return grants.token(grant).token();
         } catch (ConnectionEndedException ended) {
-            throw notConnected();
+            throw new SlackOAuthException("no_active_slack_connection", ended);
         }
     }
 
