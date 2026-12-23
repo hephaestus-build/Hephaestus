@@ -28,6 +28,19 @@ export const Default = meta.story({
 	},
 });
 
+/** The question before the delete: what goes, what stays in Slack, and that it is final. */
+export const Confirming = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Conversation options" }));
+		await userEvent.click(
+			await screen.findByRole("menuitem", { name: "Delete this conversation" }),
+		);
+		await waitFor(async () =>
+			expect(screen.getByRole("alertdialog", { name: "Delete this conversation?" })).toBeVisible(),
+		);
+	},
+});
+
 /** Cancel keeps the conversation: nothing is sent. */
 export const Cancelled = meta.story({
 	play: async ({ args, canvas, userEvent }) => {

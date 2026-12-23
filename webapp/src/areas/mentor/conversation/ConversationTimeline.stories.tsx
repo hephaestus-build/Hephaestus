@@ -1436,6 +1436,17 @@ export const DeleteMessage = meta.story({
 	},
 });
 
+/** The question before the delete of a message that was asked in Slack. */
+export const ConfirmingDelete = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		const row = within(rowOf(canvas.getByText(SLACK_QUESTION.text)));
+		await userEvent.click(row.getByRole("button", { name: /^Delete message \(/u }));
+		await expectSettledVisible(
+			await screen.findByRole("alertdialog", { name: "Delete this message?" }),
+		);
+	},
+});
+
 /** The live stream keeps failing; the timeline says so while it reconnects. */
 export const LiveLost = meta.story({
 	args: { livePaused: true },
