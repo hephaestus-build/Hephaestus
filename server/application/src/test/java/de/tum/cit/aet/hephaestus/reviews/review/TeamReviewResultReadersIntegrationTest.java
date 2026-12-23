@@ -199,6 +199,53 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLeaveTheOutcomeOfAPersonalReviewOutOfEveryStaffViewOfTheReview() {
+        var personal = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, Instant.now());
+        long admin = Objects.requireNonNull(data.member(ws).getId());
+        role(admin, "ADMIN");
+        for (var reader : List.of(ReviewIntegrationData.memberToken(scm), "mock-jwt-member-" + admin)) {
+            for (var result : List.of(personal, shown)) {
+                boolean counted = result.getId().equals(shown.getId());
+                var review = "/practices/reviews/" + result.getReviewId();
+                for (var view : Map.of(
+                                "/practices/reviews?reviewId=" + result.getReviewId(), "$.content[0]", review, "$")
+                        .entrySet()) {
+                    var body = get(view.getKey(), reader).expectStatus().isOk().expectBody();
+                    body.jsonPath(view.getValue() + ".contentState")
+                            .isEqualTo("SHOWN")
+                            .jsonPath(view.getValue() + ".practices[0].status")
+                            .isEqualTo("DONE")
+                            .jsonPath(view.getValue() + ".practices[0].itemCounts.reviewed")
+                            .isEqualTo(1);
+                    for (var counts : List.of(".results", ".practices[0].results")) {
+                        if (counted)
+                            body.jsonPath(view.getValue() + counts + ".notMet").isEqualTo(1);
+                        else body.jsonPath(view.getValue() + counts).isEmpty();
+                    }
+                }
+                var pair = get(review + "/coverage", reader)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.practices[0].item.status")
+                        .isEqualTo("JUDGED");
+                if (counted)
+                    pair.jsonPath("$.practices[0].item.resultId")
+                            .isEqualTo(result.getId().toString());
+                else pair.jsonPath("$.practices[0].item.resultId").isEmpty();
+                var trace = get("/practices/items/" + result.getItemId() + "/trace", reader)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.practices[0].review.id")
+                        .isEqualTo(result.getReviewId().toString());
+                if (counted) trace.jsonPath("$.practices[0].results.notMet").isEqualTo(1);
+                else trace.jsonPath("$.practices[0].results").isEmpty();
+            }
+        }
+    }
+
+    @Test
     void shouldListAndCountATeamReviewsResultsAndProblemsOnlyForTeamMembers() {
         assertThat(body("/practices/reviews/results?size=100"))
                 .contains(shown.getId().toString())

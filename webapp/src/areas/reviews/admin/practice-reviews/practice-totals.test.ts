@@ -51,7 +51,7 @@ describe("practiceTotals", () => {
 		const totals = practiceTotals(practiceReviewOverview, practiceReviewOverview.practices);
 		expect(totals.feedbackDeliveredInRows).toStrictEqual(figure(16));
 		expect(practiceTotalsNotes(totals)).toStrictEqual([
-			"Feedback delivered adds up to 16 across the practices, but 14 pieces were delivered. A piece about several practices counts in the row of each, and a piece about no practice counts in none.",
+			"Feedback delivered adds up to 16 across the practices, but 14 pieces were delivered. A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.",
 		]);
 	});
 
@@ -68,16 +68,20 @@ describe("practiceTotals", () => {
 	});
 
 	it("says nothing when the rows add up to the totals", () => {
-		const practices = practiceReviewOverview.practices.map((row) => ({
-			...row,
-			feedback: { ...row.feedback, delivered: 0 },
-		}));
-		const overview = {
-			...practiceReviewOverview,
-			practices,
-			feedback: { ...practiceReviewOverview.feedback, delivered: 0 },
-		};
-		expect(practiceTotalsNotes(practiceTotals(overview, practices))).toStrictEqual([]);
+		const [row] = practiceReviewOverview.practices;
+		assert(row);
+		const overview = { ...practiceReviewOverview, practices: [row], feedback: row.feedback };
+		expect(practiceTotalsNotes(practiceTotals(overview, [row]))).toStrictEqual([]);
+	});
+
+	it("says why the rows are out of less when only undelivered feedback is missing from them", () => {
+		const [row] = practiceReviewOverview.practices;
+		assert(row);
+		const feedback = { ...row.feedback, withheld: row.feedback.withheld + 4 };
+		const overview = { ...practiceReviewOverview, practices: [row], feedback };
+		expect(practiceTotalsNotes(practiceTotals(overview, [row]))).toStrictEqual([
+			"Feedback composed adds up to 10 across the practices, but 14 pieces were composed. A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.",
+		]);
 	});
 
 	it("gives only a lower bound of what the filters hide when part of it is withheld", () => {
