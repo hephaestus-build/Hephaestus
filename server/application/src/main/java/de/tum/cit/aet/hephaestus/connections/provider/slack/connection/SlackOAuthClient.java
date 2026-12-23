@@ -80,7 +80,7 @@ public class SlackOAuthClient {
                 .add("code", code)
                 .add("redirect_uri", redirectUri);
         OAuthV2Access response =
-                answered(() -> slack.sendWith(null, post("oauth.v2.access", form)), OAuthV2Access.class);
+                answered(() -> slack.sendWith(null, null, post("oauth.v2.access", form)), OAuthV2Access.class);
         if (!response.ok()) {
             String error = response.error() == null ? "unknown" : response.error();
             log.warn("Slack oauth.v2.access returned ok=false: error={}", error);
@@ -89,13 +89,14 @@ public class SlackOAuthClient {
         return response;
     }
 
-    public void revokeStrict(String botToken) {
+    public void revokeStrict(String teamId, String botToken) {
         if (botToken == null || botToken.isBlank()) {
             throw new SlackOAuthException("missing_token");
         }
         // This runs while a disconnect holds the lifecycle lock of the connection. It leaves once and ends in time.
         AuthResponse response = answered(
-                () -> slack.sendWith(botToken, post("auth.revoke", new FormBody.Builder())), AuthResponse.class);
+                () -> slack.sendWith(teamId, botToken, post("auth.revoke", new FormBody.Builder())),
+                AuthResponse.class);
         if (!response.ok()) {
             throw new SlackOAuthException(response.error() == null ? "unknown" : response.error());
         }
@@ -109,8 +110,8 @@ public class SlackOAuthClient {
      * @throws SlackOAuthException with Slack's error, or with {@code scopes_not_reported} when Slack named no scopes:
      *     a missing header proves no missing scope
      */
-    public Set<String> grantedScopes(String botToken) {
-        Answer answer = answered(() -> slack.readWith(null, botToken, post("auth.test", new FormBody.Builder())));
+    public Set<String> grantedScopes(String teamId, String botToken) {
+        Answer answer = answered(() -> slack.readWith(teamId, botToken, post("auth.test", new FormBody.Builder())));
         AuthResponse body = answer.as(AuthResponse.class);
         if (!body.ok()) {
             throw new SlackOAuthException(body.error() == null ? "unknown" : body.error());

@@ -1496,11 +1496,11 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                         true, team(), token.equals(freshRemoteKey()) ? freshBot() : oldBot(), null);
             });
             doAnswer(call -> {
-                        accept(call.getArgument(0));
+                        accept(call.getArgument(1));
                         return null;
                     })
                     .when(client)
-                    .revokeStrict(anyString());
+                    .revokeStrict(anyString(), anyString());
             return new SlackResourceAdapter(
                     new StaticListableBeanFactory(Map.of("slack", client)).getBeanProvider(SlackOAuthClient.class),
                     resources);

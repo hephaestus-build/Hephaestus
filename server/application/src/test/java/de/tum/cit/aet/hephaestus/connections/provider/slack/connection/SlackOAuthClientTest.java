@@ -113,7 +113,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                 .body("{\"ok\":false,\"error\":\"token_revoked\"}")
                 .build());
 
-        assertThatThrownBy(() -> client.revokeStrict("xoxb-revoked"))
+        assertThatThrownBy(() -> client.revokeStrict("T1", "xoxb-revoked"))
                 .isInstanceOf(SlackOAuthException.class)
                 .hasMessage("token_revoked");
     }
@@ -125,7 +125,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                 .addHeader("Content-Type", "application/json")
                 .body("{\"ok\":true,\"revoked\":true}")
                 .build());
-        assertThatCode(() -> client.revokeStrict("xoxb-spent")).doesNotThrowAnyException();
+        assertThatCode(() -> client.revokeStrict("T1", "xoxb-spent")).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
@@ -136,7 +136,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                 .addHeader("Content-Type", "application/json")
                 .body(body)
                 .build());
-        assertThatThrownBy(() -> client.revokeStrict("xoxb-live"))
+        assertThatThrownBy(() -> client.revokeStrict("T1", "xoxb-live"))
                 .isInstanceOf(SlackOAuthException.class)
                 .hasMessage("revocation_unconfirmed");
     }
@@ -161,7 +161,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                 .body("{\"ok\":false,\"error\":\"invalid_auth\"}")
                 .build());
 
-        assertThatThrownBy(() -> client.revokeStrict("xoxb-invalid"))
+        assertThatThrownBy(() -> client.revokeStrict("T1", "xoxb-invalid"))
                 .isInstanceOf(SlackOAuthException.class)
                 .hasMessageContaining("invalid_auth");
     }
@@ -175,7 +175,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                 .body("{\"ok\":true,\"team_id\":\"T1\",\"user_id\":\"U1\"}")
                 .build());
 
-        assertThat(client.grantedScopes("xoxb-abc"))
+        assertThat(client.grantedScopes("T1", "xoxb-abc"))
                 .containsExactlyInAnyOrder("chat:write", "assistant:write", "im:history");
 
         RecordedRequest req = slackMock.takeRequest();
@@ -191,7 +191,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                 .body("{\"ok\":true,\"team_id\":\"T1\",\"user_id\":\"U1\"}")
                 .build());
 
-        assertThatThrownBy(() -> client.grantedScopes("xoxb-abc"))
+        assertThatThrownBy(() -> client.grantedScopes("T1", "xoxb-abc"))
                 .isInstanceOf(SlackOAuthException.class)
                 .hasMessage("scopes_not_reported");
     }
@@ -205,7 +205,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                 .body("{\"ok\":false,\"error\":\"invalid_auth\"}")
                 .build());
 
-        assertThatThrownBy(() -> client.grantedScopes("xoxb-invalid"))
+        assertThatThrownBy(() -> client.grantedScopes("T1", "xoxb-invalid"))
                 .isInstanceOf(SlackOAuthException.class)
                 .hasMessage("invalid_auth");
     }
@@ -291,6 +291,44 @@ class SlackOAuthClientTest extends BaseUnitTest {
                     .hasCauseInstanceOf(ThrottleException.class);
 
         assertThat(slackMock.getRequestCount()).isOne();
+    }
+
+    /** The connections of other Slack workspaces must not wait for this one. */
+    @Test
+    void shouldHoldBackOnlyTheRevocationOfTheTeamThatSlackLimited() {
+        slackMock.enqueue(new MockResponse.Builder()
+                .code(429)
+                .addHeader("Retry-After", "60")
+                .build());
+        answer("{\"ok\":true,\"revoked\":true}");
+
+        for (int attempt = 0; attempt < 2; attempt++)
+            assertThatThrownBy(() -> client.revokeStrict("T1", "xoxb-limited"))
+                    .hasMessage("ratelimited")
+                    .hasCauseInstanceOf(ThrottleException.class);
+        assertThatCode(() -> client.revokeStrict("T2", "xoxb-other")).doesNotThrowAnyException();
+
+        assertThat(slackMock.getRequestCount()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldHoldBackOnlyTheScopeReadOfTheTeamThatSlackLimited() {
+        slackMock.enqueue(new MockResponse.Builder()
+                .code(429)
+                .addHeader("Retry-After", "60")
+                .build());
+        slackMock.enqueue(new MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("X-OAuth-Scopes", "chat:write")
+                .body("{\"ok\":true}")
+                .build());
+
+        for (int attempt = 0; attempt < 2; attempt++)
+            assertThatThrownBy(() -> client.grantedScopes("T1", "xoxb-limited")).hasMessage("ratelimited");
+        assertThat(client.grantedScopes("T2", "xoxb-other")).containsExactly("chat:write");
+
+        assertThat(slackMock.getRequestCount()).isEqualTo(2);
     }
 
     @Test

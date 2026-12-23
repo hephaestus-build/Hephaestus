@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
@@ -70,13 +71,11 @@ public class SlackScopesController {
             description = "Slack did not say which scopes the token holds",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<SlackScopesDTO> getSlackScopes(WorkspaceContext workspace) {
-        String token = grants.find(workspace.id())
-                .flatMap(grants::token)
-                .map(BearerToken::token)
-                .orElseThrow(() -> new SlackOAuthException("no_active_slack_connection"));
+        Grant grant = grants.find(workspace.id()).orElseThrow(SlackScopesController::notConnected);
+        String token = grants.token(grant).map(BearerToken::token).orElseThrow(SlackScopesController::notConnected);
         Set<String> granted;
         try {
-            granted = slack.grantedScopes(token);
+            granted = slack.grantedScopes(grant.teamId(), token);
         } catch (SlackOAuthException e) {
             answers.answered(workspace.id(), token, SlackTokenAnswer.of(e.error()));
             throw e;
@@ -86,6 +85,10 @@ public class SlackScopesController {
                 .filter(scope -> !granted.contains(scope))
                 .sorted()
                 .toList()));
+    }
+
+    private static SlackOAuthException notConnected() {
+        return new SlackOAuthException("no_active_slack_connection");
     }
 
     /** The same problem shape as the other Slack routes, so an admin reads one kind of answer. */

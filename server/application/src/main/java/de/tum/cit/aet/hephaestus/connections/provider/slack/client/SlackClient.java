@@ -102,9 +102,15 @@ public class SlackClient implements SlackCalls, AutoCloseable {
         return repeated(left -> under(new Caller(team, token, _ -> {}), new Use.Read(), left, call));
     }
 
-    /** A write that leaves once, with such a token, or with none for a sign-in. */
-    public <T> T sendWith(@Nullable String token, Call<T> call) throws SlackApiException, IOException {
-        return under(new Caller(null, token, _ -> {}), new Use.Write(), longest, call);
+    /**
+     * A write that leaves once, with such a token.
+     *
+     * @param team null for a sign-in, which finds it out
+     * @param token null for a sign-in, which has none
+     */
+    public <T> T sendWith(@Nullable String team, @Nullable String token, Call<T> call)
+            throws SlackApiException, IOException {
+        return under(new Caller(team, token, _ -> {}), new Use.Write(), longest, call);
     }
 
     @FunctionalInterface

@@ -533,7 +533,7 @@ class ProviderResourceAdaptersTest {
         when(resources.removalCredential(old, OWNERS))
                 .thenReturn(Optional.of(new BearerToken("replacement-token", null)));
         assertThat(adapter.remove(old, OWNERS, () -> true)).isEqualTo(Removal.NEEDS_AUTHORIZATION);
-        verify(client, never()).revokeStrict(anyString());
+        verify(client, never()).revokeStrict(anyString(), anyString());
     }
 
     static Stream<RuntimeException> gitlabFailures() {
@@ -629,13 +629,29 @@ class ProviderResourceAdaptersTest {
                 .thenThrow(new ResourceAccessException("connection reset"))
                 .thenThrow(new SlackOAuthException("invalid_auth"))
                 .thenReturn(new SlackOAuthClient.BotIdentity(true, "T1", "U1", null));
-        doThrow(new SlackOAuthException("internal_error")).when(client).revokeStrict(TOKEN.token());
+        doThrow(new SlackOAuthException("internal_error")).when(client).revokeStrict("T1", TOKEN.token());
 
         assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> fail("sent"))).isEqualTo(Removal.AWAITING_CONFIRMATION);
         assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> fail("sent"))).isEqualTo(Removal.AWAITING_CONFIRMATION);
         assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> fail("sent"))).isEqualTo(Removal.NEEDS_AUTHORIZATION);
         assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
-        verify(client).revokeStrict(TOKEN.token());
+        verify(client).revokeStrict("T1", TOKEN.token());
+    }
+
+    @Test
+    void slackSaysThatALimitStoppedTheRemoval() {
+        SlackOAuthClient client = mock(SlackOAuthClient.class);
+        var adapter = new SlackResourceAdapter(
+                new StaticListableBeanFactory(Map.of("slack", client)).getBeanProvider(SlackOAuthClient.class),
+                resources);
+        var limited = new SlackOAuthException("ratelimited", new ThrottleException(Instant.now()));
+        when(client.botIdentity(TOKEN.token()))
+                .thenReturn(new SlackOAuthClient.BotIdentity(true, "T1", "U1", null))
+                .thenThrow(limited);
+        doThrow(limited).when(client).revokeStrict("T1", TOKEN.token());
+
+        assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> true)).isEqualTo(Removal.LIMITED);
+        assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> fail("sent"))).isEqualTo(Removal.LIMITED);
     }
 
     @Test

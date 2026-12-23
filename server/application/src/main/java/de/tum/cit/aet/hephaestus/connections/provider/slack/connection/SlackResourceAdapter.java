@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -40,19 +42,23 @@ public class SlackResourceAdapter implements ProviderResourceAdapter {
         try {
             identity = client.botIdentity(bearer.token());
         } catch (SlackOAuthException rejected) {
+            if (rejected.getCause() instanceof ThrottleException) return Removal.LIMITED;
             return switch (rejected.error()) {
                 case "token_revoked" -> Removal.VERIFIED_ABSENT;
                 case "invalid_auth", "account_inactive" -> Removal.NEEDS_AUTHORIZATION;
                 default -> Removal.AWAITING_CONFIRMATION;
             };
         }
-        if (!(identity.teamId() + "/" + identity.userId()).equals(resource.parentId())
-                && !(identity.teamId() + "/*").equals(resource.parentId())) return Removal.DIFFERENT_OWNER;
+        String team = Objects.requireNonNull(identity.teamId());
+        if (!(team + "/" + identity.userId()).equals(resource.parentId()) && !(team + "/*").equals(resource.parentId()))
+            return Removal.DIFFERENT_OWNER;
         if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
         try {
-            client.revokeStrict(bearer.token());
+            client.revokeStrict(team, bearer.token());
         } catch (SlackOAuthException unconfirmed) {
-            return Removal.AWAITING_CONFIRMATION;
+            return unconfirmed.getCause() instanceof ThrottleException
+                    ? Removal.LIMITED
+                    : Removal.AWAITING_CONFIRMATION;
         }
         // The exact token is spent; its separate bot-user guard still needs explicit confirmation.
         return Removal.TERMINAL_SUCCESS;
