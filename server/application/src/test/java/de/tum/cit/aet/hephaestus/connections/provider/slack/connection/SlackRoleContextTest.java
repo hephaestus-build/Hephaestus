@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -22,7 +22,7 @@ class SlackRoleContextTest {
     @CsvSource({"false,true", "true,false"})
     void shouldKeepRetentionReadsOnTheServerButOmitIngressAndRemovalWhenDisabled(boolean server, boolean slack) {
         new ApplicationContextRunner()
-                .withBean(ConnectionRepository.class, () -> mock(ConnectionRepository.class))
+                .withBean(StoredConnectionQuery.class, () -> mock(StoredConnectionQuery.class))
                 .withBean(ConnectionQueries.class, () -> mock(ConnectionQueries.class))
                 .withBean(ConnectionActivationQuery.class, () -> mock(ConnectionActivationQuery.class))
                 .withBean(WorkspaceSummaryQuery.class, () -> mock(WorkspaceSummaryQuery.class))

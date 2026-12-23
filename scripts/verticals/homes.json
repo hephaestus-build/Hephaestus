@@ -778,7 +778,6 @@
 		"connections.slack.SlackBindings": "connections.provider.slack",
 		"connections.slack.SlackBotReader": "connections.provider.slack.credential",
 		"connections.slack.SlackBots": "connections.provider.slack",
-		"connections.slack.SlackConnectionRepository": "connections.provider.slack.connection",
 		"connections.slack.SlackConnectionStrategy": "connections.provider.slack.connection",
 		"connections.slack.SlackCredentialProvider": "connections.provider.slack.credential",
 		"connections.slack.SlackDeliveryRoute": "connections.provider.slack.webhook",

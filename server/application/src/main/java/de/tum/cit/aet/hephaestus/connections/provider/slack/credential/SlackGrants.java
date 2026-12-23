@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.credential;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.FencedBearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Bot;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
@@ -24,13 +24,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class SlackGrants implements SlackAccess {
-    private final ConnectionService connections;
+    private final StoredConnectionQuery connections;
     private final CredentialReader credentials;
 
     @Override
     @Transactional(readOnly = true)
     public Optional<Grant> find(long workspaceId) {
-        return connections.findActive(workspaceId, IntegrationKind.SLACK).flatMap(SlackGrants::grantOf);
+        return connections
+                .findActive(workspaceId, IntegrationKind.SLACK)
+                .flatMap(connection -> grantOf(workspaceId, connection));
     }
 
     /** One snapshot holds both answers, so a reply never goes to a team that the eligible person did not write in. */
@@ -38,61 +40,66 @@ public class SlackGrants implements SlackAccess {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Grant> find(long workspaceId, String teamId, BooleanSupplier eligible) {
         if (!eligible.getAsBoolean()) return Optional.empty();
-        return connections
-                .findByProviderAccountId(workspaceId, IntegrationKind.SLACK, teamId)
-                .flatMap(SlackGrants::grantOf);
+        return find(workspaceId).filter(grant -> grant.teamId().equals(teamId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<Bot> findBot(long workspaceId, long connectionId, String teamId) {
-        return connections.findInWorkspace(workspaceId, connectionId).flatMap(connection -> botOf(connection, teamId));
+        return connections
+                .findActive(new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, teamId, connectionId))
+                .flatMap(connection -> botOf(workspaceId, connection, teamId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<Bot> findBot(long workspaceId, String teamId) {
         return connections
-                .findByProviderAccountId(workspaceId, IntegrationKind.SLACK, teamId)
-                .flatMap(connection -> botOf(connection, teamId));
+                .findActive(workspaceId, IntegrationKind.SLACK)
+                .flatMap(connection -> botOf(workspaceId, connection, teamId));
     }
 
     /** Empty when the connection ended, was made again, or stores no token. */
     @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
     public Optional<BearerToken> token(Grant grant) {
-        return token(grant, credentials::credentialsOf);
+        return token(grant, credentials::findActiveFencedBearerToken);
     }
 
     /** The same token, without a record of whether it could be read. */
     @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
     public Optional<BearerToken> tokenForRestore(Grant grant) {
-        return token(grant, credentials::readWithoutRecording);
+        return token(grant, credentials::findActiveFencedBearerTokenWithoutRecording);
     }
 
-    private Optional<BearerToken> token(Grant grant, Function<Connection, Optional<CredentialBundle>> read) {
+    /** A connection of another team, or one that was made again, is not the one that the grant names. */
+    private Optional<BearerToken> token(
+            Grant grant, Function<WorkspaceConnectionRef, Optional<FencedBearerToken>> read) {
+        var ref = new WorkspaceConnectionRef(
+                IntegrationKind.SLACK, grant.workspaceId(), grant.teamId(), grant.connectionId());
         return connections
-                .findInWorkspace(grant.workspaceId(), grant.connectionId())
-                .filter(connection -> grantOf(connection).filter(grant::equals).isPresent())
-                .flatMap(read)
-                .filter(BearerToken.class::isInstance)
-                .map(BearerToken.class::cast);
+                .findActive(ref)
+                .filter(connection -> grantOf(grant.workspaceId(), connection)
+                        .filter(grant::equals)
+                        .isPresent())
+                .flatMap(connection -> read.apply(ref)
+                        .filter(token -> token.fencingToken().equals(connection.fencingToken()))
+                        .map(FencedBearerToken::bearer));
     }
 
-    private static Optional<Bot> botOf(Connection connection, String teamId) {
-        if (!(connection.getConfig() instanceof SlackConfig config)) return Optional.empty();
+    private static Optional<Bot> botOf(long workspaceId, StoredConnection connection, String teamId) {
+        if (!(connection.config() instanceof SlackConfig config)) return Optional.empty();
         String botUserId = config.botUserId();
         if (botUserId == null) return Optional.empty();
-        return grantOf(connection)
+        return grantOf(workspaceId, connection)
                 .filter(grant -> grant.teamId().equals(teamId))
                 .map(grant -> new Bot(grant, botUserId));
     }
 
-    private static Optional<Grant> grantOf(Connection connection) {
-        if (connection.getState() != ConnectionState.ACTIVE || !(connection.getConfig() instanceof SlackConfig config))
-            return Optional.empty();
+    private static Optional<Grant> grantOf(long workspaceId, StoredConnection connection) {
+        if (!(connection.config() instanceof SlackConfig config)) return Optional.empty();
         String teamId = config.teamId();
         if (teamId == null) return Optional.empty();
         return Optional.of(new Grant(
-                connection.getWorkspaceId(), connection.getId(), teamId, connection.getLifecycleGeneration()));
+                workspaceId, connection.id(), teamId, connection.fencingToken().lifecycleGeneration()));
     }
 }

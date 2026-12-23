@@ -11,8 +11,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Live end-to-end check of the app's Slack messaging path against the real Slack Web API.
@@ -30,7 +32,7 @@ import org.junit.jupiter.api.Test;
  * <p>Exercises the full chain the production code uses — AES-GCM encrypt of the bot token into a
  * {@link Connection}, decrypt via {@link CredentialBundleConverter}, resolution through the real
  * {@link SlackGrants}, and a real {@code chat.postMessage} via {@link SlackMessageService}.
- * The only mocked seam is the DB lookup ({@link ConnectionService}).
+ * The only mocked seam is the DB lookup ({@link ConnectionRepository}).
  *
  * <p>Gated behind {@code @Tag("live")} and skipped unless {@code SLACK_BOT_TOKEN} +
  * {@code SLACK_E2E_CHANNEL} are present, so it never runs in normal CI. Run with:
@@ -52,17 +54,19 @@ class SlackMessageServiceLiveTest {
         CredentialBundleConverter converter = new CredentialBundleConverter("a".repeat(32));
         Connection connection = new Connection(
                 workspaceId, IntegrationKind.SLACK, new SlackConfig("T-live-e2e", "hephaestus-test", null));
+        ReflectionTestUtils.setField(connection, "id", 42L);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken(botToken, null), converter);
         // Prove the round-trip before we ever hit Slack: the stored blob decrypts back to the token.
         assertThatCode(() -> CredentialReaders.forTests(converter).credentialsOf(connection))
                 .doesNotThrowAnyException();
 
-        ConnectionService connectionService = mock(ConnectionService.class);
-        when(connectionService.findActive(workspaceId, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
-        when(connectionService.findInWorkspace(workspaceId, 42L)).thenReturn(Optional.of(connection));
+        ConnectionRepository connections = mock(ConnectionRepository.class);
+        when(connections.findActive(workspaceId, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        when(connections.findByIdAndWorkspaceId(42L, workspaceId)).thenReturn(Optional.of(connection));
 
-        var grants = new SlackGrants(connectionService, CredentialReaders.forTests(converter));
+        var grants = new SlackGrants(
+                new StoredConnectionQuery(connections), CredentialReaders.forTests(connections, converter));
         var calls = LocalSlack.calls(LocalSlack.configOf(SlackProperties.SLACK), grants, (_, _, _) -> {});
 
         // The real send: block-kit payload through the app's SlackMessageService to the live channel.

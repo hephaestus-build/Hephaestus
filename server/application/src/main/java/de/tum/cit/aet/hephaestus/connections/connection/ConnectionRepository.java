@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -253,15 +252,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<Connection> findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
             long workspaceId, IntegrationKind kind, ConnectionState state);
 
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef(c.kind, c.workspaceId, c.providerAccountId, c.id)
-        FROM Connection c
-        WHERE c.workspaceId = :workspaceId AND c.kind = :kind
-          AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
-        """)
-    List<WorkspaceConnectionRef> findActiveRefs(
-            @Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
-
     /** The workspace's connections of these kinds in this state; {@code uq_connection_one_active_github_or_gitlab_per_workspace}. */
     List<Connection> findByWorkspaceIdAndStateAndKindIn(
             long workspaceId, ConnectionState state, Collection<IntegrationKind> kinds);
@@ -296,6 +286,23 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             """)
     Optional<Long> holdActiveForActivity(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
+    interface AuthorizationRow {
+        String getProviderAccountId();
+
+        long getGeneration();
+    }
+
+    /** A row that a writer holds is skipped with no error, so the caller's transaction stays usable. */
+    @NativeQuery("SELECT " + Connection.PROVIDER_ACCOUNT_ID + """
+             AS "providerAccountId", authorization_generation AS "generation" FROM connection
+             WHERE workspace_id = :workspaceId AND id = :connectionId AND kind = :kind AND state = 'ACTIVE'
+             FOR SHARE SKIP LOCKED
+            """)
+    Optional<AuthorizationRow> tryShareAuthorization(long workspaceId, String kind, long connectionId);
+
+    boolean existsByIdAndWorkspaceIdAndKindAndState(
+            long id, long workspaceId, IntegrationKind kind, ConnectionState state);
 
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
         return findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(workspaceId, kind, ConnectionState.ACTIVE);
@@ -407,15 +414,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             """)
     List<AwaitingErasure> findDueErasures(@Param("now") Instant now);
 
-    record AccountWorkspace(long workspaceId, String providerAccountId) {}
-
     /** The workspaces that ever had a connection to one of these accounts at the provider, in any state. */
     @Query("""
-            SELECT DISTINCT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$AccountWorkspace(
+            SELECT DISTINCT new de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery$AccountWorkspace(
                 c.workspaceId, c.providerAccountId)
             FROM Connection c WHERE c.kind = :kind AND c.providerAccountId IN :providerAccountIds
             """)
-    List<AccountWorkspace> findWorkspacesOfAccounts(IntegrationKind kind, Collection<String> providerAccountIds);
+    List<StoredConnectionQuery.AccountWorkspace> findWorkspacesOfAccounts(
+            IntegrationKind kind, Collection<String> providerAccountIds);
 
     @Query("""
             SELECT DISTINCT c.workspaceId FROM Connection c

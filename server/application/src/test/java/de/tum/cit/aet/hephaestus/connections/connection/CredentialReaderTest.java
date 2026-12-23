@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -167,26 +168,40 @@ class CredentialReaderTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldResolveABearerTokenOnlyForTheExactActiveInstallation() {
+    void shouldReadTheTokenOfTheReferencedConnectionOnlyWhileItIsActive() {
         var converter = new CredentialBundleConverter(KEY_A);
         connection.setCredentials(TOKEN, converter);
         var reader = readerWith(converter);
-        when(connectionRepository.findByProviderAccount(7L, IntegrationKind.SLACK, TEAM_ID))
-                .thenReturn(Optional.of(connection));
+        var ref = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, TEAM_ID, 55L);
+        when(connectionRepository.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(connection));
 
-        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
-                .contains(TOKEN);
-        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, "TNEW"))
-                .isEmpty();
-        assertThat(reader.findActiveBearerToken(8L, IntegrationKind.SLACK, TEAM_ID))
+        var stored = new CredentialReader.FencedBearerToken(connection.fencingToken(), TOKEN);
+        assertThat(reader.findActiveFencedBearerToken(ref)).contains(stored);
+        assertThat(reader.findActiveFencedBearerTokenWithoutRecording(ref)).contains(stored);
+        assertThat(reader.findActiveFencedBearerToken(
+                        new WorkspaceConnectionRef(IntegrationKind.OUTLINE, 7L, TEAM_ID, 55L)))
                 .isEmpty();
 
-        var neverConnected = new Connection(7L, IntegrationKind.SLACK, connection.getConfig());
-        neverConnected.setCredentials(TOKEN, converter);
-        when(connectionRepository.findByProviderAccount(7L, IntegrationKind.SLACK, TEAM_ID))
-                .thenReturn(Optional.of(neverConnected));
-        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
-                .isEmpty();
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        assertThat(reader.findActiveFencedBearerToken(ref)).isEmpty();
+        assertThat(reader.findActiveFencedBearerTokenWithoutRecording(ref)).isEmpty();
+    }
+
+    @Test
+    void shouldRecordAnUnreadableTokenOfAReferencedConnectionExceptForARestore() {
+        connection.setCredentials(TOKEN, new CredentialBundleConverter(KEY_A));
+        var reader = readerWith(new CredentialBundleConverter(KEY_B));
+        var ref = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, TEAM_ID, 55L);
+        when(connectionRepository.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(connection));
+
+        assertThatThrownBy(() -> reader.findActiveFencedBearerTokenWithoutRecording(ref))
+                .isInstanceOf(CredentialUnreadableException.class);
+        verify(connectionRepository, never()).markCredentialsUnreadable(any(), any(), any(), any());
+
+        assertThatThrownBy(() -> reader.findActiveFencedBearerToken(ref))
+                .isInstanceOf(CredentialUnreadableException.class);
+        verify(connectionRepository)
+                .markCredentialsUnreadable(eq(55L), eq(7L), eq(connection.getCredentialsEncrypted()), eq(NOW));
     }
 
     @Test
